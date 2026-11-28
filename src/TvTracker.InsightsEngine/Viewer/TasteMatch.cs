@@ -137,15 +137,14 @@ public static class TasteMatch
 
     /// <summary>
     /// The shows a result's share card pictures, and what it calls them: what the two both love when there is any, else
-    /// what they could watch together. Never one side's own shows. Only shows with a poster: a card pictures them, so one
-    /// without gives its place to the next.
+    /// what they could watch together. Never one side's own shows. Only shows with a poster, best first: the card pictures
+    /// the first <see cref="MaxCardShows"/> whose poster can be had.
     /// </summary>
     public static (IReadOnlyList<MatchShowDto> Shows, string Label) CardShows(TasteMatchDto result)
     {
-        var (shows, label) = result.BothLove.Count > 0
-            ? (result.BothLove, "You both love")
-            : (result.WatchTogether.Select(p => new MatchShowDto(p.ShowId, p.Title, p.PosterUrl)).ToList(), "Watch together");
-        return (shows.Where(s => !string.IsNullOrEmpty(s.PosterUrl)).Take(MaxCardShows).ToList(), label);
+        var both = result.BothLove.Count > 0;
+        var shows = both ? result.BothLove : result.WatchTogether.Select(p => new MatchShowDto(p.ShowId, p.Title, p.PosterUrl));
+        return (shows.Where(s => !string.IsNullOrEmpty(s.PosterUrl)).ToList(), both ? "You both love" : "Watch together");
     }
 
     /// <summary>

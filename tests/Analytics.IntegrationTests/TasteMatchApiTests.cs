@@ -368,7 +368,7 @@ public sealed class TasteMatchApiTests(AnalyticsDatabase database) : IClassFixtu
     // The catalog says the two are fairly alike and suggests the last three shows.
     private CatalogMatchClient Catalog(Gate? gate = null) => new(Scripted(JsonSerializer.Serialize(
         new { alike = 0.6, seedsFirst = Shows.Take(3), seedsSecond = Shows.Skip(3).Take(3), together = Shows.Skip(9), loose = false }),
-        down: catalogDown, gate: gate), NullLogger<CatalogMatchClient>.Instance);
+        down: catalogDown, gate: gate));
 
     private SocialBlocksClient Blocks() => new(Scripted(JsonSerializer.Serialize(new { blocked }), down: socialDown));
 

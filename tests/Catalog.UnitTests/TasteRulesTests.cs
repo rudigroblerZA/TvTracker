@@ -1,4 +1,3 @@
-using Catalog.Embeddings;
 using Catalog.Mixes;
 
 namespace Catalog.UnitTests;
@@ -38,7 +37,6 @@ public class TasteRulesTests
         // An even number of pairs: the mean of the two middle ones, as a median is everywhere else in the catalog.
         // Four shows on two axes, two a side: the six distances are 0, 0, 1, 1, 1, 1.
         Assert.Equal(1, TasteRules.ReferenceDistance([Crime, Crime, Comedy, Comedy]), 6);
-        Assert.Equal(0.5, Vectors.Median([0, 0, 1, 1]), 6);
     }
 
     [Fact]

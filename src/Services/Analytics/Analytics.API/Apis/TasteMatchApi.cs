@@ -235,10 +235,11 @@ public static class TasteMatchApi
         }
 
         var side = TasteMatch.Picked(picks);
-        var (result, unavailable) = await ResultAsync(db, catalog, match, side, picks.ToHashSet(), ct);
+        var (result, refusal) = await ResultAsync(db, catalog, match, side, picks.ToHashSet(),
+            "One of those is too new to compare yet. Pick one more show.", loggers, ct);
         if (result is null)
         {
-            return unavailable ? TryAgain() : Problem("pick-another", "One of those is too new to compare yet. Pick one more show.");
+            return refusal!;
         }
 
         match.GuestPicks = picks;
@@ -282,10 +283,11 @@ public static class TasteMatchApi
         }
 
         match.FriendUnnamed = (request?.Unnamed ?? []).Distinct().Take(TasteMatch.MaxScored).ToList();
-        var (result, unavailable) = await ResultAsync(db, catalog, match, side, known, ct);
+        var (result, refusal) = await ResultAsync(db, catalog, match, side, known,
+            "Too few of your shows can be compared yet. Try again in a few minutes.", loggers, ct);
         if (result is null)
         {
-            return unavailable ? TryAgain() : Problem("pick-another", "Too few of your shows can be compared yet. Try again in a few minutes.");
+            return refusal!;
         }
 
         match.FriendUserId = userId;
@@ -374,8 +376,9 @@ public static class TasteMatchApi
         var png = await cache.GetOrCreateAsync($"analytics:match-card:{match.Token}:{shape}:{brand.AppName}", async cancel =>
             {
                 var (shows, label) = TasteMatch.CardShows(result);
-                var posters = await Task.WhenAll(shows.Select(s => s.PosterUrl).OfType<string>().Select(url => PosterAsync(clients, url, cancel)));
-                var drawn = posters.OfType<byte[]>().ToList();
+                // A few more than fit are fetched, so a poster that can't be had gives its place to the next too.
+                var posters = await Task.WhenAll(shows.Take(TasteMatch.MaxCardShows * 2).Select(s => PosterAsync(clients, s.PosterUrl!, cancel)));
+                var drawn = posters.OfType<byte[]>().Take(TasteMatch.MaxCardShows).ToList();
                 return MatchCard.Render(new MatchCardContent(MatchCard.NameOr(match.InviterDisplayName, "A friend"), MatchCard.NameOr(match.FriendDisplayName, "A friend"),
                     result.Score, result.Line, drawn, drawn.Count > 0 ? label : null, brand.AppName), shape);
             },
@@ -437,32 +440,39 @@ public static class TasteMatchApi
     }
 
     /// <summary>
-    /// The result for a match and the friend's side. No result when the catalog can't compare the two yet (a show with
-    /// no vector leaves a side with too few), or, as <c>Unavailable</c> says, when the catalog couldn't be asked at all.
+    /// The result for a match and the friend's side, or why there is none: the catalog couldn't be asked (try again),
+    /// or it can't compare the two yet (a show with no vector leaves a side with too few), told as <paramref name="tooFew"/>.
     /// </summary>
-    private static async Task<(TasteMatchDto? Result, bool Unavailable)> ResultAsync(AnalyticsContext db, CatalogMatchClient catalog, TasteMatchRow match,
-        IReadOnlyDictionary<Guid, double> friend, IReadOnlySet<Guid> friendKnown, CancellationToken ct)
+    private static async Task<(TasteMatchDto? Result, ProblemHttpResult? Refusal)> ResultAsync(AnalyticsContext db, CatalogMatchClient catalog,
+        TasteMatchRow match, IReadOnlyDictionary<Guid, double> friend, IReadOnlySet<Guid> friendKnown, string tooFew, ILoggerFactory loggers,
+        CancellationToken ct)
     {
         var (inviterKnown, inviterLoved) = await ReunionsApi.LoveAsync(db, match.InviterUserId, ct);
         var inviter = TasteMatch.Side(inviterLoved);
 
-        if (await catalog.TryCompareAsync(inviter, friend, ct) is not { } compared)
+        CatalogComparison compared;
+        try
         {
-            return (null, true);
+            compared = await catalog.CompareAsync(inviter, friend, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            loggers.CreateLogger(LogCategory).LogWarning(ex, "Couldn't ask the catalog to compare two tastes for a match");
+            return (null, TryAgain());
         }
         if (compared.Alike is not { } alike)
         {
-            return (null, false);
+            return (null, Problem("pick-another", tooFew));
         }
 
         // What either already knows is no suggestion: the catalog was told only what they love.
-        var together = (compared.Together ?? []).Where(id => !inviterKnown.Contains(id) && !friendKnown.Contains(id)).ToList();
+        var together = compared.Together.Where(id => !inviterKnown.Contains(id) && !friendKnown.Contains(id)).ToList();
         var ids = inviter.Keys.Concat(friend.Keys).Concat(together).Distinct().ToList();
         var shows = await db.Shows.AsNoTracking().Where(s => ids.Contains(s.ShowId))
             .Select(s => new { s.ShowId, s.Title, s.PosterUrl, s.Genres })
             .ToDictionaryAsync(s => s.ShowId, s => new MatchShow(s.Title, s.PosterUrl, s.Genres), ct);
         return (TasteMatch.Of(match.Token, inviter, friend, match.InviterUnnamed.Concat(match.FriendUnnamed).ToHashSet(), alike,
-            compared.SeedsFirst ?? [], compared.SeedsSecond ?? [], together, compared.Loose, shows), false);
+            compared.SeedsFirst, compared.SeedsSecond, together, compared.Loose, shows), null);
     }
 
     /// <summary>

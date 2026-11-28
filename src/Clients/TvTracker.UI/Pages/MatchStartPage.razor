@@ -1,6 +1,7 @@
 @page "/match"
 @attribute [RequiresFeature(FeatureFlags.TasteMatch)]
 @inject AnalyticsClient Analytics
+@inject UserSession Session
 @inject IPlatformServices Platform
 
 <PageTitle>Taste Match · @Brand.AppName</PageTitle>
@@ -62,13 +63,9 @@
     private bool copied;
     private string? error;
 
-    // The cascading state, not the session's own flag: that one is worked out once and doesn't follow a sign-in made
-    // inside the mobile app.
-    [CascadingParameter] private Task<AuthenticationState>? Authentication { get; set; }
-
     protected override async Task OnInitializedAsync()
     {
-        if (Authentication is not null && (await Authentication).User.Identity?.IsAuthenticated == true)
+        if (await Session.IsSignedInAsync())
         {
             await RunAsync(async () => matches = await Analytics.GetMyMatchesAsync() ?? []);
         }

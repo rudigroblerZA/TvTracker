@@ -5,11 +5,25 @@ namespace TvTracker.UI.Services;
 
 /// <summary>
 /// The signed-in user's profile for the current session: timezone for showing air times,
-/// region for where-to-watch. Signed-out users get UTC and "US".
+/// region for where-to-watch. Signed-out users get UTC and "US". It follows a sign-in or sign-out made while it lives
+/// (the mobile app keeps one for as long as it runs).
 /// </summary>
-public sealed class UserSession(IdentityClient identity, AuthenticationStateProvider authState)
+public sealed class UserSession : IDisposable
 {
+    private readonly IdentityClient identity;
+    private readonly AuthenticationStateProvider authState;
     private Task? _loading;
+    // Who the profile was loaded for; null when signed out.
+    private string? _loadedFor;
+
+    public UserSession(IdentityClient identity, AuthenticationStateProvider authState)
+    {
+        this.identity = identity;
+        this.authState = authState;
+        authState.AuthenticationStateChanged += OnAuthenticationChanged;
+    }
+
+    public void Dispose() => authState.AuthenticationStateChanged -= OnAuthenticationChanged;
 
     public Profile? Profile { get; private set; }
 
@@ -21,7 +35,36 @@ public sealed class UserSession(IdentityClient identity, AuthenticationStateProv
 
     public event Action? Changed;
 
-    public Task EnsureLoadedAsync() => _loading ??= LoadAsync();
+    public Task EnsureLoadedAsync() => _loading ??= LoadAsync(authState.GetAuthenticationStateAsync());
+
+    /// <summary>
+    /// Whether someone is signed in, without waiting for their profile as <see cref="EnsureLoadedAsync"/> does.
+    /// </summary>
+    public async Task<bool> IsSignedInAsync() => IdOf(await authState.GetAuthenticationStateAsync()) is not null;
+
+    // Nothing loaded yet: the first load reads the state as it then is.
+    private void OnAuthenticationChanged(Task<AuthenticationState> state)
+    {
+        if (_loading is { } loaded)
+        {
+            _loading = ReloadAsync(loaded, state);
+        }
+    }
+
+    private async Task ReloadAsync(Task loaded, Task<AuthenticationState> state)
+    {
+        await loaded;
+        // The server raises a change when a circuit starts, with the same person: nothing to load again.
+        if (IdOf(await state) != _loadedFor)
+        {
+            await LoadAsync(state);
+            Changed?.Invoke();
+        }
+    }
+
+    private static string? IdOf(AuthenticationState state) => state.User.Identity is { IsAuthenticated: true } identity
+        ? state.User.FindFirst("sub")?.Value ?? identity.Name ?? ""
+        : null;
 
     public void SetProfile(Profile profile)
     {
@@ -34,12 +77,14 @@ public sealed class UserSession(IdentityClient identity, AuthenticationStateProv
 
     public DateTimeOffset Now => ToLocal(DateTimeOffset.UtcNow);
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(Task<AuthenticationState> state)
     {
-        var state = await authState.GetAuthenticationStateAsync();
-        IsSignedIn = state.User.Identity?.IsAuthenticated == true;
+        _loadedFor = IdOf(await state);
+        IsSignedIn = _loadedFor is not null;
         if (!IsSignedIn)
         {
+            Profile = null;
+            TimeZone = TimeZoneInfo.Utc;
             return;
         }
 
