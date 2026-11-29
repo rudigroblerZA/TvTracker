@@ -5,6 +5,12 @@ pricing pages and official guidance, all read on 26 November 2026 unless a line 
 or accounting advice. Terms and prices change: each claim carries the page it came from, and the last two sections
 list what needs the owner or a lawyer and what could not be verified.
 
+**Updated 29 November 2026.** A second research pass filled part of the "Could not verify" list and replaced the
+hosting estimate with the cost of the machine the app actually runs on, from the VM deployment review of 27 November
+(an Azure Standard_D4as_v5 in South Africa North). What changed is marked "29 November" where it appears. Figures
+marked **cross-checked** were confirmed by three independent checks against the page; figures marked **read once**
+were taken from the provider's page by one reader and not checked again.
+
 How to read it: **Verified** means the page was fetched and says this. **Inference** means it is my reading of
 verified facts. **Unverified** means the page could not be reached or did not say, and anything given is labelled as
 from memory or from a secondary source.
@@ -22,8 +28,19 @@ cost is low enough that a few dozen subscribers cover it. Three things decide it
    due from the first sale to a consumer there. Selling through a merchant of record (Polar, which the code already
    supports, or Stripe Managed Payments) closes this. Selling directly through Stripe means registering and filing.
 3. **The margin per subscriber is thin and the income is almost all subscriptions.** At $2.99 a month a fixed
-   per-payment fee takes 14% to 24%. Hosting needs roughly 18 to 50 paying members at 1,000 members. Affiliate
+   per-payment fee takes 14% to 24%. Hosting needs roughly 18 to 50 paying members at 1,000 members on a cheap
+   European host, and about 57 to 85 on the Azure machine it runs on today (29 November; section 6). Affiliate
    income is small, slow to start and, on JustWatch rows, not the app's at all.
+
+29 November, two things that sharpen the verdict:
+
+- **For an operator in South Africa, Polar is the route, not Stripe.** Stripe lists South Africa only under
+  "Extended network" (through Paystack), and Stripe Managed Payments is open to businesses in the US, Canada, 31
+  European countries, Australia, Hong Kong, Japan and Singapore, which leaves South Africa out (read once,
+  https://docs.stripe.com/payments/managed-payments/eligibility). Polar lists South Africa as a payout country.
+- **Where it is hosted matters more than how big the machine is.** The same 16 GB of memory costs about $185 a month
+  on Azure in South Africa North against about $29 at Hetzner's cheapest. The Azure figure is still covered by under
+  a hundred subscribers, so it does not change "feasible", but it more than triples the break-even at 1,000 members.
 
 The mobile app is already built the way the stores allow without commission (it sells nothing in the app). That
 should stay until there is a reason to pay 15% for in-app sales.
@@ -416,34 +433,89 @@ unavailable" when read, so the prices are its list prices, not proof a server ca
 | DigitalOcean Basic droplet: 8 vCPU, 16 GB | $96 | same |
 | DigitalOcean General Purpose: 8 vCPU, 32 GB | $252 | same |
 | Email through Azure Communication Services | $0.00025 an email plus $0.00012 a MB (Microsoft calls its figures illustrative) | https://learn.microsoft.com/en-us/azure/communication-services/concepts/email-pricing |
-| Azure Notification Hubs, Free tier | 1 million pushes, 500 active devices; paid tiers' prices did not load | https://azure.microsoft.com/en-us/pricing/details/notification-hubs/ |
+| Azure Notification Hubs | Free: 1 million pushes, 500 active devices. Basic: $10 a month, 200,000 devices (29 November) | https://azure.microsoft.com/en-us/pricing/details/notification-hubs/ |
 | Apple Developer Program | $99 a year | section 4 |
 | Google Play registration | $25 once | section 4 |
 | Postgres, Redis, RabbitMQ, Keycloak, flagd, Caddy, Model Runner | Free software, run on the same machine | `AppHost.cs` |
 
-Inference on sizing; nothing was load-tested for this. The stack's memory use is set by its 21 containers, not by
+Inference on sizing; nothing was load-tested for this. The stack's memory use is set by its containers, not by
 members: the README's 8 GB minimum is the floor, and 16 GB gives room for Keycloak, Postgres and the embedding
-model together. A tracker's members are mostly idle, so 1,000 members is a handful of concurrent users and 10,000
+model together. Measured on 27 November (VM deployment review): 24 containers using about 4.6 of 16 GiB with almost
+no traffic, of which the .NET services take about 2.2 GiB, the model runner 882 MiB and Keycloak 704 MiB. A tracker's members are mostly idle, so 1,000 members is a handful of concurrent users and 10,000
 is a few dozen; one 16 GB machine should carry the first and one 32 GB machine the second. The design cannot scale
 out as it stands (README: "One copy of each service"), so beyond one large machine there is engineering to do
 first.
 
-Monthly cost, assuming €1 = $1.15 (an assumption, not a quoted rate):
+Monthly cost on the European hosts. Euro prices are converted at €1 = $1.0957, the ECB reference rate of 27 November
+2026 (read once, from the ECB's 90-day feed; the first version of this note assumed 1.15, so its dollar figures were
+about 5% higher):
 
 | | Up to 1,000 members | Up to 10,000 members |
 | --- | --- | --- |
-| Low: Hetzner cost-optimised | CX43 €16.49 + backups €3.30 + storage €6.49 = €26.28, about **$30** | CX53 €29.99 + €6.00 + €6.49 = €42.48, about **$49** |
-| Middle: Hetzner regular | CPX42 €59.49 + €11.90 + €6.49 = €77.88, about **$90** | CPX62 €110.99 + €22.20 + €6.49 = €139.68, about **$161** |
+| Low: Hetzner cost-optimised | CX43 €16.49 + backups €3.30 + storage €6.49 = €26.28, about **$29** | CX53 €29.99 + €6.00 + €6.49 = €42.48, about **$47** |
+| Middle: Hetzner regular | CPX42 €59.49 + €11.90 + €6.49 = €77.88, about **$85** | CPX62 €110.99 + €22.20 + €6.49 = €139.68, about **$153** |
 | High: DigitalOcean | 16 GB $96, backups not priced here | 32 GB General Purpose $252 |
 | Email (8 per member a month, an assumption) | 8,000 emails, about $2 | 80,000 emails, about $20 |
 | Apple programme, if iOS ships | $8.25 | $8.25 |
 | Domain | A few dollars; not researched | same |
-| **Total, rounded** | **$40 to $110** | **$80 to $285** |
+| **Total, rounded** | **$40 to $110** | **$75 to $285** |
 
 Not in the table, because no price was found or it depends on the owner: a JustWatch contract; a TMDB agreement;
 TheTVDB above $50k revenue ($1,000 a year); EU and UK representatives; a lawyer's and an accountant's time; company
-registration; push beyond 500 devices; the owner's own time. Any one of the first, fourth or fifth can exceed the
-hosting bill.
+registration; the owner's own time. Any one of the first, fourth or fifth can exceed the hosting bill. Push beyond
+500 devices now has a price: $10 a month (below).
+
+### What it runs on today: Azure in South Africa North (29 November)
+
+The deployment the VM review looked at is one Azure VM, `dev-tvtracker-za`, size Standard_D4as_v5 (4 vCPU, 16 GiB).
+The review's advice is to stay on that size while images are built on the VM itself; a D2as_v5 or a B-series size
+only makes sense once images are built somewhere else.
+
+Prices are Azure's USD retail list prices for Linux in South Africa North, from the Azure Retail Prices API
+(https://prices.azure.com/api/retail/prices) on 29 November 2026, cross-checked. They exclude tax and any conversion
+to rand on the bill. Monthly figures are my arithmetic at 730 hours.
+
+| Item | Price | Per month |
+| --- | --- | --- |
+| Standard_D4as_v5, pay as you go | $0.229 an hour | $167.17 |
+| Standard_D4as_v5, 1-year reservation | $1,238 for the year | $103.17 |
+| Standard_D4as_v5, 3-year reservation | $2,377 for three years | $66.03 |
+| Standard_D2as_v5 (2 vCPU, 8 GiB), pay as you go | $0.115 an hour | $83.95 |
+| B4as_v2 (4 vCPU, 16 GiB, burstable), pay as you go | $0.195 an hour | $142.35 |
+| B2as_v2 (2 vCPU, 8 GiB, burstable), pay as you go | $0.0977 an hour | $71.32 |
+| OS disk, 128 GiB Standard SSD (E10, LRS) | | $14.02, plus $0.002 per 10,000 operations |
+| OS disk, 128 GiB Premium SSD (P10, LRS) | | $24.01 |
+| Standard static public IPv4 address | $0.005 an hour | $3.65 |
+| Outbound data | First 100 GB a month free, then $0.181 a GB | $0 at this size |
+| Blob Storage for the off-site backup copy (LRS) | Cool $0.0119, Cold $0.0045 a GB a month | $0.12 to $0.60 for 10 to 50 GB in Cool |
+| Notification Hubs | Free: 500 devices, 1 million pushes. Basic: 200,000 devices, 10 million pushes | $0, or $10 for Basic ($200 for Standard) |
+| Email through Azure Communication Services | $0.00025 an email plus $0.00012 a MB | about $2 per 1,000 members |
+
+The same D4as_v5 lists at $0.172 an hour in East US (about $126 a month) and $0.208 in West Europe (about $152);
+read once from the same API. South Africa North carries a premium of roughly a third over East US.
+
+What that adds up to for the machine as it stands:
+
+| | Per month |
+| --- | --- |
+| Running all day, pay as you go: $167.17 + disk $14.02 + address $3.65 + backup copy about $0.50 | about **$185** |
+| Running all day on a 1-year reservation: $103.17 + $18.17 | about **$121** |
+| Running all day on a 3-year reservation: $66.03 + $18.17 | about **$84** |
+| As a development machine switched off 12 hours a day (an assumed figure): $83.59 + $18.17 | about **$102** |
+
+Three points from the VM review bear on the plan:
+
+- **Switching the VM off only saves money if it is deallocated.** Azure stops charging for compute when a VM is
+  "Stopped (deallocated)"; one shut down from inside the operating system stays allocated and is billed in full.
+  The disk and the address are billed either way (cross-checked,
+  https://learn.microsoft.com/azure/virtual-machines/states-billing).
+- **A paid product runs all day, so plan on $121 to $185, not $102.** The overnight switch-off is a development
+  saving. It is also why the 03:00 backup is mostly missed today. A reservation only pays for itself on a machine
+  that runs most of the day: a year's reservation costs about as much as 450 hours a month of pay-as-you-go.
+- **Backups never leave the VM today** (`OFFSITE_BUCKET` is not set). For a product that takes money this is the
+  largest operational risk the review found, and it is the cheapest to close: under $1 a month of Blob Storage.
+
+Not found: savings-plan prices, and what Azure's start/stop schedule costs, if anything.
 
 ### What covers it
 
@@ -454,16 +526,24 @@ through Stripe (before any VAT the seller must hand over on the Stripe path).
 | --- | --- | --- | --- | --- |
 | $40 | 18 | 16 | 1.6% to 1.8% | |
 | $110 | 48 | 44 | 4.4% to 4.8% | |
-| $80 | 35 | 32 | | 0.3% to 0.4% |
+| $75 | 33 | 30 | | 0.3% |
 | $285 | 124 | 112 | | 1.1% to 1.2% |
+| $131: Azure as deployed, 1-year reservation, with email and the Apple programme | 57 | 52 | 5.2% to 5.7% | |
+| $195: Azure as deployed, pay as you go, with the same | 85 | 77 | 7.7% to 8.5% | |
+
+The Stripe column assumes an operator who can use Stripe directly. One established in South Africa cannot (see the
+verdict), so for them the Polar column is the one that applies.
 
 What this means:
 
 - Hosting is not what makes this uneconomic. At 10,000 members about one member in a hundred paying covers even the
   expensive host. At 1,000 members the cheap host needs about 2% and the expensive one nearly 5%, which is a real
   conversion target for a free tier this generous: tracking, ratings, lists and the basic insights are all free, and
-  Pro sells 17 extra insights. From memory, unverified: freemium consumer apps commonly convert low single-digit
-  percentages.
+  Pro sells 17 extra insights. RevenueCat's State of Subscription Apps 2026 puts the median freemium app at 2.1% of
+  downloads paying by day 35, and the top quarter above 4.5% (read once,
+  https://www.revenuecat.com/state-of-subscription-apps-2026/). Against that, the cheap host's 2% is a median
+  result, and the Azure machine's 5% to 8% at 1,000 members is a top-quarter one: on Azure the plan needs either
+  more members than 1,000 or a cheaper region before it breaks even.
 - The costs that could sink it are the ones without a price above: a data contract, representatives, professional
   fees. $1,000 a year of any of them is another 36 Polar subscribers.
 - Covering cost is not paying the owner. 500 subscribers, which is 5% of 10,000 members, is about $1,150 a month
@@ -476,6 +556,8 @@ What this means:
 
 1. **Where is the operator established?** It decides whether Stripe is available at all, which tax registrations
    apply, whether EU and UK representatives are needed, and the governing law. Everything in section 3 turns on it.
+   29 November: if it is South Africa, neither Stripe nor Stripe Managed Payments is open directly, and Polar is
+   the route. The deployment's name and region suggest South Africa, but the owner has not said so here.
 2. **Merchant of record or direct?** If direct through Stripe: who registers for EU OSS and UK VAT and files the
    returns, and is Stripe Tax turned on? As built, the Stripe path collects none.
 3. **Share-alike.** Does showing a catalog built from TVmaze's data oblige the operator to license that catalog
@@ -491,35 +573,69 @@ What this means:
 8. **Consumer-law duties under a merchant of record.** Who gives the pre-contract information, the withdrawal
    notice and the refund when Polar is the seller? Read Polar's seller terms; they were not read here.
 9. **UK subscription rules.** Confirm the commencement date and whether the app's renewal reminders and cancellation
-   flow meet them. No renewal reminder is sent today as far as the README describes.
+   flow meet them. No renewal reminder is sent today as far as the README describes. 29 November: a law firm's note
+   says the government has brought the regime forward to January 2027 (read once, secondary source,
+   https://www.lw.com/en/insights/New-Requirements-Accelerated-for-UK-Consumer-Subscription-Contracts), which makes
+   this a question for the next few weeks, not next year.
 10. **GDPR paper.** Processor agreements, a record of processing, representatives, and a transfer safeguard, as
     `docs/legal-review.md` lists.
 11. **Wikiquote lines** in a paid product: a copyright question about the quotations themselves, not the licence.
+12. **Hosting region** (29 November). South Africa North costs about a third more than East US and several times a
+    European budget host. Is being close to South African members worth it, or is the audience elsewhere?
+13. **Affiliate links and the mobile app** (29 November). Amazon allows its links in a mobile app only once the app
+    is approved, the app must be free to download, and every Amazon link must be reachable without paying. Keep
+    where-to-watch links outside anything Pro-only.
+
+## Filled in on 29 November 2026
+
+What the second pass found for items the first could not verify. "Cross-checked" and "read once" are as defined at
+the top.
+
+| Item | What was found | Standing |
+| --- | --- | --- |
+| Azure Notification Hubs paid tiers | Free: 500 active devices a namespace, 1 million pushes a month, no SLA. Basic: $10 a namespace a month, 10 million pushes, 200,000 devices. Standard: $200, 10 million pushes, 10 million devices. The base prices come from the page's worked examples; the price table did not render, and overage rates were not read | Cross-checked, https://azure.microsoft.com/en-us/pricing/details/notification-hubs/ |
+| Azure email prices | $0.00025 an email plus $0.00012 a MB. The page says its figures may not be the latest | Cross-checked, same page as before |
+| Google Play fees | New structure for buyers in the US, EEA and UK (from 30 June 2026) and Australia and Japan (from 30 September 2026): subscriptions pay a 10% service fee, plus a 5% billing fee only when Play's own billing is used. Everywhere else, South Africa included at the date read, the old rates stand: 15% on subscriptions; 15% on the first $1M a year and 30% above it for other purchases. Non-subscription rows of the new table still extracted badly | Cross-checked for subscriptions, https://support.google.com/googleplay/android-developer/answer/112622 |
+| Apple's fee on US link-out purchases | The guidelines let apps on the US storefront link out to buy without an entitlement (cross-checked). The fee is unsettled: in December 2025 the Ninth Circuit held Apple may charge a "reasonable" cost-based commission and sent the amount back to the district court; as of late April 2026 Apple was charging nothing and no amount had been set (read once, secondary reporting) | Still open; plan on zero today and a fee later |
+| Apple TV membership bounty | Still not published: "one-time payment" with no amount. Films and TV purchases earn 7% with a 30-day window | Read once, https://performance-partners.apple.com/commissions-payments |
+| UK subscription regime start | January 2027, brought forward from spring 2027; a month, no day | Read once, secondary source (law firm note) |
+| Amazon's "no sales in 180 days" closure | Not in the Associates Program Policies (updated 14 April 2026) or the Operating Agreement (updated 15 October 2025); the only 180-day rule there is about when a purchase must complete. Treat the closure rule as not established | Read once, https://affiliate-program.amazon.com/help/operating/policies |
+| Amazon links in a mobile app, and redirects | An app must be approved; it must be free to download with every Amazon link reachable without paying; Amazon pages must not open in a web view. A purchase is disqualified if the customer reached Amazon through a link that redirects with no click or other action by them. The `/go` counter sits behind a click, which looks compatible, but that is my reading | Read once, same page |
+| TheTVDB price and subscriber PIN | The API information page gives no price and no revenue threshold, only "contact us". The $50k and $1,000 figures in section 1 came from the signup page, which was not read again. The subscriber PIN is still unconfirmed | Read once, https://thetvdb.com/api-information |
+| TVmaze commercial price, Premium price | A commercial API exists by contacting sales; no price published. Premium's price was not read | Read once, https://www.tvmaze.com/api |
+| TMDB | Free for non-commercial use only; a project whose main purpose is revenue is commercial and needs a licence from TMDB's sales address. No price published | Read once, https://developer.themoviedb.org/docs/faq |
+| Stripe in South Africa; Managed Payments by country | "Extended network" means through Paystack, not Stripe's own sign-up. Managed Payments: US, Canada, 31 European countries, Australia, Hong Kong, Japan, Singapore; not South Africa; granted after an eligibility review. No fee on that page | Read once, https://stripe.com/global and https://docs.stripe.com/payments/managed-payments/eligibility |
+| Polar | Starter is 5% + $0.50 with no monthly fee; paid plans go down to 3.4% + $0.30 at $400 a month; 1.5% more for cards issued outside the US; $15 a dispute. South Africa is a payout country | Read once, https://polar.sh/docs/merchant-of-record/fees |
+| US click-to-cancel rule | Not in force: struck down in July 2025. The FTC restarted the rulemaking in early 2026 and still enforces subscriptions under ROSCA | Read once, secondary source (law firm note) |
+| EUR to USD rate | 1.0957 on 27 November 2026 (ECB reference rate); 18.9949 rand to the euro the same day, so about 17.3 rand to the dollar | Read once, ECB 90-day feed |
+| Freemium conversion | Median 2.1% of downloads paying by day 35; top quarter above 4.5% | Read once, RevenueCat 2026 |
+| Hetzner availability | From 26 June 2026 Hetzner restricted new cloud servers for new customers and some existing ones, citing a hardware shortage. Its status page marked the notice resolved on 27 November 2026, but the plan pages still showed every plan as unavailable two days later. Prices are unchanged from the table in section 6 | Read once, https://status.hetzner.com/ and the two plan pages |
 
 ## Could not verify
 
+Still open after 29 November:
+
 - JustWatch Partner API pricing, eligibility and contract terms: not published.
-- Apple TV membership bounty amount: the page says only "One-time payment on Membership".
-- Apple's fee, if any, on US link-out purchases: secondary reporting only.
-- UK DMCC subscription regime commencement: from a search summary of official pages, not the pages themselves.
-- Amazon's rule on closing accounts without sales in the first 180 days: looked for, not found in the pages read.
-  The mobile-app approval process and programmes outside the US were not read.
-- Affiliate programmes for Netflix, Disney+, Hulu, Max, Paramount+ and Peacock: not researched to a primary source.
-- Google Play's fee tables for non-subscription purchases: the page extracted ambiguously.
-- TheTVDB's "user-supported" key with a subscriber PIN: in the README, not on the pages read today.
-- TVmaze Premium prices (placeholders on the page) and any commercial API price.
-- Azure Notification Hubs paid tier prices (blank on the page); Azure email prices are Microsoft's "illustrative" ones.
-- Hetzner availability: all plans showed as unavailable when read.
-- GDPR articles 20(1) and 83(5): not reached in the fetched text.
-- Stripe's "Extended network" for South Africa: undefined on the page; Managed Payments eligibility by country not read.
+- Apple TV membership bounty amount, and what Apple will charge on US link-out purchases once the court sets it.
+- When Google Play's new fees reach South Africa (31 December 2026 was indicated, not confirmed), and its
+  non-subscription fee cells.
+- UK subscription regime: the exact day in January 2027, from an official page.
+- Affiliate programmes for Netflix, Disney+, Hulu, Max, Paramount+ and Peacock: still not researched to a primary source.
+- Amazon programmes outside the US, and Prime Video bounty amounts.
+- TheTVDB's subscriber PIN model, and whether the $50k threshold still stands on its signup page.
+- TVmaze Premium prices and any commercial API price.
+- Notification Hubs overage rates; Azure savings-plan prices; whether Azure's start/stop schedule has a cost.
+- GDPR articles 20(1) and 83(5): still not reached in fetched text.
 - Polar's own role and terms on consumer law, support and data protection.
-- US state sales tax and state automatic-renewal laws: not researched.
-- The EUR to USD rate used (1.15) is an assumption.
-- Typical freemium conversion rates: from memory.
+- EU and UK VAT registration thresholds for a seller outside both, US state sales tax and state automatic-renewal
+  laws: not researched to a primary source in either pass.
+- From the VM review, things a healthy idle machine cannot show: how it behaves under real members' traffic, peak
+  memory while `deploy.sh` builds images, whether a restore from the backups works, and the VM's real cost and
+  uptime from Azure's bill. The figures in section 6 are list prices, not the bill.
 
 ## Sources
 
-All read 26 November 2026.
+All read 26 November 2026, except those under "Added 29 November 2026" at the end.
 
 Data sources
 - TVmaze API and licensing: https://www.tvmaze.com/api
@@ -587,3 +703,27 @@ Repository
 - `src/Services/Financials/Financials.API/Payments/` and `Services/FinancialStatement.cs`
 - `src/Services/Catalog/Catalog.SyncWorker/` (`Providers/`, `JustWatch/`, `Quotes/`, `Supplement/`)
 - `src/TvTracker.AppHost/AppHost.cs`
+
+Added 29 November 2026
+- VM deployment review of `dev-tvtracker-za`, 27 November 2026 (the owner's document; its summary was used, not the
+  document itself)
+- Azure Retail Prices API: https://prices.azure.com/api/retail/prices
+- Azure Linux virtual machine pricing: https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/
+- Azure VM power states and billing: https://learn.microsoft.com/azure/virtual-machines/states-billing
+- Google Play, expanded billing announcement: https://android-developers.googleblog.com/2026/06/play-expanded-billing.html
+- Google Play, US alternative billing programme: https://support.google.com/googleplay/android-developer/answer/16497028
+- Apple App Review Guidelines: https://developer.apple.com/app-store/review/guidelines/
+- MacRumors on Epic v. Apple, 11 December 2025 and 29 April 2026 (secondary):
+  https://www.macrumors.com/2025/12/11/apple-app-store-fees-external-payment-links/,
+  https://www.macrumors.com/2026/04/29/epic-games-wins-reversal-app-store-fee-battle/
+- Apple Services Performance Partners, commissions: https://performance-partners.apple.com/commissions-payments
+- Stripe Managed Payments eligibility: https://docs.stripe.com/payments/managed-payments/eligibility
+- Latham & Watkins on the UK subscription regime (secondary):
+  https://www.lw.com/en/insights/New-Requirements-Accelerated-for-UK-Consumer-Subscription-Contracts
+- Gibson Dunn on the FTC negative option rule (secondary):
+  https://gibsondunn.com/ftc-restarts-negative-option-rulemaking-after-eighth-circuit-vacatur-enforcement-under-rosca-continues/
+- Amazon Associates Program Policies: https://affiliate-program.amazon.com/help/operating/policies
+- TMDB FAQ: https://developer.themoviedb.org/docs/faq
+- RevenueCat, State of Subscription Apps 2026: https://www.revenuecat.com/state-of-subscription-apps-2026/
+- ECB euro reference rates: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-usd.en.html
+- Hetzner status notice on cloud server availability: https://status.hetzner.com/incident/0a75c7ae-3377-41dc-aabe-601063724d24
