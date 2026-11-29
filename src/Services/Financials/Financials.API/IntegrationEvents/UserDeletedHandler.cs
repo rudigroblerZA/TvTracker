@@ -48,6 +48,8 @@ public sealed class UserDeletedHandler(FinancialsContext db, PaymentProviders pr
     /// </summary>
     private async Task RemoveRecordsAsync(string userId, CancellationToken ct)
     {
+        // First: from here on an event about them that arrives late is skipped, not applied.
+        await db.MarkErasedAsync(userId, ct);
         db.Receipts.RemoveRange(await db.Receipts.Where(r => r.UserId == userId).ToListAsync(ct));
         db.Subscriptions.RemoveRange(await db.Subscriptions.Where(s => s.UserId == userId).ToListAsync(ct));
         db.CheckoutSessions.RemoveRange(await db.CheckoutSessions.Where(c => c.UserId == userId).ToListAsync(ct));

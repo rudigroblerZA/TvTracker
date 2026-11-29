@@ -10,6 +10,12 @@ public class UserShowRating
     public required string UserId { get; set; }
     public Guid ShowId { get; set; }
     public int Stars { get; set; }
+
+    /// <summary>
+    /// When Ratings sent this (the event's time, or the snapshot's): an older rating, or an older removal, that arrives
+    /// late doesn't undo it.
+    /// </summary>
+    public DateTime RatedAtUtc { get; set; }
 }
 
 public class UserEpisodeRating
@@ -18,6 +24,12 @@ public class UserEpisodeRating
     public Guid EpisodeId { get; set; }
     public Guid ShowId { get; set; }
     public int Stars { get; set; }
+
+    /// <summary>
+    /// When Ratings sent this (the event's time, or the snapshot's): an older rating, or an older removal, that arrives
+    /// late doesn't undo it.
+    /// </summary>
+    public DateTime RatedAtUtc { get; set; }
 }
 
 /// <summary>

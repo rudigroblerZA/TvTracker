@@ -357,6 +357,9 @@ namespace Analytics.Data.Migrations
                     b.Property<Guid>("EpisodeId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime>("RatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("ShowId")
                         .HasColumnType("uuid");
 
@@ -416,6 +419,9 @@ namespace Analytics.Data.Migrations
                     b.Property<Guid>("ShowId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime>("RatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Stars")
                         .HasColumnType("integer");
 
@@ -433,6 +439,9 @@ namespace Analytics.Data.Migrations
 
                     b.Property<int>("SeasonNumber")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime>("AsOfUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("PremieresAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -505,6 +514,9 @@ namespace Analytics.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("AirsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("AsOfUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("EpisodeNumber")
@@ -644,6 +656,9 @@ namespace Analytics.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime>("AsOfUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("CreativesKnown")
                         .HasColumnType("boolean");
 
@@ -669,6 +684,9 @@ namespace Analytics.Data.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime>("StatusAsOfUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Title")
                         .IsRequired()

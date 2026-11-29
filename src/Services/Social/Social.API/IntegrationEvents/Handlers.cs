@@ -85,6 +85,8 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
 
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
+        // First: from here on an event about them that arrives late is skipped, not applied.
+        await db.MarkErasedAsync(e.UserId, ct);
         await db.Activities.Where(a => a.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Follows.Where(f => f.FollowerId == e.UserId || f.FolloweeId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Blocks.Where(b => b.BlockerId == e.UserId || b.BlockedId == e.UserId).ExecuteDeleteAsync(ct);

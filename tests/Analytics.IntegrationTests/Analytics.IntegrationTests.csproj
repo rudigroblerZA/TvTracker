@@ -10,6 +10,7 @@
     <PackageReference Include="System.Formats.Cbor" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\Services\Analytics\Analytics.API\Analytics.API.csproj" />
+    <ProjectReference Include="..\..\src\Services\Analytics\Analytics.Worker\Analytics.Worker.csproj" />
   </ItemGroup>
 
   <ItemGroup>

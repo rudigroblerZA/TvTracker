@@ -66,4 +66,8 @@ public record SeasonVerdictIntegrationEvent(
 /// </summary>
 /// <param name="Token">The match's link.</param>
 /// <param name="FriendName">The friend's first name, when they gave one.</param>
-public record TasteMatchAnsweredIntegrationEvent(string InviterUserId, string Token, string? FriendName, int Score) : IntegrationEvent;
+public record TasteMatchAnsweredIntegrationEvent(string InviterUserId, string Token, string? FriendName, int Score) : IntegrationEvent, IAboutMember
+{
+    // The news is for the inviter: once they're gone there is nobody to tell.
+    string IAboutMember.UserId => InviterUserId;
+}

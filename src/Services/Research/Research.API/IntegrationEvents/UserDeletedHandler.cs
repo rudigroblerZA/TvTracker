@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Research.Data;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
+using TvTracker.Persistence;
 
 namespace Research.API.IntegrationEvents;
 
@@ -13,6 +14,8 @@ public sealed class UserDeletedHandler(ResearchContext db) : IIntegrationEventHa
 {
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
+        // First: from here on an event about them that arrives late is skipped, not applied.
+        await db.MarkErasedAsync(e.UserId, ct);
         await db.Saved.Where(s => s.SavedById == e.UserId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.SavedById, (string?)null).SetProperty(x => x.SavedByName, "a former moderator"), ct);
         await db.EpisodeNotes.Where(n => n.NotedById == e.UserId)

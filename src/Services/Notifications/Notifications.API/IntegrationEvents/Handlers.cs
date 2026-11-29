@@ -187,6 +187,8 @@ public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPu
 
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
+        // First: from here on an event about them that arrives late is skipped, not applied.
+        await db.MarkErasedAsync(e.UserId, ct);
         foreach (var device in await db.Devices.Where(d => d.UserId == e.UserId).ToListAsync(ct))
         {
             await push.UnregisterAsync(device, ct);

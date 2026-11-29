@@ -238,6 +238,8 @@ public sealed class UserDeletedHandler(RecommendationsContext db) : IIntegration
 {
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
+        // First: from here on an event about them that arrives late is skipped, not applied.
+        await db.MarkErasedAsync(e.UserId, ct);
         await db.Signals.Where(s => s.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Dismissals.Where(d => d.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.UserRecommendations.Where(r => r.UserId == e.UserId).ExecuteDeleteAsync(ct);

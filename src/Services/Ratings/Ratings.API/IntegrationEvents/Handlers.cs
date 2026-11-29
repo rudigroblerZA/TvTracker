@@ -74,6 +74,8 @@ public sealed class UserDeletedHandler(RatingsContext db) : IIntegrationEventHan
 
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
+        // First: from here on an event about them that arrives late is skipped, not applied.
+        await db.MarkErasedAsync(e.UserId, ct);
         // What they did as a moderator stays, in the log and on the corrections they reviewed, without their name (as
         // Research keeps a former moderator's notes): the corrections first, while the log still says which were theirs.
         var reviewed = db.ModerationActions.Where(a => a.ModeratorId == e.UserId && a.TargetKind == Apis.CommunityApi.CorrectionKind).Select(a => a.TargetId);

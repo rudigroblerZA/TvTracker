@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using TvTracker.EventBus;
 
@@ -21,6 +23,8 @@ public static class InboxExtensions
     /// doesn't hold the transaction open or get repeated with it. It can run more than once (a transient failure retries it), and the
     /// change tracker is cleared before each attempt, so it loads what it changes itself and doesn't rely on anything
     /// tracked before the call.</item>
+    /// <item><b>Deleted members:</b> an event about a member (<see cref="IAboutMember"/>) whose deletion this service has
+    /// recorded (<see cref="MarkErasedAsync"/>) is skipped, so one delivered late can't bring back what was removed.</item>
     /// <item><b>Outbox:</b> events <paramref name="apply"/> adds to the outbox are stored with the change; publish them
     /// after this returns.</item>
     /// </list>
@@ -37,11 +41,62 @@ public static class InboxExtensions
             {
                 return;
             }
+            if (e is IAboutMember about && await db.IsErasedAsync(about.UserId, ct))
+            {
+                return;
+            }
             await apply();
             db.MarkProcessed(e, handler);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         });
+
+    /// <summary>
+    /// The handler name of the inbox row that says a member was deleted here. The row's event id is made from the
+    /// member's id (<see cref="MemberKey"/>), so finding it is a look-up by key, and the id itself isn't kept.
+    /// </summary>
+    public const string ErasedMember = "erased-member";
+
+    /// <summary>
+    /// Records that a member was deleted from this service, so that events about them are skipped from now on. A
+    /// handler of the member's deletion calls it before it deletes anything. Safe to repeat.
+    /// <list type="bullet">
+    /// <item><b>Against an event being applied at that moment:</b> this waits for it (both take the same lock on the
+    /// member), so its rows are there for the deletion that follows to remove; an event that comes after sees the
+    /// record. Hence first, not last: recorded after deleting, an event could slip in between.</item>
+    /// <item><b>How long it lasts:</b> as long as any inbox row (<see cref="IntegrationEventRetention.InboxDays"/>),
+    /// which is far longer than an event waits to be delivered.</item>
+    /// </list>
+    /// </summary>
+    public static Task MarkErasedAsync<TContext>(this TContext db, string userId, CancellationToken ct)
+        where TContext : DbContext, IIntegrationEventLogDbContext
+    {
+        var key = MemberKey(userId);
+        // One command, so one transaction when the caller has none: the lock is held until the row is in.
+        return db.Database.ExecuteSqlAsync($"""
+            SELECT pg_advisory_xact_lock({LockOf(key)});
+            INSERT INTO processed_integration_events ("EventId", "Handler", "ProcessedAtUtc")
+            VALUES ({key}, {ErasedMember}, {DateTime.UtcNow}) ON CONFLICT DO NOTHING;
+            """, ct);
+    }
+
+    /// <summary>
+    /// Whether this service has recorded the member's deletion. Inside a transaction it also holds the member's lock
+    /// until the transaction ends, so a deletion can't be recorded between this answer and the caller's change.
+    /// </summary>
+    public static async Task<bool> IsErasedAsync<TContext>(this TContext db, string userId, CancellationToken ct)
+        where TContext : DbContext, IIntegrationEventLogDbContext
+    {
+        var key = MemberKey(userId);
+        // Its own statement, before the look-up: a statement sees the database as it was when it started, so one that
+        // waited for the lock and looked in the same breath would miss the record it waited for.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockOf(key)})", ct);
+        return await db.ProcessedIntegrationEvents.AnyAsync(p => p.EventId == key && p.Handler == ErasedMember, ct);
+    }
+
+    private static Guid MemberKey(string userId) => new(SHA256.HashData(Encoding.UTF8.GetBytes(userId)).AsSpan(0, 16));
+
+    private static long LockOf(Guid key) => BitConverter.ToInt64(key.ToByteArray());
 
     /// <summary>
     /// The inbox name for a class that handles several events: the class and the event type.

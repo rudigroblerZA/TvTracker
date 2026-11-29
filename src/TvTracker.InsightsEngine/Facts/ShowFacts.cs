@@ -11,6 +11,18 @@ public class ShowCopy
     public required string Title { get; set; }
     public string? PosterUrl { get; set; }
     public ShowStatus Status { get; set; }
+
+    /// <summary>
+    /// When the catalog sent the newest event applied to this (the event's time, not ours): an older one that arrives
+    /// late is left out.
+    /// </summary>
+    public DateTime AsOfUtc { get; set; }
+
+    /// <summary>
+    /// The same for <see cref="Status"/> alone, which also changes by an event of its own.
+    /// </summary>
+    public DateTime StatusAsOfUtc { get; set; }
+
     public List<string> Genres { get; set; } = [];
     public double Popularity { get; set; }
 
@@ -74,6 +86,12 @@ public class EpisodeCopy
     public DateTimeOffset? AirsAtUtc { get; set; }
     public int? RuntimeMinutes { get; set; }
     public double? ExternalRating { get; set; }
+
+    /// <summary>
+    /// When the catalog sent the newest event applied to this (the event's time, not ours): an older one that arrives
+    /// late is left out.
+    /// </summary>
+    public DateTime AsOfUtc { get; set; }
 }
 
 /// <summary>
@@ -84,6 +102,12 @@ public class AnnouncedSeason
     public Guid ShowId { get; set; }
     public int SeasonNumber { get; set; }
     public DateTimeOffset? PremieresAtUtc { get; set; }
+
+    /// <summary>
+    /// When the catalog sent the newest event applied to this (the event's time, not ours): an older one that arrives
+    /// late is left out.
+    /// </summary>
+    public DateTime AsOfUtc { get; set; }
 }
 
 public class CastCopy

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
+using TvTracker.Persistence;
 using TvTracker.Tests;
 
 [assembly: AssemblyFixture(typeof(PostgresServer))]
@@ -15,7 +16,8 @@ namespace Privacy.IntegrationTests;
 /// Deleting an account leaves nothing of the member in any service that keeps something about them. For each service:
 /// its database is made by its own migrations and given a row per table that names a member, for two members; its own
 /// handler of <see cref="UserDeletedIntegrationEvent"/> is run for one of them; and then the whole database is searched
-/// for that member's id. The other member's rows must all still be there.
+/// for that member's id. The other member's rows must all still be there, and the service must have recorded the
+/// deletion, which is what keeps a late event about the member from putting rows back.
 /// <para>
 /// Identity.API, where the deletion starts, isn't here: it removes the profile and the login itself, in the request.
 /// </para>
@@ -133,7 +135,8 @@ public sealed class ErasureTests(PostgresServer server)
     // The model only: nothing is connected to.
     private static TContext Model<TContext>() where TContext : DbContext => MemberData.Create(new DbContextOptionsBuilder<TContext>().UseNpgsql("Host=unused").Options);
 
-    private async Task ErasedAsync<TContext>(Func<TContext, IIntegrationEventHandler<UserDeletedIntegrationEvent>> handler) where TContext : DbContext
+    private async Task ErasedAsync<TContext>(Func<TContext, IIntegrationEventHandler<UserDeletedIntegrationEvent>> handler)
+        where TContext : DbContext, IIntegrationEventLogDbContext
     {
         var options = new DbContextOptionsBuilder<TContext>().UseNpgsql(await server.CreateDatabaseAsync()).Options;
         var (leaving, staying) = (Member("leaving"), Member("staying"));
@@ -165,6 +168,10 @@ public sealed class ErasureTests(PostgresServer server)
             var left = await MemberData.MentionsAsync(after, leaving, Ct);
             Assert.True(left.Count == 0, "Still there after the account was deleted: " + string.Join(", ", left.Select(m => $"{m.Key} ({m.Value})")));
             Assert.Equal(stayingBefore, await MemberData.MentionsAsync(after, staying, Ct));
+            // And it stays that way: the service has it on record that they left, so an event about them that arrives
+            // late is skipped (InboxExtensions.MarkErasedAsync). A handler that doesn't record it fails here.
+            Assert.True(await after.IsErasedAsync(leaving, Ct), "The handler didn't record the deletion (db.MarkErasedAsync), so a late event could bring the member's rows back.");
+            Assert.False(await after.IsErasedAsync(staying, Ct));
         }
     }
 }

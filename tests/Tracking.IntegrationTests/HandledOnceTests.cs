@@ -62,6 +62,66 @@ public sealed class HandledOnceTests(TrackingDatabase database) : IClassFixture<
     }
 
     [Fact]
+    public async Task An_event_about_a_member_whose_deletion_is_on_record_is_skipped()
+    {
+        var other = userId + "-other";
+        await using (var db = database.Context())
+        {
+            await db.MarkErasedAsync(userId, Ct);
+            // Recording it again (the deletion delivered twice) changes nothing.
+            await db.MarkErasedAsync(userId, Ct);
+        }
+
+        var applied = new List<string>();
+        foreach (var member in new[] { userId, other })
+        {
+            await using var db = database.Context();
+            await db.HandleOnceAsync(new ShowFollowedIntegrationEvent(member, Guid.NewGuid()), Handler, () =>
+            {
+                applied.Add(member);
+                return Task.CompletedTask;
+            }, Ct);
+        }
+
+        Assert.Equal([other], applied);
+        await using var read = database.Context();
+        Assert.True(await read.IsErasedAsync(userId, Ct));
+        Assert.False(await read.IsErasedAsync(other, Ct));
+        // Not the member's id: only something made from it.
+        Assert.DoesNotContain(await read.ProcessedIntegrationEvents.Select(p => p.Handler + p.EventId).ToListAsync(Ct), row => row.Contains(userId));
+    }
+
+    [Fact]
+    public async Task A_deletion_waits_for_an_event_about_the_member_that_is_being_applied()
+    {
+        var (applying, release) = (new TaskCompletionSource(), new TaskCompletionSource());
+        await using var first = database.Context();
+        var handled = first.HandleOnceAsync(new ShowFollowedIntegrationEvent(userId, Guid.NewGuid()), Handler, async () =>
+        {
+            first.Plans.Add(Plan());
+            applying.SetResult();
+            await release.Task;
+        }, Ct);
+        await applying.Task;
+
+        await using var second = database.Context();
+        var erased = Task.Run(async () =>
+        {
+            await second.MarkErasedAsync(userId, Ct);
+            return await second.Plans.Where(p => p.UserId == userId).ExecuteDeleteAsync(Ct);
+        }, Ct);
+
+        // It can't be recorded while the event's change is still unsaved; else the change would land after the delete.
+        Assert.NotSame(erased, await Task.WhenAny(erased, Task.Delay(TimeSpan.FromMilliseconds(500), Ct)));
+        release.SetResult();
+        await handled;
+
+        Assert.Equal(1, await erased);
+        await using var read = database.Context();
+        Assert.Empty(await PlansAsync(read));
+    }
+
+    [Fact]
     public async Task A_failure_after_a_bulk_delete_leaves_nothing_changed_and_the_event_unmarked()
     {
         await using (var seed = database.Context())

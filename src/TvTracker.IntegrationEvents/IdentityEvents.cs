@@ -4,7 +4,7 @@ namespace TvTracker.IntegrationEvents;
 
 // Published by Identity.API
 
-public record UserRegisteredIntegrationEvent(string UserId, string DisplayName, string? Email) : IntegrationEvent;
+public record UserRegisteredIntegrationEvent(string UserId, string DisplayName, string? Email) : IntegrationEvent, IAboutMember;
 
 /// <param name="Avatar">
 /// Their picture, or null for none: an https address elsewhere, or for one they uploaded a path under Identity.API's
@@ -17,7 +17,7 @@ public record UserProfileUpdatedIntegrationEvent(
     string TimeZone,
     string Region,
     string Language,
-    string? Avatar = null) : IntegrationEvent;
+    string? Avatar = null) : IntegrationEvent, IAboutMember;
 
 /// <summary>
 /// Every service deletes that user's data when it receives this.
@@ -32,9 +32,9 @@ public record UserDeletedIntegrationEvent(string UserId) : IntegrationEvent;
 /// <param name="PlanChangedAtUtc">When the plan was last set; null while it has never changed (free since sign-up).</param>
 /// <param name="Avatar">Their picture, as <see cref="UserProfileUpdatedIntegrationEvent"/> carries it; null for none.</param>
 public record UserProfileSnapshotIntegrationEvent(string UserId, string DisplayName, string? Plan = null, DateTimeOffset? PlanChangedAtUtc = null,
-    string? Avatar = null) : IntegrationEvent;
+    string? Avatar = null) : IntegrationEvent, IAboutMember;
 
 /// <summary>
 /// A user's plan changed (<see cref="Plans"/>). Copies keep the latest by <paramref name="ChangedAtUtc"/>.
 /// </summary>
-public record UserPlanChangedIntegrationEvent(string UserId, string Plan, DateTimeOffset ChangedAtUtc) : IntegrationEvent;
+public record UserPlanChangedIntegrationEvent(string UserId, string Plan, DateTimeOffset ChangedAtUtc) : IntegrationEvent, IAboutMember;

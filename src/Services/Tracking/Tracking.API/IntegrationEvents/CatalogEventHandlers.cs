@@ -99,6 +99,8 @@ public sealed class UserDeletedHandler(TrackingContext db) : IIntegrationEventHa
 {
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
+        // First: from here on an event about them that arrives late is skipped, not applied.
+        await db.MarkErasedAsync(e.UserId, ct);
         await db.WatchedEpisodes.Where(w => w.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Follows.Where(f => f.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Lists.Where(l => l.UserId == e.UserId).ExecuteDeleteAsync(ct);
