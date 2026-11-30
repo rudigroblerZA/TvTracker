@@ -146,6 +146,9 @@ public sealed class LateEventTests(PostgresServer server)
         signal = await SignalAsync(options, At(new EpisodeWatchedIntegrationEvent(user, show, [watched]), 2),
             At(new EpisodeUnwatchedIntegrationEvent(user, show, Guid.NewGuid()), 3));
         Assert.Equal(3, signal.EpisodesWatched);
+        // An unwatch of the new one sent before it was watched, arriving late, takes nothing off: its row is newer.
+        signal = await SignalAsync(options, At(new EpisodeUnwatchedIntegrationEvent(user, show, watched), 1));
+        Assert.Equal(3, signal.EpisodesWatched);
         signal = await SignalAsync(options, At(new EpisodeUnwatchedIntegrationEvent(user, show, watched), 4));
         Assert.Equal(2, signal.EpisodesWatched);
     }

@@ -195,6 +195,11 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
         {
             return removed;
         }
+        // The episode still has its row: it was watched again after this unwatch was sent, and nothing comes off.
+        if (await db.Watches.AnyAsync(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId, ct))
+        {
+            return 0;
+        }
         var rows = await db.Watches.CountAsync(w => w.UserId == e.UserId && w.ShowId == e.ShowId, ct);
         return signal.EpisodesWatched > rows ? 1 : 0;
     }
