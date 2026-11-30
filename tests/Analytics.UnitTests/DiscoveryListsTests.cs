@@ -38,16 +38,16 @@ public class DiscoveryListsTests
     }
 
     [Fact]
-    public void A_hidden_gem_is_rated_7_5_or_more_and_less_popular_than_the_top_40_percent_best_rated_then_least_popular_first()
+    public void A_hidden_gem_is_rated_7_5_or_more_and_outside_the_most_popular_40_percent_best_rated_then_least_popular_first()
     {
-        // Ten shows: the cutoff is the fifth most popular one's popularity (6), and a gem is under it.
+        // Ten shows: the four most popular are the top 40%, and a gem is less popular than the last of them (7).
         List<DiscoveryCandidate> candidates =
         [
             Candidate(Titled("Famous 10", 9.0, 10)),
             Candidate(Titled("Famous 9", 9.0, 9)),
             Candidate(Titled("Famous 8", 9.0, 8)),
             Candidate(Titled("Famous 7", 9.0, 7)),
-            Candidate(Titled("At the cutoff", 9.0, 6)),
+            Candidate(Titled("First outside the top", 9.0, 6)),
             Candidate(Titled("Just under the cutoff", 8.0, 5)),
             Candidate(Titled("Quieter and as good", 8.0, 4)),
             Candidate(Titled("Rated 7.5", 7.5, 3)),
@@ -57,10 +57,10 @@ public class DiscoveryListsTests
 
         var gems = Of(DiscoveryLists.Ranked(candidates), DiscoveryLists.HiddenGems);
 
-        Assert.Equal(["Best and quietest", "Quieter and as good", "Just under the cutoff", "Rated 7.5"], gems.Select(e => e.ShowTitle));
-        Assert.Equal([0, 1, 2, 3], gems.Select(e => e.Rank));
+        Assert.Equal(["Best and quietest", "First outside the top", "Quieter and as good", "Just under the cutoff", "Rated 7.5"], gems.Select(e => e.ShowTitle));
+        Assert.Equal([0, 1, 2, 3, 4], gems.Select(e => e.Rank));
         // The value is the show's rating, and no episode is named.
-        Assert.Equal([9.0, 8.0, 8.0, 7.5], gems.Select(e => e.Value));
+        Assert.Equal([9.0, 9.0, 8.0, 8.0, 7.5], gems.Select(e => e.Value));
         Assert.All(gems, e => Assert.Null(e.EpisodeId));
     }
 
@@ -80,6 +80,22 @@ public class DiscoveryListsTests
     }
 
     [Fact]
+    public void A_catalog_too_small_to_have_a_most_popular_share_has_gems_too()
+    {
+        // 40% of two shows is less than one show: neither is "too popular".
+        List<DiscoveryCandidate> candidates = [Candidate(Titled("One", 8.0, 10)), Candidate(Titled("Two", 8.0, 5))];
+
+        Assert.Equal(["Two", "One"], Titles(DiscoveryLists.Ranked(candidates), DiscoveryLists.HiddenGems));
+        Assert.Equal(double.PositiveInfinity, DiscoveryLists.PopularCutoff([10, 5]));
+        Assert.Equal(7, DiscoveryLists.PopularCutoff([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]));
+    }
+
+    [Fact]
+    public void A_lift_of_exactly_the_minimum_counts_as_worth_the_wait_whatever_floating_point_makes_of_it() =>
+        // 8.1 - 7.7 is 0.39999999999999947 in floating point.
+        Assert.True(InsightMath.Reaches(8.1 - 7.7, DiscoveryLists.WorthTheWaitMinLift));
+
+    [Fact]
     public void The_popular_cutoff_is_the_whole_catalogs_in_a_genres_list_too()
     {
         List<DiscoveryCandidate> candidates =
@@ -93,8 +109,9 @@ public class DiscoveryListsTests
 
         var entries = DiscoveryLists.Ranked(candidates);
 
-        // The cutoff is 8 (the third of five): no drama is under it, and both comedies are, though one leads its genre.
-        Assert.Empty(Titles(entries, DiscoveryLists.HiddenGems, "Drama"));
+        // The two most popular of the five are the top 40%: the third drama is outside it, and so are both comedies,
+        // though one leads its genre.
+        Assert.Equal(["Drama 8"], Titles(entries, DiscoveryLists.HiddenGems, "Drama"));
         Assert.Equal(["A quiet comedy", "The most popular comedy"], Titles(entries, DiscoveryLists.HiddenGems, "Comedy"));
     }
 
@@ -119,9 +136,9 @@ public class DiscoveryListsTests
         var steady = Of(entries, DiscoveryLists.MostConsistent);
         Assert.Equal(["Steadier", "As steady and better rated", "Steady"], steady.Select(e => e.ShowTitle));
         Assert.Equal([0.1, 0.2, 0.2], steady.Select(e => e.Value));
-        // Most spread first; two with the same spread stay in the order the shows came in.
+        // Most spread first; the better rated of two with the same spread, so the order is the same every run.
         var rollercoasters = Of(entries, DiscoveryLists.Rollercoasters);
-        Assert.Equal(["Rated 7.0", "Steady", "As steady and better rated", "Steadier", "Rated 7.4"], rollercoasters.Select(e => e.ShowTitle));
+        Assert.Equal(["Rated 7.0", "As steady and better rated", "Steady", "Steadier", "Rated 7.4"], rollercoasters.Select(e => e.ShowTitle));
         Assert.Equal([0.9, 0.2, 0.2, 0.1, 0.05], rollercoasters.Select(e => e.Value));
     }
 

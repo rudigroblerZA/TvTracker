@@ -41,6 +41,25 @@ public static partial class DiscoveryLists
     public const double HiddenGemPopularShare = 0.4;
 
     /// <summary>
+    /// The popularity a hidden gem must be under: that of the least popular show among the catalog's most popular
+    /// <see cref="HiddenGemPopularShare"/>. With too few shows for that share to be even one, there is no such show
+    /// and nothing is too popular (a catalog of two has gems too).
+    /// </summary>
+    public static double PopularCutoff(IEnumerable<double> popularities)
+    {
+        var byPopularity = popularities.OrderDescending().ToList();
+        var popular = (int)(byPopularity.Count * HiddenGemPopularShare);
+        return popular == 0 ? double.PositiveInfinity : byPopularity[popular - 1];
+    }
+
+    /// <summary>
+    /// What "a great ending" means wherever shows are named for one (the discovery list, a network's card): it sticks
+    /// the landing, with a strong finale and a final season that holds up. A strong finale after a weak last season
+    /// isn't one.
+    /// </summary>
+    public static bool IsGreatEnding(Landing? landing) => landing is { Verdict: LandingVerdicts.Sticks };
+
+    /// <summary>
     /// The consistency lists only rank shows rated at least this, so dull-but-steady shows don't top them.
     /// </summary>
     public const double MostConsistentMinRating = 7.5;
@@ -97,8 +116,7 @@ public static partial class DiscoveryLists
         var genres = new[] { "" }.Concat(candidates.SelectMany(c => c.Show.Genres).Distinct());
         var entries = new List<DiscoveryEntry>();
 
-        var byPopularity = candidates.Select(c => c.Show.Popularity).OrderDescending().ToList();
-        var popularCutoff = byPopularity.Count == 0 ? 0 : byPopularity[(int)(byPopularity.Count * HiddenGemPopularShare)];
+        var popularCutoff = PopularCutoff(candidates.Select(c => c.Show.Popularity));
 
         foreach (var genre in genres)
         {
@@ -120,6 +138,9 @@ public static partial class DiscoveryLists
             Add(Rollercoasters, genre, inGenre
                 .Where(c => c.WellRated && c.Consistency is not null && c.Show.ExternalRating >= RollercoasterMinRating)
                 .OrderByDescending(c => c.Consistency!.Spread)
+                // Equal spreads are common (they're rounded): without these the order changed from run to run.
+                .ThenByDescending(c => c.Show.ExternalRating)
+                .ThenBy(c => c.Show.ShowId)
                 .Select(c => Entry(c.Show, c.Consistency!.Spread)));
 
             Add(BestFinales, genre, inGenre
@@ -153,7 +174,7 @@ public static partial class DiscoveryLists
             // Value: how much better it rates from the turn; the episode is where it gets good. Most popular first:
             // ordered by the lift instead, thinly rated old shows with a few 9.5s led the list.
             Add(WorthTheWait, genre, inGenre
-                .Where(c => c.Turn is { } turn && turn.After - turn.Before >= WorthTheWaitMinLift && c.Show.ExternalRating >= WorthTheWaitMinRating)
+                .Where(c => c.Turn is { } turn && InsightMath.Reaches(turn.After - turn.Before, WorthTheWaitMinLift) && c.Show.ExternalRating >= WorthTheWaitMinRating)
                 .OrderByDescending(c => c.Show.Popularity)
                 .Select(c => Entry(c.Show, Math.Round(c.Turn!.After - c.Turn.Before, 2)) with
                 {
@@ -165,7 +186,7 @@ public static partial class DiscoveryLists
 
             // Value: the finale's rating. No episode: naming the finale would spoil it.
             Add(GreatEndings, genre, inGenre
-                .Where(c => c.Landing is { Verdict: LandingVerdicts.Sticks } && c.Show.ExternalRating >= GreatEndingsMinRating)
+                .Where(c => IsGreatEnding(c.Landing) && c.Show.ExternalRating >= GreatEndingsMinRating)
                 .OrderByDescending(c => c.Show.Popularity)
                 .ThenByDescending(c => c.Landing!.FinaleRating)
                 .Select(c => Entry(c.Show, c.Landing!.FinaleRating)));

@@ -168,9 +168,9 @@ public class NetworkReportsTests
         Assert.Equal(0.14, report.DropsAtOnce);
         // Its three best rated, the more popular of two rated alike first.
         Assert.Equal([("Running", 9.0), ("Sticks", 9.0), ("Let down", 8.6)], report.Best.Select(s => (s.Title, s.Rating)));
-        // Sticks the landing or ends on a great finale, best finale first, with the finale's rating.
-        Assert.Equal([("Great finale", 9.8), ("Sticks", 9.5)], report.GreatEndings.Select(s => (s.Title, s.Rating)));
-        Assert.Equal(facts[2].Show.ShowId, report.GreatEndings[0].ShowId);
+        // Named as great endings: the ones that stick the landing, as the discovery list has it, with the finale's
+        // rating. A great finale after a weak last season counts above (2 end strongly) but isn't named here.
+        Assert.Equal([("Sticks", 9.5)], report.GreatEndings.Select(s => (s.Title, s.Rating)));
     }
 
     [Fact]

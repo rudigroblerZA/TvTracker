@@ -60,7 +60,7 @@
                         <dl class="report">
                             @if (n.Endings is { } e)
                             {
-                                <dt>Sticks the landing</dt>
+                                <dt>Ends strongly</dt>
                                 <dd class="@Tone(EndsWell(n), EndsWell(cards.Baseline))">@Format.Percent(EndsWell(n)!.Value)<span class="muted small">@($" of {e.Judged} endings{Versus(EndsWell(cards.Baseline))}")</span></dd>
                                 @if (e.Fizzles > 0)
                                 {

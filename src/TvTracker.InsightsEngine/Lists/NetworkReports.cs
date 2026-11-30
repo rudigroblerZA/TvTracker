@@ -96,7 +96,8 @@ public static partial class NetworkReports
                 .Select(f => new NetworkShow(f.Show.ShowId, f.Show.Title, f.Show.PosterUrl, f.Show.ExternalRating))
                 .ToList(),
             name == Catalog ? [] : facts
-                .Where(f => f.Landing?.Verdict is LandingVerdicts.Sticks or LandingVerdicts.GreatFinale)
+                // The same shows the discovery list calls great endings; the count above is wider (any strong finale).
+                .Where(f => DiscoveryLists.IsGreatEnding(f.Landing))
                 .OrderByDescending(f => f.Landing!.FinaleRating)
                 .Take(MaxShows)
                 .Select(f => new NetworkShow(f.Show.ShowId, f.Show.Title, f.Show.PosterUrl, f.Landing!.FinaleRating))
