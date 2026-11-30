@@ -75,7 +75,7 @@ Settings in capitals live in the deployment directory's `.env` (`~/tvtracker/.en
 ## 7. Feature flags
 
 Flags come from `Flags/flagd.json` on each deploy; an admin's changes on the flags page are kept in
-`~/tvtracker/flags/overrides.json`. 47 of 74 are on by default. Decide these before opening:
+`~/tvtracker/flags/overrides.json`. 48 of 74 are on by default. Decide these before opening:
 
 | | Flag | Why it needs a decision |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ Flags come from `Flags/flagd.json` on each deploy; an admin's changes on the fla
 | Before members | `research` (on) | Its chat model (`ai/qwen3:0.6B-Q4_K_M`) was never pulled on the VM, so drafting fails. Pull the model, add the pull to `deploy.sh`, or turn the flag off |
 | Before members | `affiliates` (on) | No programme is configured in a deployment, so links are plain. Harmless, but turn it off if you want no click counting yet |
 | Before members | `weekly-digest` (on) | Sends nothing until email is configured (section 9) |
-| Optional | `taste-match` (off) | Built and merged; off until you decide to launch it |
+| Optional | `taste-match` (on) | On by default since 30 November; it is in My shows, Match. Turn it off to hold it back |
 | Optional | `plans`, `family-plan` (on) | Turn off to run with everything free |
 
 ## 8. Payments (before charging)

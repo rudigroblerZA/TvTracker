@@ -400,8 +400,8 @@
     "taste-match": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": { "description": "Taste Match: a member sends a friend a link, the friend picks a few shows (no account needed), and both see how well their TV tastes match (/match)." }
+      "defaultVariant": "on",
+      "metadata": { "description": "Taste Match: a member sends a friend a link, the friend picks a few shows (no account needed), and both see how well their TV tastes match (My shows, Match)." }
     },
     "mixtape": {
       "state": "ENABLED",

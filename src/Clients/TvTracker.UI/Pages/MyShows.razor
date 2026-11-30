@@ -2,20 +2,23 @@
 @inject NotificationsClient Notifications
 @inject UserSession Session
 
-<PageTitle>@(Current switch { Calendar => "Calendar · ", Feed => "Feed · ", Inbox => "Inbox · ", _ => "" })My shows · @Brand.AppName</PageTitle>
+<PageTitle>@(Current switch { Calendar => "Calendar · ", Feed => "Feed · ", Match => "Taste Match · ", Inbox => "Inbox · ", _ => "" })My shows · @Brand.AppName</PageTitle>
 
 <h1>My shows</h1>
 
 <AuthorizeView>
     <Authorized>
-        @* Four views of the shows you follow: the shows themselves, when their episodes air, what the people you
-           follow did with theirs, and what you've been told about them. The address holds which, so each can be
+        @* Five views of the shows you follow: the shows themselves, when their episodes air, what the people you
+           follow did with theirs, how your taste in them matches a friend's, and what you've been told about them. The address holds which, so each can be
            linked to and bookmarked. Each view loads its own data when it is shown. *@
         <div class="segmented" role="group" aria-label="View">
             <a class="btn @Quiet(Shows)" href="shows" aria-current="@Page(Shows)">Shows</a>
             <a class="btn @Quiet(Calendar)" href="@CalendarHref" aria-current="@Page(Calendar)">Calendar</a>
             <Feature Flag="@FeatureFlags.Social">
                 <a class="btn @Quiet(Feed)" href="@FeedHref" aria-current="@Page(Feed)">Feed</a>
+            </Feature>
+            <Feature Flag="@FeatureFlags.TasteMatch">
+                <a class="btn @Quiet(Match)" href="@MatchHref" aria-current="@Page(Match)">Match</a>
             </Feature>
             <a class="btn @Quiet(Inbox)" href="@InboxHref" aria-current="@Page(Inbox)">
                 <span>Inbox</span>
@@ -34,6 +37,9 @@
             case Feed:
                 <Feature Flag="@FeatureFlags.Social"><FeedView /></Feature>
                 break;
+            case Match:
+                <Feature Flag="@FeatureFlags.TasteMatch"><MatchStartView /></Feature>
+                break;
             case Inbox:
                 <InboxView UnreadChanged="count => unread = count" />
                 break;
@@ -47,6 +53,7 @@
         {
             Calendar => "Sign in to see when your shows air, in your timezone.",
             Feed => "Sign in to follow people and see what they watch.",
+            Match => "Sign in to start a taste match. Opening a friend's link needs no account.",
             Inbox => "Sign in to see your notifications.",
             _ => "Sign in to see the shows you follow."
         })" />
@@ -54,7 +61,7 @@
 </AuthorizeView>
 
 @code {
-    private const string Shows = "shows", Calendar = "calendar", Feed = "feed", Inbox = "inbox";
+    private const string Shows = "shows", Calendar = "calendar", Feed = "feed", Match = "match", Inbox = "inbox";
 
     /// <summary>
     /// Where the calendar view is, for links to it.
@@ -67,6 +74,11 @@
     public const string FeedHref = "shows?view=feed";
 
     /// <summary>
+    /// Where the Taste Match view is, for links to it.
+    /// </summary>
+    public const string MatchHref = "shows?view=match";
+
+    /// <summary>
     /// Where the inbox view is, for links to it.
     /// </summary>
     public const string InboxHref = "shows?view=inbox";
@@ -76,7 +88,7 @@
     // Shown on the Inbox button, since the inbox is no longer in the menu. The inbox view keeps it current.
     private int unread;
 
-    private string Current => View?.ToLowerInvariant() switch { Calendar => Calendar, Feed => Feed, Inbox => Inbox, _ => Shows };
+    private string Current => View?.ToLowerInvariant() switch { Calendar => Calendar, Feed => Feed, Match => Match, Inbox => Inbox, _ => Shows };
 
     private string Quiet(string view) => Current == view ? "" : "btn-quiet";
 

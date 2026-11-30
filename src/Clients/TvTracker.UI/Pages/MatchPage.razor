@@ -19,7 +19,7 @@ else if (match is null)
 {
     <h1>Taste Match</h1>
     <p>This match is no longer open: the link has expired or the match was deleted.</p>
-    <p><a class="btn" href="match">Start one of your own</a></p>
+    <p><a class="btn" href="@MyShows.MatchHref">Start one of your own</a></p>
 }
 else if (match.Result is { } result)
 {
@@ -61,7 +61,7 @@ else if (match.Result is { } result)
 
     <div class="actions">
         <button class="btn" type="button" @onclick="ShareAsync">@(copied ? "Copied" : "Share this match")</button>
-        <a class="btn btn-quiet" href="match">Match with someone else</a>
+        <a class="btn btn-quiet" href="@MyShows.MatchHref">Match with someone else</a>
         @if (match.OtherUserId is { } other)
         {
             <Feature Flag="@FeatureFlags.TonightTogether">
@@ -174,7 +174,7 @@ else
     private bool kept;
 
     // Back to this match after signing in or up, with the key that lets a guest keep it.
-    private string AfterSignIn => guestKey is null ? "/match" : $"/match/{Token}?key={Uri.EscapeDataString(guestKey)}";
+    private string AfterSignIn => guestKey is null ? "/" + MyShows.MatchHref : $"/match/{Token}?key={Uri.EscapeDataString(guestKey)}";
 
     // A guest back from making an account, with the key they were given: they may keep the match, if they say so.
     private bool CanKeep => claimed is null && !kept && match is { Result: not null, You: null } && Session.IsSignedIn && !string.IsNullOrEmpty(Key);
@@ -249,7 +249,7 @@ else
     private Task DeleteAsync() => RunAsync(async () =>
     {
         await Analytics.DeleteMatchAsync(Token, guestKey);
-        Navigation.NavigateTo(Session.IsSignedIn ? "match" : "");
+        Navigation.NavigateTo(Session.IsSignedIn ? MyShows.MatchHref : "");
     });
 
     private async Task ShareAsync() =>

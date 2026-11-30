@@ -1,6 +1,7 @@
 # Taste Match: spec
 
-Status: built, behind the `taste-match` flag, which is off. Section 15 says what exists, where it differs from the
+Status: built, behind the `taste-match` flag, which is on by default since 30 November 2026; it starts from the
+Match view of My shows (`shows?view=match`; `/match` sends you there). Section 15 says what exists, where it differs from the
 spec above, and the three things left out on purpose. Section 6.1's numbers were superseded by what the code does,
 described there.
 
@@ -189,7 +190,7 @@ a put-down. The copy is a list in the engine, reviewed as copy.
 | Analytics calling Catalog | A typed client with a service token, as Catalog.API calls the sync worker | The page must not be handed either side's list to pass along. |
 | Pages | `TvTracker.UI`: `/match` (start), `/match/{token}` (friend's flow and result) | Shared by web and the mobile app. |
 | Card images | Rendered on the server from the stored result | One renderer for both sizes and the link preview. |
-| Flag | `taste-match`, off by default until launch; free | It is the acquisition loop; a plan gate would defeat it. |
+| Flag | `taste-match`, on by default (off until 30 November 2026); free | It is the acquisition loop; a plan gate would defeat it. |
 
 Stored per match: token, state, inviter id, friend id (null for a guest), guest name and picks (guest only), each
 side's removed-from-naming show ids, the result as a document, created / done / expires. The sides themselves are not

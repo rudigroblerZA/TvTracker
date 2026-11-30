@@ -116,7 +116,7 @@ public static class FeatureFlags
     /// </summary>
     public static readonly IReadOnlySet<string> OnByDefault = new HashSet<string>(
     [
-        HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, ListLinks,
+        HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, ListLinks, TasteMatch,
         Plans, Payments, FamilyPlan, Affiliates,
         AwardsShelf, BacklogTriage, Blend, CallIt, Endings, EpisodeGrid, GetsGood, HolidayEpisodes, Nanogenres, Research, ShowDna, Streaks, WeeklyDigest, WorthIt,
         CharacterVoting,

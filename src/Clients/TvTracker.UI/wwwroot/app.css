@@ -860,38 +860,54 @@ a.chip { text-decoration: none; }
    auto-fit, so with one hidden (a flag off, or signed out) the rest fill the row. */
 .feature-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 4px 0 28px; }
 .feature-cards:not(:has(*)) { display: none; }
-/* The drawing has its own row above the words, so a long name or a plan tag wraps under it, never across it. */
-.feature-card { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 168px;
-    padding: 18px; overflow: hidden; color: inherit; text-decoration: none; border-radius: var(--radius); box-shadow: var(--shadow-sm);
-    border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--border));
-    background: linear-gradient(140deg, color-mix(in srgb, var(--tone) 16%, var(--surface)), var(--surface) 72%);
-    transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease), border-color 0.18s var(--ease); }
-.feature-card:hover, .feature-card:focus-visible { text-decoration: none; transform: translateY(-3px); box-shadow: var(--shadow-md);
-    border-color: color-mix(in srgb, var(--tone) 60%, var(--border)); }
-.feature-card-art { align-self: flex-end; width: 112px; margin: -4px -4px 0 0; color: var(--tone); transition: transform 0.3s var(--ease); }
+/* The words sit top left; the drawing is large and bleeds off the bottom right corner, in a glow of the card's colour;
+   an arrow at the bottom left says the whole card is a link. The words keep clear of the drawing (max-width), so a long
+   name or a plan tag wraps beside it, never across it. */
+.feature-card { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 176px;
+    padding: 20px 20px 18px; overflow: hidden; color: inherit; text-decoration: none; border-radius: 20px;
+    border: 1px solid color-mix(in srgb, var(--tone) 34%, var(--border));
+    background:
+        radial-gradient(130% 120% at 100% 100%, color-mix(in srgb, var(--tone) 34%, transparent), transparent 62%),
+        linear-gradient(180deg, color-mix(in srgb, var(--tone) 9%, var(--surface)), var(--surface));
+    box-shadow: var(--shadow-sm), inset 0 1px 0 color-mix(in srgb, var(--tone) 22%, transparent);
+    transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s var(--ease); }
+.feature-card:hover, .feature-card:focus-visible { text-decoration: none; transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--tone) 70%, var(--border));
+    box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--tone) 45%, transparent), var(--shadow-md); }
+.feature-card-art { position: absolute; z-index: -1; right: -14px; bottom: -16px; width: 176px; color: var(--tone); opacity: 0.9;
+    transform-origin: 100% 100%; transition: transform 0.35s var(--ease); }
 .feature-card-art svg { display: block; width: 100%; height: auto; }
-.feature-card:hover .feature-card-art, .feature-card:focus-visible .feature-card-art { transform: scale(1.06) rotate(-2deg); }
-.feature-card-text { display: flex; flex-direction: column; gap: 4px; max-width: 34ch; }
-.feature-card-text strong { font-size: 1.25rem; letter-spacing: -0.01em; color: var(--tone); }
-.feature-card-text .muted { font-size: 0.92rem; line-height: 1.4; }
-.feature-card-locked .feature-card-art { opacity: 0.45; }
+.feature-card:hover .feature-card-art, .feature-card:focus-visible .feature-card-art { transform: scale(1.08) rotate(-3deg); }
+.feature-card-text { display: flex; flex-direction: column; gap: 6px; max-width: min(34ch, calc(100% - 44px)); }
+.feature-card-text strong { font-size: 1.45rem; line-height: 1.15; letter-spacing: -0.02em; color: var(--tone); }
+.feature-card-text .muted { font-size: 0.92rem; line-height: 1.4; color: color-mix(in srgb, var(--text) 72%, transparent); }
+.feature-card::after { content: "→"; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; font-size: 1.05rem; line-height: 1;
+    color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+    transition: transform 0.2s var(--ease), background-color 0.2s var(--ease), color 0.2s var(--ease); }
+.feature-card:hover::after, .feature-card:focus-visible::after { transform: translateX(4px); background: var(--tone); color: var(--surface); }
+.feature-card-locked .feature-card-art { opacity: 0.35; }
+.feature-card-locked::after { content: "🔒"; font-size: 0.85rem; }
 /* The rest of a hub page's tools, under its own content. */
 .more-tools { margin-top: 32px; padding-top: 8px; border-top: 1px solid var(--border); }
 .more-tools:not(:has(.tool-link)) { display: none; }
 .more-tools h2 { font-size: 1.05rem; }
 /* Neither kind of card moves for someone who has asked for less motion. */
 @media (prefers-reduced-motion: reduce) {
-    .tool-link, .feature-card, .feature-card-art { transition: none; }
+    .tool-link, .feature-card, .feature-card-art, .feature-card::after { transition: none; }
     .tool-link:hover, .tool-link:focus-visible, .feature-card:hover, .feature-card:focus-visible,
-    .feature-card:hover .feature-card-art, .feature-card:focus-visible .feature-card-art { transform: none; }
+    .feature-card:hover .feature-card-art, .feature-card:focus-visible .feature-card-art,
+    .feature-card:hover::after, .feature-card:focus-visible::after { transform: none; }
 }
-/* On a phone, three short rows: the name and a line about it, the drawing small at the side. */
+/* On a phone, three short rows: the name and a line about it, the drawing small at the side, no arrow. */
 @media (max-width: 520px) {
     .feature-cards { grid-template-columns: 1fr; gap: 8px; margin-bottom: 18px; }
-    .feature-card { min-height: 0; padding: 12px 84px 12px 14px; }
-    .feature-card-art { position: absolute; top: 50%; right: 12px; width: 60px; margin: 0; translate: 0 -50%; }
-    .feature-card-text strong { font-size: 1.05rem; }
+    .feature-card { min-height: 0; padding: 14px 92px 14px 16px; border-radius: 16px; }
+    .feature-card::after { display: none; }
+    .feature-card-art { top: 50%; right: 10px; bottom: auto; width: 72px; translate: 0 -50%; }
+    .feature-card-text { max-width: none; gap: 3px; }
+    .feature-card-text strong { font-size: 1.1rem; }
     .feature-card-text .muted { font-size: 0.85rem; }
+}
 }
 /* A tool, or a flag, that is part of a paid plan */
 .plan-tag { color: var(--accent-text); background: linear-gradient(135deg, var(--accent-fill), var(--accent-2)); font-weight: 650; }
