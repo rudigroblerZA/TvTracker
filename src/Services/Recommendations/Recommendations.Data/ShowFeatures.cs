@@ -22,4 +22,9 @@ public class ShowFeatures
 
     public double Popularity { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
+
+    /// <summary>
+    /// When the catalog sent the newest show event applied here: an older one that arrives late is left out.
+    /// </summary>
+    public DateTime AsOfUtc { get; set; }
 }

@@ -75,13 +75,13 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
 {
     // Registering says nothing about a picture: one set since (events arrive in any order) is kept.
     public Task HandleAsync(UserRegisteredIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e.UserId, e.DisplayName, kept => kept, ct), ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e, e.UserId, e.DisplayName, kept => kept, ct), ct);
 
     public Task HandleAsync(UserProfileUpdatedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e, e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
 
     public Task HandleAsync(UserProfileSnapshotIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e, e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
 
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
@@ -98,19 +98,26 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
     }
 
     /// <summary>
-    /// Names and pictures arrive in any order (a snapshot can follow an update), and the latest content wins either
-    /// way. <paramref name="avatar"/> gives the picture from the one already kept (null for someone new), so an event
+    /// Names and pictures arrive in any order (a snapshot can follow an update): the one Identity sent last wins, and
+    /// an older one that arrives after it is left out. <paramref name="avatar"/> gives the picture from the one already kept (null for someone new), so an event
     /// that says nothing about pictures can leave it as it is.
     /// </summary>
-    private async Task SetProfileAsync(string userId, string displayName, Func<string?, string?> avatar, CancellationToken ct)
+    private async Task SetProfileAsync(IntegrationEvent e, string userId, string displayName, Func<string?, string?> avatar, CancellationToken ct)
     {
+        var at = e.CreatedAt.UtcDateTime;
         var profile = await db.Profiles.FindAsync([userId], ct);
         var picture = avatar(profile?.Avatar);
         if (profile is null)
         {
-            db.Profiles.Add(new Profile { UserId = userId, DisplayName = displayName, Avatar = picture, UpdatedAtUtc = time.GetUtcNow().UtcDateTime });
+            db.Profiles.Add(new Profile { UserId = userId, DisplayName = displayName, Avatar = picture, AsOfUtc = at, UpdatedAtUtc = time.GetUtcNow().UtcDateTime });
+            return;
         }
-        else if (profile.DisplayName != displayName || profile.Avatar != picture)
+        if (profile.AsOfUtc > at)
+        {
+            return;
+        }
+        profile.AsOfUtc = at;
+        if (profile.DisplayName != displayName || profile.Avatar != picture)
         {
             profile.DisplayName = displayName;
             profile.Avatar = picture;
@@ -215,17 +222,24 @@ public sealed class ActivityEventHandlers(SocialContext db) :
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, ct, () =>
-            db.Activities.Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Followed).ExecuteDeleteAsync(ct));
+            // Not a follow made after the unfollow was sent (followed again).
+            db.Activities.Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Followed
+                && a.OccurredAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct));
 
     public Task HandleAsync(ShowRatedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, ct, async () =>
         {
-            var since = e.CreatedAt.UtcDateTime - RerateWindow;
-            if (await db.Activities.FirstOrDefaultAsync(
-                    a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Rated && a.OccurredAtUtc >= since, ct) is { } recent)
+            var at = e.CreatedAt.UtcDateTime;
+            var since = at - RerateWindow;
+            if (await db.Activities.Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Rated && a.OccurredAtUtc >= since)
+                    .OrderByDescending(a => a.OccurredAtUtc).FirstOrDefaultAsync(ct) is { } recent)
             {
-                recent.Stars = e.Stars;
-                recent.OccurredAtUtc = e.CreatedAt.UtcDateTime;
+                // An older rating that arrives after a newer one changes nothing.
+                if (recent.OccurredAtUtc <= at)
+                {
+                    recent.Stars = e.Stars;
+                    recent.OccurredAtUtc = at;
+                }
                 return;
             }
             Add(e.UserId, ActivityKinds.Rated, e.ShowId, e.CreatedAt, e.Stars);
@@ -233,7 +247,9 @@ public sealed class ActivityEventHandlers(SocialContext db) :
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, ct, () =>
-            db.Activities.Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Rated).ExecuteDeleteAsync(ct));
+            // Not a rating made after the removal was sent.
+            db.Activities.Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Rated
+                && a.OccurredAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct));
 
     private void Add(string userId, string kind, Guid showId, DateTimeOffset at, int? stars = null) =>
         db.Activities.Add(new Activity { Id = Guid.CreateVersion7(), UserId = userId, Kind = kind, ShowId = showId, Stars = stars, OccurredAtUtc = at.UtcDateTime });
@@ -278,29 +294,47 @@ public sealed class UserStateHandlers(SocialContext db) :
 
     public Task HandleAsync(EpisodeUnwatchedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), () =>
-            db.Watches.Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId).ExecuteDeleteAsync(ct), ct);
+            // Not a mark made after the unmarking was sent (watched again).
+            db.Watches.Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId && w.RecordedAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct), ct);
 
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
         {
-            var show = await ShowAsync(e.UserId, e.ShowId, ct);
-            show.Followed = true;
-            show.FollowedAtUtc ??= e.CreatedAt.UtcDateTime;
+            var (show, at) = (await ShowAsync(e.UserId, e.ShowId, ct), e.CreatedAt.UtcDateTime);
+            if (show.FollowAsOfUtc <= at)
+            {
+                show.Followed = true;
+                show.FollowedAtUtc ??= at;
+                show.FollowAsOfUtc = at;
+            }
         }, ct);
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
         {
-            var show = await ShowAsync(e.UserId, e.ShowId, ct);
-            show.Followed = false;
-            show.FollowedAtUtc = null;
+            var (show, at) = (await ShowAsync(e.UserId, e.ShowId, ct), e.CreatedAt.UtcDateTime);
+            if (show.FollowAsOfUtc <= at)
+            {
+                show.Followed = false;
+                show.FollowedAtUtc = null;
+                show.FollowAsOfUtc = at;
+            }
         }, ct);
 
     public Task HandleAsync(ShowRatedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () => { (await ShowAsync(e.UserId, e.ShowId, ct)).Stars = e.Stars; }, ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () => Rate(await ShowAsync(e.UserId, e.ShowId, ct), e.Stars, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () => { (await ShowAsync(e.UserId, e.ShowId, ct)).Stars = null; }, ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () => Rate(await ShowAsync(e.UserId, e.ShowId, ct), null, e.CreatedAt.UtcDateTime), ct);
+
+    // The rating Ratings sent last stands: an older rating, or an older removal, that arrives after it is left out.
+    private static void Rate(UserShow show, int? stars, DateTime at)
+    {
+        if (show.StarsAsOfUtc <= at)
+        {
+            (show.Stars, show.StarsAsOfUtc) = (stars, at);
+        }
+    }
 
     public Task HandleAsync(TrackingSnapshotIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
@@ -329,26 +363,34 @@ public sealed class UserStateHandlers(SocialContext db) :
                 {
                     db.UserShows.Add(show = new UserShow { UserId = e.UserId, ShowId = follow.ShowId });
                 }
+                else if (show.FollowAsOfUtc > takenAt)
+                {
+                    // Unfollowed after the snapshot was taken.
+                    continue;
+                }
                 show.Followed = true;
                 show.FollowedAtUtc ??= follow.FollowedAtUtc.UtcDateTime;
+                show.FollowAsOfUtc = takenAt;
             }
             foreach (var (show, follow) in follows.Both)
             {
                 show.FollowedAtUtc ??= follow.FollowedAtUtc.UtcDateTime;
             }
-            foreach (var show in follows.Gone)
+            foreach (var show in follows.Gone.Where(s => s.FollowAsOfUtc <= takenAt))
             {
                 show.Followed = false;
                 show.FollowedAtUtc = null;
+                show.FollowAsOfUtc = takenAt;
             }
         }, ct);
 
     /// <summary>
-    /// Ratings carry no time here, so a rating changed after the snapshot can be undone until the next one.
+    /// A rating changed after the snapshot was taken keeps what it was changed to.
     /// </summary>
     public Task HandleAsync(RatingsSnapshotIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
         {
+            var takenAt = e.TakenAtUtc.UtcDateTime;
             var shows = await db.UserShows.Where(s => s.UserId == e.UserId).ToDictionaryAsync(s => s.ShowId, ct);
             var ratings = e.Shows.DistinctBy(r => r.ShowId).ToDictionary(r => r.ShowId, r => r.Stars);
             foreach (var (showId, stars) in ratings)
@@ -358,11 +400,14 @@ public sealed class UserStateHandlers(SocialContext db) :
                     db.UserShows.Add(show = new UserShow { UserId = e.UserId, ShowId = showId });
                     shows[showId] = show;
                 }
-                show.Stars = stars;
+                if (show.Stars != stars)
+                {
+                    Rate(show, stars, takenAt);
+                }
             }
             foreach (var show in shows.Values.Where(s => s.Stars is not null && !ratings.ContainsKey(s.ShowId)))
             {
-                show.Stars = null;
+                Rate(show, null, takenAt);
             }
         }, ct);
 

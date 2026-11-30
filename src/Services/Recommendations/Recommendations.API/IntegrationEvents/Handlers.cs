@@ -112,7 +112,13 @@ public sealed class ShowFeaturesHandler(RecommendationsContext db, TimeProvider 
                 show = new ShowFeatures { ShowId = showId, Title = title };
                 db.Shows.Add(show);
             }
+            else if (show.AsOfUtc > e.CreatedAt.UtcDateTime)
+            {
+                // A newer event about the show is already here: this one arrived late.
+                return;
+            }
 
+            show.AsOfUtc = e.CreatedAt.UtcDateTime;
             show.Title = title;
             show.PosterUrl = posterUrl;
             show.Status = status;
@@ -129,7 +135,7 @@ public sealed class ShowFeaturesHandler(RecommendationsContext db, TimeProvider 
 /// <summary>
 /// Updates a user's signals from follows, watches and ratings, and flags their list for a rebuild.
 /// </summary>
-public sealed class UserSignalHandler(RecommendationsContext db, RecommendationStore store, TimeProvider time) :
+public sealed class UserSignalHandler(RecommendationsContext db, RecommendationStore store) :
     IIntegrationEventHandler<ShowFollowedIntegrationEvent>,
     IIntegrationEventHandler<ShowUnfollowedIntegrationEvent>,
     IIntegrationEventHandler<EpisodeWatchedIntegrationEvent>,
@@ -138,10 +144,10 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
     IIntegrationEventHandler<ShowRatingRemovedIntegrationEvent>
 {
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => s.Followed = true, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Follow(s, true, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => s.Followed = false, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Follow(s, false, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(EpisodeWatchedIntegrationEvent e, CancellationToken ct) =>
         UpdateAsync(e, e.UserId, e.ShowId, s => s.EpisodesWatched += e.EpisodeIds.Count, ct);
@@ -150,10 +156,29 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
         UpdateAsync(e, e.UserId, e.ShowId, s => s.EpisodesWatched = Math.Max(0, s.EpisodesWatched - 1), ct);
 
     public Task HandleAsync(ShowRatedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => s.Rating = e.Stars, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Rate(s, e.Stars, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => s.Rating = null, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Rate(s, null, e.CreatedAt.UtcDateTime), ct);
+
+    // What the owning service sent last stands: an older follow, unfollow, rating or removal that arrives after it is
+    // left out. (Watched episodes are a count, which adding and taking away in any order leaves the same; a repeat is
+    // put right by the daily snapshot.)
+    private static void Follow(UserShowSignal signal, bool followed, DateTime at)
+    {
+        if (signal.FollowAsOfUtc <= at)
+        {
+            (signal.Followed, signal.FollowAsOfUtc) = (followed, at);
+        }
+    }
+
+    private static void Rate(UserShowSignal signal, int? stars, DateTime at)
+    {
+        if (signal.RatingAsOfUtc <= at)
+        {
+            (signal.Rating, signal.RatingAsOfUtc) = (stars, at);
+        }
+    }
 
     private async Task UpdateAsync(IntegrationEvent e, string userId, Guid showId, Action<UserShowSignal> apply, CancellationToken ct)
     {
@@ -167,7 +192,8 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
             }
 
             apply(signal);
-            signal.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;
+            // By the sender's clock, which is what a snapshot's time is compared with; never back in time.
+            signal.UpdatedAtUtc = SnapshotRepair.Recorded(signal.UpdatedAtUtc, e.CreatedAt);
 
             await store.MarkDirtyAsync(userId, ct);
         }, ct);
@@ -178,7 +204,7 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
 /// Repairs a user's signals from Tracking's and Ratings' daily snapshots (follows, episodes watched per show, ratings).
 /// A signal updated after the snapshot was taken is left alone.
 /// </summary>
-public sealed class SnapshotHandler(RecommendationsContext db, RecommendationStore store, TimeProvider time) :
+public sealed class SnapshotHandler(RecommendationsContext db, RecommendationStore store) :
     IIntegrationEventHandler<TrackingSnapshotIntegrationEvent>,
     IIntegrationEventHandler<RatingsSnapshotIntegrationEvent>
 {
@@ -188,7 +214,7 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
         var watched = e.Watches.DistinctBy(w => w.EpisodeId).GroupBy(w => w.ShowId).ToDictionary(g => g.Key, g => g.Count());
         return RepairAsync(e, e.UserId, e.TakenAtUtc, followed.Union(watched.Keys), signal =>
         {
-            signal.Followed = followed.Contains(signal.ShowId);
+            (signal.Followed, signal.FollowAsOfUtc) = (followed.Contains(signal.ShowId), e.TakenAtUtc.UtcDateTime);
             signal.EpisodesWatched = watched.GetValueOrDefault(signal.ShowId);
         }, ct);
     }
@@ -196,7 +222,7 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
     public Task HandleAsync(RatingsSnapshotIntegrationEvent e, CancellationToken ct)
     {
         var ratings = e.Shows.DistinctBy(r => r.ShowId).ToDictionary(r => r.ShowId, r => r.Stars);
-        return RepairAsync(e, e.UserId, e.TakenAtUtc, ratings.Keys, signal => signal.Rating = ratings.TryGetValue(signal.ShowId, out var stars) ? stars : null, ct);
+        return RepairAsync(e, e.UserId, e.TakenAtUtc, ratings.Keys, signal => (signal.Rating, signal.RatingAsOfUtc) = (ratings.TryGetValue(signal.ShowId, out var stars) ? stars : null, e.TakenAtUtc.UtcDateTime), ct);
     }
 
     /// <param name="shows">Shows the snapshot has something for; the user's other signals are repaired too.</param>
@@ -214,14 +240,13 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
             }
 
             var changed = false;
-            var now = time.GetUtcNow().UtcDateTime;
             foreach (var signal in signals.Values.Where(s => s.UpdatedAtUtc < takenAt.UtcDateTime))
             {
                 var before = (signal.Followed, signal.EpisodesWatched, signal.Rating);
                 apply(signal);
                 if (before != (signal.Followed, signal.EpisodesWatched, signal.Rating))
                 {
-                    signal.UpdatedAtUtc = now;
+                    signal.UpdatedAtUtc = takenAt.UtcDateTime;
                     changed = true;
                 }
             }

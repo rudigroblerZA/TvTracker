@@ -150,6 +150,7 @@ public sealed class CrossoverNotificationHandler(NotificationFanOut fanOut, Time
 public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPush push, TimeProvider time) :
     IIntegrationEventHandler<ShowFollowedIntegrationEvent>,
     IIntegrationEventHandler<ShowUnfollowedIntegrationEvent>,
+    IIntegrationEventHandler<TrackingSnapshotIntegrationEvent>,
     IIntegrationEventHandler<UserRegisteredIntegrationEvent>,
     IIntegrationEventHandler<UserProfileUpdatedIntegrationEvent>,
     IIntegrationEventHandler<UserDeletedIntegrationEvent>
@@ -158,14 +159,34 @@ public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPu
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
         {
-            if (await db.Followers.FindAsync([e.ShowId, e.UserId], ct) is null)
+            if (await db.Followers.FindAsync([e.ShowId, e.UserId], ct) is not { } follower)
             {
-                db.Followers.Add(new Follower { ShowId = e.ShowId, UserId = e.UserId });
+                db.Followers.Add(new Follower { ShowId = e.ShowId, UserId = e.UserId, FollowedAtUtc = e.CreatedAt.UtcDateTime });
+            }
+            else
+            {
+                // Followed again, and the unfollow between never got here: an unfollow older than this mustn't remove it.
+                follower.FollowedAtUtc = SnapshotRepair.Recorded(follower.FollowedAtUtc, e.CreatedAt);
             }
         }, ct);
 
+    // Not a follow made after the unfollow was sent (followed again). The same done twice, so it needs no inbox entry.
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
-        db.Followers.Where(f => f.ShowId == e.ShowId && f.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        db.Followers.Where(f => f.ShowId == e.ShowId && f.UserId == e.UserId && f.FollowedAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct);
+
+    /// <summary>
+    /// Repairs who follows what from Tracking's daily snapshot, as the other copies are (<see cref="SnapshotRepair"/>):
+    /// a follow whose event was lost is added, and one whose unfollow was lost is removed, so nobody goes on being told
+    /// about a show they left. A follow recorded after the snapshot was taken is kept.
+    /// </summary>
+    public Task HandleAsync(TrackingSnapshotIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
+        {
+            var follows = SnapshotRepair.Of(await db.Followers.Where(f => f.UserId == e.UserId).ToListAsync(ct), e.Follows,
+                f => f.ShowId, f => f.ShowId, f => f.FollowedAtUtc, e.TakenAtUtc);
+            db.Followers.AddRange(follows.Missing.Select(f => new Follower { ShowId = f.ShowId, UserId = e.UserId, FollowedAtUtc = e.TakenAtUtc.UtcDateTime }));
+            db.Followers.RemoveRange(follows.Gone);
+        }, ct);
 
     public Task HandleAsync(UserRegisteredIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
@@ -179,6 +200,12 @@ public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPu
         await db.HandleOnceAsync(e, nameof(UserProfileUpdatedIntegrationEvent), async () =>
         {
             var prefs = await GetOrCreatePreferencesAsync(e.UserId, ct);
+            // A newer change to the profile is already here: this one arrived late.
+            if (prefs.ProfileAsOfUtc > e.CreatedAt.UtcDateTime)
+            {
+                return;
+            }
+            prefs.ProfileAsOfUtc = e.CreatedAt.UtcDateTime;
             prefs.TimeZone = e.TimeZone;
             prefs.Email = e.Email ?? prefs.Email;
             prefs.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;

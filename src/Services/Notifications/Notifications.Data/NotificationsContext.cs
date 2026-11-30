@@ -61,6 +61,12 @@ public class NotificationPreferences
     public DateTime? LastDigestAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }
+
+    /// <summary>
+    /// When Identity sent the newest profile event applied here (time zone, address): an older one that arrives late is
+    /// left out.
+    /// </summary>
+    public DateTime ProfileAsOfUtc { get; set; }
 }
 
 public class ShowPreference
@@ -105,6 +111,12 @@ public class Follower
 {
     public required string UserId { get; set; }
     public Guid ShowId { get; set; }
+
+    /// <summary>
+    /// When Tracking recorded the follow (the event's time, or a snapshot's; never this service's clock): an unfollow
+    /// sent before it doesn't remove it, and a snapshot taken before it doesn't either.
+    /// </summary>
+    public DateTime FollowedAtUtc { get; set; }
 }
 
 public enum NotificationKind

@@ -9,6 +9,11 @@ public class Profile
     public required string DisplayName { get; set; }
 
     /// <summary>
+    /// When Identity sent the newest profile event applied here: an older one that arrives late is left out.
+    /// </summary>
+    public DateTime AsOfUtc { get; set; }
+
+    /// <summary>
     /// Their picture, as Identity's profile events carry it: an https address, or a path under Identity.API's
     /// <c>api/v1/</c> for one they uploaded; null for none.
     /// </summary>

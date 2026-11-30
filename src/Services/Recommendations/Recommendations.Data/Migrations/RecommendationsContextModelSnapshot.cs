@@ -77,6 +77,9 @@ namespace Recommendations.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime>("AsOfUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.PrimitiveCollection<List<string>>("CastNames")
                         .IsRequired()
                         .HasColumnType("text[]");
@@ -129,25 +132,6 @@ namespace Recommendations.Data.Migrations
                     b.ToTable("show_nanogenres", (string)null);
                 });
 
-            modelBuilder.Entity("Recommendations.Data.UserPlanCopy", b =>
-                {
-                    b.Property<string>("UserId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset>("ChangedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Plan")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.HasKey("UserId");
-
-                    b.ToTable("user_plans", (string)null);
-                });
-
             modelBuilder.Entity("Recommendations.Data.UserRecommendation", b =>
                 {
                     b.Property<string>("UserId")
@@ -190,11 +174,17 @@ namespace Recommendations.Data.Migrations
                     b.Property<int>("EpisodesWatched")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime>("FollowAsOfUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("Followed")
                         .HasColumnType("boolean");
 
                     b.Property<int?>("Rating")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime>("RatingAsOfUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -252,6 +242,25 @@ namespace Recommendations.Data.Migrations
                     b.HasKey("EventId", "Handler");
 
                     b.ToTable("processed_integration_events", (string)null);
+                });
+
+            modelBuilder.Entity("TvTracker.Persistence.UserPlanCopy", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_plans", (string)null);
                 });
 #pragma warning restore 612, 618
         }

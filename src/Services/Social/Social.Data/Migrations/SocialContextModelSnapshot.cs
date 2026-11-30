@@ -91,6 +91,9 @@ namespace Social.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime>("AsOfUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Avatar")
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
@@ -221,6 +224,9 @@ namespace Social.Data.Migrations
                     b.Property<Guid>("ShowId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime>("FollowAsOfUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("Followed")
                         .HasColumnType("boolean");
 
@@ -229,6 +235,9 @@ namespace Social.Data.Migrations
 
                     b.Property<int?>("Stars")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime>("StarsAsOfUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("UserId", "ShowId");
 

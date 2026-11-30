@@ -119,6 +119,9 @@ namespace Notifications.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime>("FollowedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("ShowId", "UserId");
 
                     b.ToTable("followers", (string)null);
@@ -209,6 +212,9 @@ namespace Notifications.Data.Migrations
 
                     b.Property<bool>("NewSeasons")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime>("ProfileAsOfUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("PushEnabled")
                         .HasColumnType("boolean");
