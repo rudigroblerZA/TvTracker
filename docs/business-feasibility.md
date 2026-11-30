@@ -26,7 +26,8 @@ cost is low enough that a few dozen subscribers cover it. Three things decide it
    TheTVDB is free under $50k a year of revenue.
 2. **Tax on sales is not handled on the Stripe path.** The code collects no VAT or sales tax, and EU and UK VAT is
    due from the first sale to a consumer there. Selling through a merchant of record (Polar, which the code already
-   supports, or Stripe Managed Payments) closes this. Selling directly through Stripe means registering and filing.
+   supports, or Stripe Managed Payments where the operator's country is eligible; South Africa is not, see below)
+   closes this. Selling directly through Stripe means registering and filing.
 3. **The margin per subscriber is thin and the income is almost all subscriptions.** At $2.99 a month a fixed
    per-payment fee takes 14% to 24%. Hosting needs roughly 18 to 50 paying members at 1,000 members on a cheap
    European host, and about 57 to 85 on the Azure machine it runs on today (29 November; section 6). Affiliate
@@ -40,7 +41,8 @@ cost is low enough that a few dozen subscribers cover it. Three things decide it
   https://docs.stripe.com/payments/managed-payments/eligibility). Polar lists South Africa as a payout country.
 - **Where it is hosted matters more than how big the machine is.** The same 16 GB of memory costs about $185 a month
   on Azure in South Africa North against about $29 at Hetzner's cheapest. The Azure figure is still covered by under
-  a hundred subscribers, so it does not change "feasible", but it more than triples the break-even at 1,000 members.
+  a hundred subscribers, so it does not change "feasible", but at 1,000 members it raises the break-even from 18 to 48 payers on the
+  European hosts to 57 to 85: more than three times the cheapest host's, and up to nearly twice the dearest's.
 
 The mobile app is already built the way the stores allow without commission (it sells nothing in the app). That
 should stay until there is a reason to pay 15% for in-app sales.
@@ -254,7 +256,8 @@ itself at about 150 payments a month.
 Other verified points:
 
 - **Where the seller can be.** Stripe lists South Africa under "Extended network", linking to Paystack, not as a
-  standard country (https://stripe.com/global); the page does not define the term. Polar pays out through Stripe
+  standard country (https://stripe.com/global); the page does not define the term, but the link shows what it means
+  in practice: sign-up is with Paystack, not Stripe (29 November). Polar pays out through Stripe
   Connect Express and lists South Africa as a payout country. This matches the README's reason for adding Polar.
   The owner's country is not known to this research; `docs/legal-review.md` treats South Africa as one possibility.
 - **What a merchant of record covers.** Polar: an MoR is "the business that legally sells your product to your
@@ -264,7 +267,9 @@ Other verified points:
 - **Refunds.** Polar keeps the original fee on a refund and may itself refund a purchase up to 60 days after it, to
   head off a dispute. A single $15 dispute costs about six months of one Pro subscription.
 - **Stripe Managed Payments** supports subscriptions through Checkout, which is how the code already integrates,
-  and does not support subscriptions created outside Checkout. Eligibility by seller country was not read.
+  and does not support subscriptions created outside Checkout. 29 November: it is open only to businesses in the US,
+  Canada, 31 European countries, Australia, Hong Kong, Japan and Singapore, after an eligibility review; South
+  Africa is not listed (read once, https://docs.stripe.com/payments/managed-payments/eligibility).
 
 ### Selling to consumers: tax and cancellation rights
 
@@ -309,7 +314,7 @@ What this means for TvTracker:
   scale and is a known gap.
 - **The decision is the Stripe path.** As built it "collects no tax (a decision, for now)". With no threshold for a
   non-EU seller, the first EU or UK consumer sale creates a registration and filing duty. Either sell everywhere
-  through Polar or Stripe Managed Payments, or register (OSS for the EU, HMRC for the UK), turn on Stripe Tax and
+  through Polar or, where the operator's country is eligible, Stripe Managed Payments, or register (OSS for the EU, HMRC for the UK), turn on Stripe Tax and
   file quarterly. For a one-person business the merchant of record is worth its extra 4% to 8%.
 
 ## 4. App stores
@@ -433,7 +438,7 @@ unavailable" when read, so the prices are its list prices, not proof a server ca
 | DigitalOcean Basic droplet: 8 vCPU, 16 GB | $96 | same |
 | DigitalOcean General Purpose: 8 vCPU, 32 GB | $252 | same |
 | Email through Azure Communication Services | $0.00025 an email plus $0.00012 a MB (Microsoft calls its figures illustrative) | https://learn.microsoft.com/en-us/azure/communication-services/concepts/email-pricing |
-| Azure Notification Hubs | Free: 1 million pushes, 500 active devices. Basic: $10 a month, 200,000 devices (29 November) | https://azure.microsoft.com/en-us/pricing/details/notification-hubs/ |
+| Azure Notification Hubs | Free: 1 million pushes, 500 active devices. Basic: $10 a month, 200,000 devices (29 November; from the page's worked examples, its price table did not render) | https://azure.microsoft.com/en-us/pricing/details/notification-hubs/ |
 | Apple Developer Program | $99 a year | section 4 |
 | Google Play registration | $25 once | section 4 |
 | Postgres, Redis, RabbitMQ, Keycloak, flagd, Caddy, Model Runner | Free software, run on the same machine | `AppHost.cs` |
@@ -541,9 +546,11 @@ What this means:
   conversion target for a free tier this generous: tracking, ratings, lists and the basic insights are all free, and
   Pro sells 17 extra insights. RevenueCat's State of Subscription Apps 2026 puts the median freemium app at 2.1% of
   downloads paying by day 35, and the top quarter above 4.5% (read once,
-  https://www.revenuecat.com/state-of-subscription-apps-2026/). Against that, the cheap host's 2% is a median
-  result, and the Azure machine's 5% to 8% at 1,000 members is a top-quarter one: on Azure the plan needs either
-  more members than 1,000 or a cheaper region before it breaks even.
+  https://www.revenuecat.com/state-of-subscription-apps-2026/). Inference, and only indicative, because the two
+  measures differ: the benchmark counts downloads that ever pay by day 35, while break-even needs that share of
+  members to be paying at the same time, after cancellations, which is harder. On that footing the cheap host's 2%
+  asks for at least a median result and the Azure machine's 5% to 8% at 1,000 members for better than a top-quarter
+  one: on Azure the plan needs either more members than 1,000 or a cheaper region before it breaks even.
 - The costs that could sink it are the ones without a price above: a data contract, representatives, professional
   fees. $1,000 a year of any of them is another 36 Polar subscribers.
 - Covering cost is not paying the owner. 500 subscribers, which is 5% of 10,000 members, is about $1,150 a month
@@ -593,12 +600,12 @@ the top.
 
 | Item | What was found | Standing |
 | --- | --- | --- |
-| Azure Notification Hubs paid tiers | Free: 500 active devices a namespace, 1 million pushes a month, no SLA. Basic: $10 a namespace a month, 10 million pushes, 200,000 devices. Standard: $200, 10 million pushes, 10 million devices. The base prices come from the page's worked examples; the price table did not render, and overage rates were not read | Cross-checked, https://azure.microsoft.com/en-us/pricing/details/notification-hubs/ |
+| Azure Notification Hubs paid tiers | Free: 500 active devices a namespace, 1 million pushes a month, no SLA. Basic: $10 a namespace a month, 10 million pushes, 200,000 devices. Standard: $200, 10 million pushes, 10 million devices. The base prices come from the page's worked examples; the price table did not render, and overage rates were not read | Cross-checked against the page's worked examples only, so treat the two prices as likely, not confirmed, until the price table is read; https://azure.microsoft.com/en-us/pricing/details/notification-hubs/ |
 | Azure email prices | $0.00025 an email plus $0.00012 a MB. The page says its figures may not be the latest | Cross-checked, same page as before |
 | Google Play fees | New structure for buyers in the US, EEA and UK (from 30 June 2026) and Australia and Japan (from 30 September 2026): subscriptions pay a 10% service fee, plus a 5% billing fee only when Play's own billing is used. Everywhere else, South Africa included at the date read, the old rates stand: 15% on subscriptions; 15% on the first $1M a year and 30% above it for other purchases. Non-subscription rows of the new table still extracted badly | Cross-checked for subscriptions, https://support.google.com/googleplay/android-developer/answer/112622 |
 | Apple's fee on US link-out purchases | The guidelines let apps on the US storefront link out to buy without an entitlement (cross-checked). The fee is unsettled: in December 2025 the Ninth Circuit held Apple may charge a "reasonable" cost-based commission and sent the amount back to the district court; as of late April 2026 Apple was charging nothing and no amount had been set (read once, secondary reporting) | Still open; plan on zero today and a fee later |
 | Apple TV membership bounty | Still not published: "one-time payment" with no amount. Films and TV purchases earn 7% with a 30-day window | Read once, https://performance-partners.apple.com/commissions-payments |
-| UK subscription regime start | January 2027, brought forward from spring 2027; a month, no day | Read once, secondary source (law firm note) |
+| UK subscription regime start | A law firm's note confirms the month: January 2027, brought forward from spring 2027. That agrees with the draft regulations reported in section 3, which give 1 January 2027; the day is still not confirmed at an official page | Read once, secondary source (law firm note) |
 | Amazon's "no sales in 180 days" closure | Not in the Associates Program Policies (updated 14 April 2026) or the Operating Agreement (updated 15 October 2025); the only 180-day rule there is about when a purchase must complete. Treat the closure rule as not established | Read once, https://affiliate-program.amazon.com/help/operating/policies |
 | Amazon links in a mobile app, and redirects | An app must be approved; it must be free to download with every Amazon link reachable without paying; Amazon pages must not open in a web view. A purchase is disqualified if the customer reached Amazon through a link that redirects with no click or other action by them. The `/go` counter sits behind a click, which looks compatible, but that is my reading | Read once, same page |
 | TheTVDB price and subscriber PIN | The API information page gives no price and no revenue threshold, only "contact us". The $50k and $1,000 figures in section 1 came from the signup page, which was not read again. The subscriber PIN is still unconfirmed | Read once, https://thetvdb.com/api-information |
@@ -619,7 +626,8 @@ Still open after 29 November:
 - Apple TV membership bounty amount, and what Apple will charge on US link-out purchases once the court sets it.
 - When Google Play's new fees reach South Africa (31 December 2026 was indicated, not confirmed), and its
   non-subscription fee cells.
-- UK subscription regime: the exact day in January 2027, from an official page.
+- UK subscription regime: 1 January 2027 is the date in the draft regulations (section 3), still not confirmed at
+  the official page; the month is confirmed by a secondary source.
 - Affiliate programmes for Netflix, Disney+, Hulu, Max, Paramount+ and Peacock: still not researched to a primary source.
 - Amazon programmes outside the US, and Prime Video bounty amounts.
 - TheTVDB's subscriber PIN model, and whether the $50k threshold still stands on its signup page.
@@ -627,8 +635,8 @@ Still open after 29 November:
 - Notification Hubs overage rates; Azure savings-plan prices; whether Azure's start/stop schedule has a cost.
 - GDPR articles 20(1) and 83(5): still not reached in fetched text.
 - Polar's own role and terms on consumer law, support and data protection.
-- EU and UK VAT registration thresholds for a seller outside both, US state sales tax and state automatic-renewal
-  laws: not researched to a primary source in either pass.
+- US state sales tax and state automatic-renewal laws: not researched to a primary source in either pass. (EU and
+  UK VAT having no threshold for a seller outside both is verified in section 3; the second pass did not re-read it.)
 - From the VM review, things a healthy idle machine cannot show: how it behaves under real members' traffic, peak
   memory while `deploy.sh` builds images, whether a restore from the backups works, and the VM's real cost and
   uptime from Azure's bill. The figures in section 6 are list prices, not the bill.
