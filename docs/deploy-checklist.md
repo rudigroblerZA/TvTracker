@@ -127,7 +127,7 @@ The in-app inbox works with none of these.
 5. `docker compose -p tvtracker logs offsite` says "copied <backup> to <bucket>".
 6. `docker compose -p tvtracker ps` shows every container up after a reboot of the VM.
 7. The dashboard is reachable only through `ssh -L 18888:localhost:18888 <server>`.
-8. Rate limits count the visitor's address, not Caddy's: they key on `X-Forwarded-For` and this has not been checked behind Caddy.
+8. Rate limits count each visitor: this is fixed and was tried locally with two visitors behind one address (README, Before production). On the real deployment, check once that `docker compose -p tvtracker logs caddy` shows visitors' own addresses.
 
 ## Things this deploy brings that the last one did not have
 

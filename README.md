@@ -2448,6 +2448,12 @@ Deploying works (above). This is what still stands between that and charging the
 - **Email that isn't configured isn't faked:** outside Development an alert's delivery shows as failed and weekly
   digests are off, and no address or message is written to a log.
 - **Deleting an account** removes its data before its login, so a failure part-way leaves a login that can ask again.
+- **Rate limits count each visitor.** Signed-in people are limited by who they are. Anonymous ones are limited by
+  address, which behind Caddy has to be the visitor's and not Caddy's: Caddy sends the visitor's address alone
+  (`header_up X-Forwarded-For {client_ip}`, right behind a proxy of your own too), and the web app believes it only on
+  a connection from the private network (`FrontDoor:Trusted`, set in a deployment; `WebApp/Services/FrontDoor.cs`).
+  Tried with two visitors through one address: before, the first to hit a limit locked the second out; now each has
+  their own.
 
 **Still to do**
 
@@ -2470,7 +2476,6 @@ Deploying works (above). This is what still stands between that and charging the
   their work, so two copies would do it twice. One machine runs one of each, so this matters only when scaling out.
 - **Events at first start.** Services start in no order, and an event published before its queue exists is dropped
   by the broker. On a first start with nothing to publish yet that's harmless; after that the queues exist.
-- **Rate limits by address** should be checked behind Caddy: they key on `X-Forwarded-For`.
 - **Admins by username.** `Admin:Users` and `Moderation:Users` match usernames, and registration is open: create
   those accounts before telling anyone the address.
 - **Mobile.** Android: build a Release for the deployment's host (Mobile app, Releasing the Android app), which is

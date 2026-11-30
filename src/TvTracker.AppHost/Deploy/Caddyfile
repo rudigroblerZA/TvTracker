@@ -8,11 +8,21 @@
 	# The mobile app's gateway, and where Stripe and affiliate networks send their webhooks: everything under /api,
 	# passed on without that prefix (https://PUBLIC_HOST/api/catalog/... reaches the gateway as /catalog/...).
 	handle_path /api/* {
-		reverse_proxy {$API_UPSTREAM}
+		reverse_proxy {$API_UPSTREAM} {
+			# The visitor's own address and nothing else: what the rate limits count by. Behind a proxy of yours
+			# (PROXY_PORT) Caddy would otherwise add that proxy's address after the visitor's, and the services, which
+			# go by the last one, would take everyone for one caller.
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	# Everything else is the web app, which has no pages under /api.
 	handle {
-		reverse_proxy {$WEBAPP_UPSTREAM}
+		reverse_proxy {$WEBAPP_UPSTREAM} {
+			# The visitor's own address and nothing else: what the rate limits count by. Behind a proxy of yours
+			# (PROXY_PORT) Caddy would otherwise add that proxy's address after the visitor's, and the services, which
+			# go by the last one, would take everyone for one caller.
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 }

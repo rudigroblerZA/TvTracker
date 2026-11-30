@@ -797,6 +797,10 @@ if (publishing)
             .WithEnvironment("Email__SenderAddress", builder.AddParameter("email-sender-address", ""));
     }
 
+    // Every visitor reaches the web app through Caddy: it takes the address Caddy names as the visitor's, so the
+    // services limit each anonymous visitor on their own and not all of them as one (WebApp's FrontDoor).
+    webApp.WithEnvironment("FrontDoor__Trusted", "true");
+
     // Who runs the site and how to reach them: the privacy policy and terms show both.
     webApp
         .WithEnvironment("Branding__Operator", builder.AddParameter("operator-name"))

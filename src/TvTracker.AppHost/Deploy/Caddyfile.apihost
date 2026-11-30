@@ -3,5 +3,8 @@
 # same as under PUBLIC_HOST/api, without the prefix.
 {$API_HOST} {
 	encode zstd gzip
-	reverse_proxy {$API_UPSTREAM}
+	reverse_proxy {$API_UPSTREAM} {
+		# The visitor's own address and nothing else (see the site's block).
+		header_up X-Forwarded-For {client_ip}
+	}
 }

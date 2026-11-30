@@ -125,7 +125,19 @@ builder.Services.AddScoped<IAccessTokenProvider, WebAccessTokenProvider>();
 builder.Services.AddScoped<IAuthActions, WebAuthActions>();
 builder.Services.AddScoped<IPlatformServices, WebPlatformServices>();
 
+if (FrontDoor.Trusted(builder.Configuration))
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(FrontDoor.Configure);
+}
+
 var app = builder.Build();
+
+// First, so everything after it (the pages, and the routes that pass the visitor's address on) sees the visitor's
+// address and not the front door's.
+if (FrontDoor.Trusted(app.Configuration))
+{
+    app.UseForwardedHeaders();
+}
 
 app.MapDefaultEndpoints();
 
