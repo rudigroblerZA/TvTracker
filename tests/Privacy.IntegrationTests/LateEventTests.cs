@@ -202,6 +202,39 @@ public sealed class LateEventTests(PostgresServer server)
     }
 
     [Fact]
+    public async Task Notifications_snapshot_does_not_bring_back_a_show_unfollowed_after_it_was_taken()
+    {
+        var options = await DatabaseAsync<NotificationsContext>(o => new NotificationsContext(o));
+
+        // Followed at minute 1, the snapshot taken at minute 3, unfollowed at minute 4: and the unfollow arrives first.
+        Assert.False(await FollowsAsync(options,
+            At(new ShowFollowedIntegrationEvent(user, show), 1), At(new ShowUnfollowedIntegrationEvent(user, show), 4),
+            new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(3), [new SnapshotFollow(show, Start.AddMinutes(1))], [])));
+
+        // A later snapshot that still lists it (followed again, and that event lost) does bring it back.
+        Assert.True(await FollowsAsync(options,
+            new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(9), [new SnapshotFollow(show, Start.AddMinutes(8))], [])));
+    }
+
+    [Fact]
+    public async Task Recommendations_snapshot_does_not_bring_back_an_episode_unwatched_after_it_was_taken()
+    {
+        var options = await DatabaseAsync<RecommendationsContext>(o => new RecommendationsContext(o));
+        var (kept, unwatched) = (Guid.NewGuid(), Guid.NewGuid());
+
+        var signal = await SignalAsync(options,
+            At(new EpisodeWatchedIntegrationEvent(user, show, [kept, unwatched]), 1),
+            At(new EpisodeUnwatchedIntegrationEvent(user, show, unwatched), 4),
+            // Taken at minute 3, when both were still marked.
+            new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(3), [],
+                [new SnapshotWatch(show, kept, Start.AddMinutes(1)), new SnapshotWatch(show, unwatched, Start.AddMinutes(1))]));
+
+        Assert.Equal(1, signal.EpisodesWatched);
+        await using var db = new RecommendationsContext(options);
+        Assert.Equal([kept], await db.Watches.Where(w => w.UserId == user).Select(w => w.EpisodeId).ToListAsync(Ct));
+    }
+
+    [Fact]
     public async Task Notifications_keeps_the_time_zone_sent_last()
     {
         var options = await DatabaseAsync<NotificationsContext>(o => new NotificationsContext(o));

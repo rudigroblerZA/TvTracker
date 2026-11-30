@@ -1,0 +1,7 @@
+<Project>
+  <!-- Copy to MobileApp.local.props (ignored by git) to build the app from the IDE against a deployment of your own,
+       without passing -p:TvTrackerPublicHost each time. A property on the command line still wins. -->
+  <PropertyGroup>
+    <TvTrackerPublicHost Condition="'$(TvTrackerPublicHost)' == ''">dev-tvtracker-za.southafricanorth.cloudapp.azure.com</TvTrackerPublicHost>
+  </PropertyGroup>
+</Project>

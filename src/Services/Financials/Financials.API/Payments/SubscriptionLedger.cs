@@ -78,6 +78,13 @@ public static class LedgerResults
 /// </summary>
 public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOutbox outbox, TimeProvider time, ILogger<SubscriptionLedger> logger)
 {
+    /// <summary>
+    /// The subscription the last event applied ended because its payment was refunded in full. The provider may still
+    /// have it running and would charge again at renewal, so whoever received the event stops it there next (a call to
+    /// another system, which the ledger, being database work, doesn't make itself).
+    /// </summary>
+    public Subscription? EndedByRefund { get; private set; }
+
     public async Task<LedgerResult> ApplyAsync(string provider, PaymentEvent e, CancellationToken ct)
     {
         if (await db.ProcessedPaymentEvents.AnyAsync(p => p.Provider == provider && p.EventId == e.Id, ct))
@@ -120,8 +127,10 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
                 await EndAsync(subscription, now, ct);
                 break;
             case PaymentEventKind.PaymentFailed when subscription is not null:
-                // Told once per failure: the provider says it again at each retry.
-                if (subscription.Status == SubscriptionStatus.Active && subscription.PaymentFailedAtUtc is null)
+                // Told once per failure: the provider says it again at each retry. Not one that happened before the
+                // latest payment went through: webhooks arrive out of order, and that failure is over.
+                if (subscription.Status == SubscriptionStatus.Active && subscription.PaymentFailedAtUtc is null
+                    && !await PaidSinceAsync(subscription, e.OccurredAtUtc, ct))
                 {
                     subscription.PaymentFailedAtUtc = now.UtcDateTime;
                     subscription.UpdatedAtUtc = now.UtcDateTime;
@@ -195,10 +204,15 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
             return LedgerResult.NotHere;
         }
         var before = receipt.RefundedAmount;
+        if (!e.FullRefund && e.Amount is null)
+        {
+            logger.LogError("{Provider} reported a partial refund of payment {Payment} (event {Event}) without an amount the app can read: nothing was recorded; look it up at the provider",
+                provider, payment, e.Id);
+        }
         receipt.RefundedAmount = Refunded(receipt.Amount, before, e.Amount, e.FullRefund);
-        receipt.RefundedAtUtc ??= now.UtcDateTime;
         if (receipt.RefundedAmount > before)
         {
+            receipt.RefundedAtUtc ??= now.UtcDateTime;
             outbox.Add(new BillingNoticeIntegrationEvent(receipt.UserId, BillingNotices.Refunded, receipt.Plan, null, receipt.RefundedAmount - before, receipt.Currency));
         }
 
@@ -206,16 +220,24 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
             && PaysForCurrentPeriod(receipt, subscription))
         {
             await EndAsync(subscription, now, ct);
+            EndedByRefund = subscription;
         }
         return null;
     }
 
     /// <summary>
+    /// Whether a payment for the subscription was recorded after <paramref name="sinceUtc"/>; false when the time isn't known.
+    /// </summary>
+    private async Task<bool> PaidSinceAsync(Subscription subscription, DateTime? sinceUtc, CancellationToken ct) =>
+        sinceUtc is { } since && await db.Receipts.AnyAsync(r => r.SubscriptionId == subscription.Id && r.PaidAtUtc > since, ct);
+
+    /// <summary>
     /// What a receipt has had refunded after a provider's word on it: all of it for a full refund, else the amount the
-    /// provider gives (its running total), never more than was paid and never less than was already recorded.
+    /// provider gives (its running total), never more than was paid and never less than was already recorded. A partial
+    /// refund with no amount changes nothing: taking it for the whole payment would end a plan that is still paid for.
     /// </summary>
     internal static decimal Refunded(decimal paid, decimal already, decimal? reported, bool full) =>
-        full ? paid : Math.Clamp(reported ?? paid, already, paid);
+        full ? paid : Math.Clamp(reported ?? already, already, paid);
 
     /// <summary>
     /// Whether a receipt is the payment the subscription's running period rests on: an active subscription whose period

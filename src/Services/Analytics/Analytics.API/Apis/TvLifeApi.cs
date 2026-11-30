@@ -27,14 +27,6 @@ public static class TvLifeApi
         var userId = user.GetUserId();
         var zone = Viewer.Zone(tz);
 
-        // The first and last regular episode of every catalog show still on air in the year they were born or later,
-        // from one aggregate: a show that ended before then has no place in their life.
-        var bornAt = new DateTimeOffset(born, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var runs = await db.Episodes.AsNoTracking().AiredRegular(now)
-            .GroupBy(e => e.ShowId)
-            .Select(g => new { ShowId = g.Key, First = g.Min(e => e.AirsAtUtc)!.Value, Last = g.Max(e => e.AirsAtUtc)!.Value })
-            .Where(r => r.Last >= bornAt)
-            .ToListAsync(ct);
 
         // The viewer's watches in their calendar, bulk marks left out of minutes and firsts (they say when a back catalog was marked).
         var rows = await db.Watches.AsNoTracking()
@@ -46,6 +38,17 @@ public static class TvLifeApi
             .Select(r => (r.ShowId, Year: ViewerRules.Local(r.WatchedAtUtc, zone).Year, r.Minutes))
             .ToList();
         var watchedShows = rows.Select(r => r.ShowId).ToHashSet();
+
+        // The first and last regular episode of every catalog show still on air in the year they were born or later,
+        // from one aggregate, and of the shows they watched whenever those ran: one that ended before they were born
+        // is still the oldest thing they've seen.
+        var bornAt = new DateTimeOffset(born, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var watchedIds = watchedShows.ToList();
+        var runs = await db.Episodes.AsNoTracking().AiredRegular(now)
+            .GroupBy(e => e.ShowId)
+            .Select(g => new { ShowId = g.Key, First = g.Min(e => e.AirsAtUtc)!.Value, Last = g.Max(e => e.AirsAtUtc)!.Value })
+            .Where(r => r.Last >= bornAt || watchedIds.Contains(r.ShowId))
+            .ToListAsync(ct);
         // Those shows and the ones they watched, with what the page shows of each and no more (not the whole table).
         var wanted = runs.Select(r => r.ShowId).Concat(watchedShows).Distinct().ToList();
         var shows = await db.Shows.AsNoTracking().Where(s => wanted.Contains(s.ShowId))

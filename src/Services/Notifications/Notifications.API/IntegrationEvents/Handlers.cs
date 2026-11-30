@@ -171,20 +171,29 @@ public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPu
         }, ct);
 
     // Not a follow made after the unfollow was sent (followed again). The same done twice, so it needs no inbox entry.
-    public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
-        db.Followers.Where(f => f.ShowId == e.ShowId && f.UserId == e.UserId && f.FollowedAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct);
+    // The unfollow is remembered, so a snapshot taken before it doesn't bring the follower back.
+    public async Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct)
+    {
+        await db.MarkRemovedAsync(Unfollowed, e.UserId, e.ShowId, e.CreatedAt, ct);
+        await db.Followers.Where(f => f.ShowId == e.ShowId && f.UserId == e.UserId && f.FollowedAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct);
+    }
+
+    private const string Unfollowed = "follow";
 
     /// <summary>
     /// Repairs who follows what from Tracking's daily snapshot, as the other copies are (<see cref="SnapshotRepair"/>):
     /// a follow whose event was lost is added, and one whose unfollow was lost is removed, so nobody goes on being told
-    /// about a show they left. A follow recorded after the snapshot was taken is kept.
+    /// about a show they left. A follow recorded after the snapshot was taken is kept, and a show unfollowed after it was
+    /// taken isn't put back.
     /// </summary>
     public Task HandleAsync(TrackingSnapshotIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
         {
             var follows = SnapshotRepair.Of(await db.Followers.Where(f => f.UserId == e.UserId).ToListAsync(ct), e.Follows,
                 f => f.ShowId, f => f.ShowId, f => f.FollowedAtUtc, e.TakenAtUtc);
-            db.Followers.AddRange(follows.Missing.Select(f => new Follower { ShowId = f.ShowId, UserId = e.UserId, FollowedAtUtc = e.TakenAtUtc.UtcDateTime }));
+            var left = await db.RemovedSinceAsync(Unfollowed, e.UserId, follows.Missing.Select(f => f.ShowId).ToList(), e.TakenAtUtc, ct);
+            db.Followers.AddRange(follows.Missing.Where(f => !left.Contains(f.ShowId))
+                .Select(f => new Follower { ShowId = f.ShowId, UserId = e.UserId, FollowedAtUtc = e.TakenAtUtc.UtcDateTime }));
             db.Followers.RemoveRange(follows.Gone);
         }, ct);
 

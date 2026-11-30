@@ -382,6 +382,56 @@ public sealed class SubscriptionLedgerTests(FinancialsDatabase database) : IClas
     }
 
     [Fact]
+    public async Task A_failure_from_before_the_latest_payment_arriving_late_is_not_news()
+    {
+        var session = await CheckoutAsync();
+        await ApplyAsync(Paid("evt-1", "sub-1", session));
+        var failedAt = time.GetUtcNow().UtcDateTime.AddDays(30);
+        time.Advance(TimeSpan.FromDays(30.5));
+        // The retry went through, and its webhook got here before the failure's.
+        await ApplyAsync(Paid("evt-2", "sub-1", paymentId: "pay-2"));
+        bus.Clear();
+
+        await ApplyAsync(Event("evt-3", PaymentEventKind.PaymentFailed, "sub-1") with { OccurredAtUtc = failedAt });
+
+        await using var db = database.Context();
+        Assert.Null((await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).PaymentFailedAtUtc);
+        Assert.Empty(Notices());
+    }
+
+    [Fact]
+    public async Task A_partial_refund_with_no_amount_records_nothing_and_leaves_the_plan()
+    {
+        var session = await CheckoutAsync(amount: 4.99m);
+        await ApplyAsync(Paid("evt-1", "sub-1", session, paymentId: "pay-1"));
+        bus.Clear();
+
+        await ApplyAsync(Refund("evt-2", "pay-1"));
+
+        await using var db = database.Context();
+        var receipt = await db.Receipts.SingleAsync(r => r.UserId == userId, Ct);
+        Assert.Equal((0m, (DateTime?)null), (receipt.RefundedAmount, receipt.RefundedAtUtc));
+        Assert.Equal(SubscriptionStatus.Active, (await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).Status);
+        Assert.Empty(Notices());
+    }
+
+    [Fact]
+    public async Task A_refund_that_ends_the_subscription_names_it_to_be_stopped_at_the_provider()
+    {
+        var session = await CheckoutAsync();
+        await ApplyAsync(Paid("evt-1", "sub-1", session, paymentId: "pay-1"));
+
+        await using var db = database.Context();
+        var outbox = new IntegrationEventOutbox<FinancialsContext>(db, bus, NullLogger<IntegrationEventOutbox<FinancialsContext>>.Instance);
+        var ledger = new SubscriptionLedger(db, outbox, time, NullLogger<SubscriptionLedger>.Instance);
+
+        await ledger.ApplyAsync(Provider, Refund("evt-2", "pay-1", amount: 1m), Ct);
+        Assert.Null(ledger.EndedByRefund);
+        await ledger.ApplyAsync(Provider, Refund("evt-3", "pay-1", full: true), Ct);
+        Assert.Equal(Own("sub-1"), ledger.EndedByRefund?.ProviderSubscriptionId);
+    }
+
+    [Fact]
     public async Task A_failed_payment_for_a_subscription_the_app_doesnt_have_needs_no_retry() =>
         Assert.Equal(LedgerResult.NotHere, await ApplyAsync(Event("evt-1", PaymentEventKind.PaymentFailed, "sub-gone")));
 

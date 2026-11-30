@@ -201,6 +201,9 @@ public class PaymentTests
     // Never less than is recorded, never more than was paid.
     [InlineData(4.99, 3.00, 2.00, false, 3.00)]
     [InlineData(4.99, 0, 9.00, false, 4.99)]
+    // In part, but how much can't be read: nothing changes (taking it for the whole would end a paid plan).
+    [InlineData(4.99, 0, null, false, 0)]
+    [InlineData(4.99, 2.00, null, false, 2.00)]
     public void A_refund_is_all_of_a_payment_or_the_providers_amount_within_what_was_paid(double paid, double already, double? reported, bool full, double expected) =>
         Assert.Equal((decimal)expected, SubscriptionLedger.Refunded((decimal)paid, (decimal)already, (decimal?)reported, full));
 }

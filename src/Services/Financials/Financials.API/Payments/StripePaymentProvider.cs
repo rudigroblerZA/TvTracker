@@ -108,7 +108,10 @@ public sealed class StripePaymentProvider(HttpClient http, IOptions<PaymentOptio
                 "invoice.paid" => Paid(id, obj),
                 "customer.subscription.updated" => Updated(id, obj, data.TryGetProperty("previous_attributes", out var before) ? before : default),
                 "customer.subscription.deleted" => new PaymentEvent(id, PaymentEventKind.Ended, obj.GetProperty("id").GetString()!),
-                "invoice.payment_failed" => SubscriptionOf(obj) is { } failed ? new PaymentEvent(id, PaymentEventKind.PaymentFailed, failed) : Ignored(id),
+                "invoice.payment_failed" => SubscriptionOf(obj) is { } failed
+                    ? new PaymentEvent(id, PaymentEventKind.PaymentFailed, failed, OccurredAtUtc: root.TryGetProperty("created", out var created)
+                        && created.ValueKind == JsonValueKind.Number ? DateTimeOffset.FromUnixTimeSeconds(created.GetInt64()).UtcDateTime : null)
+                    : Ignored(id),
                 // A refund or a dispute names a charge; the receipts here name invoices, and getting from one to the
                 // other takes calls to Stripe that depend on its API version. Left for someone to act on (README, Payments).
                 "charge.refunded" or "charge.dispute.created" => new PaymentEvent(id, PaymentEventKind.ByHand, "", PaymentId: Text(obj, "id")),

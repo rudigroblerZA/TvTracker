@@ -232,4 +232,23 @@ public class PolarTests
 
         Assert.Equal((PaymentEventKind.PaymentFailed, "sub_1"), (read.Kind, read.SubscriptionId));
     }
+
+    [Fact]
+    public void A_partial_refund_whose_amount_cannot_be_read_carries_none_and_is_not_taken_as_full()
+    {
+        // No currency to count the amount in.
+        var body = Event("order.refunded", """{"id":"ord_1","status":"partially_refunded","total_amount":5000,"refunded_amount":500,"subscription_id":"sub_1"}""");
+
+        var read = Provider().ReadWebhook(body, Signed(body), Now)!;
+
+        Assert.Equal((PaymentEventKind.Refunded, false, null), (read.Kind, read.FullRefund, read.Amount));
+    }
+
+    [Fact]
+    public void A_failed_renewal_carries_when_polar_says_it_happened()
+    {
+        var body = Event("subscription.past_due", Subscription("past_due", false));
+
+        Assert.Equal(new DateTime(2026, 11, 22, 12, 0, 0, DateTimeKind.Utc), Provider().ReadWebhook(body, Signed(body), Now)!.OccurredAtUtc);
+    }
 }

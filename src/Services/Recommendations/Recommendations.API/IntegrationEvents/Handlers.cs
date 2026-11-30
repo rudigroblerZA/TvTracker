@@ -188,6 +188,8 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
     /// </summary>
     private async Task<int> UnwatchedAsync(EpisodeUnwatchedIntegrationEvent e, UserShowSignal signal, CancellationToken ct)
     {
+        // Remembered, so a snapshot taken before the unwatch doesn't bring the episode back.
+        await db.MarkRemovedAsync(Unwatched, e.UserId, e.EpisodeId, e.CreatedAt, ct);
         var removed = await db.Watches
             .Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId && w.RecordedAtUtc <= e.CreatedAt.UtcDateTime)
             .ExecuteDeleteAsync(ct);
@@ -203,6 +205,11 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
         var rows = await db.Watches.CountAsync(w => w.UserId == e.UserId && w.ShowId == e.ShowId, ct);
         return signal.EpisodesWatched > rows ? 1 : 0;
     }
+
+    /// <summary>
+    /// The kind an unwatch is remembered under (<see cref="InboxExtensions.MarkRemovedAsync"/>).
+    /// </summary>
+    internal const string Unwatched = "watch";
 
     // What the owning service sent last stands: an older follow, unfollow, rating or removal that arrives after it is
     // left out.
@@ -267,7 +274,9 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
     {
         var held = await db.Watches.Where(w => w.UserId == e.UserId).ToListAsync(ct);
         var watches = SnapshotRepair.Of(held, e.Watches, w => w.EpisodeId, w => w.EpisodeId, w => w.RecordedAtUtc, e.TakenAtUtc);
-        var missing = watches.Missing
+        // Not the ones unwatched after the snapshot was taken: their rows are gone, and the snapshot still lists them.
+        var unwatched = await db.RemovedSinceAsync(UserSignalHandler.Unwatched, e.UserId, watches.Missing.Select(w => w.EpisodeId).ToList(), e.TakenAtUtc, ct);
+        var missing = watches.Missing.Where(w => !unwatched.Contains(w.EpisodeId))
             .Select(w => new UserWatch { UserId = e.UserId, EpisodeId = w.EpisodeId, ShowId = w.ShowId, RecordedAtUtc = e.TakenAtUtc.UtcDateTime })
             .ToList();
         db.Watches.AddRange(missing);

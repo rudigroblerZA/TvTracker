@@ -94,6 +94,51 @@ public static class InboxExtensions
         return await db.ProcessedIntegrationEvents.AnyAsync(p => p.EventId == key && p.Handler == ErasedMember, ct);
     }
 
+    /// <summary>
+    /// Remembers that a member took something back (unfollowed a show, unmarked an episode) and when the owner sent
+    /// word of it, for a copy that keeps no row once it is removed. A snapshot taken before then still lists the thing,
+    /// and without this the repair would take it for something missing and put it back (<see cref="RemovedSinceAsync"/>).
+    /// Like the record of a deleted member, it is an inbox row keyed by a hash (of the member and the thing), so no id
+    /// is kept, and it goes with the inbox's rows after <see cref="IntegrationEventRetention.InboxDays"/>; a snapshot is
+    /// a day old at most. Safe to repeat; the latest time stands.
+    /// </summary>
+    /// <param name="kind">What was taken back, fixed per copy: it is part of the stored key.</param>
+    public static Task MarkRemovedAsync<TContext>(this TContext db, string kind, string userId, Guid item, DateTimeOffset at, CancellationToken ct)
+        where TContext : DbContext, IIntegrationEventLogDbContext
+    {
+        var (key, handler, when) = (RemovalKey(userId, item), RemovedPrefix + kind, at.UtcDateTime);
+        return db.Database.ExecuteSqlAsync($"""
+            INSERT INTO processed_integration_events ("EventId", "Handler", "ProcessedAtUtc") VALUES ({key}, {handler}, {when})
+            ON CONFLICT ("EventId", "Handler") DO UPDATE SET "ProcessedAtUtc" = GREATEST(processed_integration_events."ProcessedAtUtc", EXCLUDED."ProcessedAtUtc");
+            """, ct);
+    }
+
+    /// <summary>
+    /// Which of <paramref name="items"/> the member took back after <paramref name="since"/> (a snapshot's time): the
+    /// ones a repair from that snapshot must not put back.
+    /// </summary>
+    public static async Task<HashSet<Guid>> RemovedSinceAsync<TContext>(this TContext db, string kind, string userId, IReadOnlyCollection<Guid> items,
+        DateTimeOffset since, CancellationToken ct)
+        where TContext : DbContext, IIntegrationEventLogDbContext
+    {
+        if (items.Count == 0)
+        {
+            return [];
+        }
+        var keys = items.ToDictionary(item => RemovalKey(userId, item));
+        var (handler, after, ids) = (RemovedPrefix + kind, since.UtcDateTime, keys.Keys.ToList());
+        var removed = await db.ProcessedIntegrationEvents.AsNoTracking()
+            .Where(p => p.Handler == handler && ids.Contains(p.EventId) && p.ProcessedAtUtc > after)
+            .Select(p => p.EventId)
+            .ToListAsync(ct);
+        return removed.Select(key => keys[key]).ToHashSet();
+    }
+
+    private const string RemovedPrefix = "removed:";
+
+    private static Guid RemovalKey(string userId, Guid item) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{userId}|{item:N}")).AsSpan(0, 16));
+
     private static Guid MemberKey(string userId) => new(SHA256.HashData(Encoding.UTF8.GetBytes(userId)).AsSpan(0, 16));
 
     private static long LockOf(Guid key) => BitConverter.ToInt64(key.ToByteArray());

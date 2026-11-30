@@ -177,7 +177,9 @@ public sealed class PolarPaymentProvider(HttpClient http, IOptions<PaymentOption
                 "order.paid" => Paid(id, data),
                 "order.refunded" => Refunded(id, data),
                 // A renewal's payment failed. Polar tries again and, if it gives up, sends "revoked", which ends it here.
-                "subscription.past_due" => new PaymentEvent(id, PaymentEventKind.PaymentFailed, data.GetProperty("id").GetString()!),
+                "subscription.past_due" => new PaymentEvent(id, PaymentEventKind.PaymentFailed, data.GetProperty("id").GetString()!,
+                    OccurredAtUtc: Text(root, "timestamp") is { } at
+                        && DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when) ? when.UtcDateTime : null),
                 // Cancelled at the period's end, which is still to come. One ended on the spot is also "canceled", and
                 // is followed by "revoked", which is what ends it here.
                 "subscription.canceled" => data.TryGetProperty("cancel_at_period_end", out var atEnd) && atEnd.ValueKind == JsonValueKind.True
@@ -225,6 +227,8 @@ public sealed class PolarPaymentProvider(HttpClient http, IOptions<PaymentOption
     /// reads the order as "order.paid" has it and looks for how much went back (<c>refunded_amount</c>) and a status of
     /// <c>refunded</c>: without either it is taken as a refund in full, which is the commoner case and the safer one
     /// (the plan ends; a partial refund that was misread is put right by the member paying again or an admin's plan change).
+    /// One that says it is partial but whose amount can't be read (no currency to count it in) carries no amount, and the
+    /// ledger then changes nothing and logs it for someone to look at.
     /// </summary>
     private static PaymentEvent Refunded(string id, JsonElement order)
     {

@@ -1573,6 +1573,9 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 - **Never backed up:** in any build, the app's data is left out of cloud backups and phone-to-phone transfers. The
   offline cache holds the signed-in person's data, and their tokens can't be restored, so a restore would leave a cache
   with no owner.
+- **Building against your own deployment from the IDE:** copy `src/Clients/MobileApp/MobileApp.local.props.example` to
+  `MobileApp.local.props` (ignored by git) and put the host there. The project file itself names no host, so a build
+  for another deployment, and CI's, are unaffected; a `-p:TvTrackerPublicHost=` on the command line still wins.
 - **The signing key** (once; keep the file and its password somewhere safe, since Play ties the app to it):
   ```bash
   keytool -genkeypair -v -keystore upload.keystore -alias upload -keyalg RSA -keysize 2048 -validity 10000
@@ -2462,10 +2465,11 @@ Deploying works (above). This is what still stands between that and charging the
 - **Payments beyond the happy path.** Stripe checkout collects no tax (a decision, for now). Deleting an account
   deletes its receipts, which the law may want kept. What is acted on now:
   - **A refund** is recorded on its receipt and comes off the books. One in full, of the payment for the period the
-    subscription is in, ends the subscription at once, so the plan goes with the money. A partial refund, or one of
-    an earlier period's payment, changes the books only.
+    subscription is in, ends the subscription at once, so the plan goes with the money, and stops it at the provider
+    too, so it doesn't renew and charge again. A partial refund, or one of an earlier period's payment, changes the
+    books only; one that doesn't say how much is logged and changes nothing.
   - **A failed renewal** is noted, the plan page says so, and the subscription runs on while the provider tries
-    again; it ends when the provider gives up, or `Payments:GraceDays` after the period.
+    again (a failure that arrives after the payment that followed it is passed over); it ends when the provider gives up, or `Payments:GraceDays` after the period.
   - **The member is told** of either, and 14 days before a yearly plan renews (`Payments:RenewalReminderDays`; 0 for
     none): an inbox item, and an email when email is configured, whatever their alert settings.
   - **Not yet:** at Stripe, a refund or a dispute names a charge the app can't tie to its receipts, so it is logged
