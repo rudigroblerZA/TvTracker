@@ -206,4 +206,14 @@ public class PaymentTests
     [InlineData(4.99, 2.00, null, false, 2.00)]
     public void A_refund_is_all_of_a_payment_or_the_providers_amount_within_what_was_paid(double paid, double already, double? reported, bool full, double expected) =>
         Assert.Equal((decimal)expected, SubscriptionLedger.Refunded((decimal)paid, (decimal)already, (decimal?)reported, full));
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 4)]
+    [InlineData(5, 32)]
+    // Six hours at most, however long it has been failing.
+    [InlineData(9, 360)]
+    [InlineData(40, 360)]
+    public void A_stop_that_failed_is_tried_again_after_a_wait_that_doubles_up_to_six_hours(int failures, int minutes) =>
+        Assert.Equal(TimeSpan.FromMinutes(minutes), ProviderStopper.RetryIn(failures));
 }

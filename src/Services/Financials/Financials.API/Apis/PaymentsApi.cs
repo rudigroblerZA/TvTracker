@@ -234,23 +234,8 @@ public static class PaymentsApi
         {
             return TypedResults.Ok();
         }
-        var result = await ledger.ApplyAsync(named.Name, e, ct);
-        // A refund in full ended the plan here; the provider may still have the subscription running, and would charge
-        // again at renewal. Stopped there now, after the change is saved; its own "ended" that follows changes nothing.
-        if (ledger.EndedByRefund is { } refunded)
-        {
-            try
-            {
-                await named.CancelAsync(refunded, now: true, ct);
-            }
-            catch (Exception ex) when (ProviderFailed(ex, ct))
-            {
-                loggers.CreateLogger(typeof(PaymentsApi)).LogError(ex, "Subscription {Subscription} was refunded in full and ended here, but couldn't be stopped at {Provider}; stop it there by hand or it renews",
-                    refunded.ProviderSubscriptionId, named.Name);
-            }
-        }
         // The answer decides whether the provider sends it again (LedgerResults.WebhookStatus).
-        return TypedResults.StatusCode(result.WebhookStatus());
+        return TypedResults.StatusCode((await ledger.ApplyAsync(named.Name, e, ct)).WebhookStatus());
     }
 
     /// <summary>

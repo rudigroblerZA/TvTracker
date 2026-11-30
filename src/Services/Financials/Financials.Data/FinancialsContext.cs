@@ -96,6 +96,7 @@ public class FinancialsContext(DbContextOptions<FinancialsContext> options) : Db
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<PaymentReceipt> Receipts => Set<PaymentReceipt>();
     public DbSet<ProcessedPaymentEvent> ProcessedPaymentEvents => Set<ProcessedPaymentEvent>();
+    public DbSet<ProviderStop> ProviderStops => Set<ProviderStop>();
     public DbSet<PaymentSettings> PaymentSettings => Set<PaymentSettings>();
     public DbSet<OutboundClick> OutboundClicks => Set<OutboundClick>();
     public DbSet<AffiliateConversion> AffiliateConversions => Set<AffiliateConversion>();
@@ -186,6 +187,17 @@ public class FinancialsContext(DbContextOptions<FinancialsContext> options) : Db
             entity.Property(r => r.Amount).HasPrecision(10, 2);
             entity.HasIndex(r => new { r.Provider, r.ProviderPaymentId }).IsUnique();
             entity.HasIndex(r => r.UserId);
+        });
+
+        modelBuilder.Entity<ProviderStop>(entity =>
+        {
+            entity.ToTable("provider_stops");
+            entity.Property(s => s.Id).ValueGeneratedNever();
+            entity.Property(s => s.Provider).HasMaxLength(32);
+            entity.Property(s => s.ProviderSubscriptionId).HasMaxLength(128);
+            entity.Property(s => s.Reason).HasMaxLength(32);
+            entity.Property(s => s.LastError).HasMaxLength(512);
+            entity.HasIndex(s => s.NextAttemptAtUtc);
         });
 
         modelBuilder.Entity<ProcessedPaymentEvent>(entity =>

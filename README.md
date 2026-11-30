@@ -2465,8 +2465,10 @@ Deploying works (above). This is what still stands between that and charging the
 - **Payments beyond the happy path.** Stripe checkout collects no tax (a decision, for now). Deleting an account
   deletes its receipts, which the law may want kept. What is acted on now:
   - **A refund** is recorded on its receipt and comes off the books. One in full, of the payment for the period the
-    subscription is in, ends the subscription at once, so the plan goes with the money, and stops it at the provider
-    too, so it doesn't renew and charge again. A partial refund, or one of an earlier period's payment, changes the
+    subscription is in, ends the subscription at once, so the plan goes with the money, and queues it to be stopped
+    at the provider too, so it doesn't renew and charge again. A stop the provider doesn't answer is tried again (after
+    2 minutes, then 4, 8 and so on, 6 hours at most) until it goes through, and logged as an error from the fifth
+    failure; a deleted account's subscription that couldn't be stopped at once is retried the same way. A partial refund, or one of an earlier period's payment, changes the
     books only; one that doesn't say how much is logged and changes nothing.
   - **A failed renewal** is noted, the plan page says so, and the subscription runs on while the provider tries
     again (a failure that arrives after the payment that followed it is passed over); it ends when the provider gives up, or `Payments:GraceDays` after the period.

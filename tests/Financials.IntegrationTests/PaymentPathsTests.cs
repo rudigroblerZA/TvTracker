@@ -2,6 +2,7 @@
 using Financials.API.Apis;
 using Financials.API.IntegrationEvents;
 using Financials.API.Payments;
+using Financials.API.Services;
 using Financials.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -179,10 +180,53 @@ public sealed class PaymentPathsTests(FinancialsDatabase database) : IClassFixtu
         return await PaymentsApi.ResumeAsync(Member(), db, Providers(), time, NullLogger<Subscription>.Instance, Ct);
     }
 
+    [Fact]
+    public async Task A_subscription_the_provider_would_not_stop_is_tried_again_until_it_does()
+    {
+        await SubscriptionAsync(userId);
+        string subscriptionId;
+        await using (var db = database.Context())
+        {
+            subscriptionId = (await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).ProviderSubscriptionId;
+        }
+        provider.Fails = true;
+        await DeletedAsync(new UserDeletedIntegrationEvent(userId));
+
+        // The records are gone all the same; what is left is the stop, naming the provider's subscription and no member.
+        await using (var db = database.Context())
+        {
+            Assert.False(await db.Subscriptions.AnyAsync(s => s.UserId == userId, Ct));
+            Assert.Equal("account deleted", (await db.ProviderStops.SingleAsync(s => s.ProviderSubscriptionId == subscriptionId, Ct)).Reason);
+        }
+
+        // Still failing: tried, and put off, a little longer each time.
+        var stopper = new ProviderStopper(null!, time, NullLogger<ProviderStopper>.Instance);
+        await using (var db = database.Context())
+        {
+            await stopper.StopDueAsync(db, Providers(), Ct);
+            var stop = await db.ProviderStops.SingleAsync(s => s.ProviderSubscriptionId == subscriptionId, Ct);
+            Assert.Equal((1, time.GetUtcNow().UtcDateTime.AddMinutes(2)), (stop.Attempts, stop.NextAttemptAtUtc));
+            // Not due yet: nothing is asked of the provider.
+            var asked = provider.Asked.Count;
+            await stopper.StopDueAsync(db, Providers(), Ct);
+            Assert.Equal(asked, provider.Asked.Count);
+        }
+
+        // The provider is back, and the wait is over.
+        provider.Fails = false;
+        time.Advance(TimeSpan.FromMinutes(3));
+        await using (var db = database.Context())
+        {
+            Assert.True(await stopper.StopDueAsync(db, Providers(), Ct) >= 1);
+            Assert.False(await db.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == subscriptionId, Ct));
+        }
+        Assert.Equal("cancel-now", provider.Asked[^1]);
+    }
+
     private async Task DeletedAsync(UserDeletedIntegrationEvent e)
     {
         await using var db = database.Context();
-        await new UserDeletedHandler(db, Providers(), NullLogger<UserDeletedHandler>.Instance).HandleAsync(e, Ct);
+        await new UserDeletedHandler(db, Providers(), time, NullLogger<UserDeletedHandler>.Instance).HandleAsync(e, Ct);
     }
 
     private ClaimsPrincipal Member() => new(new ClaimsIdentity([new Claim("sub", userId)], "test"));

@@ -70,7 +70,8 @@ public static class LedgerResults
 /// else of the member's is running. Identity moves the plan back only while it's still that subscription's plan, so an
 /// admin's change in between stands.</item>
 /// <item><b>Refunds and failed payments:</b> a refund is recorded on its receipt, and ends the subscription when it was
-/// the payment for the period it is in, in full; a failed renewal is noted and the member told, and the subscription runs
+/// the payment for the period it is in, in full, and queues it to be stopped at the provider (<see cref="ProviderStop"/>);
+/// a failed renewal is noted and the member told, and the subscription runs
 /// on until the provider gives up or its grace ends. Either tells the member (<see cref="BillingNoticeIntegrationEvent"/>).</item>
 /// <item><b>Receipts carry the price paid:</b> the provider's amount, else the subscription's own (kept from its checkout),
 /// so a renewal that doesn't state it still records the right amount and currency.</item>
@@ -78,13 +79,6 @@ public static class LedgerResults
 /// </summary>
 public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOutbox outbox, TimeProvider time, ILogger<SubscriptionLedger> logger)
 {
-    /// <summary>
-    /// The subscription the last event applied ended because its payment was refunded in full. The provider may still
-    /// have it running and would charge again at renewal, so whoever received the event stops it there next (a call to
-    /// another system, which the ledger, being database work, doesn't make itself).
-    /// </summary>
-    public Subscription? EndedByRefund { get; private set; }
-
     public async Task<LedgerResult> ApplyAsync(string provider, PaymentEvent e, CancellationToken ct)
     {
         if (await db.ProcessedPaymentEvents.AnyAsync(p => p.Provider == provider && p.EventId == e.Id, ct))
@@ -220,7 +214,9 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
             && PaysForCurrentPeriod(receipt, subscription))
         {
             await EndAsync(subscription, now, ct);
-            EndedByRefund = subscription;
+            // The provider may still have it running, and would charge again at renewal: stopped there next, with
+            // retries (a call to another system, which the ledger, being database work, doesn't make itself).
+            db.ProviderStops.Add(Services.ProviderStopper.For(subscription, "refunded", now.UtcDateTime));
         }
         return null;
     }

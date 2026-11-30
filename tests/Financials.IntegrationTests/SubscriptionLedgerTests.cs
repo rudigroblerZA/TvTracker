@@ -416,19 +416,22 @@ public sealed class SubscriptionLedgerTests(FinancialsDatabase database) : IClas
     }
 
     [Fact]
-    public async Task A_refund_that_ends_the_subscription_names_it_to_be_stopped_at_the_provider()
+    public async Task A_refund_that_ends_the_subscription_queues_it_to_be_stopped_at_the_provider()
     {
         var session = await CheckoutAsync();
         await ApplyAsync(Paid("evt-1", "sub-1", session, paymentId: "pay-1"));
 
-        await using var db = database.Context();
-        var outbox = new IntegrationEventOutbox<FinancialsContext>(db, bus, NullLogger<IntegrationEventOutbox<FinancialsContext>>.Instance);
-        var ledger = new SubscriptionLedger(db, outbox, time, NullLogger<SubscriptionLedger>.Instance);
+        // In part: the plan stays, and so does the subscription at the provider.
+        await ApplyAsync(Refund("evt-2", "pay-1", amount: 1m));
+        await using (var db = database.Context())
+        {
+            Assert.False(await db.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == Own("sub-1"), Ct));
+        }
 
-        await ledger.ApplyAsync(Provider, Refund("evt-2", "pay-1", amount: 1m), Ct);
-        Assert.Null(ledger.EndedByRefund);
-        await ledger.ApplyAsync(Provider, Refund("evt-3", "pay-1", full: true), Ct);
-        Assert.Equal(Own("sub-1"), ledger.EndedByRefund?.ProviderSubscriptionId);
+        await ApplyAsync(Refund("evt-3", "pay-1", full: true));
+        await using var after = database.Context();
+        var stop = await after.ProviderStops.SingleAsync(s => s.ProviderSubscriptionId == Own("sub-1"), Ct);
+        Assert.Equal((Provider, "refunded", 0, time.GetUtcNow().UtcDateTime), (stop.Provider, stop.Reason, stop.Attempts, stop.NextAttemptAtUtc));
     }
 
     [Fact]

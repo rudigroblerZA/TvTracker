@@ -57,6 +57,7 @@ public sealed class ErasureTests(PostgresServer server)
         db => new Financials.API.IntegrationEvents.UserDeletedHandler(db,
             // No provider is registered, so there is nowhere to stop a subscription: only the records go.
             new Financials.API.Payments.PaymentProviders([], Options.Create(new Financials.API.Payments.PaymentOptions())),
+            new FakeTimeProvider(),
             NullLogger<Financials.API.IntegrationEvents.UserDeletedHandler>.Instance));
 
     /// <summary>

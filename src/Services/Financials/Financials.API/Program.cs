@@ -60,6 +60,7 @@ AddPaymentProvider<PolarPaymentProvider>(options => options.Polar.ApiBase);
 builder.Services.AddScoped<PaymentProviders>();
 builder.Services.AddScoped<SubscriptionLedger>();
 builder.Services.AddHostedService<SubscriptionLapse>();
+builder.Services.AddHostedService<ProviderStopper>();
 
 // Affiliate programs: an admin's from Settings (the affiliate_programs table), then the configuration's (read on each
 // use, so an edited appsettings file applies without a restart), then the development test network's catch-all, so a

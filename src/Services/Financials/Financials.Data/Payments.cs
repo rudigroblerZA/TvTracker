@@ -154,3 +154,26 @@ public class ProcessedPaymentEvent
     public required string EventId { get; set; }
     public DateTime ProcessedAtUtc { get; set; }
 }
+
+/// <summary>
+/// A subscription to stop at its provider, kept until the provider has done it: the app ended it (its payment was
+/// refunded in full, or its account was deleted) and the provider would otherwise renew it and charge again. Written
+/// in the same save as what ended it, and worked through by <c>ProviderStopper</c>, which tries again after a failure.
+/// It names no member: only the provider's own id for the subscription, and only until it is stopped.
+/// </summary>
+public class ProviderStop
+{
+    public Guid Id { get; set; }
+    public required string Provider { get; set; }
+    public required string ProviderSubscriptionId { get; set; }
+
+    /// <summary>
+    /// Why, for whoever reads the log: "refunded", "account deleted".
+    /// </summary>
+    public required string Reason { get; set; }
+
+    public DateTime CreatedAtUtc { get; set; }
+    public int Attempts { get; set; }
+    public DateTime NextAttemptAtUtc { get; set; }
+    public string? LastError { get; set; }
+}
