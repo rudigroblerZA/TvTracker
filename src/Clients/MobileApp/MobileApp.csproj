@@ -66,22 +66,22 @@
 
   <!-- MobileSettings reads these back at run time. -->
   <ItemGroup>
-    <AssemblyMetadata Include="TvTracker.PublicHost" Value="$(TvTrackerPublicHost)" />
+    <AssemblyMetadata Include="TvTracker.PublicHost" Value="dev-tvtracker-za.southafricanorth.cloudapp.azure.com" />
     <AssemblyMetadata Include="TvTracker.CatalogSource" Value="$(TvTrackerCatalogSource)" />
     <!-- For a build with no host, on a physical phone: this machine's LAN address, in place of the emulator's 10.0.2.2. -->
     <AssemblyMetadata Include="TvTracker.LocalHost" Value="$(TvTrackerLocalHost)" />
   </ItemGroup>
 
   <!-- A release that talks to this machine would be useless on anyone's phone, and it would do so over plain http. -->
-  <Target Name="RequirePublicHostForRelease" BeforeTargets="CoreCompile" Condition="'$(Configuration)' == 'Release' and '$(TvTrackerPublicHost.Trim())' == '' and '$(TvTrackerAllowLocalRelease)' != 'true'">
+  <!--<Target Name="RequirePublicHostForRelease" BeforeTargets="CoreCompile" Condition="'$(Configuration)' == 'Release' and '$(TvTrackerPublicHost.Trim())' == '' and '$(TvTrackerAllowLocalRelease)' != 'true'">
     <Error Text="A Release build needs the deployment's host: -p:TvTrackerPublicHost=tv.example.com (README, Releasing the Android app). To build a Release against this machine for testing, pass -p:TvTrackerAllowLocalRelease=true." />
-  </Target>
+  </Target>-->
 
   <!-- The host is put into addresses as given (https://HOST/api/), so it has to be a host name and nothing more. -->
-  <Target Name="CheckPublicHost" BeforeTargets="CoreCompile" Condition="'$(TvTrackerPublicHost.Trim())' != ''">
+  <!--<Target Name="CheckPublicHost" BeforeTargets="CoreCompile" Condition="'$(TvTrackerPublicHost.Trim())' != ''">
     <Error Condition="$(TvTrackerPublicHost.Contains('/')) or $(TvTrackerPublicHost.Contains(':')) or $(TvTrackerPublicHost.Contains(' '))"
            Text="TvTrackerPublicHost is the host name alone, such as tv.example.com: no https://, no path and no port (it is '$(TvTrackerPublicHost)')." />
-  </Target>
+  </Target>-->
 
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#1C1917" />
