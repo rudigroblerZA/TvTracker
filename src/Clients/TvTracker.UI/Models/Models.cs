@@ -11,7 +11,7 @@ public enum EpisodeLabel { None, SeriesPremiere, SeasonPremiere, SeasonFinale }
 
 public enum WatchProviderType { Stream, Free, Rent, Buy }
 
-public enum NotificationKind { NewEpisode, NewSeason, StatusChange, SeasonVerdict, Crossover, TasteMatch }
+public enum NotificationKind { NewEpisode, NewSeason, StatusChange, SeasonVerdict, Crossover, TasteMatch, Billing }
 
 public enum DevicePlatform { Android, iOS, Web }
 
@@ -954,7 +954,7 @@ public record PlanPrices(string Currency, decimal PlusMonth, decimal PlusYear, d
 /// <param name="ManageUrl">The provider's page for it: the test provider's renews or ends it, Stripe's customer portal
 /// manages the card and invoices.</param>
 public record PlanSubscription(string Plan, string Interval, bool Active, bool CancelAtPeriodEnd, DateTime CurrentPeriodEndUtc, DateTime? EndedAtUtc,
-    string Provider, string? ManageUrl);
+    string Provider, string? ManageUrl, DateTime? PaymentFailedAtUtc = null);
 
 public record CheckoutLink(string Url);
 

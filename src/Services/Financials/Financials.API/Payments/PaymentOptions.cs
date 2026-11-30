@@ -27,6 +27,12 @@ public sealed class PaymentOptions
     public int GraceDays { get; set; } = 3;
 
     /// <summary>
+    /// How many days before a yearly plan renews its member is reminded (their inbox, and by email): time to cancel
+    /// before a year's charge. 0 sends none. Monthly plans get none: the charge is small and comes every month.
+    /// </summary>
+    public int RenewalReminderDays { get; set; } = 14;
+
+    /// <summary>
     /// Prices by region; <c>*</c> applies everywhere else. Empty means <see cref="PlanPrices.Default"/>.
     /// </summary>
     public List<RegionPrices> Prices { get; set; } = [];

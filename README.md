@@ -1315,7 +1315,7 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
   - **Stripe:** "Buy" goes to Stripe's hosted checkout and comes back to `/settings/plan`; "Manage billing" on your plan
     opens Stripe's customer portal (card, invoices). To set it up:
     - In Stripe (test mode first): a webhook endpoint at `https://<financials>/api/v1/payments/webhooks/stripe` for
-      `invoice.paid`, `customer.subscription.updated` and `customer.subscription.deleted`, and the customer portal turned
+      `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.updated` and `customer.subscription.deleted`, and the customer portal turned
       on, with its login link.
     - A deployment's parameters: `stripe-secret-key` and `stripe-webhook-secret` (secrets), `stripe-portal-url`, and
       `payments-return-url` (the web app's public `/settings/plan`).
@@ -1334,7 +1334,8 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
         doesn't matter, since every checkout sets the amount from `Payments:Prices`.
       - an organization access token that may write checkouts and subscriptions;
       - a webhook endpoint at `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/polar` for `order.paid`,
-        `subscription.canceled`, `subscription.uncanceled` and `subscription.revoked`, and its signing secret.
+        `order.refunded`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due` and
+        `subscription.revoked`, and its signing secret.
     - A deployment's `.env`: `PAYMENT_PROVIDER=polar`, `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`,
       `POLAR_PRODUCT_PLUS_MONTH`, `POLAR_PRODUCT_PLUS_YEAR`, `POLAR_PRODUCT_FAMILY_MONTH`, `POLAR_PRODUCT_FAMILY_YEAR`
       (the products' ids), and optionally `POLAR_PORTAL_URL` (the customer portal, shown as "Manage billing").
@@ -2452,9 +2453,19 @@ Deploying works (above). This is what still stands between that and charging the
 
 - **Backups off the machine need an account.** The `offsite` container (Deploying, Backups) copies them once the
   `OFFSITE_*` settings name a bucket; until then the daily backups sit on the same disk as the data.
-- **Payments beyond the happy path.** Stripe checkout collects no tax (a decision, for now), and refunds, disputes
-  and failed payments aren't acted on: a refunded subscriber keeps their plan until the period ends. Deleting an
-  account deletes its receipts, which the law may want kept.
+- **Payments beyond the happy path.** Stripe checkout collects no tax (a decision, for now). Deleting an account
+  deletes its receipts, which the law may want kept. What is acted on now:
+  - **A refund** is recorded on its receipt and comes off the books. One in full, of the payment for the period the
+    subscription is in, ends the subscription at once, so the plan goes with the money. A partial refund, or one of
+    an earlier period's payment, changes the books only.
+  - **A failed renewal** is noted, the plan page says so, and the subscription runs on while the provider tries
+    again; it ends when the provider gives up, or `Payments:GraceDays` after the period.
+  - **The member is told** of either, and 14 days before a yearly plan renews (`Payments:RenewalReminderDays`; 0 for
+    none): an inbox item, and an email when email is configured, whatever their alert settings.
+  - **Not yet:** at Stripe, a refund or a dispute names a charge the app can't tie to its receipts, so it is logged
+    as an error for someone to act on by hand. Polar, as the seller, handles disputes itself and reports them as
+    refunds. Polar doesn't publish the fields of a refunded order, so that webhook is read on a best guess (a refund
+    that doesn't say how much is taken as one in full): try a refund in Polar's sandbox before relying on it.
 - **One copy of each service.** Notification delivery, digests, the sync worker and the analytics worker don't claim
   their work, so two copies would do it twice. One machine runs one of each, so this matters only when scaling out.
 - **Events at first start.** Services start in no order, and an event published before its queue exists is dropped

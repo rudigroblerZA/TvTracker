@@ -120,4 +120,25 @@ public class StripeTests
         Assert.Equal(0, ProviderWire.MinorUnits(amount, currency) % (currency == "KWD" ? 10 : 1));
         Assert.Equal(amount, ProviderWire.FromMinorUnits(minor, currency));
     }
+
+    [Theory]
+    // API 2025-03-31 and later, then before it.
+    [InlineData("""{"id":"in_1","attempt_count":1,"parent":{"type":"subscription_details","subscription_details":{"subscription":"sub_1"}}}""")]
+    [InlineData("""{"id":"in_1","attempt_count":1,"subscription":"sub_1"}""")]
+    public void A_failed_invoice_is_read_as_a_failed_payment_of_its_subscription(string invoice)
+    {
+        var read = StripePaymentProvider.Read(Event("invoice.payment_failed", invoice))!;
+
+        Assert.Equal((PaymentEventKind.PaymentFailed, "sub_1"), (read.Kind, read.SubscriptionId));
+    }
+
+    [Fact]
+    public void A_failed_invoice_that_is_not_for_a_subscription_is_ignored() =>
+        Assert.Equal(PaymentEventKind.Ignored, StripePaymentProvider.Read(Event("invoice.payment_failed", """{"id":"in_1"}"""))!.Kind);
+
+    [Theory]
+    [InlineData("charge.refunded", """{"id":"ch_1","amount":299,"amount_refunded":299,"refunded":true,"currency":"usd"}""")]
+    [InlineData("charge.dispute.created", """{"id":"dp_1","charge":"ch_1","amount":299,"currency":"usd","reason":"fraudulent"}""")]
+    public void A_refund_or_a_dispute_is_left_for_someone_to_act_on(string type, string obj) =>
+        Assert.Equal(PaymentEventKind.ByHand, StripePaymentProvider.Read(Event(type, obj))!.Kind);
 }

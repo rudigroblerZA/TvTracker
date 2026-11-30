@@ -26,7 +26,8 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<UserRegisteredIntegrationEvent, UserEventHandlers>()
     .AddSubscription<UserProfileUpdatedIntegrationEvent, UserEventHandlers>()
     .AddSubscription<UserDeletedIntegrationEvent, UserEventHandlers>()
-    .AddSubscription<TasteMatchAnsweredIntegrationEvent, TasteMatchNotificationHandler>();
+    .AddSubscription<TasteMatchAnsweredIntegrationEvent, TasteMatchNotificationHandler>()
+    .AddSubscription<BillingNoticeIntegrationEvent, BillingNoticeHandler>();
 builder.Services.AddIntegrationEventOutbox<NotificationsContext>();
 
 builder.Services.AddSingleton(TimeProvider.System);

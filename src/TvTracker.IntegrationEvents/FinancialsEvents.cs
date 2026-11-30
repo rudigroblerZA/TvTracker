@@ -18,3 +18,31 @@ public record SubscriptionStartedIntegrationEvent(string UserId, string Plan, Da
 /// </summary>
 /// <param name="SubscriptionId">Which subscription ended; null from publishers that predate it.</param>
 public record SubscriptionEndedIntegrationEvent(string UserId, string Plan, DateTimeOffset EndedAtUtc, Guid? SubscriptionId = null) : IntegrationEvent;
+
+/// <summary>
+/// Something about a member's billing that they should be told: Notifications puts it in their inbox and emails it.
+/// </summary>
+/// <param name="Kind">One of <see cref="BillingNotices"/>.</param>
+/// <param name="At">When it applies: the renewal date for <see cref="BillingNotices.RenewsSoon"/>, the day the plan is
+/// kept until for <see cref="BillingNotices.PaymentFailed"/>; null for a refund.</param>
+/// <param name="Amount">What will be charged, or what was refunded.</param>
+public record BillingNoticeIntegrationEvent(string UserId, string Kind, string Plan, DateTimeOffset? At = null, decimal? Amount = null,
+    string? Currency = null) : IntegrationEvent, IAboutMember;
+
+public static class BillingNotices
+{
+    /// <summary>
+    /// A renewal payment didn't go through; the provider tries again for a few days.
+    /// </summary>
+    public const string PaymentFailed = "payment-failed";
+
+    /// <summary>
+    /// A payment was refunded.
+    /// </summary>
+    public const string Refunded = "refunded";
+
+    /// <summary>
+    /// A yearly plan renews soon, and will be charged unless it's cancelled first.
+    /// </summary>
+    public const string RenewsSoon = "renews-soon";
+}

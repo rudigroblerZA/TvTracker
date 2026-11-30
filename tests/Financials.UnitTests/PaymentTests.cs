@@ -157,4 +157,50 @@ public class PaymentTests
         Assert.Equal(paid.AddDays(30), SubscriptionLedger.PaidThrough(paid, paid.AddDays(30), PlanPrices.Month, Now.UtcDateTime));
         Assert.Equal(paid, SubscriptionLedger.PaidThrough(paid, Now.UtcDateTime, PlanPrices.Month, Now.UtcDateTime));
     }
+
+    private static Subscription Yearly(DateTime periodEnd, bool cancelled = false, string interval = PlanPrices.Year) => new()
+    {
+        UserId = "u",
+        Provider = "test",
+        ProviderSubscriptionId = "sub_1",
+        Plan = Plans.Plus,
+        Interval = interval,
+        Status = SubscriptionStatus.Active,
+        CancelAtPeriodEnd = cancelled,
+        CurrentPeriodEndUtc = periodEnd
+    };
+
+    [Fact]
+    public void A_yearly_plan_that_will_renew_is_due_one_reminder_in_the_days_before()
+    {
+        var now = Now.UtcDateTime;
+        var renews = now.AddDays(10);
+
+        Assert.True(SubscriptionLapse.DueReminder(Yearly(renews), now, days: 14));
+        // Too early, already past, cancelled, monthly, reminders off.
+        Assert.False(SubscriptionLapse.DueReminder(Yearly(now.AddDays(15)), now, days: 14));
+        Assert.False(SubscriptionLapse.DueReminder(Yearly(now.AddDays(-1)), now, days: 14));
+        Assert.False(SubscriptionLapse.DueReminder(Yearly(renews, cancelled: true), now, days: 14));
+        Assert.False(SubscriptionLapse.DueReminder(Yearly(renews, interval: PlanPrices.Month), now, days: 14));
+        Assert.False(SubscriptionLapse.DueReminder(Yearly(renews), now, days: 0));
+
+        // Once for this renewal; again for the next.
+        var reminded = Yearly(renews);
+        reminded.RenewalRemindedForUtc = renews;
+        Assert.False(SubscriptionLapse.DueReminder(reminded, now, days: 14));
+        reminded.CurrentPeriodEndUtc = renews.AddYears(1);
+        Assert.True(SubscriptionLapse.DueReminder(reminded, renews.AddYears(1).AddDays(-3), days: 14));
+    }
+
+    [Theory]
+    // In full, whatever amount comes with it.
+    [InlineData(4.99, 0, null, true, 4.99)]
+    [InlineData(4.99, 0, 1.00, true, 4.99)]
+    // In part: the provider's running total.
+    [InlineData(4.99, 0, 2.00, false, 2.00)]
+    // Never less than is recorded, never more than was paid.
+    [InlineData(4.99, 3.00, 2.00, false, 3.00)]
+    [InlineData(4.99, 0, 9.00, false, 4.99)]
+    public void A_refund_is_all_of_a_payment_or_the_providers_amount_within_what_was_paid(double paid, double already, double? reported, bool full, double expected) =>
+        Assert.Equal((decimal)expected, SubscriptionLedger.Refunded((decimal)paid, (decimal)already, (decimal?)reported, full));
 }

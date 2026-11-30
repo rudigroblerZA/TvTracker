@@ -69,6 +69,9 @@ public static class LedgerResults
 /// <item><b>Started is said when a subscription starts or comes back,</b> not at each renewal, and ended only when nothing
 /// else of the member's is running. Identity moves the plan back only while it's still that subscription's plan, so an
 /// admin's change in between stands.</item>
+/// <item><b>Refunds and failed payments:</b> a refund is recorded on its receipt, and ends the subscription when it was
+/// the payment for the period it is in, in full; a failed renewal is noted and the member told, and the subscription runs
+/// on until the provider gives up or its grace ends. Either tells the member (<see cref="BillingNoticeIntegrationEvent"/>).</item>
 /// <item><b>Receipts carry the price paid:</b> the provider's amount, else the subscription's own (kept from its checkout),
 /// so a renewal that doesn't state it still records the right amount and currency.</item>
 /// </list>
@@ -116,7 +119,27 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
             case PaymentEventKind.Ended when subscription is not null:
                 await EndAsync(subscription, now, ct);
                 break;
-            case PaymentEventKind.CancelScheduled or PaymentEventKind.Resumed or PaymentEventKind.Ended:
+            case PaymentEventKind.PaymentFailed when subscription is not null:
+                // Told once per failure: the provider says it again at each retry.
+                if (subscription.Status == SubscriptionStatus.Active && subscription.PaymentFailedAtUtc is null)
+                {
+                    subscription.PaymentFailedAtUtc = now.UtcDateTime;
+                    subscription.UpdatedAtUtc = now.UtcDateTime;
+                    outbox.Add(new BillingNoticeIntegrationEvent(subscription.UserId, BillingNotices.PaymentFailed, subscription.Plan,
+                        new DateTimeOffset(subscription.CurrentPeriodEndUtc, TimeSpan.Zero)));
+                }
+                break;
+            case PaymentEventKind.Refunded:
+                if (await RefundAsync(provider, e, now, ct) is { } notHere)
+                {
+                    return notHere;
+                }
+                break;
+            case PaymentEventKind.ByHand:
+                logger.LogError("{Provider} reported a refund or a dispute on charge {Charge} (event {Event}), which the app can't tie to a receipt: find the member at the provider and end or keep their plan by hand",
+                    provider, e.PaymentId, e.Id);
+                break;
+            case PaymentEventKind.CancelScheduled or PaymentEventKind.Resumed or PaymentEventKind.Ended or PaymentEventKind.PaymentFailed:
                 return LedgerResult.NotHere;
             default:
                 return LedgerResult.Unknown;
@@ -157,6 +180,49 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
             outbox.Add(new SubscriptionEndedIntegrationEvent(subscription.UserId, subscription.Plan, now, subscription.Id));
         }
     }
+
+    /// <summary>
+    /// Records a refund on its receipt, and ends the subscription when the money for the period it is in went back in
+    /// full: the member no longer pays for the plan, so they don't keep it. A partial refund, or one of an earlier
+    /// period's payment, changes the books only. Returns <see cref="LedgerResult.NotHere"/> for a payment the app has no
+    /// receipt of (its account was deleted, or it was never applied), else null.
+    /// </summary>
+    private async Task<LedgerResult?> RefundAsync(string provider, PaymentEvent e, DateTimeOffset now, CancellationToken ct)
+    {
+        if (e.PaymentId is not { } payment
+            || await db.Receipts.SingleOrDefaultAsync(r => r.Provider == provider && r.ProviderPaymentId == payment, ct) is not { } receipt)
+        {
+            return LedgerResult.NotHere;
+        }
+        var before = receipt.RefundedAmount;
+        receipt.RefundedAmount = Refunded(receipt.Amount, before, e.Amount, e.FullRefund);
+        receipt.RefundedAtUtc ??= now.UtcDateTime;
+        if (receipt.RefundedAmount > before)
+        {
+            outbox.Add(new BillingNoticeIntegrationEvent(receipt.UserId, BillingNotices.Refunded, receipt.Plan, null, receipt.RefundedAmount - before, receipt.Currency));
+        }
+
+        if (receipt.RefundedAmount >= receipt.Amount && await db.Subscriptions.FindAsync([receipt.SubscriptionId], ct) is { } subscription
+            && PaysForCurrentPeriod(receipt, subscription))
+        {
+            await EndAsync(subscription, now, ct);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What a receipt has had refunded after a provider's word on it: all of it for a full refund, else the amount the
+    /// provider gives (its running total), never more than was paid and never less than was already recorded.
+    /// </summary>
+    internal static decimal Refunded(decimal paid, decimal already, decimal? reported, bool full) =>
+        full ? paid : Math.Clamp(reported ?? paid, already, paid);
+
+    /// <summary>
+    /// Whether a receipt is the payment the subscription's running period rests on: an active subscription whose period
+    /// ends where this payment left it.
+    /// </summary>
+    internal static bool PaysForCurrentPeriod(PaymentReceipt receipt, Subscription subscription) =>
+        subscription.Status == SubscriptionStatus.Active && receipt.PeriodEndUtc >= subscription.CurrentPeriodEndUtc;
 
     private Task<bool> RunningAsync(string userId, Guid? except, CancellationToken ct) =>
         db.Subscriptions.AnyAsync(s => s.UserId == userId && s.Id != except && s.Status == SubscriptionStatus.Active, ct);
@@ -205,6 +271,7 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
         subscription.CurrentPeriodEndUtc = PaidThrough(subscription.CurrentPeriodEndUtc, e.PeriodEndUtc, subscription.Interval, now.UtcDateTime);
         subscription.Status = SubscriptionStatus.Active;
         subscription.EndedAtUtc = null;
+        subscription.PaymentFailedAtUtc = null;
         subscription.UpdatedAtUtc = now.UtcDateTime;
 
         var paymentId = e.PaymentId ?? e.Id;

@@ -97,6 +97,17 @@ public class Subscription
     /// </summary>
     public bool CancelAtPeriodEnd { get; set; }
 
+    /// <summary>
+    /// When the provider said a renewal payment failed; cleared by the next payment that goes through. The plan page
+    /// says so while it's set. The subscription itself runs on until the provider gives up or the period's grace ends.
+    /// </summary>
+    public DateTime? PaymentFailedAtUtc { get; set; }
+
+    /// <summary>
+    /// The period end the member was last reminded of, so each renewal is announced once.
+    /// </summary>
+    public DateTime? RenewalRemindedForUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
     public DateTime? EndedAtUtc { get; set; }
@@ -124,6 +135,14 @@ public class PaymentReceipt
     public required string Currency { get; set; }
     public DateTime PaidAtUtc { get; set; }
     public DateTime PeriodEndUtc { get; set; }
+
+    /// <summary>
+    /// How much of it went back to the buyer, in the receipt's currency; all of it for a full refund. The books count
+    /// the receipt less this.
+    /// </summary>
+    public decimal RefundedAmount { get; set; }
+
+    public DateTime? RefundedAtUtc { get; set; }
 }
 
 /// <summary>

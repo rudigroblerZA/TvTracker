@@ -52,7 +52,8 @@ public static class RevenueApi
 
     private static Task<List<Receipt>> ReceiptsSinceAsync(FinancialsContext db, DateTime start, CancellationToken ct) =>
         db.Receipts.AsNoTracking().Where(r => r.PaidAtUtc >= start)
-            .Select(r => new Receipt(r.PaidAtUtc, r.Amount, r.Currency))
+            // Less what went back: a refunded payment isn't income.
+            .Select(r => new Receipt(r.PaidAtUtc, r.Amount - r.RefundedAmount, r.Currency))
             .ToListAsync(ct);
 
     private static Task<List<ActiveSubscription>> ActiveAsync(FinancialsContext db, CancellationToken ct) =>

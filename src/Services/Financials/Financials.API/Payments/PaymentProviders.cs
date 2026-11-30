@@ -15,6 +15,22 @@ public enum PaymentEventKind
     CancelScheduled,
 
     /// <summary>
+    /// A payment (<see cref="PaymentEvent.PaymentId"/>) was refunded, in full or in part.
+    /// </summary>
+    Refunded,
+
+    /// <summary>
+    /// A renewal payment didn't go through. The provider tries again; it says so separately if it gives up (ended).
+    /// </summary>
+    PaymentFailed,
+
+    /// <summary>
+    /// Something the app can't tie to a payment of its own (at Stripe, a refund or a dispute names a charge, and the
+    /// receipts here name invoices): recorded in the log for someone to act on.
+    /// </summary>
+    ByHand,
+
+    /// <summary>
     /// A cancellation taken back before the period ended.
     /// </summary>
     Resumed,
@@ -36,8 +52,10 @@ public enum PaymentEventKind
 /// </summary>
 /// <param name="Id">The provider's event id, which makes a resent event a no-op.</param>
 /// <param name="SessionId">The checkout it completes, for a new subscription's first payment.</param>
+/// <param name="FullRefund">For <see cref="PaymentEventKind.Refunded"/>: the whole payment went back, whatever
+/// <paramref name="Amount"/> says (which is then what was refunded, when the provider gives it).</param>
 public sealed record PaymentEvent(string Id, PaymentEventKind Kind, string SubscriptionId, Guid? SessionId = null, string? PaymentId = null,
-    decimal? Amount = null, string? Currency = null, DateTime? PeriodEndUtc = null);
+    decimal? Amount = null, string? Currency = null, DateTime? PeriodEndUtc = null, bool FullRefund = false);
 
 /// <summary>
 /// A payment provider: its checkout, its cancel and resume calls, and its signed webhooks. Everything else (sessions,

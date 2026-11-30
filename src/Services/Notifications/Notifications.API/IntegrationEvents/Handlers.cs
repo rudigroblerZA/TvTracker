@@ -264,3 +264,64 @@ public sealed class TasteMatchNotificationHandler(NotificationsContext db) : IIn
             return Task.CompletedTask;
         }, ct);
 }
+
+/// <summary>
+/// Something about a member's plan they should hear of (<see cref="BillingNoticeIntegrationEvent"/>): one inbox item,
+/// and an email when Notifications has their address. Emailed whatever their alert settings say and outside quiet
+/// hours' rules: it is about money they pay, not an alert about a show.
+/// </summary>
+public sealed class BillingNoticeHandler(NotificationsContext db, TimeProvider time) : IIntegrationEventHandler<BillingNoticeIntegrationEvent>
+{
+    public Task HandleAsync(BillingNoticeIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<BillingNoticeHandler>(e), async () =>
+        {
+            if (Text(e) is not var (title, body))
+            {
+                return;
+            }
+            var item = new InboxItem
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = e.UserId,
+                Kind = NotificationKind.Billing,
+                Title = title,
+                Body = body,
+                Link = "/plan",
+                SourceEventId = e.Id,
+                CreatedAtUtc = e.CreatedAt.UtcDateTime
+            };
+            db.Inbox.Add(item);
+            if (await db.Preferences.AsNoTracking().AnyAsync(p => p.UserId == e.UserId && p.Email != null && p.Email != "", ct))
+            {
+                db.Deliveries.Add(new Delivery
+                {
+                    Id = Guid.CreateVersion7(),
+                    InboxItemId = item.Id,
+                    UserId = e.UserId,
+                    Channel = DeliveryChannel.Email,
+                    Status = DeliveryStatus.Pending,
+                    ScheduledForUtc = time.GetUtcNow().UtcDateTime
+                });
+            }
+        }, ct);
+
+    /// <summary>
+    /// What a notice says; null for a kind this version doesn't know.
+    /// </summary>
+    internal static (string Title, string Body)? Text(BillingNoticeIntegrationEvent e)
+    {
+        var plan = Plans.Name(e.Plan);
+        var date = e.At?.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        var amount = e.Amount is { } a ? $"{a.ToString("0.00", CultureInfo.InvariantCulture)} {e.Currency}".TrimEnd() : null;
+        return e.Kind switch
+        {
+            BillingNotices.RenewsSoon => ($"Your {plan} plan renews on {date}",
+                $"{amount ?? "It"} will be charged then for another year. To stop that, cancel on the plan page before {date}: you keep {plan} until then."),
+            BillingNotices.PaymentFailed => ($"The payment for your {plan} plan didn't go through",
+                $"It will be tried again over the next few days. Check your card on the plan page{(date is null ? "" : $": without a payment, {plan} ends after {date}")}."),
+            BillingNotices.Refunded => ("A payment was refunded",
+                $"{amount ?? "Your payment"} for {plan} went back to how you paid. The plan page shows what you're on now."),
+            _ => null
+        };
+    }
+}

@@ -15,14 +15,16 @@ namespace Financials.API.Apis;
 public record PlanPricesDto(string Currency, decimal PlusMonth, decimal PlusYear, decimal FamilyMonth, decimal FamilyYear, string? Provider);
 
 /// <param name="ManageUrl">The provider's page for this subscription, when it has one (the test provider's does).</param>
+/// <param name="PaymentFailedAtUtc">When the last renewal payment failed, while none has gone through since.</param>
 public record SubscriptionDto(string Plan, string Interval, bool Active, bool CancelAtPeriodEnd, DateTime CurrentPeriodEndUtc, DateTime? EndedAtUtc,
-    string Provider, string? ManageUrl);
+    string Provider, string? ManageUrl, DateTime? PaymentFailedAtUtc = null);
 
 public record CheckoutRequest(string Plan, string Interval);
 
 public record CheckoutDto(string Url);
 
-public record ReceiptDto(string Plan, string Interval, decimal Amount, string Currency, DateTime PaidAtUtc, DateTime PeriodEndUtc, string Provider);
+public record ReceiptDto(string Plan, string Interval, decimal Amount, string Currency, DateTime PaidAtUtc, DateTime PeriodEndUtc, string Provider,
+    decimal RefundedAmount = 0, DateTime? RefundedAtUtc = null);
 
 /// <summary>
 /// A member's payment records, as their data export has them.
@@ -250,10 +252,11 @@ public static class PaymentsApi
         await db.Receipts.AsNoTracking()
             .Where(r => r.UserId == userId)
             .OrderBy(r => r.PaidAtUtc)
-            .Select(r => new ReceiptDto(r.Plan, r.Interval, r.Amount, r.Currency, r.PaidAtUtc, r.PeriodEndUtc, r.Provider))
+            .Select(r => new ReceiptDto(r.Plan, r.Interval, r.Amount, r.Currency, r.PaidAtUtc, r.PeriodEndUtc, r.Provider, r.RefundedAmount, r.RefundedAtUtc))
             .ToListAsync(ct);
 
     private static SubscriptionDto ToDto(Subscription s, PaymentProviders providers) =>
         new(s.Plan, s.Interval, s.Status == SubscriptionStatus.Active, s.CancelAtPeriodEnd, s.CurrentPeriodEndUtc, s.EndedAtUtc, s.Provider,
-            s.Status == SubscriptionStatus.Active ? providers.Named(s.Provider)?.ManageUrl(s) : null);
+            s.Status == SubscriptionStatus.Active ? providers.Named(s.Provider)?.ManageUrl(s) : null,
+            s.Status == SubscriptionStatus.Active ? s.PaymentFailedAtUtc : null);
 }

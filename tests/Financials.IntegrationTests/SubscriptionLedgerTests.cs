@@ -292,6 +292,99 @@ public sealed class SubscriptionLedgerTests(FinancialsDatabase database) : IClas
         Assert.Equal(LedgerResult.NotHere, await ApplyAsync(Event("evt-1", kind, "sub-gone")));
     }
 
+    // --- Refunds and failed payments -------------------------------------------------------------------------------
+
+    private IEnumerable<BillingNoticeIntegrationEvent> Notices() => bus.Published.OfType<BillingNoticeIntegrationEvent>().Where(n => n.UserId == userId);
+
+    private PaymentEvent Refund(string eventId, string paymentId, decimal? amount = null, bool full = false) =>
+        new(Own(eventId), PaymentEventKind.Refunded, "", PaymentId: Own(paymentId), Amount: amount, FullRefund: full);
+
+    [Fact]
+    public async Task A_full_refund_of_the_running_periods_payment_ends_the_subscription_and_tells_the_member()
+    {
+        var session = await CheckoutAsync(amount: 4.99m);
+        await ApplyAsync(Paid("evt-1", "sub-1", session, paymentId: "pay-1"));
+        bus.Clear();
+
+        var result = await ApplyAsync(Refund("evt-2", "pay-1", full: true));
+
+        Assert.Equal(LedgerResult.Applied, result);
+        await using var db = database.Context();
+        var receipt = await db.Receipts.SingleAsync(r => r.UserId == userId, Ct);
+        Assert.Equal((4.99m, (DateTime?)time.GetUtcNow().UtcDateTime), (receipt.RefundedAmount, receipt.RefundedAtUtc));
+        Assert.Equal(SubscriptionStatus.Ended, (await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).Status);
+        Assert.Equal((Plans.Plus, false), Assert.Single(PlanChanges()));
+        var notice = Assert.Single(Notices());
+        Assert.Equal((BillingNotices.Refunded, (decimal?)4.99m, "USD"), (notice.Kind, notice.Amount, notice.Currency));
+    }
+
+    [Fact]
+    public async Task A_partial_refund_is_recorded_and_leaves_the_plan()
+    {
+        var session = await CheckoutAsync(amount: 4.99m);
+        await ApplyAsync(Paid("evt-1", "sub-1", session, paymentId: "pay-1"));
+        bus.Clear();
+
+        await ApplyAsync(Refund("evt-2", "pay-1", amount: 2m));
+        // The provider's amount is its running total: said again, it adds nothing; raised, only the difference is new.
+        await ApplyAsync(Refund("evt-3", "pay-1", amount: 2m));
+        await ApplyAsync(Refund("evt-4", "pay-1", amount: 3m));
+
+        await using var db = database.Context();
+        Assert.Equal(3m, (await db.Receipts.SingleAsync(r => r.UserId == userId, Ct)).RefundedAmount);
+        Assert.Equal(SubscriptionStatus.Active, (await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).Status);
+        Assert.Empty(PlanChanges());
+        Assert.Equal([2m, 1m], Notices().Select(n => n.Amount!.Value));
+    }
+
+    [Fact]
+    public async Task A_refund_of_an_earlier_periods_payment_leaves_the_plan()
+    {
+        var session = await CheckoutAsync();
+        await ApplyAsync(Paid("evt-1", "sub-1", session, paymentId: "pay-1"));
+        time.Advance(TimeSpan.FromDays(30));
+        await ApplyAsync(Paid("evt-2", "sub-1", paymentId: "pay-2"));
+        bus.Clear();
+
+        await ApplyAsync(Refund("evt-3", "pay-1", full: true));
+
+        await using var db = database.Context();
+        Assert.Equal(SubscriptionStatus.Active, (await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).Status);
+        Assert.Empty(PlanChanges());
+    }
+
+    [Fact]
+    public async Task A_refund_of_a_payment_the_app_has_no_receipt_of_needs_no_retry() =>
+        Assert.Equal(LedgerResult.NotHere, await ApplyAsync(Refund("evt-1", "pay-gone", full: true)));
+
+    [Fact]
+    public async Task A_failed_renewal_is_noted_and_told_once_and_the_next_payment_clears_it()
+    {
+        var session = await CheckoutAsync();
+        await ApplyAsync(Paid("evt-1", "sub-1", session));
+        bus.Clear();
+
+        await ApplyAsync(Event("evt-2", PaymentEventKind.PaymentFailed, "sub-1"));
+        // The provider says it again at each retry.
+        await ApplyAsync(Event("evt-3", PaymentEventKind.PaymentFailed, "sub-1"));
+
+        await using (var db = database.Context())
+        {
+            var failing = await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct);
+            Assert.Equal((SubscriptionStatus.Active, (DateTime?)time.GetUtcNow().UtcDateTime), (failing.Status, failing.PaymentFailedAtUtc));
+        }
+        Assert.Equal(BillingNotices.PaymentFailed, Assert.Single(Notices()).Kind);
+        Assert.Empty(PlanChanges());
+
+        await ApplyAsync(Paid("evt-4", "sub-1"));
+        await using var after = database.Context();
+        Assert.Null((await after.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).PaymentFailedAtUtc);
+    }
+
+    [Fact]
+    public async Task A_failed_payment_for_a_subscription_the_app_doesnt_have_needs_no_retry() =>
+        Assert.Equal(LedgerResult.NotHere, await ApplyAsync(Event("evt-1", PaymentEventKind.PaymentFailed, "sub-gone")));
+
     // --- Helpers ------------------------------------------------------------------------------------------------------
 
     /// <summary>

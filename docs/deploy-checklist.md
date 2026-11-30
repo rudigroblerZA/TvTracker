@@ -93,10 +93,10 @@ Pick one provider. For an operator in South Africa that is Polar: Stripe is only
 | | Item | What to do |
 | --- | --- | --- |
 | Before charging | `PAYMENT_PROVIDER` | `polar` or `stripe` (`stripe` when empty) |
-| Before charging | Polar | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PORTAL_URL`, and the four product ids: `POLAR_PRODUCT_PLUS_MONTH`, `POLAR_PRODUCT_PLUS_YEAR`, `POLAR_PRODUCT_FAMILY_MONTH`, `POLAR_PRODUCT_FAMILY_YEAR`. Create the four products in Polar first. Webhook: `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/polar` |
+| Before charging | Polar | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PORTAL_URL`, and the four product ids: `POLAR_PRODUCT_PLUS_MONTH`, `POLAR_PRODUCT_PLUS_YEAR`, `POLAR_PRODUCT_FAMILY_MONTH`, `POLAR_PRODUCT_FAMILY_YEAR`. Create the four products in Polar first. Webhook: `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/polar`, for the events `order.paid`, `order.refunded`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due` and `subscription.revoked` |
 | Before charging | Stripe | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PORTAL_URL`. Webhook: `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/stripe`. The Stripe path collects no tax |
 | Before charging | Prices | Pro $2.99 a month or $29.99 a year, Family $4.99 or $49.99, by default. Per-region prices go in `Payments:Prices` |
-| Before charging | A test purchase | Buy, cancel and resume a plan on the deployment, and check the plan arrives. Refunds, disputes and failed payments are not acted on yet: a refunded subscriber keeps the plan until the period ends |
+| Before charging | A test purchase | Buy, cancel and resume a plan on the deployment, and check the plan arrives. Then refund it in Polar's sandbox and check the plan ends and the member is told: the refund webhook's fields are not published, so it has only been tried against a guessed payload |
 
 ## 9. Notifications
 

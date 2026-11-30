@@ -108,6 +108,10 @@ public sealed class StripePaymentProvider(HttpClient http, IOptions<PaymentOptio
                 "invoice.paid" => Paid(id, obj),
                 "customer.subscription.updated" => Updated(id, obj, data.TryGetProperty("previous_attributes", out var before) ? before : default),
                 "customer.subscription.deleted" => new PaymentEvent(id, PaymentEventKind.Ended, obj.GetProperty("id").GetString()!),
+                "invoice.payment_failed" => SubscriptionOf(obj) is { } failed ? new PaymentEvent(id, PaymentEventKind.PaymentFailed, failed) : Ignored(id),
+                // A refund or a dispute names a charge; the receipts here name invoices, and getting from one to the
+                // other takes calls to Stripe that depend on its API version. Left for someone to act on (README, Payments).
+                "charge.refunded" or "charge.dispute.created" => new PaymentEvent(id, PaymentEventKind.ByHand, "", PaymentId: Text(obj, "id")),
                 _ => Ignored(id)
             };
         }
@@ -118,18 +122,25 @@ public sealed class StripePaymentProvider(HttpClient http, IOptions<PaymentOptio
         }
     }
 
+    // API 2025-03-31 and later: parent.subscription_details; before: subscription and subscription_details.
+    private static JsonElement DetailsOf(JsonElement invoice) =>
+        invoice.TryGetProperty("parent", out var parent) && parent.ValueKind == JsonValueKind.Object
+            && parent.TryGetProperty("subscription_details", out var d) && d.ValueKind == JsonValueKind.Object
+            ? d
+            : invoice.TryGetProperty("subscription_details", out var old) ? old : default;
+
+    /// <summary>
+    /// The subscription an invoice is for; null for one that isn't for a subscription.
+    /// </summary>
+    private static string? SubscriptionOf(JsonElement invoice) => Text(DetailsOf(invoice), "subscription") ?? Text(invoice, "subscription");
+
     /// <summary>
     /// A paid invoice. One not for a subscription (none are made here) is ignored.
     /// </summary>
     private static PaymentEvent Paid(string id, JsonElement invoice)
     {
-        // API 2025-03-31 and later: parent.subscription_details; before: subscription and subscription_details.
-        var details = invoice.TryGetProperty("parent", out var parent) && parent.ValueKind == JsonValueKind.Object
-            && parent.TryGetProperty("subscription_details", out var d) && d.ValueKind == JsonValueKind.Object
-            ? d
-            : invoice.TryGetProperty("subscription_details", out var old) ? old : default;
-        var subscription = Text(details, "subscription") ?? Text(invoice, "subscription");
-        if (subscription is null)
+        var details = DetailsOf(invoice);
+        if (SubscriptionOf(invoice) is not { } subscription)
         {
             return Ignored(id);
         }

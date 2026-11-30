@@ -37,6 +37,10 @@
                             <strong>@($"{(sub.CancelAtPeriodEnd ? "ends" : "renews")} on {sub.CurrentPeriodEndUtc:d MMM yyyy}")</strong>
                             <span>.</span>
                         </p>
+                        @if (sub.PaymentFailedAtUtc is not null && !sub.CancelAtPeriodEnd)
+                        {
+                            <p class="notice">The last payment didn't go through. It will be tried again; check your card so you keep @Plans.Name(sub.Plan).</p>
+                        }
                         @if (sub.CancelAtPeriodEnd)
                         {
                             <p class="muted small">You keep @Plans.Name(sub.Plan) until then, and go back to @Plans.Name(Plans.Free) after; nothing you made goes.</p>

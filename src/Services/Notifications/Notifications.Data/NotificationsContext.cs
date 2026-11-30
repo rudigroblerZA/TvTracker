@@ -130,7 +130,13 @@ public enum NotificationKind
     /// <summary>
     /// A friend answered the member's Taste Match. About no show: the item's link is the match.
     /// </summary>
-    TasteMatch
+    TasteMatch,
+
+    /// <summary>
+    /// About the member's plan: a renewal coming, a payment that failed, a refund. A message about the service they
+    /// pay for, so it is emailed whatever their alert settings say.
+    /// </summary>
+    Billing
 }
 
 public class InboxItem

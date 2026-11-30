@@ -70,4 +70,24 @@ public class AlertTests
         Assert.StartsWith("Airs across Chicago Fire, starting today.",
             CrossoverNotificationHandler.CrossoverText(Crossover(TimeSpan.FromHours(-1), "Chicago Fire", "Chicago Fire"), Now));
     }
+
+    [Fact]
+    public void A_billing_notice_says_what_happened_and_what_to_do()
+    {
+        var day = new DateTimeOffset(2027, 1, 15, 0, 0, 0, TimeSpan.Zero);
+
+        var renews = BillingNoticeHandler.Text(new BillingNoticeIntegrationEvent("u", BillingNotices.RenewsSoon, Plans.Plus, day, 29.99m, "USD"))!.Value;
+        Assert.Equal("Your Pro plan renews on 15 January 2027", renews.Title);
+        Assert.Equal("29.99 USD will be charged then for another year. To stop that, cancel on the plan page before 15 January 2027: you keep Pro until then.", renews.Body);
+
+        var failed = BillingNoticeHandler.Text(new BillingNoticeIntegrationEvent("u", BillingNotices.PaymentFailed, Plans.Family, day))!.Value;
+        Assert.Equal("The payment for your Family plan didn't go through", failed.Title);
+        Assert.Contains("without a payment, Family ends after 15 January 2027", failed.Body);
+
+        var refunded = BillingNoticeHandler.Text(new BillingNoticeIntegrationEvent("u", BillingNotices.Refunded, Plans.Plus, null, 2.99m, "USD"))!.Value;
+        Assert.StartsWith("2.99 USD for Pro went back", refunded.Body);
+
+        // A kind from a newer Financials than this: nothing is made up for it.
+        Assert.Null(BillingNoticeHandler.Text(new BillingNoticeIntegrationEvent("u", "something-new", Plans.Plus)));
+    }
 }

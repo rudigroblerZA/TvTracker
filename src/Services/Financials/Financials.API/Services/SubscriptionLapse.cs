@@ -13,6 +13,8 @@ namespace Financials.API.Services;
 /// <item><b>Renewing:</b> ended once the period is over by more than <see cref="PaymentOptions.GraceDays"/>, so a renewal
 /// that arrives a day late doesn't take the plan away meanwhile.</item>
 /// <item><b>Cancelled:</b> ended as soon as the period is over, the date the plan page gave; no renewal is coming.</item>
+/// <item><b>Reminders:</b> the same hourly pass tells a member whose yearly plan renews within
+/// <see cref="PaymentOptions.RenewalReminderDays"/> days, once per renewal.</item>
 /// <item><b>One at a time:</b> a subscription that fails is logged and left for the next run, and doesn't hold up the rest.</item>
 /// </list>
 /// </summary>
@@ -37,6 +39,7 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
             try
             {
                 await EndLapsedAsync(stoppingToken);
+                await RemindAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -44,6 +47,49 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    /// <summary>
+    /// Whether a subscription's member is due a reminder that it renews: a yearly one that will renew (not cancelled),
+    /// within <paramref name="days"/> of its period end, not yet reminded of this renewal.
+    /// </summary>
+    internal static bool DueReminder(Subscription subscription, DateTime nowUtc, int days) =>
+        days > 0
+        && subscription is { Status: SubscriptionStatus.Active, CancelAtPeriodEnd: false, Interval: PlanPrices.Year }
+        && subscription.CurrentPeriodEndUtc > nowUtc && subscription.CurrentPeriodEndUtc <= nowUtc.AddDays(days)
+        && subscription.RenewalRemindedForUtc != subscription.CurrentPeriodEndUtc;
+
+    /// <summary>
+    /// Tells the members whose yearly plan renews soon, once per renewal.
+    /// </summary>
+    private async Task RemindAsync(CancellationToken ct)
+    {
+        var days = options.Value.RenewalReminderDays;
+        if (days <= 0)
+        {
+            return;
+        }
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FinancialsContext>();
+        var outbox = scope.ServiceProvider.GetRequiredService<IIntegrationEventOutbox>();
+        var now = time.GetUtcNow().UtcDateTime;
+        var soon = (await db.Subscriptions
+                .Where(s => s.Status == SubscriptionStatus.Active && s.CurrentPeriodEndUtc > now && s.CurrentPeriodEndUtc <= now.AddDays(days))
+                .ToListAsync(ct))
+            .Where(s => DueReminder(s, now, days))
+            .ToList();
+        foreach (var subscription in soon)
+        {
+            subscription.RenewalRemindedForUtc = subscription.CurrentPeriodEndUtc;
+            outbox.Add(new TvTracker.IntegrationEvents.BillingNoticeIntegrationEvent(subscription.UserId, TvTracker.IntegrationEvents.BillingNotices.RenewsSoon,
+                subscription.Plan, new DateTimeOffset(subscription.CurrentPeriodEndUtc, TimeSpan.Zero), subscription.Amount, subscription.Currency));
+        }
+        if (soon.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            await outbox.PublishAddedAsync(ct);
+            logger.LogInformation("Reminded {Count} members that their yearly plan renews within {Days} days", soon.Count, days);
+        }
     }
 
     private async Task EndLapsedAsync(CancellationToken ct)

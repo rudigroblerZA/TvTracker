@@ -94,7 +94,8 @@ public class PolarTests
     [InlineData("subscription.uncanceled", "active", false, PaymentEventKind.Resumed)]
     [InlineData("subscription.revoked", "canceled", false, PaymentEventKind.Ended)]
     [InlineData("subscription.updated", "active", true, PaymentEventKind.Ignored)]
-    [InlineData("subscription.past_due", "past_due", false, PaymentEventKind.Ignored)]
+    // A failed renewal: noted and the member told; "revoked" follows if Polar gives up.
+    [InlineData("subscription.past_due", "past_due", false, PaymentEventKind.PaymentFailed)]
     public void A_subscription_event_is_read_for_what_it_changes(string type, string status, bool cancelAtPeriodEnd, PaymentEventKind kind)
     {
         var body = Event(type, Subscription(status, cancelAtPeriodEnd));
@@ -193,5 +194,42 @@ public class PolarTests
         options.Polar.Products.FamilyYear = "d";
         Assert.True(PaymentOptionsValidator.Sells(options));
         Assert.True(new PaymentOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    // Refunded in full: the status says so.
+    [InlineData("""{"id":"ord_1","status":"refunded","total_amount":344,"refunded_amount":344,"currency":"usd","subscription_id":"sub_1"}""", true, 3.44)]
+    // In part.
+    [InlineData("""{"id":"ord_1","status":"partially_refunded","total_amount":344,"refunded_amount":100,"currency":"usd","subscription_id":"sub_1"}""", false, 1.00)]
+    // The whole amount, whatever the status is called.
+    [InlineData("""{"id":"ord_1","status":"paid","total_amount":344,"refunded_amount":344,"currency":"usd","subscription_id":"sub_1"}""", true, 3.44)]
+    public void A_refunded_order_is_read_for_how_much_went_back(string order, bool full, double amount)
+    {
+        var body = Event("order.refunded", order);
+
+        var read = Provider().ReadWebhook(body, Signed(body), Now)!;
+
+        Assert.Equal((PaymentEventKind.Refunded, "ord_1", "sub_1", full, (decimal?)(decimal)amount, "USD"),
+            (read.Kind, read.PaymentId, read.SubscriptionId, read.FullRefund, read.Amount, read.Currency));
+    }
+
+    [Fact]
+    public void A_refunded_order_that_does_not_say_how_much_is_taken_as_refunded_in_full()
+    {
+        var body = Event("order.refunded", """{"id":"ord_1","total_amount":344,"currency":"usd","subscription_id":"sub_1"}""");
+
+        var read = Provider().ReadWebhook(body, Signed(body), Now)!;
+
+        Assert.Equal((PaymentEventKind.Refunded, true, null), (read.Kind, read.FullRefund, read.Amount));
+    }
+
+    [Fact]
+    public void A_failed_renewal_is_read_as_a_failed_payment()
+    {
+        var body = Event("subscription.past_due", Subscription("past_due", false));
+
+        var read = Provider().ReadWebhook(body, Signed(body), Now)!;
+
+        Assert.Equal((PaymentEventKind.PaymentFailed, "sub_1"), (read.Kind, read.SubscriptionId));
     }
 }

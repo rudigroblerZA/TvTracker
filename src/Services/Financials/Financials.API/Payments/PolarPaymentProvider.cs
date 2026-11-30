@@ -175,6 +175,9 @@ public sealed class PolarPaymentProvider(HttpClient http, IOptions<PaymentOption
             return root.GetProperty("type").GetString() switch
             {
                 "order.paid" => Paid(id, data),
+                "order.refunded" => Refunded(id, data),
+                // A renewal's payment failed. Polar tries again and, if it gives up, sends "revoked", which ends it here.
+                "subscription.past_due" => new PaymentEvent(id, PaymentEventKind.PaymentFailed, data.GetProperty("id").GetString()!),
                 // Cancelled at the period's end, which is still to come. One ended on the spot is also "canceled", and
                 // is followed by "revoked", which is what ends it here.
                 "subscription.canceled" => data.TryGetProperty("cancel_at_period_end", out var atEnd) && atEnd.ValueKind == JsonValueKind.True
@@ -215,6 +218,27 @@ public sealed class PolarPaymentProvider(HttpClient http, IOptions<PaymentOption
             ? at.UtcDateTime
             : null;
         return new PaymentEvent(id, PaymentEventKind.Paid, subscription, session, Text(order, "id"), amount, currency?.ToUpperInvariant(), periodEnd);
+    }
+
+    /// <summary>
+    /// A refunded order, in full or in part. Polar's page for the event doesn't publish the payload's fields, so this
+    /// reads the order as "order.paid" has it and looks for how much went back (<c>refunded_amount</c>) and a status of
+    /// <c>refunded</c>: without either it is taken as a refund in full, which is the commoner case and the safer one
+    /// (the plan ends; a partial refund that was misread is put right by the member paying again or an admin's plan change).
+    /// </summary>
+    private static PaymentEvent Refunded(string id, JsonElement order)
+    {
+        if (Text(order, "id") is not { } payment)
+        {
+            return Ignored(id);
+        }
+        var currency = Text(order, "currency");
+        long? Units(string name) => order.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt64() : null;
+        var (refunded, total) = (Units("refunded_amount"), Units("total_amount"));
+        var full = Text(order, "status") == "refunded" || refunded is null || (total is { } paid && refunded >= paid);
+        return new PaymentEvent(id, PaymentEventKind.Refunded, Text(order, "subscription_id") ?? "", PaymentId: payment,
+            Amount: refunded is { } back && currency is not null ? FromMinorUnits(back, currency) : null,
+            Currency: currency?.ToUpperInvariant(), FullRefund: full);
     }
 
     private static string? Metadata(JsonElement element) =>
