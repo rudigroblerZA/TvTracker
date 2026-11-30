@@ -182,8 +182,9 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
 
     /// <summary>
     /// Removes the episode's row unless it was watched again after the unwatch was sent, and returns how much comes off
-    /// the count: one for a row removed. A member counted before rows were kept has a count and no rows for the show
-    /// until Tracking's next snapshot brings them; for them the count goes down by one, as it always did.
+    /// the count: one for a row removed. A member counted before rows were kept has a count above the rows held for the
+    /// show (none, or only those watched since) until Tracking's next snapshot brings the rest: the episode is then one
+    /// of those counted without a row, and the count goes down by one, as it always did.
     /// </summary>
     private async Task<int> UnwatchedAsync(EpisodeUnwatchedIntegrationEvent e, UserShowSignal signal, CancellationToken ct)
     {
@@ -194,8 +195,8 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
         {
             return removed;
         }
-        var fromBeforeRows = signal.EpisodesWatched > 0 && !await db.Watches.AnyAsync(w => w.UserId == e.UserId && w.ShowId == e.ShowId, ct);
-        return fromBeforeRows ? 1 : 0;
+        var rows = await db.Watches.CountAsync(w => w.UserId == e.UserId && w.ShowId == e.ShowId, ct);
+        return signal.EpisodesWatched > rows ? 1 : 0;
     }
 
     // What the owning service sent last stands: an older follow, unfollow, rating or removal that arrives after it is

@@ -137,8 +137,17 @@ public sealed class LateEventTests(PostgresServer server)
         }
 
         var signal = await SignalAsync(options, At(new EpisodeUnwatchedIntegrationEvent(user, show, Guid.NewGuid()), 1));
-
         Assert.Equal(3, signal.EpisodesWatched);
+
+        // And still does once something new is watched, which gives the show its first row: three counted without rows
+        // and one with. Unwatching one of the three takes one off; so does unwatching the new one; nothing after that
+        // does, for an episode there is no row of, once the count is down to the rows.
+        var watched = Guid.NewGuid();
+        signal = await SignalAsync(options, At(new EpisodeWatchedIntegrationEvent(user, show, [watched]), 2),
+            At(new EpisodeUnwatchedIntegrationEvent(user, show, Guid.NewGuid()), 3));
+        Assert.Equal(3, signal.EpisodesWatched);
+        signal = await SignalAsync(options, At(new EpisodeUnwatchedIntegrationEvent(user, show, watched), 4));
+        Assert.Equal(2, signal.EpisodesWatched);
     }
 
     private async Task<bool> FollowsAsync(DbContextOptions<NotificationsContext> options, params IntegrationEvent[] inOrderOfArrival)
