@@ -17,7 +17,8 @@ public static class ReunionsApi
     private static async Task<Ok<ReunionRadarDto>> GetRadarAsync(
         ClaimsPrincipal user, AnalyticsContext db, TimeProvider time, CancellationToken ct)
     {
-        var (known, loved) = await LoveAsync(db, user.GetUserId(), ct);
+        var (known, everyLoved) = await LoveAsync(db, user.GetUserId(), ct);
+        var loved = everyLoved.OrderByDescending(l => l.Value).ThenBy(l => l.Key).Take(Reunions.MaxLoved).ToDictionary(l => l.Key, l => l.Value);
         var lovedIds = loved.Keys.ToList();
 
         var shows = await db.Shows.AsNoTracking().Where(s => lovedIds.Contains(s.ShowId)).ToDictionaryAsync(s => s.ShowId, ct);

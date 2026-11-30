@@ -24,13 +24,14 @@ public static class TasteTwinsApi
             return TypedResults.Ok(TasteTwins.TooFewRated(mine.Count));
         }
 
-        // Agreement with everyone who shares 3+ rated shows, worked out in the database.
+        // Agreement with everyone who shares 3+ rated shows, worked out in the database, which also leaves out those
+        // who don't agree enough to be twins: in a large community most people who share three shows don't.
         var candidates = await (
                 from other in db.ShowRatings
                 join own in db.ShowRatings.Where(r => r.UserId == userId) on other.ShowId equals own.ShowId
                 where other.UserId != userId
                 group Math.Abs(other.Stars - own.Stars) by other.UserId into g
-                where g.Count() >= TasteTwins.MinShared
+                where g.Count() >= TasteTwins.MinShared && g.Average(d => (double)d) <= TasteTwins.MaxDifference
                 select new { UserId = g.Key, Shared = g.Count(), Difference = g.Average(d => (double)d) })
             .ToListAsync(ct);
         var twins = TasteTwins.Twins(candidates.Select(c => (c.UserId, c.Shared, c.Difference)));

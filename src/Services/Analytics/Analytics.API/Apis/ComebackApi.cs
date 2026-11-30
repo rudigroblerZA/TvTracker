@@ -26,7 +26,7 @@ public static class ComebackApi
     }
 
     /// <summary>
-    /// Every show the user dropped, most recently dropped first.
+    /// The shows the user dropped, most recently dropped first, <see cref="Comeback.MaxShows"/> at most.
     /// </summary>
     internal static async Task<List<ComebackDto>> AllAsync(AnalyticsContext db, string userId, DateTimeOffset now, CancellationToken ct)
     {
@@ -43,7 +43,7 @@ public static class ComebackApi
         // loading every episode, watch and document of a long history to drop them in Build.
         var ids = paused.Select(p => p.ShowId).ToList();
         var progress = await Viewer.ProgressAsync(db, userId, now, ids, ct);
-        ids = ids.Where(id => progress.GetValueOrDefault(id) is not { AllWatched: true }).ToList();
+        ids = ids.Where(id => progress.GetValueOrDefault(id) is not { AllWatched: true }).Take(Comeback.MaxShows).ToList();
         var loads = await ShowLoads.LoadAsync(db, userId, ids, now, withInsights: true, ct);
         return paused.Select(p => loads.GetValueOrDefault(p.ShowId)).OfType<ShowLoad>()
             .Select(load => Comeback.Build(load, now)).OfType<ComebackDto>().ToList();

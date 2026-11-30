@@ -36,6 +36,12 @@ public static partial class Reunions
 {
     private const int MaxReunions = 40;
 
+    /// <summary>
+    /// How many loved shows the radar starts from, the most loved: every one brings its cast, and every actor their
+    /// whole list of credits.
+    /// </summary>
+    public const int MaxLoved = 150;
+
     private const int MinActors = 2;
 
     /// <summary>

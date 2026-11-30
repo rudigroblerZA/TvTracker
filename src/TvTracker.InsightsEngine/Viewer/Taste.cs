@@ -53,6 +53,11 @@ public static class Taste
     private const int MaxRecentlyDropped = 5;
 
     /// <summary>
+    /// The months the viewing chart covers, this one included.
+    /// </summary>
+    public const int MonthsShown = 12;
+
+    /// <summary>
     /// How the viewer's ratings compare with the provider's: stars × 2 against its 0-10, over shows and episodes; null
     /// with fewer than <see cref="MinComparedRatings"/> to compare.
     /// </summary>
@@ -95,15 +100,16 @@ public static class Taste
     /// Episodes and minutes for each of the twelve months up to this one, in the viewer's calendar: a 9 pm watch on 31
     /// January in New York is January there, February in UTC.
     /// </summary>
-    /// <param name="watches">Each watch on the viewer's clock, with the episode's running time.</param>
+    /// <param name="watches">Each watch on the viewer's clock, with the episode's running time; ones from before the
+    /// months shown are passed over, so the caller needn't load them.</param>
     internal static List<MonthWatchDto> Months(IEnumerable<(DateTime Local, int? RuntimeMinutes)> watches, DateOnly today)
     {
-        var firstMonth = new DateTime(today.Year, today.Month, 1).AddMonths(-11);
+        var firstMonth = new DateTime(today.Year, today.Month, 1).AddMonths(1 - MonthsShown);
         var byMonth = watches
             .Where(w => w.Local >= firstMonth)
             .GroupBy(w => (w.Local.Year, w.Local.Month))
             .ToDictionary(g => g.Key, g => (Episodes: g.Count(), Minutes: g.Sum(w => w.RuntimeMinutes ?? 0)));
-        return Enumerable.Range(0, 12)
+        return Enumerable.Range(0, MonthsShown)
             .Select(i => firstMonth.AddMonths(i))
             .Select(m => byMonth.TryGetValue((m.Year, m.Month), out var v)
                 ? new MonthWatchDto(m.Year, m.Month, v.Episodes, v.Minutes)
@@ -115,6 +121,7 @@ public static class Taste
     /// The viewer's shows as finished, still being watched, or dropped (episodes left and nothing watched for
     /// <see cref="InsightRules.StoppedAfterDays"/> days), with the latest dropped.
     /// </summary>
+    /// <param name="watches">The viewer's watches; each show's latest is all that counts, so one a show is enough.</param>
     internal static ProgressDto Progress(IEnumerable<(Guid ShowId, DateTime WatchedAtUtc)> watches, IReadOnlyDictionary<Guid, ShowProgress> progress,
         IReadOnlyDictionary<Guid, ShowCopy> shows, DateTimeOffset now)
     {

@@ -40,6 +40,12 @@ public static class TasteTwins
 
     public const double MinAgreement = 0.75;
 
+    /// <summary>
+    /// The same as an average difference in stars (agreement is one less a quarter of it), for leaving out in the
+    /// database the people who don't agree enough.
+    /// </summary>
+    public const double MaxDifference = (1 - MinAgreement) * 4;
+
     public const int MaxTwins = 25;
 
     private const int MaxPicks = 20;

@@ -25,28 +25,30 @@ public static class YearInTvApi
         var now = time.GetUtcNow();
         var today = ViewerRules.LocalDate(now, zone);
 
+        // Their whole history is needed for three things only: which years have viewing, each show's first watch, and
+        // which marks were bulk ones. So it is read bare (what and when); the episodes' titles, lengths and ratings are
+        // read for the two years the recap is about.
         var rows = await db.Watches.AsNoTracking()
             .Where(w => w.UserId == userId)
-            .Join(db.Episodes, w => w.EpisodeId, e => e.EpisodeId, (w, e) => new
-            {
-                w.ShowId,
-                w.EpisodeId,
-                w.WatchedAtUtc,
-                e.RuntimeMinutes,
-                e.SeasonNumber,
-                e.EpisodeNumber,
-                e.Title,
-                e.ExternalRating
-            })
+            .Join(db.Episodes, w => w.EpisodeId, e => e.EpisodeId, (w, e) => new { w.ShowId, w.EpisodeId, w.WatchedAtUtc })
             .ToListAsync(ct);
 
         var bulk = ShowFactRules.BulkMarks(rows, r => r.ShowId, r => r.WatchedAtUtc);
         var watches = rows.Where(r => !bulk.Contains((r.ShowId, r.WatchedAtUtc)))
             .Select(r => new YearInTv.Watch(r.ShowId, r.EpisodeId, r.WatchedAtUtc,
-                DateOnly.FromDateTime(ViewerRules.Local(r.WatchedAtUtc, zone)),
-                r.RuntimeMinutes ?? 0, r.SeasonNumber, r.EpisodeNumber, r.Title, r.ExternalRating))
+                DateOnly.FromDateTime(ViewerRules.Local(r.WatchedAtUtc, zone)), 0, 0, 0, "", null))
             .ToList();
-        var (shown, years, inYear, lastYear) = YearInTv.Split(watches, year, today);
+        var (shown, years, bareInYear, bareLastYear) = YearInTv.Split(watches, year, today);
+        var episodeIds = bareInYear.Concat(bareLastYear).Select(w => w.EpisodeId).Distinct().ToList();
+        var episodes = await db.Episodes.AsNoTracking().Where(e => episodeIds.Contains(e.EpisodeId))
+            .Select(e => new { e.EpisodeId, e.RuntimeMinutes, e.SeasonNumber, e.EpisodeNumber, e.Title, e.ExternalRating })
+            .ToDictionaryAsync(e => e.EpisodeId, ct);
+        List<YearInTv.Watch> Detailed(List<YearInTv.Watch> bare) => bare
+            .Select(w => episodes[w.EpisodeId] is var e
+                ? w with { Minutes = e.RuntimeMinutes ?? 0, Season = e.SeasonNumber, Number = e.EpisodeNumber, Title = e.Title, Rating = e.ExternalRating }
+                : w)
+            .ToList();
+        var (inYear, lastYear) = (Detailed(bareInYear), Detailed(bareLastYear));
         var bulkInYear = rows.Count(r => bulk.Contains((r.ShowId, r.WatchedAtUtc))
             && ViewerRules.Local(r.WatchedAtUtc, zone).Year == shown);
 

@@ -50,6 +50,12 @@ public static class Comeback
     public const int Window = 10;
 
     /// <summary>
+    /// How many dropped shows a list of them holds, the most recently dropped: each one is read whole (episodes,
+    /// watches, ratings, notes), and someone with years of history has dropped hundreds.
+    /// </summary>
+    public const int MaxShows = 40;
+
+    /// <summary>
     /// A part needs this many rated episodes to be compared.
     /// </summary>
     private const int MinRated = 3;

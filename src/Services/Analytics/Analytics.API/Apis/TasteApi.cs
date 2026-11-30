@@ -29,20 +29,29 @@ public static class TasteApi
             .Join(db.Episodes, r => r.EpisodeId, e => e.EpisodeId, (r, e) => new { r.Stars, e.ExternalRating })
             .Where(x => x.ExternalRating != null)
             .ToListAsync(ct);
-        var watches = await db.Watches.AsNoTracking()
+        // The months chart covers the last twelve, so only those watches are loaded (a month more, since the member's
+        // month starts up to a day away from UTC's); progress needs each show's last watch, which the database works out.
+        var since = now.UtcDateTime.AddMonths(-Taste.MonthsShown - 1);
+        var recent = await db.Watches.AsNoTracking()
+            .Where(w => w.UserId == userId && w.WatchedAtUtc >= since)
+            .Join(db.Episodes, w => w.EpisodeId, e => e.EpisodeId, (w, e) => new { w.WatchedAtUtc, e.RuntimeMinutes })
+            .ToListAsync(ct);
+        var lastWatched = await db.Watches.AsNoTracking()
             .Where(w => w.UserId == userId)
-            .Join(db.Episodes, w => w.EpisodeId, e => e.EpisodeId, (w, e) => new { w.ShowId, w.WatchedAtUtc, e.RuntimeMinutes })
+            .Join(db.Episodes, w => w.EpisodeId, e => e.EpisodeId, (w, e) => w)
+            .GroupBy(w => w.ShowId)
+            .Select(g => new { ShowId = g.Key, WatchedAtUtc = g.Max(w => w.WatchedAtUtc) })
             .ToListAsync(ct);
 
         var rated = showRatings.Select(r => (r.Stars, r.Show)).ToList();
-        var showIds = watches.Select(w => w.ShowId).Distinct().ToList();
+        var showIds = lastWatched.Select(w => w.ShowId).ToList();
         var progress = await Viewer.ProgressAsync(db, userId, now, showIds, ct);
         var shows = await db.Shows.AsNoTracking().Where(s => showIds.Contains(s.ShowId)).ToDictionaryAsync(s => s.ShowId, ct);
 
         return TypedResults.Ok(new TasteDto(
             Taste.Bias(rated, episodeComparisons.Select(r => r.Stars * 2 - r.ExternalRating!.Value)),
             Taste.Genres(rated),
-            Taste.Months(watches.Select(w => (ViewerRules.Local(w.WatchedAtUtc, zone), w.RuntimeMinutes)), ViewerRules.LocalDate(now, zone)),
-            Taste.Progress(watches.Select(w => (w.ShowId, w.WatchedAtUtc)), progress, shows, now)));
+            Taste.Months(recent.Select(w => (ViewerRules.Local(w.WatchedAtUtc, zone), w.RuntimeMinutes)), ViewerRules.LocalDate(now, zone)),
+            Taste.Progress(lastWatched.Select(w => (w.ShowId, w.WatchedAtUtc)), progress, shows, now)));
     }
 }

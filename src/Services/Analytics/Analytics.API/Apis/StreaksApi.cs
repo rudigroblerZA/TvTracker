@@ -24,8 +24,9 @@ public static class StreaksApi
         var now = time.GetUtcNow();
         var today = ViewerRules.LocalDate(now, zone);
 
-        var rows = await db.Watches.AsNoTracking().Where(w => w.UserId == userId).ToListAsync(ct);
-        var bulk = ShowFactRules.BulkMarks(rows);
+        var rows = await db.Watches.AsNoTracking().Where(w => w.UserId == userId)
+            .Select(w => new { w.ShowId, w.EpisodeId, w.WatchedAtUtc }).ToListAsync(ct);
+        var bulk = ShowFactRules.BulkMarks(rows, r => r.ShowId, r => r.WatchedAtUtc);
         var watches = rows.Where(r => !bulk.Contains((r.ShowId, r.WatchedAtUtc))).ToList();
 
         var (dayStreak, weekStreak) = Streaks.Calendar(watches.Select(w => DateOnly.FromDateTime(ViewerRules.Local(w.WatchedAtUtc, zone))), today);
