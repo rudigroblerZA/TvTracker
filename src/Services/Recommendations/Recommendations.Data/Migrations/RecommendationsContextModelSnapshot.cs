@@ -196,6 +196,28 @@ namespace Recommendations.Data.Migrations
                     b.ToTable("user_show_signals", (string)null);
                 });
 
+            modelBuilder.Entity("Recommendations.Data.UserWatch", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("EpisodeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ShowId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId", "EpisodeId");
+
+                    b.HasIndex("UserId", "ShowId");
+
+                    b.ToTable("user_watches", (string)null);
+                });
+
             modelBuilder.Entity("TvTracker.Persistence.IntegrationEventLogEntry", b =>
                 {
                     b.Property<Guid>("EventId")

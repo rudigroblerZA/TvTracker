@@ -11,6 +11,7 @@ public class RecommendationsContext(DbContextOptions<RecommendationsContext> opt
     public DbSet<ShowDna> Dna => Set<ShowDna>();
     public DbSet<ShowNanogenres> Nanogenres => Set<ShowNanogenres>();
     public DbSet<UserShowSignal> Signals => Set<UserShowSignal>();
+    public DbSet<UserWatch> Watches => Set<UserWatch>();
     public DbSet<Dismissal> Dismissals => Set<Dismissal>();
     public DbSet<UserRecommendation> UserRecommendations => Set<UserRecommendation>();
     public DbSet<DirtyUser> DirtyUsers => Set<DirtyUser>();
@@ -60,6 +61,14 @@ public class RecommendationsContext(DbContextOptions<RecommendationsContext> opt
             entity.HasKey(s => new { s.UserId, s.ShowId });
             entity.HasIndex(s => new { s.ShowId, s.Followed });
             entity.Property(s => s.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<UserWatch>(entity =>
+        {
+            entity.ToTable("user_watches");
+            entity.HasKey(w => new { w.UserId, w.EpisodeId });
+            entity.HasIndex(w => new { w.UserId, w.ShowId });
+            entity.Property(w => w.UserId).HasMaxLength(64);
         });
 
         modelBuilder.Entity<Dismissal>(entity =>

@@ -53,6 +53,7 @@ public sealed class ExportTests(PostgresServer server)
         {
             ["user_plans"] = PlanCopy,
             ["user_show_signals"] = "A copy of what they follow, watched and rated, which Tracking and Ratings keep and export.",
+            ["user_watches"] = "A copy of the episodes they watched, which Tracking keeps and exports.",
             ["dirty_users"] = "A note that their recommendations need working out again; it says nothing else of them."
         });
 

@@ -46,6 +46,8 @@ public sealed class LateEventTests(PostgresServer server)
                 ShowUnfollowedIntegrationEvent x => signals.HandleAsync(x, Ct),
                 ShowRatedIntegrationEvent x => signals.HandleAsync(x, Ct),
                 ShowRatingRemovedIntegrationEvent x => signals.HandleAsync(x, Ct),
+                EpisodeWatchedIntegrationEvent x => signals.HandleAsync(x, Ct),
+                EpisodeUnwatchedIntegrationEvent x => signals.HandleAsync(x, Ct),
                 TrackingSnapshotIntegrationEvent x => snapshots.HandleAsync(x, Ct),
                 RatingsSnapshotIntegrationEvent x => snapshots.HandleAsync(x, Ct),
                 _ => throw new NotSupportedException(e.GetType().Name)
@@ -81,6 +83,62 @@ public sealed class LateEventTests(PostgresServer server)
 
         signal = await SignalAsync(options, new RatingsSnapshotIntegrationEvent(user, Start.AddMinutes(8), [new SnapshotShowRating(show, 6, Start.AddMinutes(7))], []));
         Assert.Equal(6, signal.Rating);
+    }
+
+    [Fact]
+    public async Task Recommendations_counts_each_watched_episode_once()
+    {
+        var options = await DatabaseAsync<RecommendationsContext>(o => new RecommendationsContext(o));
+        var (one, two, three) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        var signal = await SignalAsync(options,
+            At(new EpisodeWatchedIntegrationEvent(user, show, [one, two]), 1),
+            // Watched again, in an event of its own: the two it repeats add nothing.
+            At(new EpisodeWatchedIntegrationEvent(user, show, [one, two, three]), 2));
+        Assert.Equal(3, signal.EpisodesWatched);
+
+        signal = await SignalAsync(options,
+            At(new EpisodeUnwatchedIntegrationEvent(user, show, three), 3),
+            // Said twice, and once for an episode that was never marked: neither takes anything off.
+            At(new EpisodeUnwatchedIntegrationEvent(user, show, three), 4),
+            At(new EpisodeUnwatchedIntegrationEvent(user, show, Guid.NewGuid()), 4),
+            // An older unwatch arriving after the episode was watched again leaves it.
+            At(new EpisodeUnwatchedIntegrationEvent(user, show, two), 1));
+        Assert.Equal(2, signal.EpisodesWatched);
+    }
+
+    [Fact]
+    public async Task Recommendations_snapshot_repairs_the_watched_episodes_and_their_count()
+    {
+        var options = await DatabaseAsync<RecommendationsContext>(o => new RecommendationsContext(o));
+        var (lost, gone, later) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        var signal = await SignalAsync(options,
+            At(new EpisodeWatchedIntegrationEvent(user, show, [gone]), 1),
+            At(new EpisodeWatchedIntegrationEvent(user, show, [later]), 5),
+            // Taken at minute 3: it has an episode whose event was lost, and not the one whose unwatch was lost.
+            new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(3), [], [new SnapshotWatch(show, lost, Start.AddMinutes(2))]));
+
+        // The lost one and the one watched after the snapshot was taken.
+        Assert.Equal(2, signal.EpisodesWatched);
+        await using var db = new RecommendationsContext(options);
+        Assert.Equal(new[] { lost, later }.Order(), (await db.Watches.Where(w => w.UserId == user).Select(w => w.EpisodeId).ToListAsync(Ct)).Order());
+    }
+
+    [Fact]
+    public async Task Recommendations_still_counts_down_for_a_member_from_before_rows_were_kept()
+    {
+        var options = await DatabaseAsync<RecommendationsContext>(o => new RecommendationsContext(o));
+        await using (var seed = new RecommendationsContext(options))
+        {
+            // As every signal was before this: a count, and no rows behind it.
+            seed.Signals.Add(new UserShowSignal { UserId = user, ShowId = show, EpisodesWatched = 4, UpdatedAtUtc = Start.UtcDateTime });
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        var signal = await SignalAsync(options, At(new EpisodeUnwatchedIntegrationEvent(user, show, Guid.NewGuid()), 1));
+
+        Assert.Equal(3, signal.EpisodesWatched);
     }
 
     private async Task<bool> FollowsAsync(DbContextOptions<NotificationsContext> options, params IntegrationEvent[] inOrderOfArrival)
