@@ -908,7 +908,6 @@ a.chip { text-decoration: none; }
     .feature-card-text strong { font-size: 1.1rem; }
     .feature-card-text .muted { font-size: 0.85rem; }
 }
-}
 /* A tool, or a flag, that is part of a paid plan */
 .plan-tag { color: var(--accent-text); background: linear-gradient(135deg, var(--accent-fill), var(--accent-2)); font-weight: 650; }
 /* On a phone the tool links are just their names, so they take little room. */
