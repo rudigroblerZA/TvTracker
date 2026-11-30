@@ -31,7 +31,7 @@ public static class CallItApi
         }
         var now = time.GetUtcNow();
         var calls = await db.SeasonCalls.AsNoTracking().Where(c => c.UserId == userId && c.ShowId == showId).ToListAsync(ct);
-        (int Number, DateTimeOffset? PremieresAtUtc)? open = Running(show) ? await OpenSeasonAsync(db, showId, now, ct) : null;
+        (int Number, DateTimeOffset? PremieresAtUtc)? open = Calls.Open(show) ? await OpenSeasonAsync(db, showId, now, ct) : null;
         if (open is null && calls.Count == 0)
         {
             return TypedResults.NotFound();
@@ -56,12 +56,12 @@ public static class CallItApi
         Guid showId, SetCallRequest request, ClaimsPrincipal user, AnalyticsContext db, TimeProvider time, CancellationToken ct)
     {
         var userId = user.GetUserId();
-        if (request.Rating is < 1 or > 10 || double.IsNaN(request.Rating))
+        if (!Calls.Accepts(request.Rating))
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["rating"] = ["A call is a rating from 1 to 10."] });
         }
         var now = time.GetUtcNow();
-        if (await db.Shows.AsNoTracking().FirstOrDefaultAsync(s => s.ShowId == showId, ct) is not { } show || !Running(show))
+        if (await db.Shows.AsNoTracking().FirstOrDefaultAsync(s => s.ShowId == showId, ct) is not { } show || !Calls.Open(show))
         {
             return TypedResults.NotFound();
         }
@@ -74,7 +74,7 @@ public static class CallItApi
             call = new SeasonCall { UserId = userId, ShowId = showId, SeasonNumber = open.Number };
             db.SeasonCalls.Add(call);
         }
-        call.Rating = Math.Round(request.Rating, 1);
+        call.Rating = Calls.Kept(request.Rating);
         call.ModelRating = model?.Rating;
         call.CalledAtUtc = now.UtcDateTime;
         await db.SaveChangesAsync(ct);
@@ -110,31 +110,18 @@ public static class CallItApi
         var showIds = calls.Select(c => c.ShowId).Concat(followed).Distinct().ToList();
         var shows = await db.Shows.AsNoTracking().Where(s => showIds.Contains(s.ShowId)).ToDictionaryAsync(s => s.ShowId, ct);
 
-        // The next season of each followed running show: the one after the latest to air.
+        // The latest season to have aired of each followed show: the open one is the next (Calls.OpenSeason).
         var latest = await db.Episodes.AsNoTracking()
             .AiredRegular(now).Where(e => followed.Contains(e.ShowId))
             .GroupBy(e => e.ShowId).Select(g => new { ShowId = g.Key, Season = g.Max(e => e.SeasonNumber) })
             .ToDictionaryAsync(g => g.ShowId, g => g.Season, ct);
-        var called = calls.Select(c => (c.ShowId, c.SeasonNumber)).ToHashSet();
-        var candidates = followed.Where(id => shows.TryGetValue(id, out var s) && Running(s) && latest.ContainsKey(id))
-            .Select(id => (ShowId: id, Season: latest[id] + 1))
-            .Where(c => !called.Contains((c.ShowId, c.Season)))
-            .ToList();
-
         var premieres = await PremieresAsync(db, showIds, ct);
-        var suggestions = candidates
-            .Select(c => new CallDto(c.ShowId, shows[c.ShowId].Title, shows[c.ShowId].PosterUrl, c.Season, 0, null, null, "open", null,
-                premieres.GetValueOrDefault((c.ShowId, c.Season))))
-            .OrderBy(c => c.PremieresAtUtc is null).ThenBy(c => c.PremieresAtUtc).ThenByDescending(c => shows[c.ShowId].Popularity)
-            .Take(Calls.MaxSuggestions)
-            .ToList();
+        var suggestions = Calls.Suggestions(followed, shows, latest, calls.Select(c => (c.ShowId, c.SeasonNumber)).ToHashSet(), premieres);
 
         var dtos = Calls.Ordered(calls.Where(c => shows.ContainsKey(c.ShowId))
             .Select(c => ToDto(c, shows[c.ShowId], premieres.GetValueOrDefault((c.ShowId, c.SeasonNumber)), now)));
         return TypedResults.Ok(new MyCallsDto(Calls.Record(calls.Select(c => (c.Rating, c.ModelRating, c.Actual)).ToList()), dtos, suggestions));
     }
-
-    private static bool Running(ShowCopy show) => !show.HasEnded();
 
     /// <summary>
     /// Everyone's average call on the season, with the privacy rule (5+ callers, the caller's own included).
@@ -153,10 +140,11 @@ public static class CallItApi
         CancellationToken ct)
     {
         var season = await db.Episodes.AsNoTracking().AiredRegular(now).Where(e => e.ShowId == showId)
-            .MaxAsync(e => (int?)e.SeasonNumber, ct) ?? 0;
-        var premiere = await db.Episodes.AsNoTracking().Where(e => e.ShowId == showId && e.SeasonNumber == season + 1 && e.AirsAtUtc != null)
+            .MaxAsync(e => (int?)e.SeasonNumber, ct);
+        var open = Calls.OpenSeason(season);
+        var premiere = await db.Episodes.AsNoTracking().Where(e => e.ShowId == showId && e.SeasonNumber == open && e.AirsAtUtc != null)
             .MinAsync(e => e.AirsAtUtc, ct);
-        return (season + 1, premiere);
+        return (open, premiere);
     }
 
     /// <summary>

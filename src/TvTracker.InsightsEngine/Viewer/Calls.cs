@@ -49,6 +49,46 @@ public static class Calls
     internal const int MaxSuggestions = 12;
 
     /// <summary>
+    /// Whether a number is a call: a rating from 1 to 10.
+    /// </summary>
+    internal static bool Accepts(double rating) => rating is >= 1 and <= 10;
+
+    /// <summary>
+    /// A call as it is kept: to one decimal, as ratings are shown.
+    /// </summary>
+    internal static double Kept(double rating) => Math.Round(rating, 1);
+
+    /// <summary>
+    /// Whether a show's seasons can still be called: it hasn't ended.
+    /// </summary>
+    internal static bool Open(ShowCopy show) => !show.HasEnded();
+
+    /// <summary>
+    /// The season a call is made on: the one after the latest to air, and the first for a show yet to air.
+    /// </summary>
+    internal static int OpenSeason(int? latestAired) => (latestAired ?? 0) + 1;
+
+    /// <summary>
+    /// Seasons to offer the viewer a call on: the open season of each show they follow that is still running, has aired
+    /// something and isn't called yet. Those with a premiere date first, the soonest leading, then the rest by how
+    /// popular the show is; <see cref="MaxSuggestions"/> at most.
+    /// </summary>
+    /// <param name="latestAired">The latest season to have aired, for the followed shows that have aired any.</param>
+    /// <param name="called">The seasons the viewer has called already.</param>
+    /// <param name="premieres">Each season's first dated episode, where there is one.</param>
+    internal static List<CallDto> Suggestions(IEnumerable<Guid> followed, IReadOnlyDictionary<Guid, ShowCopy> shows,
+        IReadOnlyDictionary<Guid, int> latestAired, IReadOnlySet<(Guid ShowId, int Season)> called,
+        IReadOnlyDictionary<(Guid, int), DateTimeOffset?> premieres) => followed
+        .Where(id => shows.TryGetValue(id, out var show) && Open(show) && latestAired.ContainsKey(id))
+        .Select(id => (ShowId: id, Season: OpenSeason(latestAired[id])))
+        .Where(c => !called.Contains(c))
+        .Select(c => new CallDto(c.ShowId, shows[c.ShowId].Title, shows[c.ShowId].PosterUrl, c.Season, 0, null, null, "open", null,
+            premieres.GetValueOrDefault((c.ShowId, c.Season))))
+        .OrderBy(c => c.PremieresAtUtc is null).ThenBy(c => c.PremieresAtUtc).ThenByDescending(c => shows[c.ShowId].Popularity)
+        .Take(MaxSuggestions)
+        .ToList();
+
+    /// <summary>
     /// The rating a season's calls are scored against: the average provider rating of its aired regular episodes, as
     /// the season stats and verdict compute it. Null while its calls wait: the season isn't over, or it has fewer than
     /// <see cref="SeasonSummary.MinRatedEpisodes"/> rated episodes. Over means the season verdict called it (see
