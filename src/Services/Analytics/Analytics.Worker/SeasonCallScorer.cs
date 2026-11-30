@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Analytics.Worker;
 
 /// <summary>
-/// Scores "Call it" predictions (<see cref="SeasonCall"/>) once their season is over: the season's average provider
-/// rating over its aired regular episodes, as the season stats and verdict compute it. Over means the season verdict
-/// called it (see <c>SeasonVerdictInsight</c>), a later season has aired, or the show has ended. A season needs
-/// <see cref="SeasonSummary.MinRatedEpisodes"/> rated episodes to be scored; until then its calls wait. Run after each insights run,
-/// so the verdicts it reads are the latest.
+/// Scores "Call it" predictions (<see cref="SeasonCall"/>) once their season is over, by the engine's rule
+/// (<see cref="Calls.SeasonScore"/>): the season's average provider rating over its aired regular episodes, once the
+/// season verdict called it, a later season has aired, or the show has ended, and it has enough rated episodes; until
+/// then its calls wait. This loads what the rule reads and stores the score. Run after each insights run, so the
+/// verdicts it reads are the latest.
 /// </summary>
 public sealed class SeasonCallScorer(AnalyticsContext db, TimeProvider time, ILogger<SeasonCallScorer> logger)
 {
@@ -42,18 +42,12 @@ public sealed class SeasonCallScorer(AnalyticsContext db, TimeProvider time, ILo
         var scored = 0;
         foreach (var season in open)
         {
-            var aired = episodes[season.ShowId];
-            var over = verdicts.GetValueOrDefault(season.ShowId) == season.SeasonNumber
-                || aired.Any(e => e.SeasonNumber > season.SeasonNumber)
-                || ended.Contains(season.ShowId);
-            var ratings = aired.Where(e => e.SeasonNumber == season.SeasonNumber && e.ExternalRating is not null)
-                .Select(e => e.ExternalRating!.Value).ToList();
-            if (!over || ratings.Count < SeasonSummary.MinRatedEpisodes)
+            if (Calls.SeasonScore(season.SeasonNumber, verdicts.GetValueOrDefault(season.ShowId), ended.Contains(season.ShowId),
+                    episodes[season.ShowId].Select(e => (e.SeasonNumber, e.ExternalRating))) is not { } actual)
             {
                 continue;
             }
 
-            var actual = Math.Round(ratings.Average(), 2);
             scored += await db.SeasonCalls
                 .Where(c => c.ShowId == season.ShowId && c.SeasonNumber == season.SeasonNumber && c.ScoredAtUtc == null)
                 .ExecuteUpdateAsync(c => c.SetProperty(x => x.Actual, actual).SetProperty(x => x.ScoredAtUtc, now.UtcDateTime), ct);

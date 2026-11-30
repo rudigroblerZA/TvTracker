@@ -36,13 +36,14 @@ internal static class Build
         };
 
     public static ShowInsightContext Context(DateTimeOffset now, ShowCopy show, IEnumerable<EpisodeCopy> episodes,
-        IEnumerable<AnnouncedSeason>? announced = null) =>
-        new(Sources(now, show, announced ?? []), show, episodes.ToList(), []);
+        IEnumerable<AnnouncedSeason>? announced = null, IEnumerable<SeasonRecord>? history = null, IEnumerable<string>? followers = null) =>
+        new(Sources(now, show, announced ?? [], history, followers), show, episodes.ToList(), []);
 
     /// <summary>
-    /// The run's shared data, with nothing about our users.
+    /// The run's shared data, with nothing about our users but the show's <paramref name="followers"/>.
     /// </summary>
-    public static InsightSources Sources(DateTimeOffset now, ShowCopy show, IEnumerable<AnnouncedSeason> announced) => new()
+    public static InsightSources Sources(DateTimeOffset now, ShowCopy show, IEnumerable<AnnouncedSeason> announced,
+        IEnumerable<SeasonRecord>? history = null, IEnumerable<string>? followers = null) => new()
     {
         Now = now,
         Shows = new() { [show.ShowId] = show },
@@ -56,9 +57,9 @@ internal static class Build
         ShowRatings = [],
         ShowStarCounts = Empty<Guid, (int Stars, int Count)>(),
         AnnouncedSeasons = announced.ToLookup(a => a.ShowId),
-        SeasonHistory = Empty<Guid, SeasonRecord>(),
+        SeasonHistory = (history ?? []).ToLookup(s => s.ShowId),
         FollowDates = Empty<Guid, DateTime>(),
-        FollowersByShow = Empty<Guid, string>()
+        FollowersByShow = (followers ?? []).ToLookup(_ => show.ShowId)
     };
 
     /// <summary>

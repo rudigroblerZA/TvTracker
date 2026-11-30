@@ -488,7 +488,7 @@ public static class InsightRules
 /// <summary>
 /// The discovery lists Analytics keeps, by their API names.
 /// </summary>
-public static class DiscoveryLists
+public static partial class DiscoveryLists
 {
     /// <summary>
     /// Highly rated shows that aren't among the most popular, and that few of our users follow yet.
@@ -635,7 +635,7 @@ public record NetworkRenewals(int Decided, int Renewed);
 /// <param name="Rating">The provider's rating: the show's, or the finale's in great endings.</param>
 public record NetworkShow(Guid ShowId, string Title, string? PosterUrl, double? Rating);
 
-public static class NetworkReports
+public static partial class NetworkReports
 {
     /// <summary>
     /// The baseline row's name: every show in the catalog.

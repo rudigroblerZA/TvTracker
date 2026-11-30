@@ -39,14 +39,39 @@ public record MyCallsDto(CallRecordDto Record, IReadOnlyList<CallDto> Calls, IRe
 /// changed until its first episode airs; then it's locked.</item>
 /// <item><b>No anchoring:</b> the model's forecast and the crowd's average are shown only after the caller has called.
 /// The model's rating is kept with the call as it stood then, since the forecast moves as the show airs.</item>
-/// <item><b>Scoring</b> is Analytics.Worker's (<c>SeasonCallScorer</c>): the season's average provider rating once it's
-/// over. A miss is the distance from it; beating the model is being closer than it was.</item>
+/// <item><b>Scoring</b> is done by Analytics.Worker (<c>SeasonCallScorer</c>) with <see cref="SeasonScore"/>: the season's
+/// average provider rating once it's over. A miss is the distance from it; beating the model is being closer than it was.</item>
 /// <item><b>The privacy rule:</b> the crowd's average needs 5 or more callers.</item>
 /// </list>
 /// </summary>
 public static class Calls
 {
     internal const int MaxSuggestions = 12;
+
+    /// <summary>
+    /// The rating a season's calls are scored against: the average provider rating of its aired regular episodes, as
+    /// the season stats and verdict compute it. Null while its calls wait: the season isn't over, or it has fewer than
+    /// <see cref="SeasonSummary.MinRatedEpisodes"/> rated episodes. Over means the season verdict called it (see
+    /// <see cref="SeasonVerdictInsight"/>), a later season has aired, or the show has ended.
+    /// </summary>
+    /// <param name="verdictSeason">The season the show's verdict is about; null when it has none.</param>
+    /// <param name="airedRegular">The show's aired regular episodes, any season.</param>
+    internal static double? SeasonScore(int seasonNumber, int? verdictSeason, bool showEnded,
+        IEnumerable<(int SeasonNumber, double? ExternalRating)> airedRegular)
+    {
+        var aired = airedRegular.ToList();
+        var over = verdictSeason == seasonNumber
+            || aired.Any(e => e.SeasonNumber > seasonNumber)
+            || showEnded;
+        var ratings = aired.Where(e => e.SeasonNumber == seasonNumber && e.ExternalRating is not null)
+            .Select(e => e.ExternalRating!.Value).ToList();
+        if (!over || ratings.Count < SeasonSummary.MinRatedEpisodes)
+        {
+            return null;
+        }
+
+        return Math.Round(ratings.Average(), 2);
+    }
 
     /// <summary>
     /// Whether a scored call beat the model's forecast: nearer the actual rating (to two decimals); null when it isn't

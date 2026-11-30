@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Unit tests of Analytics' rules: the shared copy rules, the worker's show insights (built from in-memory episodes),
+  <!-- Unit tests of Analytics' rules: the shared copy rules, the show insights and the lists across shows (built from in-memory episodes),
        and the API's on-request calculations (streaks, the essential cut, show value). No database or network. -->
 
   <ItemGroup>
