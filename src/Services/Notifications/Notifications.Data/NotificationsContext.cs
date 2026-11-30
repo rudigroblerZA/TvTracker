@@ -270,6 +270,6 @@ public class NotificationsContext(DbContextOptions<NotificationsContext> options
             entity.Property(d => d.LastError).HasMaxLength(1024);
         });
 
-        modelBuilder.UseIntegrationEventLogs();
+        modelBuilder.UseIntegrationEventLogs().UseRemovals();
     }
 }

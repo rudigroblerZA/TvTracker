@@ -106,6 +106,6 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.HasIndex(e => e.ShowId);
         });
 
-        modelBuilder.UseIntegrationEventLogs();
+        modelBuilder.UseIntegrationEventLogs().UseRemovals();
     }
 }

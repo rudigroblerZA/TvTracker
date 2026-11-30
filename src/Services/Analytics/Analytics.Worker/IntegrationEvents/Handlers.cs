@@ -232,7 +232,11 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
             var rating = await db.ShowRatings.FindAsync([e.UserId, e.ShowId], ct);
             if (rating is null)
             {
-                db.ShowRatings.Add(new UserShowRating { UserId = e.UserId, ShowId = e.ShowId, Stars = e.Stars, RatedAtUtc = at });
+                // Not one they removed after this was sent (Removals).
+                if (!await db.RemovedSinceAsync(Removals.ShowRating, e.UserId, e.ShowId, e.CreatedAt, ct))
+                {
+                    db.ShowRatings.Add(new UserShowRating { UserId = e.UserId, ShowId = e.ShowId, Stars = e.Stars, RatedAtUtc = at });
+                }
             }
             else if (rating.RatedAtUtc <= at)
             {
@@ -243,6 +247,7 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, ct, async () =>
         {
+            await db.MarkRemovedAsync(Removals.ShowRating, e.UserId, e.ShowId, e.CreatedAt, ct);
             // Not a rating made after the removal was sent.
             if (await db.ShowRatings.FindAsync([e.UserId, e.ShowId], ct) is { } rating && rating.RatedAtUtc <= e.CreatedAt.UtcDateTime)
             {
@@ -257,7 +262,10 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
             var rating = await db.EpisodeRatings.FindAsync([e.UserId, e.EpisodeId], ct);
             if (rating is null)
             {
-                db.EpisodeRatings.Add(new UserEpisodeRating { UserId = e.UserId, EpisodeId = e.EpisodeId, ShowId = e.ShowId, Stars = e.Stars, RatedAtUtc = at });
+                if (!await db.RemovedSinceAsync(Removals.EpisodeRating, e.UserId, e.EpisodeId, e.CreatedAt, ct))
+                {
+                    db.EpisodeRatings.Add(new UserEpisodeRating { UserId = e.UserId, EpisodeId = e.EpisodeId, ShowId = e.ShowId, Stars = e.Stars, RatedAtUtc = at });
+                }
             }
             else if (rating.RatedAtUtc <= at)
             {
@@ -268,6 +276,7 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
     public Task HandleAsync(EpisodeRatingRemovedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, ct, async () =>
         {
+            await db.MarkRemovedAsync(Removals.EpisodeRating, e.UserId, e.EpisodeId, e.CreatedAt, ct);
             if (await db.EpisodeRatings.FindAsync([e.UserId, e.EpisodeId], ct) is { } rating && rating.RatedAtUtc <= e.CreatedAt.UtcDateTime)
             {
                 db.EpisodeRatings.Remove(rating);
@@ -299,7 +308,10 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
                 watch.RecordedAtUtc = SnapshotRepair.Recorded(watch.RecordedAtUtc, e.CreatedAt);
             }
 
-            db.Watches.AddRange(ids.Except(existing.Select(w => w.EpisodeId)).Select(id => new UserEpisodeWatch
+            var absent = ids.Except(existing.Select(w => w.EpisodeId)).ToList();
+            // Not the ones unmarked after this was sent (Removals).
+            var unmarked = await db.RemovedSinceAsync(Removals.Watch, e.UserId, absent, e.CreatedAt, ct);
+            db.Watches.AddRange(absent.Where(id => !unmarked.Contains(id)).Select(id => new UserEpisodeWatch
             {
                 UserId = e.UserId,
                 EpisodeId = id,
@@ -312,6 +324,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
     public Task HandleAsync(EpisodeUnwatchedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, ct, async () =>
         {
+            await db.MarkRemovedAsync(Removals.Watch, e.UserId, e.EpisodeId, e.CreatedAt, ct);
             // Not a mark made after the unmarking was sent (watched again).
             if (await db.Watches.FindAsync([e.UserId, e.EpisodeId], ct) is { } watch && watch.RecordedAtUtc <= e.CreatedAt.UtcDateTime)
             {
@@ -324,7 +337,11 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
         {
             if (await db.Follows.FindAsync([e.UserId, e.ShowId], ct) is not { } follow)
             {
-                db.Follows.Add(new UserFollow { UserId = e.UserId, ShowId = e.ShowId, FollowedAtUtc = e.CreatedAt.UtcDateTime });
+                // Not one they unfollowed after this was sent (Removals).
+                if (!await db.RemovedSinceAsync(Removals.Follow, e.UserId, e.ShowId, e.CreatedAt, ct))
+                {
+                    db.Follows.Add(new UserFollow { UserId = e.UserId, ShowId = e.ShowId, FollowedAtUtc = e.CreatedAt.UtcDateTime });
+                }
             }
             else
             {
@@ -336,6 +353,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, ct, async () =>
         {
+            await db.MarkRemovedAsync(Removals.Follow, e.UserId, e.ShowId, e.CreatedAt, ct);
             // Not a follow made after the unfollow was sent (followed again).
             if (await db.Follows.FindAsync([e.UserId, e.ShowId], ct) is { } follow && follow.FollowedAtUtc <= e.CreatedAt.UtcDateTime)
             {
@@ -365,7 +383,10 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
         // By when the mark reached Tracking, not the watch time the user gave (SnapshotRepair).
         var watches = SnapshotRepair.Of(await db.Watches.Where(w => w.UserId == e.UserId).ToListAsync(ct), e.Watches,
             w => w.EpisodeId, w => w.EpisodeId, w => w.RecordedAtUtc, e.TakenAtUtc);
+        // Not what they took back after the snapshot was taken: it still lists those (Removals).
+        var unmarked = await db.RemovedSinceAsync(Removals.Watch, e.UserId, watches.Missing.Select(w => w.EpisodeId).ToList(), e.TakenAtUtc, ct);
         var addWatches = watches.Missing
+            .Where(w => !unmarked.Contains(w.EpisodeId))
             .Select(w => new UserEpisodeWatch
             {
                 UserId = e.UserId,
@@ -380,7 +401,9 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
 
         var follows = SnapshotRepair.Of(await db.Follows.Where(f => f.UserId == e.UserId).ToListAsync(ct), e.Follows,
             f => f.ShowId, f => f.ShowId, f => f.FollowedAtUtc, e.TakenAtUtc);
+        var unfollowed = await db.RemovedSinceAsync(Removals.Follow, e.UserId, follows.Missing.Select(f => f.ShowId).ToList(), e.TakenAtUtc, ct);
         var addFollows = follows.Missing
+            .Where(f => !unfollowed.Contains(f.ShowId))
             .Select(f => new UserFollow { UserId = e.UserId, ShowId = f.ShowId, FollowedAtUtc = f.FollowedAtUtc.UtcDateTime })
             .ToList();
         db.Follows.AddRange(addFollows);
@@ -402,7 +425,10 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
         var changes = 0;
         var takenAt = e.TakenAtUtc.UtcDateTime;
         var shows = await db.ShowRatings.Where(r => r.UserId == e.UserId).ToDictionaryAsync(r => r.ShowId, ct);
-        foreach (var rating in e.Shows.DistinctBy(r => r.ShowId))
+        // Not a rating they removed after the snapshot was taken: it still lists those (Removals).
+        var removedShows = await db.RemovedSinceAsync(Removals.ShowRating, e.UserId,
+            e.Shows.Select(r => r.ShowId).Where(id => !shows.ContainsKey(id)).ToList(), e.TakenAtUtc, ct);
+        foreach (var rating in e.Shows.DistinctBy(r => r.ShowId).Where(r => !removedShows.Contains(r.ShowId)))
         {
             if (!shows.Remove(rating.ShowId, out var existing))
             {
@@ -420,7 +446,9 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
         changes += goneShows.Count;
 
         var episodes = await db.EpisodeRatings.Where(r => r.UserId == e.UserId).ToDictionaryAsync(r => r.EpisodeId, ct);
-        foreach (var rating in e.Episodes.DistinctBy(r => r.EpisodeId))
+        var removedEpisodes = await db.RemovedSinceAsync(Removals.EpisodeRating, e.UserId,
+            e.Episodes.Select(r => r.EpisodeId).Where(id => !episodes.ContainsKey(id)).ToList(), e.TakenAtUtc, ct);
+        foreach (var rating in e.Episodes.DistinctBy(r => r.EpisodeId).Where(r => !removedEpisodes.Contains(r.EpisodeId)))
         {
             if (!episodes.Remove(rating.EpisodeId, out var existing))
             {

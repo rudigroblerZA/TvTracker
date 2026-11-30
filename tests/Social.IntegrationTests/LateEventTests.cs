@@ -102,6 +102,25 @@ public sealed class LateEventTests(SocialDatabase database) : IClassFixture<Soci
     }
 
     [Fact]
+    public async Task An_episode_unmarked_is_not_put_back_by_an_older_event_or_snapshot()
+    {
+        await ApplyAsync(At(new EpisodeWatchedIntegrationEvent(user, show, [episode]), 1), At(new EpisodeUnwatchedIntegrationEvent(user, show, episode), 3),
+            // Sent, and taken, at minute 2, when it was still marked.
+            At(new EpisodeWatchedIntegrationEvent(user, show, [episode]), 2),
+            new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(2), [], [new SnapshotWatch(show, episode, Start.AddMinutes(1))]));
+
+        await using (var db = database.Context())
+        {
+            Assert.False(await db.Watches.AnyAsync(w => w.UserId == user && w.EpisodeId == episode, Ct));
+        }
+
+        // A snapshot taken after it was unmarked that lists it again (marked once more, the event lost) does.
+        await ApplyAsync(new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(5), [], [new SnapshotWatch(show, episode, Start.AddMinutes(4))]));
+        await using var after = database.Context();
+        Assert.True(await after.Watches.AnyAsync(w => w.UserId == user && w.EpisodeId == episode, Ct));
+    }
+
+    [Fact]
     public async Task A_snapshot_keeps_what_changed_after_it_was_taken()
     {
         var unfollowed = Guid.NewGuid();

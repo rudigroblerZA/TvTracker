@@ -117,6 +117,51 @@ public sealed class LateEventTests(AnalyticsDatabase database) : IClassFixture<A
         Assert.False(await after.Watches.AnyAsync(w => w.UserId == user && w.EpisodeId == episode, Ct));
     }
 
+    [Fact]
+    public async Task What_a_member_took_back_is_not_put_back_by_an_older_event_or_snapshot()
+    {
+        // Each done at minute 1 and taken back at minute 3.
+        await ApplyAsync(
+            At(new ShowFollowedIntegrationEvent(user, show), 1), At(new ShowUnfollowedIntegrationEvent(user, show), 3),
+            At(new EpisodeWatchedIntegrationEvent(user, show, [episode]), 1), At(new EpisodeUnwatchedIntegrationEvent(user, show, episode), 3),
+            At(new ShowRatedIntegrationEvent(user, show, 9), 1), At(new ShowRatingRemovedIntegrationEvent(user, show), 3),
+            At(new EpisodeRatedIntegrationEvent(user, show, episode, 8), 1), At(new EpisodeRatingRemovedIntegrationEvent(user, show, episode), 3));
+
+        // Then word from minute 2 arrives: events sent then, and snapshots taken then that still list all four.
+        await ApplyAsync(
+            At(new ShowFollowedIntegrationEvent(user, show), 2),
+            At(new EpisodeWatchedIntegrationEvent(user, show, [episode]), 2),
+            At(new ShowRatedIntegrationEvent(user, show, 4), 2),
+            At(new EpisodeRatedIntegrationEvent(user, show, episode, 4), 2),
+            new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(2), [new SnapshotFollow(show, Start.AddMinutes(1))],
+                [new SnapshotWatch(show, episode, Start.AddMinutes(1))]),
+            new RatingsSnapshotIntegrationEvent(user, Start.AddMinutes(2), [new SnapshotShowRating(show, 9, Start.AddMinutes(1))],
+                [new SnapshotEpisodeRating(show, episode, 8, Start.AddMinutes(1))]));
+
+        await using (var db = database.Context())
+        {
+            Assert.False(await db.Follows.AnyAsync(f => f.UserId == user, Ct));
+            Assert.False(await db.Watches.AnyAsync(w => w.UserId == user, Ct));
+            Assert.False(await db.ShowRatings.AnyAsync(r => r.UserId == user, Ct));
+            Assert.False(await db.EpisodeRatings.AnyAsync(r => r.UserId == user, Ct));
+        }
+
+        // Doing it again afterwards counts, from an event or from a snapshot taken later.
+        await ApplyAsync(
+            At(new ShowFollowedIntegrationEvent(user, show), 4),
+            At(new ShowRatedIntegrationEvent(user, show, 7), 4),
+            new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(5), [new SnapshotFollow(show, Start.AddMinutes(4))],
+                [new SnapshotWatch(show, episode, Start.AddMinutes(4))]),
+            new RatingsSnapshotIntegrationEvent(user, Start.AddMinutes(5), [new SnapshotShowRating(show, 7, Start.AddMinutes(4))],
+                [new SnapshotEpisodeRating(show, episode, 6, Start.AddMinutes(4))]));
+
+        await using var after = database.Context();
+        Assert.True(await after.Follows.AnyAsync(f => f.UserId == user && f.ShowId == show, Ct));
+        Assert.True(await after.Watches.AnyAsync(w => w.UserId == user && w.EpisodeId == episode, Ct));
+        Assert.Equal(7, await StarsAsync());
+        Assert.Equal(6, (await after.EpisodeRatings.AsNoTracking().SingleAsync(r => r.UserId == user && r.EpisodeId == episode, Ct)).Stars);
+    }
+
     private ShowUpdatedIntegrationEvent Updated(string title, ShowStatus status) =>
         new(show, title, null, status, ["Drama"], [], [], [], 1);
 

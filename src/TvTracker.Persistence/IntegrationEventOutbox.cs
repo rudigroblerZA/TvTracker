@@ -93,6 +93,15 @@ public sealed class IntegrationEventOutbox<TContext>(
             .OrderBy(e => e.ProcessedAtUtc)
             .Take(batch)
             .ExecuteDeleteAsync(cancellationToken);
+        // What members took back is kept as long as the inbox, where the context keeps it at all (Removals).
+        if (dbContext.Model.FindEntityType(typeof(Removal)) is not null)
+        {
+            inbox += await dbContext.Set<Removal>()
+                .Where(r => r.RemovedAtUtc < processedBefore)
+                .OrderBy(r => r.RemovedAtUtc)
+                .Take(batch)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
         return (outbox, inbox);
     }
 

@@ -281,7 +281,10 @@ public sealed class UserStateHandlers(SocialContext db) :
             {
                 watch.RecordedAtUtc = SnapshotRepair.Recorded(watch.RecordedAtUtc, e.CreatedAt);
             }
-            db.Watches.AddRange(ids.Except(existing.Select(w => w.EpisodeId)).Select(id => new UserWatch
+            var absent = ids.Except(existing.Select(w => w.EpisodeId)).ToList();
+            // Not the ones unmarked after this was sent (Removals).
+            var unmarked = await db.RemovedSinceAsync(Removals.Watch, e.UserId, absent, e.CreatedAt, ct);
+            db.Watches.AddRange(absent.Where(id => !unmarked.Contains(id)).Select(id => new UserWatch
             {
                 UserId = e.UserId,
                 EpisodeId = id,
@@ -292,9 +295,12 @@ public sealed class UserStateHandlers(SocialContext db) :
         }, ct);
 
     public Task HandleAsync(EpisodeUnwatchedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), () =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
+        {
+            await db.MarkRemovedAsync(Removals.Watch, e.UserId, e.EpisodeId, e.CreatedAt, ct);
             // Not a mark made after the unmarking was sent (watched again).
-            db.Watches.Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId && w.RecordedAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct), ct);
+            await db.Watches.Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId && w.RecordedAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct);
+        }, ct);
 
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
@@ -337,7 +343,9 @@ public sealed class UserStateHandlers(SocialContext db) :
             var takenAt = e.TakenAtUtc.UtcDateTime;
             var watches = SnapshotRepair.Of(await db.Watches.Where(w => w.UserId == e.UserId).ToListAsync(ct), e.Watches,
                 w => w.EpisodeId, w => w.EpisodeId, w => w.RecordedAtUtc, e.TakenAtUtc);
-            db.Watches.AddRange(watches.Missing.Select(w => new UserWatch
+            // Not what they unmarked after the snapshot was taken: it still lists those (Removals).
+            var unmarked = await db.RemovedSinceAsync(Removals.Watch, e.UserId, watches.Missing.Select(w => w.EpisodeId).ToList(), e.TakenAtUtc, ct);
+            db.Watches.AddRange(watches.Missing.Where(w => !unmarked.Contains(w.EpisodeId)).Select(w => new UserWatch
             {
                 UserId = e.UserId,
                 EpisodeId = w.EpisodeId,

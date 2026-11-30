@@ -76,7 +76,7 @@ public interface IIntegrationEventLogDbContext
 public static class IntegrationEventLogModelBuilderExtensions
 {
     /// <summary>
-    /// Call from OnModelCreating to map the outbox and inbox tables.
+    /// Call from OnModelCreating to map the outbox and inbox tables, and the record of deleted members the inbox reads.
     /// </summary>
     public static ModelBuilder UseIntegrationEventLogs(this ModelBuilder modelBuilder)
     {
@@ -93,6 +93,12 @@ public static class IntegrationEventLogModelBuilderExtensions
             entity.ToTable("processed_integration_events");
             entity.HasKey(e => new { e.EventId, e.Handler });
             entity.Property(e => e.Handler).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<ErasedMember>(entity =>
+        {
+            entity.ToTable("erased_members");
+            entity.HasKey(m => m.Key);
         });
 
         return modelBuilder;

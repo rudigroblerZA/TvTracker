@@ -211,6 +211,9 @@ public sealed class LateEventTests(PostgresServer server)
             At(new ShowFollowedIntegrationEvent(user, show), 1), At(new ShowUnfollowedIntegrationEvent(user, show), 4),
             new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(3), [new SnapshotFollow(show, Start.AddMinutes(1))], [])));
 
+        // Nor does a follow sent before the unfollow that arrives after it.
+        Assert.False(await FollowsAsync(options, At(new ShowFollowedIntegrationEvent(user, show), 2)));
+
         // A later snapshot that still lists it (followed again, and that event lost) does bring it back.
         Assert.True(await FollowsAsync(options,
             new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(9), [new SnapshotFollow(show, Start.AddMinutes(8))], [])));
@@ -227,7 +230,9 @@ public sealed class LateEventTests(PostgresServer server)
             At(new EpisodeUnwatchedIntegrationEvent(user, show, unwatched), 4),
             // Taken at minute 3, when both were still marked.
             new TrackingSnapshotIntegrationEvent(user, Start.AddMinutes(3), [],
-                [new SnapshotWatch(show, kept, Start.AddMinutes(1)), new SnapshotWatch(show, unwatched, Start.AddMinutes(1))]));
+                [new SnapshotWatch(show, kept, Start.AddMinutes(1)), new SnapshotWatch(show, unwatched, Start.AddMinutes(1))]),
+            // And a mark sent before the unwatch that arrives after it.
+            At(new EpisodeWatchedIntegrationEvent(user, show, [unwatched]), 2));
 
         Assert.Equal(1, signal.EpisodesWatched);
         await using var db = new RecommendationsContext(options);

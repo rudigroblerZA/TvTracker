@@ -175,25 +175,6 @@ namespace Tracking.Data.Migrations
                     b.ToTable("list_items", (string)null);
                 });
 
-            modelBuilder.Entity("Tracking.Data.UserPlanCopy", b =>
-                {
-                    b.Property<string>("UserId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset>("ChangedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Plan")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.HasKey("UserId");
-
-                    b.ToTable("user_plans", (string)null);
-                });
-
             modelBuilder.Entity("Tracking.Data.WatchedEpisode", b =>
                 {
                     b.Property<string>("UserId")
@@ -214,6 +195,20 @@ namespace Tracking.Data.Migrations
                     b.HasIndex("UserId", "ShowId");
 
                     b.ToTable("watched_episodes", (string)null);
+                });
+
+            modelBuilder.Entity("TvTracker.Persistence.ErasedMember", b =>
+                {
+                    b.Property<Guid>("Key")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ErasedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("erased_members", (string)null);
                 });
 
             modelBuilder.Entity("TvTracker.Persistence.IntegrationEventLogEntry", b =>
@@ -262,6 +257,25 @@ namespace Tracking.Data.Migrations
                     b.HasKey("EventId", "Handler");
 
                     b.ToTable("processed_integration_events", (string)null);
+                });
+
+            modelBuilder.Entity("TvTracker.Persistence.UserPlanCopy", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_plans", (string)null);
                 });
 
             modelBuilder.Entity("Tracking.Data.UserListItem", b =>

@@ -229,6 +229,6 @@ public class AnalyticsContext(DbContextOptions<AnalyticsContext> options) : DbCo
             entity.Property(p => p.Document).HasColumnType("jsonb");
         });
 
-        modelBuilder.UseIntegrationEventLogs();
+        modelBuilder.UseIntegrationEventLogs().UseRemovals();
     }
 }

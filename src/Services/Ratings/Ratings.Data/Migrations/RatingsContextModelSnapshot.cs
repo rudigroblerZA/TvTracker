@@ -448,6 +448,20 @@ namespace Ratings.Data.Migrations
                     b.ToTable("watched_episodes", (string)null);
                 });
 
+            modelBuilder.Entity("TvTracker.Persistence.ErasedMember", b =>
+                {
+                    b.Property<Guid>("Key")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ErasedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("erased_members", (string)null);
+                });
+
             modelBuilder.Entity("TvTracker.Persistence.IntegrationEventLogEntry", b =>
                 {
                     b.Property<Guid>("EventId")

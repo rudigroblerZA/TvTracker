@@ -94,6 +94,6 @@ public class RecommendationsContext(DbContextOptions<RecommendationsContext> opt
             entity.Property(d => d.UserId).HasMaxLength(64);
         });
 
-        modelBuilder.UseIntegrationEventLogs();
+        modelBuilder.UseIntegrationEventLogs().UseRemovals();
     }
 }

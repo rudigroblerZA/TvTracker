@@ -50,20 +50,13 @@ public static class InboxExtensions
         });
 
     /// <summary>
-    /// The handler name of the inbox row that says a member was deleted here. The row's event id is made from the
-    /// member's id (<see cref="HashKey"/>), so finding it is a look-up by key, and the id itself isn't kept.
-    /// </summary>
-    public const string ErasedMember = "erased-member";
-
-    /// <summary>
-    /// Records that a member was deleted from this service, so that events about them are skipped from now on. A
-    /// handler of the member's deletion calls it before it deletes anything. Safe to repeat.
+    /// Records that a member was deleted from this service (<see cref="ErasedMember"/>), so that events about them are
+    /// skipped from now on. A handler of the member's deletion calls it before it deletes anything. Safe to repeat.
     /// <list type="bullet">
     /// <item><b>Against an event being applied at that moment:</b> this waits for it (both take the same lock on the
     /// member), so its rows are there for the deletion that follows to remove; an event that comes after sees the
     /// record. Hence first, not last: recorded after deleting, an event could slip in between.</item>
-    /// <item><b>How long it lasts:</b> as long as any inbox row (<see cref="IntegrationEventRetention.InboxDays"/>),
-    /// which is far longer than an event waits to be delivered.</item>
+    /// <item><b>How long it lasts:</b> for good. The row holds a hash of the id, not the id.</item>
     /// </list>
     /// </summary>
     public static Task MarkErasedAsync<TContext>(this TContext db, string userId, CancellationToken ct)
@@ -73,8 +66,7 @@ public static class InboxExtensions
         // One command, so one transaction when the caller has none: the lock is held until the row is in.
         return db.Database.ExecuteSqlAsync($"""
             SELECT pg_advisory_xact_lock({LockOf(key)});
-            INSERT INTO processed_integration_events ("EventId", "Handler", "ProcessedAtUtc")
-            VALUES ({key}, {ErasedMember}, {DateTime.UtcNow}) ON CONFLICT DO NOTHING;
+            INSERT INTO erased_members ("Key", "ErasedAtUtc") VALUES ({key}, {DateTime.UtcNow}) ON CONFLICT DO NOTHING;
             """, ct);
     }
 
@@ -86,19 +78,20 @@ public static class InboxExtensions
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
         var key = await db.LockMemberAsync(userId, ct);
-        return await db.ProcessedIntegrationEvents.AnyAsync(p => p.EventId == key && p.Handler == ErasedMember, ct);
+        return await db.Set<ErasedMember>().AnyAsync(m => m.Key == key, ct);
     }
 
     /// <summary>
     /// Whether an event about a member is to be skipped: this handler has applied it already, or the member's deletion
-    /// is on record. Holds the member's lock, as <see cref="IsErasedAsync"/> does.
+    /// is on record. One look-up for both. Holds the member's lock, as <see cref="IsErasedAsync"/> does.
     /// </summary>
     private static async Task<bool> SkipAsync<TContext>(this TContext db, IntegrationEvent e, string handler, string userId, CancellationToken ct)
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
         var key = await db.LockMemberAsync(userId, ct);
-        return await db.ProcessedIntegrationEvents.AnyAsync(
-            p => (p.EventId == e.Id && p.Handler == handler) || (p.EventId == key && p.Handler == ErasedMember), ct);
+        return await db.ProcessedIntegrationEvents.Where(p => p.EventId == e.Id && p.Handler == handler).Select(p => p.EventId)
+            .Concat(db.Set<ErasedMember>().Where(m => m.Key == key).Select(m => m.Key))
+            .AnyAsync(ct);
     }
 
     /// <summary>
@@ -115,57 +108,9 @@ public static class InboxExtensions
     }
 
     /// <summary>
-    /// Remembers that a member took something back (unfollowed a show, unmarked an episode) and when the owner sent
-    /// word of it, for a copy that keeps no row once it is removed. A snapshot taken before then still lists the thing,
-    /// and without this the repair would take it for something missing and put it back (<see cref="RemovedSinceAsync"/>).
-    /// Like the record of a deleted member, it is an inbox row keyed by a hash (of the member and the thing), so no id
-    /// is kept, and it goes with the inbox's rows after <see cref="IntegrationEventRetention.InboxDays"/>; a snapshot is
-    /// a day old at most. Safe to repeat; the latest time stands.
-    /// </summary>
-    /// <param name="kind">What was taken back, fixed per copy: it is part of the stored key.</param>
-    public static Task MarkRemovedAsync<TContext>(this TContext db, string kind, string userId, Guid item, DateTimeOffset at, CancellationToken ct)
-        where TContext : DbContext, IIntegrationEventLogDbContext
-    {
-        var key = RemovalKey(userId, item);
-        var handler = RemovedPrefix + kind;
-        var when = at.UtcDateTime;
-        return db.Database.ExecuteSqlAsync($"""
-            INSERT INTO processed_integration_events ("EventId", "Handler", "ProcessedAtUtc") VALUES ({key}, {handler}, {when})
-            ON CONFLICT ("EventId", "Handler") DO UPDATE SET "ProcessedAtUtc" = GREATEST(processed_integration_events."ProcessedAtUtc", EXCLUDED."ProcessedAtUtc");
-            """, ct);
-    }
-
-    /// <summary>
-    /// Which of <paramref name="items"/> the member took back after <paramref name="since"/> (a snapshot's time): the
-    /// ones a repair from that snapshot must not put back.
-    /// </summary>
-    public static async Task<HashSet<Guid>> RemovedSinceAsync<TContext>(this TContext db, string kind, string userId, IReadOnlyCollection<Guid> items,
-        DateTimeOffset since, CancellationToken ct)
-        where TContext : DbContext, IIntegrationEventLogDbContext
-    {
-        if (items.Count == 0)
-        {
-            return [];
-        }
-        var keys = items.ToDictionary(item => RemovalKey(userId, item));
-        var handler = RemovedPrefix + kind;
-        var after = since.UtcDateTime;
-        var ids = keys.Keys.ToList();
-        var removed = await db.ProcessedIntegrationEvents.AsNoTracking()
-            .Where(p => p.Handler == handler && ids.Contains(p.EventId) && p.ProcessedAtUtc > after)
-            .Select(p => p.EventId)
-            .ToListAsync(ct);
-        return removed.Select(key => keys[key]).ToHashSet();
-    }
-
-    private const string RemovedPrefix = "removed:";
-
-    private static Guid RemovalKey(string userId, Guid item) => HashKey($"{userId}|{item:N}");
-
-    /// <summary>
     /// A key that stands for some text without holding it: the first half of its SHA-256.
     /// </summary>
-    private static Guid HashKey(string text) => new(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, 16));
+    internal static Guid HashKey(string text) => new(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, 16));
 
     private static long LockOf(Guid key) => BitConverter.ToInt64(key.ToByteArray());
 

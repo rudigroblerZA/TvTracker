@@ -173,7 +173,10 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
         {
             watch.RecordedAtUtc = SnapshotRepair.Recorded(watch.RecordedAtUtc, e.CreatedAt);
         }
-        var added = ids.Except(existing.Select(w => w.EpisodeId))
+        var absent = ids.Except(existing.Select(w => w.EpisodeId)).ToList();
+        // Not the ones unwatched after this was sent (Removals).
+        var unwatched = await db.RemovedSinceAsync(Removals.Watch, e.UserId, absent, e.CreatedAt, ct);
+        var added = absent.Where(id => !unwatched.Contains(id))
             .Select(id => new UserWatch { UserId = e.UserId, EpisodeId = id, ShowId = e.ShowId, RecordedAtUtc = e.CreatedAt.UtcDateTime })
             .ToList();
         db.Watches.AddRange(added);
@@ -189,7 +192,7 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
     private async Task<int> UnwatchedAsync(EpisodeUnwatchedIntegrationEvent e, UserShowSignal signal, CancellationToken ct)
     {
         // Remembered, so a snapshot taken before the unwatch doesn't bring the episode back.
-        await db.MarkRemovedAsync(Unwatched, e.UserId, e.EpisodeId, e.CreatedAt, ct);
+        await db.MarkRemovedAsync(Removals.Watch, e.UserId, e.EpisodeId, e.CreatedAt, ct);
         if (await db.Watches.FindAsync([e.UserId, e.EpisodeId], ct) is { } watch)
         {
             // Watched again after this unwatch was sent: the row stays, and nothing comes off.
@@ -203,11 +206,6 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
         var rows = await db.Watches.CountAsync(w => w.UserId == e.UserId && w.ShowId == e.ShowId, ct);
         return signal.EpisodesWatched > rows ? 1 : 0;
     }
-
-    /// <summary>
-    /// The kind an unwatch is remembered under (<see cref="InboxExtensions.MarkRemovedAsync"/>).
-    /// </summary>
-    internal const string Unwatched = "watch";
 
     /// <summary>
     /// What the owning service sent last stands: a follow or unfollow older than the one applied (an event that
@@ -306,7 +304,7 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
         var held = await db.Watches.AsNoTracking().Where(w => w.UserId == e.UserId).ToListAsync(ct);
         var watches = SnapshotRepair.Of(held, e.Watches, w => w.EpisodeId, w => w.EpisodeId, w => w.RecordedAtUtc, e.TakenAtUtc);
         // Not the ones unwatched after the snapshot was taken: their rows are gone, and the snapshot still lists them.
-        var unwatched = await db.RemovedSinceAsync(UserSignalHandler.Unwatched, e.UserId, watches.Missing.Select(w => w.EpisodeId).ToList(), e.TakenAtUtc, ct);
+        var unwatched = await db.RemovedSinceAsync(Removals.Watch, e.UserId, watches.Missing.Select(w => w.EpisodeId).ToList(), e.TakenAtUtc, ct);
         var missing = watches.Missing.Where(w => !unwatched.Contains(w.EpisodeId))
             .Select(w => new UserWatch { UserId = e.UserId, EpisodeId = w.EpisodeId, ShowId = w.ShowId, RecordedAtUtc = e.TakenAtUtc.UtcDateTime })
             .ToList();
