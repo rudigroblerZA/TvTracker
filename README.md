@@ -2409,11 +2409,19 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | `OFFSITE_BUCKET` and the other `OFFSITE_*` | Copies of the backups off the machine, encrypted (see Backups, above) |
 | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_ENCRYPTION` | A mail account, so password reset works and new accounts confirm their address (see [Mail for password reset](#mail-for-password-reset)) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google (see [Sign in with Google](#sign-in-with-google)) |
+| `WEBPUSH_PUBLIC_KEY`, `WEBPUSH_PRIVATE_KEY` | Browser push. Make a pair with `npx web-push generate-vapid-keys`. Empty, browsers aren't offered push. Push services are told `CONTACT_EMAIL` as the sender |
+| `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Shown in the privacy policy and terms |
 | `OPERATOR_ADDRESS`, `COMPANY_NUMBER`, `GOVERNING_LAW` | The operator's postal address, its registration ("registered in …, no. …") and whose law the terms are under: shown in the privacy policy and terms, and wanted by law from anyone selling to the public |
 
-Email (alerts and the weekly digest) needs an Azure Communication Services connection string
-(`Parameters:email-connection-string`) and `Email:SenderAddress` given to the publish; without them no email is sent.
+**Memory ceilings.** Each container has a limit on its memory (`AppHost.cs`, where the compose file is shaped):
+Postgres 4 GB, Model Runner 3 GB, Keycloak, the catalog's two services and the analytics worker 2 GB, the small helpers
+512 MB, everything else 1 GB. One that runs away is stopped and restarted by itself instead of starving the machine.
+They are ceilings, not shares, and add up to more than a 16 GB machine has; none has been tried under real load, so
+raise one if its container is restarted for memory (`docker inspect -f '{{.State.OOMKilled}}' <container>`).
+
+**Research's chat model** is fetched by Research.API the first time a moderator asks for a draft (about 400 MB, so
+that draft takes a few minutes longer); nothing has to be pulled by hand.
 
 **Tried:** the script was run end to end, twice (a first deploy and a redeploy), on one machine with
 `PUBLIC_HOST=localhost`, where Caddy uses its own certificate authority instead of Let's Encrypt. All 21 containers

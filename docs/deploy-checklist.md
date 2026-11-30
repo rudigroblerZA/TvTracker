@@ -22,7 +22,7 @@ Settings in capitals live in the deployment directory's `.env` (`~/tvtracker/.en
 | Must | Ports | 80 and 443 open to the internet, unless your own proxy is in front (`PROXY_PORT`) |
 | Must | Size | 16 GB of memory while images are built on the machine itself (the review's advice: stay on D4as_v5). The stack idles at about 4.6 GB across 24 containers |
 | Before members | Disk | The review found the disk 80% full. Free space or grow it before the first real import: images, the Postgres volume and 14 days of backups all sit on it |
-| Before members | Memory limits and swap | Containers have no memory limits and the VM has no swap, so one runaway service can take the machine down. Add swap at least |
+| Before members | Swap | The VM has no swap. Containers now have memory ceilings (in the compose file since this deploy; README, Deploying), so one runaway service is restarted instead of taking the machine down, but add swap as well. The ceilings are untried under load: if a container is restarted for memory, raise its limit in `AppHost.cs` |
 | Before members | Running hours | The VM is switched off overnight today. A public site has to run all day. If you keep a schedule, make sure it deallocates the VM (a shutdown from inside the OS is still billed) |
 | Before members | Stale files | Delete the untracked `docker-compose.yaml`, `.env` and `Caddyfile` at the repository root on the VM (review finding 7), so nobody starts the wrong stack from them |
 
@@ -80,7 +80,7 @@ Flags come from `Flags/flagd.json` on each deploy; an admin's changes on the fla
 | | Flag | Why it needs a decision |
 | --- | --- | --- |
 | Must | `payments` (on) | Checkout fails until a payment provider is configured. Turn it off on the flags page until section 8 is done |
-| Before members | `research` (on) | Its chat model (`ai/qwen3:0.6B-Q4_K_M`) was never pulled on the VM, so drafting fails. Pull the model, add the pull to `deploy.sh`, or turn the flag off |
+| Optional | `research` (on) | Its chat model (`ai/qwen3:0.6B-Q4_K_M`) was never pulled on the VM. Research.API now fetches it at the first draft (about 400 MB), so nothing needs doing; the machine must be able to reach Docker Hub |
 | Before members | `affiliates` (on) | No programme is configured in a deployment, so links are plain. Harmless, but turn it off if you want no click counting yet |
 | Before members | `weekly-digest` (on) | Sends nothing until email is configured (section 9) |
 | Optional | `taste-match` (on) | On by default since 30 November; it is in My shows, Match. Turn it off to hold it back |
@@ -102,8 +102,8 @@ Pick one provider. For an operator in South Africa that is Polar: Stripe is only
 
 | | Item | What to do |
 | --- | --- | --- |
-| Optional | Email alerts and the weekly digest | An Azure Communication Services connection string (`email-connection-string`) and `Email:SenderAddress`, both given when the AppHost is published. Without them no email is sent and deliveries show as failed |
-| Optional | Browser push | VAPID keys (`WebPush:PublicKey`, `WebPush:PrivateKey`). The AppHost does not pass these to a deployment today, so this needs a small code change first, not just a setting |
+| Optional | Email alerts and the weekly digest | `EMAIL_CONNECTION_STRING` (Azure Communication Services) and `EMAIL_SENDER_ADDRESS` in `.env`. Without them no email is sent and deliveries show as failed |
+| Optional | Browser push | `WEBPUSH_PUBLIC_KEY`, `WEBPUSH_PRIVATE_KEY` in `.env`; make a pair with `npx web-push generate-vapid-keys`. Empty, browsers are not offered push |
 | Optional | Phone push | An Azure Notification Hubs connection string plus a token provider in the mobile app. Not built: the app does not offer push yet |
 
 The in-app inbox works with none of these.
@@ -132,7 +132,8 @@ The in-app inbox works with none of these.
 ## Things this deploy brings that the last one did not have
 
 - An Analytics database migration, `EventTimes` (#331). It only adds columns and runs by itself at start.
-- A HybridCache payload limit (review finding 6). I have not looked at it; it is a code fix, not a setting.
+- Catalog.API's cache now takes answers up to 32 MB (it was the default 1 MB, which the whole-catalog answers outgrow). This is my reading of review finding 6, the HybridCache payload limit; I could not open the review to confirm which service it named.
+- Container memory ceilings, browser push and email settings in `.env`, and the Research model fetched on first use (sections 1, 7 and 9).
 
 ## Not settings, but known limits
 

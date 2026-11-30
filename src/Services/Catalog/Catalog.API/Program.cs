@@ -32,7 +32,10 @@ builder.Services.AddDatabaseInitializer<CatalogContext>(async (db, services, ct)
 });
 
 builder.AddRedisDistributedCache("redis");
-builder.Services.AddHybridCache();
+// Several cached answers are about the whole catalog (the universes, the degrees graph, character names, nanogenres)
+// and outgrow the default 1 MB once a real catalog is imported. One over the limit is worked out again on every
+// request, which is the slow path the cache is there to avoid.
+builder.Services.AddHybridCache(options => options.MaximumPayloadBytes = 32 * 1024 * 1024);
 
 builder.Services.AddSingleton(TimeProvider.System);
 

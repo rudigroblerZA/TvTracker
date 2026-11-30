@@ -780,10 +780,27 @@ if (publishing)
         }));
     notificationsApi.WithEnvironment("Digest__BaseUrl", publicUrl);
 
+    var contactEmail = builder.AddParameter("contact-email");
+    // Browser push: a deployment always has the two keys, empty until someone makes a pair (WEBPUSH_PUBLIC_KEY,
+    // WEBPUSH_PRIVATE_KEY in .env; `npx web-push generate-vapid-keys`). Empty, the browser isn't offered push at all.
+    // Push services are told the operator's address as who is sending.
+    notificationsApi
+        .WithEnvironment("WebPush__PublicKey", builder.AddParameter("webpush-public-key", ""))
+        .WithEnvironment("WebPush__PrivateKey", builder.AddParameter("webpush-private-key", "", secret: true))
+        .WithEnvironment("WebPush__Subject", ReferenceExpression.Create($"mailto:{contactEmail}"));
+    // The app's own email (alerts, the weekly digest), likewise settable after the fact: EMAIL_CONNECTION_STRING (Azure
+    // Communication Services) and EMAIL_SENDER_ADDRESS. Not when the publish was given them itself (above).
+    if (builder.Configuration["Parameters:email-connection-string"] is not { Length: > 0 } || builder.Configuration["Email:SenderAddress"] is not { Length: > 0 })
+    {
+        notificationsApi
+            .WithEnvironment("Email__ConnectionString", builder.AddParameter("email-connection-string", "", secret: true))
+            .WithEnvironment("Email__SenderAddress", builder.AddParameter("email-sender-address", ""));
+    }
+
     // Who runs the site and how to reach them: the privacy policy and terms show both.
     webApp
         .WithEnvironment("Branding__Operator", builder.AddParameter("operator-name"))
-        .WithEnvironment("Branding__ContactEmail", builder.AddParameter("contact-email"))
+        .WithEnvironment("Branding__ContactEmail", contactEmail)
         // Optional, and wanted before selling to the public: the operator's postal address, its company number and
         // where it's registered, and whose law the terms are under (docs/legal-review.md).
         .WithEnvironment("Branding__OperatorAddress", builder.AddParameter("operator-address", ""))
@@ -814,6 +831,29 @@ if (publishing)
             // each), so the disk doesn't fill and logs, which can hold network addresses, don't outlive their use:
             // the privacy policy says they're kept for a limited time.
             service.Logging = new() { Driver = "json-file", Options = new() { ["max-size"] = "20m", ["max-file"] = "5" } };
+            // A ceiling on each container's memory, so one that runs away is stopped and restarted by itself instead of
+            // starving the machine and everything else on it. Set well above what each uses when idle (measured on a
+            // 16 GB machine: the .NET services about 150 MB each, Keycloak 700 MB, Model Runner 880 MB), and they add up
+            // to more than the machine has on purpose: they are ceilings, not shares. .NET sizes its heap to its own.
+            service.Deploy = new()
+            {
+                Resources = new()
+                {
+                    Limits = new()
+                    {
+                        Memory = name switch
+                        {
+                            "postgres" => "4g",
+                            "model-runner" => "3g",
+                            // The catalog's services hold the whole-catalog answers and run the imports; the worker
+                            // loads every show's facts for the insights.
+                            "keycloak" or "catalog-api" or "catalog-sync" or "analytics-worker" => "2g",
+                            "caddy" or "flagd" or "backup" or "offsite" => "512m",
+                            _ => "1g"
+                        }
+                    }
+                }
+            };
             // The Aspire dashboard (logs, traces, metrics) is for whoever runs the machine: on its loopback address
             // only, to be reached through an SSH tunnel.
             if (name.EndsWith("-dashboard", StringComparison.Ordinal))

@@ -12,6 +12,9 @@ namespace Research.API.Services;
 /// <list type="bullet">
 /// <item><b>Own client, long timeout:</b> on a CPU a small model takes minutes, past the standard resilience
 /// handler's 30 s, and a retry would only start it again.</item>
+/// <item><b>The model is fetched on first use:</b> Model Runner starts with the catalog's embedding model only. The
+/// first draft asks it to pull the chat model if it isn't there (about 400 MB for the default, so that draft takes a
+/// few minutes longer); nobody has to pull it by hand after a deploy.</item>
 /// <item><b>Reasoning models:</b> Qwen3 is asked not to think (<c>/no_think</c>), and any &lt;think&gt; block is cut.</item>
 /// </list>
 /// </summary>
@@ -25,6 +28,45 @@ public sealed partial class InsightDrafter(IConfiguration config, ILogger<Insigh
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
 
     public string Model => config["Research:ChatModel"] is { Length: > 0 } model ? model : "ai/qwen3:0.6B-Q4_K_M";
+
+    // The model this process has seen on the server, so only the first draft asks.
+    private static string? pulled;
+
+    /// <summary>
+    /// Makes sure Model Runner has the chat model, pulling it if not (its own API, at the root beside the
+    /// OpenAI-compatible <c>/engines/v1/</c>). Returns what went wrong, or null.
+    /// </summary>
+    private async Task<string?> EnsurePulledAsync(string endpoint, CancellationToken ct)
+    {
+        if (pulled == Model)
+        {
+            return null;
+        }
+        var root = new Uri(new Uri(endpoint), "/");
+        using (var check = await Http.GetAsync(new Uri(root, $"models/{Model}"), ct))
+        {
+            if (check.IsSuccessStatusCode)
+            {
+                pulled = Model;
+                return null;
+            }
+        }
+
+        logger.LogInformation("Pulling chat model {Model} into Docker Model Runner for the first draft", Model);
+        using var pull = await Http.PostAsJsonAsync(new Uri(root, "models/create"), new { from = Model }, ct);
+        // Progress streams one JSON object a line, ending with "success" or "error"; Model Runner HTML-escapes the quotes.
+        var body = System.Net.WebUtility.HtmlDecode(await pull.Content.ReadAsStringAsync(ct));
+        if (!pull.IsSuccessStatusCode || !body.Contains("\"type\":\"success\"", StringComparison.Ordinal))
+        {
+            var last = body.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+            logger.LogWarning("Model Runner couldn't pull {Model} ({Status}): {Last}", Model, (int)pull.StatusCode, Text.Clip(last, 300));
+            return $"The model server couldn't fetch {Model}. Check the machine can reach Docker Hub, or write the insight by hand.";
+        }
+
+        logger.LogInformation("Pulled chat model {Model}", Model);
+        pulled = Model;
+        return null;
+    }
 
     /// <returns>The draft, or the reason there's none.</returns>
     public async Task<(string? Draft, string? Problem)> DraftAsync(string showTitle, IReadOnlyList<(int Number, ResearchSource Source)> sources, CancellationToken ct)
@@ -70,12 +112,17 @@ public sealed partial class InsightDrafter(IConfiguration config, ILogger<Insigh
 
         try
         {
+            if (await EnsurePulledAsync(endpoint, ct) is { } notFetched)
+            {
+                return (null, notFetched);
+            }
+
             using var response = await Http.PostAsJsonAsync(new Uri(new Uri(endpoint.TrimEnd('/') + "/"), "chat/completions"), request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Model Runner refused a draft ({Status}): {Body}", (int)response.StatusCode, Text.Clip(body, 300));
-                return (null, $"The model server answered {(int)response.StatusCode}. Is {Model} pulled? (The dashboard's \"Pull\" command on model-runner.)");
+                return (null, $"The model server answered {(int)response.StatusCode}. Write the insight by hand, or try again.");
             }
 
             using var json = JsonDocument.Parse(body);
