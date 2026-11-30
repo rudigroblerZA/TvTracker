@@ -415,6 +415,6 @@ public class RatingsContext(DbContextOptions<RatingsContext> options) : DbContex
             entity.Property(d => d.UserId).HasMaxLength(64);
         });
 
-        modelBuilder.UseIntegrationEventLogs();
+        modelBuilder.UseIntegrationEventLogs().UseRemovals();
     }
 }

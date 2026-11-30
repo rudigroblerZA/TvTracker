@@ -1,3 +1,4 @@
+using System.Net;
 using Financials.API.Payments;
 using Financials.Data;
 using Microsoft.EntityFrameworkCore;
@@ -12,9 +13,14 @@ namespace Financials.API.Services;
 /// <item><b>Every minute,</b> the ones that are due, oldest first.</item>
 /// <item><b>Done</b> when the provider says so, or says it has no such subscription (it ended it itself, as it may after
 /// a refund). The row then goes.</item>
-/// <item><b>After a failure</b> it is tried again later, a little longer each time (<see cref="RetryIn"/>), and for as
-/// long as it takes; from the fifth failure it is logged as an error, for someone to stop by hand.</item>
-/// <item><b>One copy of the service runs,</b> so rows aren't claimed.</item>
+/// <item><b>Withdrawn</b> when the subscription is running here again by then (paid for again after the refund): the
+/// member has a plan, and stopping it would take away what they just bought.</item>
+/// <item><b>After a failure</b> it is tried again later, a little longer each time (<see cref="RetryIn"/>); from the
+/// fifth failure it is logged as an error, for someone to stop by hand.</item>
+/// <item><b>Given up</b>, with an error in the log, when the provider refuses the request outright (an answer that
+/// asking again won't change, such as "already cancelled"), or after <see cref="GiveUpAfter"/> of failures.</item>
+/// <item><b>More than one copy of the service:</b> rows aren't claimed, so two may ask the provider about the same
+/// stop; the one that finds the row already gone carries on with the next.</item>
 /// </list>
 /// </summary>
 public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider time, ILogger<ProviderStopper> logger) : BackgroundService
@@ -26,6 +32,11 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
     /// Failures after which a stop that still fails is an error for someone to act on, not a warning.
     /// </summary>
     internal const int AttemptsBeforeAlarm = 5;
+
+    /// <summary>
+    /// How long a stop that keeps failing is tried for before it is dropped.
+    /// </summary>
+    internal static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(30);
 
     /// <summary>
     /// A stop to work through: now, the first time.
@@ -74,35 +85,65 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
         var stopped = 0;
         foreach (var stop in due)
         {
-            if (await TryStopAsync(providers, stop, ct) is { } error)
+            if (await db.Subscriptions.AnyAsync(x => x.Provider == stop.Provider && x.ProviderSubscriptionId == stop.ProviderSubscriptionId
+                && x.Status == SubscriptionStatus.Active, ct))
             {
-                stop.Attempts++;
-                stop.LastError = error.Length > 512 ? error[..512] : error;
-                stop.NextAttemptAtUtc = now + RetryIn(stop.Attempts);
-                logger.Log(stop.Attempts >= AttemptsBeforeAlarm ? LogLevel.Error : LogLevel.Warning,
-                    "Subscription {Subscription} ({Reason}) couldn't be stopped at {Provider} after {Attempts} tries: {Error}. Next try at {Next:u}; stop it there by hand if this goes on",
-                    stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts, error, stop.NextAttemptAtUtc);
+                db.ProviderStops.Remove(stop);
+                logger.LogInformation("Subscription {Subscription} ({Reason}) is running here again; it is not stopped at {Provider}",
+                    stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
             }
             else
             {
-                db.ProviderStops.Remove(stop);
-                stopped++;
-                logger.LogInformation("Subscription {Subscription} ({Reason}) stopped at {Provider}", stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
+                var (outcome, error) = await TryStopAsync(providers, stop, ct);
+                if (outcome == Outcome.Stopped)
+                {
+                    db.ProviderStops.Remove(stop);
+                    stopped++;
+                    logger.LogInformation("Subscription {Subscription} ({Reason}) stopped at {Provider}", stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
+                }
+                else if (outcome == Outcome.Refused || now - stop.CreatedAtUtc >= GiveUpAfter)
+                {
+                    db.ProviderStops.Remove(stop);
+                    logger.LogError(
+                        "Giving up on stopping subscription {Subscription} ({Reason}) at {Provider} after {Attempts} tries: {Error}. Check it there by hand",
+                        stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts + 1, error);
+                }
+                else
+                {
+                    stop.Attempts++;
+                    stop.LastError = error!.Length > 512 ? error[..512] : error;
+                    stop.NextAttemptAtUtc = now + RetryIn(stop.Attempts);
+                    logger.Log(stop.Attempts >= AttemptsBeforeAlarm ? LogLevel.Error : LogLevel.Warning,
+                        "Subscription {Subscription} ({Reason}) couldn't be stopped at {Provider} after {Attempts} tries: {Error}. Next try at {Next:u}; stop it there by hand if this goes on",
+                        stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts, error, stop.NextAttemptAtUtc);
+                }
             }
-            // One at a time: a later one's failure to save mustn't undo what is known about an earlier one.
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                // One at a time: a later one's failure to save mustn't undo what is known about an earlier one.
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Another copy of the service dealt with this one first.
+                db.Entry(stop).State = EntityState.Detached;
+            }
         }
         return stopped;
     }
 
+    private enum Outcome { Stopped, Failed, Refused }
+
     /// <summary>
-    /// Null when the subscription is stopped (or the provider has none by that id any more), else what went wrong.
+    /// Stopped when the provider says so or has no subscription by that id any more; refused when its answer is one
+    /// that asking again won't change (the request itself is turned down: 400, 409, 422); failed otherwise (down,
+    /// timing out, a key that is wrong for now), with what went wrong.
     /// </summary>
-    private static async Task<string?> TryStopAsync(PaymentProviders providers, ProviderStop stop, CancellationToken ct)
+    private static async Task<(Outcome, string? Error)> TryStopAsync(PaymentProviders providers, ProviderStop stop, CancellationToken ct)
     {
         if (providers.Named(stop.Provider) is not { } provider)
         {
-            return $"No provider named '{stop.Provider}' is set up here.";
+            return (Outcome.Failed, $"No provider named '{stop.Provider}' is set up here.");
         }
         try
         {
@@ -111,15 +152,19 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
             {
                 UserId = "", Provider = stop.Provider, ProviderSubscriptionId = stop.ProviderSubscriptionId, Plan = "", Interval = ""
             }, now: true, ct);
-            return null;
+            return (Outcome.Stopped, null);
         }
-        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
-            return null;
+            return (Outcome.Stopped, null);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
+        {
+            return (Outcome.Refused, ex.Message);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return ex.Message;
+            return (Outcome.Failed, ex.Message);
         }
     }
 }

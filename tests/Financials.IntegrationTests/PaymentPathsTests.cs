@@ -223,6 +223,69 @@ public sealed class PaymentPathsTests(FinancialsDatabase database) : IClassFixtu
         Assert.Equal("cancel-now", provider.Asked[^1]);
     }
 
+    [Fact]
+    public async Task A_stop_the_provider_refuses_outright_is_dropped_not_tried_for_ever()
+    {
+        var stopper = new ProviderStopper(null!, time, NullLogger<ProviderStopper>.Instance);
+        var (refused, down) = ($"sub-{Guid.NewGuid():N}", $"sub-{Guid.NewGuid():N}");
+        await using var db = database.Context();
+        db.ProviderStops.Add(ProviderStopper.For(Stopped(refused), "refunded", time.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(Ct);
+
+        // "Already cancelled": asking again won't change the answer.
+        provider.Refuses = System.Net.HttpStatusCode.Conflict;
+        await stopper.StopDueAsync(db, Providers(), Ct);
+        Assert.False(await db.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == refused, Ct));
+        db.ProviderStops.Add(ProviderStopper.For(Stopped(down), "refunded", time.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(Ct);
+
+        // A server error is tried again, but not past the limit.
+        provider.Refuses = System.Net.HttpStatusCode.ServiceUnavailable;
+        await stopper.StopDueAsync(db, Providers(), Ct);
+        Assert.True(await db.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == down, Ct));
+        time.Advance(ProviderStopper.GiveUpAfter);
+        await stopper.StopDueAsync(db, Providers(), Ct);
+        Assert.False(await db.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == down, Ct));
+    }
+
+    [Fact]
+    public async Task A_stop_is_withdrawn_when_the_subscription_is_running_again()
+    {
+        await SubscriptionAsync(userId);
+        var stopper = new ProviderStopper(null!, time, NullLogger<ProviderStopper>.Instance);
+        await using var db = database.Context();
+        var subscription = await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct);
+        // Refunded and ended, the stop never got through, and then they paid again.
+        db.ProviderStops.Add(ProviderStopper.For(subscription, "refunded", time.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(Ct);
+
+        await stopper.StopDueAsync(db, Providers(), Ct);
+
+        Assert.False(await db.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == subscription.ProviderSubscriptionId, Ct));
+        Assert.DoesNotContain("cancel-now", provider.Asked);
+    }
+
+    [Fact]
+    public async Task A_deleted_account_whose_provider_is_not_set_up_is_still_queued_to_be_stopped()
+    {
+        await SubscriptionAsync(userId);
+        string subscriptionId;
+        await using (var db = database.Context())
+        {
+            subscriptionId = (await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct)).ProviderSubscriptionId;
+            var none = new PaymentProviders([], Options.Create(new PaymentOptions()));
+            await new UserDeletedHandler(db, none, time, NullLogger<UserDeletedHandler>.Instance).HandleAsync(new UserDeletedIntegrationEvent(userId), Ct);
+        }
+
+        await using var after = database.Context();
+        Assert.True(await after.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == subscriptionId, Ct));
+    }
+
+    private static Subscription Stopped(string providerSubscriptionId) => new()
+    {
+        UserId = "", Provider = RecordingProvider.ProviderName, ProviderSubscriptionId = providerSubscriptionId, Plan = "", Interval = ""
+    };
+
     private async Task DeletedAsync(UserDeletedIntegrationEvent e)
     {
         await using var db = database.Context();
@@ -300,6 +363,11 @@ public sealed class PaymentPathsTests(FinancialsDatabase database) : IClassFixtu
         /// </summary>
         public bool Fails { get; set; }
 
+        /// <summary>
+        /// The provider answers every call with this status.
+        /// </summary>
+        public System.Net.HttpStatusCode? Refuses { get; set; }
+
         public string Name => ProviderName;
 
         public Task<Uri> CreateCheckoutAsync(CheckoutSession session, string returnUrl, CancellationToken ct) => throw new NotSupportedException();
@@ -317,6 +385,10 @@ public sealed class PaymentPathsTests(FinancialsDatabase database) : IClassFixtu
             if (Fails)
             {
                 throw new HttpRequestException("The provider didn't answer.");
+            }
+            if (Refuses is { } status)
+            {
+                throw new HttpRequestException("The provider refused.", null, status);
             }
             Asked.Add(what);
             return Task.CompletedTask;

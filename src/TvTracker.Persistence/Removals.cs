@@ -40,6 +40,8 @@ public class Removal
 /// <item><b>A snapshot taken before the removal:</b> it still lists the thing, and the repair would take it for
 /// something missing. The repair leaves out what was removed since the snapshot was taken.</item>
 /// </list>
+/// A "did" and an "undid" about the same member applied at the same moment wait for each other (both take a lock on
+/// the member and the kind before they look), so neither misses what the other is doing.
 /// The handler of the "undid" event calls <see cref="MarkRemovedAsync"/> and deletes the row unless it is newer than
 /// the event. A context that uses this maps the table with <see cref="UseRemovals"/>; its rows go with the inbox's
 /// after <see cref="IntegrationEventRetention.InboxDays"/>, far longer than an event or a snapshot (a day old at most)
@@ -76,7 +78,10 @@ public static class Removals
     {
         var key = KeyOf(userId, item);
         var when = at.UtcDateTime;
+        // The lock first: a "did" being applied now has looked already and is about to add its row, and the caller's
+        // delete, which follows, must see that row.
         return db.Database.ExecuteSqlAsync($"""
+            SELECT pg_advisory_xact_lock({LockOf(kind, userId)});
             INSERT INTO removals ("Key", "Kind", "RemovedAtUtc") VALUES ({key}, {kind}, {when})
             ON CONFLICT ("Key", "Kind") DO UPDATE SET "RemovedAtUtc" = GREATEST(removals."RemovedAtUtc", EXCLUDED."RemovedAtUtc");
             """, ct);
@@ -96,9 +101,14 @@ public static class Removals
         var keys = items.Distinct().ToDictionary(item => KeyOf(userId, item));
         var after = since.UtcDateTime;
         var ids = keys.Keys.ToList();
+        // Its own statement, before the look-up: one that waited for a removal being recorded must see it. Held to the
+        // end of the caller's transaction, so a removal that comes next waits for the row the caller adds.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockOf(kind, userId)})", ct);
+        var legacy = LegacyPrefix + kind;
         var removed = await db.Set<Removal>().AsNoTracking()
             .Where(r => r.Kind == kind && ids.Contains(r.Key) && r.RemovedAtUtc > after)
             .Select(r => r.Key)
+            .Concat(db.Set<ProcessedIntegrationEvent>().Where(p => p.Handler == legacy && ids.Contains(p.EventId) && p.ProcessedAtUtc > after).Select(p => p.EventId))
             .ToListAsync(ct);
         return removed.Select(key => keys[key]).ToHashSet();
     }
@@ -108,6 +118,14 @@ public static class Removals
     /// </summary>
     public static async Task<bool> RemovedSinceAsync(this DbContext db, string kind, string userId, Guid item, DateTimeOffset since, CancellationToken ct) =>
         (await db.RemovedSinceAsync(kind, userId, [item], since, ct)).Count > 0;
+
+    /// <summary>
+    /// How a removal was recorded before this table: an inbox row under this and the kind. Still read, for the reason
+    /// given at <c>InboxExtensions.LegacyErasedMember</c>.
+    /// </summary>
+    internal const string LegacyPrefix = "removed:";
+
+    private static long LockOf(string kind, string userId) => InboxExtensions.LockOf(InboxExtensions.HashKey($"{kind}|{userId}"));
 
     private static Guid KeyOf(string userId, Guid item) => InboxExtensions.HashKey($"{userId}|{item:N}");
 }

@@ -60,6 +60,16 @@ namespace Notifications.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Back where the build before this one looks for them.
+            migrationBuilder.Sql("""
+                INSERT INTO processed_integration_events ("EventId", "Handler", "ProcessedAtUtc")
+                SELECT "Key", 'erased-member', "ErasedAtUtc" FROM erased_members ON CONFLICT DO NOTHING;
+                """);
+            migrationBuilder.Sql("""
+                INSERT INTO processed_integration_events ("EventId", "Handler", "ProcessedAtUtc")
+                SELECT "Key", 'removed:' || "Kind", "RemovedAtUtc" FROM removals ON CONFLICT DO NOTHING;
+                """);
+
             migrationBuilder.DropTable(
                 name: "erased_members");
 

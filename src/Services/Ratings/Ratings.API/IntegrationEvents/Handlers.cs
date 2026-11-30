@@ -19,7 +19,9 @@ public sealed class EpisodeWatchedHandler(RatingsContext db) : IIntegrationEvent
             var existing = await db.WatchedEpisodes
                 .Where(w => w.UserId == e.UserId && ids.Contains(w.EpisodeId))
                 .ToDictionaryAsync(w => w.EpisodeId, ct);
-            foreach (var id in ids)
+            // Not the ones unmarked after this was sent (Removals).
+            var unmarked = await db.RemovedSinceAsync(Removals.Watch, e.UserId, ids.Where(id => !existing.ContainsKey(id)).ToList(), e.CreatedAt, ct);
+            foreach (var id in ids.Where(id => !unmarked.Contains(id)))
             {
                 if (existing.TryGetValue(id, out var copy))
                 {
@@ -39,8 +41,13 @@ public sealed class EpisodeUnwatchedHandler(RatingsContext db) : IIntegrationEve
 {
     // A favourite-character vote on the episode goes with the watch (see RatingsContext).
     public Task HandleAsync(EpisodeUnwatchedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, nameof(EpisodeUnwatchedHandler),
-            () => db.WatchedEpisodes.Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId).ExecuteDeleteAsync(ct), ct);
+        db.HandleOnceAsync(e, nameof(EpisodeUnwatchedHandler), async () =>
+        {
+            await db.MarkRemovedAsync(Removals.Watch, e.UserId, e.EpisodeId, e.CreatedAt, ct);
+            // Not a mark made after the unmarking was sent (watched again).
+            await db.WatchedEpisodes.Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId && w.RecordedAtUtc <= e.CreatedAt.UtcDateTime)
+                .ExecuteDeleteAsync(ct);
+        }, ct);
 }
 
 /// <summary>
@@ -60,7 +67,9 @@ public sealed class TrackingSnapshotHandler(RatingsContext db) : IIntegrationEve
                 copy.ShowId = watch.ShowId;
             }
             db.WatchedEpisodes.RemoveRange(watches.Gone);
-            db.WatchedEpisodes.AddRange(watches.Missing.Select(w => new WatchedEpisodeCopy
+            // Not what they unmarked after the snapshot was taken: it still lists those (Removals).
+            var unmarked = await db.RemovedSinceAsync(Removals.Watch, e.UserId, watches.Missing.Select(w => w.EpisodeId).ToList(), e.TakenAtUtc, ct);
+            db.WatchedEpisodes.AddRange(watches.Missing.Where(w => !unmarked.Contains(w.EpisodeId)).Select(w => new WatchedEpisodeCopy
             {
                 UserId = e.UserId,
                 EpisodeId = w.EpisodeId,

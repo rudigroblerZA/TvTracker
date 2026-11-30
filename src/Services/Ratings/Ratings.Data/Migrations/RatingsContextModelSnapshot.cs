@@ -510,6 +510,25 @@ namespace Ratings.Data.Migrations
                     b.ToTable("processed_integration_events", (string)null);
                 });
 
+            modelBuilder.Entity("TvTracker.Persistence.Removal", b =>
+                {
+                    b.Property<Guid>("Key")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("RemovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Key", "Kind");
+
+                    b.HasIndex("RemovedAtUtc");
+
+                    b.ToTable("removals", (string)null);
+                });
+
             modelBuilder.Entity("Ratings.Data.CharacterVote", b =>
                 {
                     b.HasOne("Ratings.Data.WatchedEpisodeCopy", null)

@@ -31,7 +31,7 @@ public sealed class UserDeletedHandler(FinancialsContext db, PaymentProviders pr
 
     /// <summary>
     /// Stops every running subscription at its provider at once, so nobody is charged for an account that's gone, and
-    /// returns the ones a provider didn't stop (down, timing out): those are left to be tried again, and don't keep the
+    /// returns the ones a provider didn't stop (down, timing out, not set up): those are left to be tried again, and don't keep the
     /// records.
     /// </summary>
     private async Task<List<Subscription>> StopSubscriptionsAsync(string userId, CancellationToken ct)
@@ -39,9 +39,17 @@ public sealed class UserDeletedHandler(FinancialsContext db, PaymentProviders pr
         var unstopped = new List<Subscription>();
         foreach (var subscription in await db.Subscriptions.AsNoTracking().Where(s => s.UserId == userId && s.Status == SubscriptionStatus.Active).ToListAsync(ct))
         {
+            if (providers.Named(subscription.Provider) is not { } provider)
+            {
+                // Not set up at the moment (a key unset): it still renews there, so it is left to be tried again too.
+                logger.LogWarning("Subscription {Subscription} couldn't be stopped: no provider named {Provider} is set up here; it will be tried again",
+                    subscription.ProviderSubscriptionId, subscription.Provider);
+                unstopped.Add(subscription);
+                continue;
+            }
             try
             {
-                await (providers.Named(subscription.Provider)?.CancelAsync(subscription, now: true, ct) ?? Task.CompletedTask);
+                await provider.CancelAsync(subscription, now: true, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

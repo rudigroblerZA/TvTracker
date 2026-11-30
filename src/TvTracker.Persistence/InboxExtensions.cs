@@ -78,7 +78,8 @@ public static class InboxExtensions
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
         var key = await db.LockMemberAsync(userId, ct);
-        return await db.Set<ErasedMember>().AnyAsync(m => m.Key == key, ct);
+        return await db.Set<ErasedMember>().AnyAsync(m => m.Key == key, ct)
+            || await db.ProcessedIntegrationEvents.AnyAsync(p => p.EventId == key && p.Handler == LegacyErasedMember, ct);
     }
 
     /// <summary>
@@ -89,10 +90,21 @@ public static class InboxExtensions
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
         var key = await db.LockMemberAsync(userId, ct);
-        return await db.ProcessedIntegrationEvents.Where(p => p.EventId == e.Id && p.Handler == handler).Select(p => p.EventId)
+        return await db.ProcessedIntegrationEvents
+            .Where(p => (p.EventId == e.Id && p.Handler == handler) || (p.EventId == key && p.Handler == LegacyErasedMember))
+            .Select(p => p.EventId)
             .Concat(db.Set<ErasedMember>().Where(m => m.Key == key).Select(m => m.Key))
             .AnyAsync(ct);
     }
+
+    /// <summary>
+    /// How a member's deletion was recorded before <see cref="ErasedMember"/> had a table: an inbox row under this
+    /// name. The <c>MemberRecords</c> migration moved those rows, but a copy of a service still on the build before it
+    /// goes on writing them until it is replaced, so they are still read. To be removed, with
+    /// <see cref="Removals.LegacyPrefix"/>, once no deployment runs that build (the inbox drops the rows after
+    /// <see cref="IntegrationEventRetention.InboxDays"/> in any case).
+    /// </summary>
+    private const string LegacyErasedMember = "erased-member";
 
     /// <summary>
     /// Takes the member's lock for the rest of the transaction and returns their key. Shared: events about one member
@@ -112,7 +124,7 @@ public static class InboxExtensions
     /// </summary>
     internal static Guid HashKey(string text) => new(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, 16));
 
-    private static long LockOf(Guid key) => BitConverter.ToInt64(key.ToByteArray());
+    internal static long LockOf(Guid key) => BitConverter.ToInt64(key.ToByteArray());
 
     /// <summary>
     /// The inbox name for a class that handles several events: the class and the event type.
