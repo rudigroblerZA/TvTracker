@@ -13,8 +13,10 @@ namespace Financials.API.Services;
 /// <item><b>Every minute,</b> the ones that are due, oldest first.</item>
 /// <item><b>Done</b> when the provider says so, or says it has no such subscription (it ended it itself, as it may after
 /// a refund). The row then goes.</item>
-/// <item><b>Withdrawn</b> when the subscription is running here again by then (paid for again after the refund): the
-/// member has a plan, and stopping it would take away what they just bought.</item>
+/// <item><b>Renewed meanwhile:</b> a stop that didn't get through before the period ended lets the provider renew the
+/// subscription and charge for it, which shows here as the subscription running again. Nobody chose that (a member
+/// who buys again gets a new subscription at the provider, under a new id), so it is still stopped, and an error is
+/// logged for someone to refund the renewal by hand.</item>
 /// <item><b>After a failure</b> it is tried again later, a little longer each time (<see cref="RetryIn"/>); from the
 /// fifth failure it is logged as an error, for someone to stop by hand.</item>
 /// <item><b>Given up</b>, with an error in the log, when the provider refuses the request outright (an answer that
@@ -88,35 +90,32 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
             if (await db.Subscriptions.AnyAsync(x => x.Provider == stop.Provider && x.ProviderSubscriptionId == stop.ProviderSubscriptionId
                 && x.Status == SubscriptionStatus.Active, ct))
             {
-                db.ProviderStops.Remove(stop);
-                logger.LogInformation("Subscription {Subscription} ({Reason}) is running here again; it is not stopped at {Provider}",
+                logger.LogError(
+                    "Subscription {Subscription} ({Reason}) was renewed at {Provider} before it could be stopped: it is being stopped now, and the renewal's payment needs refunding there by hand",
                     stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
+            }
+            var (outcome, error) = await TryStopAsync(providers, stop, ct);
+            if (outcome == Outcome.Stopped)
+            {
+                db.ProviderStops.Remove(stop);
+                stopped++;
+                logger.LogInformation("Subscription {Subscription} ({Reason}) stopped at {Provider}", stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
+            }
+            else if (outcome == Outcome.Refused || now - stop.CreatedAtUtc >= GiveUpAfter)
+            {
+                db.ProviderStops.Remove(stop);
+                logger.LogError(
+                    "Giving up on stopping subscription {Subscription} ({Reason}) at {Provider} after {Attempts} tries: {Error}. Check it there by hand",
+                    stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts + 1, error);
             }
             else
             {
-                var (outcome, error) = await TryStopAsync(providers, stop, ct);
-                if (outcome == Outcome.Stopped)
-                {
-                    db.ProviderStops.Remove(stop);
-                    stopped++;
-                    logger.LogInformation("Subscription {Subscription} ({Reason}) stopped at {Provider}", stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
-                }
-                else if (outcome == Outcome.Refused || now - stop.CreatedAtUtc >= GiveUpAfter)
-                {
-                    db.ProviderStops.Remove(stop);
-                    logger.LogError(
-                        "Giving up on stopping subscription {Subscription} ({Reason}) at {Provider} after {Attempts} tries: {Error}. Check it there by hand",
-                        stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts + 1, error);
-                }
-                else
-                {
-                    stop.Attempts++;
-                    stop.LastError = error!.Length > 512 ? error[..512] : error;
-                    stop.NextAttemptAtUtc = now + RetryIn(stop.Attempts);
-                    logger.Log(stop.Attempts >= AttemptsBeforeAlarm ? LogLevel.Error : LogLevel.Warning,
-                        "Subscription {Subscription} ({Reason}) couldn't be stopped at {Provider} after {Attempts} tries: {Error}. Next try at {Next:u}; stop it there by hand if this goes on",
-                        stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts, error, stop.NextAttemptAtUtc);
-                }
+                stop.Attempts++;
+                stop.LastError = error!.Length > 512 ? error[..512] : error;
+                stop.NextAttemptAtUtc = now + RetryIn(stop.Attempts);
+                logger.Log(stop.Attempts >= AttemptsBeforeAlarm ? LogLevel.Error : LogLevel.Warning,
+                    "Subscription {Subscription} ({Reason}) couldn't be stopped at {Provider} after {Attempts} tries: {Error}. Next try at {Next:u}; stop it there by hand if this goes on",
+                    stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts, error, stop.NextAttemptAtUtc);
             }
             try
             {

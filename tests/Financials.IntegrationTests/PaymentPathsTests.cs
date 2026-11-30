@@ -249,20 +249,21 @@ public sealed class PaymentPathsTests(FinancialsDatabase database) : IClassFixtu
     }
 
     [Fact]
-    public async Task A_stop_is_withdrawn_when_the_subscription_is_running_again()
+    public async Task A_subscription_the_provider_renewed_before_the_stop_got_through_is_still_stopped()
     {
         await SubscriptionAsync(userId);
         var stopper = new ProviderStopper(null!, time, NullLogger<ProviderStopper>.Instance);
         await using var db = database.Context();
         var subscription = await db.Subscriptions.SingleAsync(s => s.UserId == userId, Ct);
-        // Refunded and ended, the stop never got through, and then they paid again.
+        // Refunded and ended, the stop never got through, and the provider renewed it: it is running here again. Nobody
+        // chose that (buying again makes a new subscription at the provider), so the stop stands.
         db.ProviderStops.Add(ProviderStopper.For(subscription, "refunded", time.GetUtcNow().UtcDateTime));
         await db.SaveChangesAsync(Ct);
 
         await stopper.StopDueAsync(db, Providers(), Ct);
 
         Assert.False(await db.ProviderStops.AnyAsync(s => s.ProviderSubscriptionId == subscription.ProviderSubscriptionId, Ct));
-        Assert.DoesNotContain("cancel-now", provider.Asked);
+        Assert.Equal("cancel-now", provider.Asked[^1]);
     }
 
     [Fact]
