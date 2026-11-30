@@ -70,6 +70,21 @@
                     }
                 </div>
             </div>
+            @if (Shown(FeatureFlags.TasteMatch))
+            {
+                @* The one insight that starts with someone else: a visitor meets it here, where before only a friend's
+                   link led to it. Starting one needs an account; My shows asks for the sign-in. *@
+                <a class="lp-tile lp-tile-wide lp-match" href="@Pages.MyShows.MatchHref">
+                    <div class="lp-tile-head"><span>Taste Match</span><span class="lp-chip">Example</span></div>
+                    <div class="lp-match-body">
+                        <strong class="lp-match-score lp-grad" aria-label="Example: a 78 percent match">78%</strong>
+                        <span>
+                            <span class="lp-match-line">Send a friend a link and see how well your TV tastes match.</span>
+                            <span class="lp-fine">They pick a few shows they love. No account needed for them.</span>
+                        </span>
+                    </div>
+                </a>
+            }
             @if (Trending is { Count: >= 4 })
             {
                 <div class="lp-tile lp-tile-wide">
@@ -368,7 +383,7 @@
             plus = planFeatures.Select(f => f.Key).ToHashSet();
             plusNames = planFeatures.Select(f => f.Name).ToList();
             foreach (var flag in new[] { FeatureFlags.Universes, FeatureFlags.Nanogenres, FeatureFlags.Blend, FeatureFlags.TonightTogether,
-                         FeatureFlags.TasteTwins, FeatureFlags.YearInTv, FeatureFlags.TvClock, FeatureFlags.Streaks })
+                         FeatureFlags.TasteTwins, FeatureFlags.YearInTv, FeatureFlags.TvClock, FeatureFlags.Streaks, FeatureFlags.TasteMatch })
             {
                 if (await Flags.IsEnabledAsync(flag))
                 {

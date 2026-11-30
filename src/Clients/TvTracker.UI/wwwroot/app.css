@@ -1199,6 +1199,13 @@ h1:focus, h2:focus { outline: none; }
 @media (max-width: 899px) { .lp-dash { transform: none; } }
 .lp-tile { min-width: 0; padding: 12px; border-radius: 14px; border: 1px solid var(--lp-line); background: color-mix(in srgb, var(--lp-bg) 55%, transparent); }
 .lp-tile-wide { grid-column: 1 / -1; }
+/* The Taste Match tile is a link: the example score large at the left, what it is beside it. */
+.lp-match { display: block; color: inherit; text-decoration: none; transition: border-color 0.18s var(--ease); }
+.lp-match:hover, .lp-match:focus-visible { text-decoration: none; border-color: color-mix(in srgb, var(--lp-a) 60%, var(--lp-line)); }
+.lp-match-body { display: flex; align-items: center; gap: 14px; }
+.lp-match-body > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lp-match-score { font-size: 2.2rem; font-weight: 750; line-height: 1; letter-spacing: -0.03em; }
+.lp-match-line { font-size: 0.92rem; }
 .lp-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 0.82rem; font-weight: 650; color: var(--muted); }
 
 /* Heatmap: one hue, more of it for more episodes. */
