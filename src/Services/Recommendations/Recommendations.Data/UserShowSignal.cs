@@ -11,8 +11,8 @@ public class UserShowSignal
     public int EpisodesWatched { get; set; }
     public int? Rating { get; set; }
     /// <summary>
-    /// When the owning service sent the newest event or snapshot applied to this signal (its time, not ours): a
-    /// snapshot taken before it leaves the signal alone.
+    /// When the owning service sent the newest event or snapshot that touched this signal (its time, not ours). For
+    /// looking into a signal; what stands is decided by <see cref="FollowAsOfUtc"/> and <see cref="RatingAsOfUtc"/>.
     /// </summary>
     public DateTime UpdatedAtUtc { get; set; }
 

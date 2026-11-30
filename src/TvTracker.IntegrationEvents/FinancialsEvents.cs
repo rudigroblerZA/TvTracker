@@ -10,14 +10,14 @@ namespace TvTracker.IntegrationEvents;
 /// </summary>
 /// <param name="SubscriptionId">Which subscription, so its ending can be told from another's; null from publishers
 /// that predate it.</param>
-public record SubscriptionStartedIntegrationEvent(string UserId, string Plan, DateTimeOffset StartedAtUtc, Guid? SubscriptionId = null) : IntegrationEvent;
+public record SubscriptionStartedIntegrationEvent(string UserId, string Plan, DateTimeOffset StartedAtUtc, Guid? SubscriptionId = null) : IntegrationEvent, IAboutMember;
 
 /// <summary>
 /// A subscription ended (cancelled, lapsed or stopped at the provider) and nothing else of the member's is running: they
 /// no longer pay for <paramref name="Plan"/>.
 /// </summary>
 /// <param name="SubscriptionId">Which subscription ended; null from publishers that predate it.</param>
-public record SubscriptionEndedIntegrationEvent(string UserId, string Plan, DateTimeOffset EndedAtUtc, Guid? SubscriptionId = null) : IntegrationEvent;
+public record SubscriptionEndedIntegrationEvent(string UserId, string Plan, DateTimeOffset EndedAtUtc, Guid? SubscriptionId = null) : IntegrationEvent, IAboutMember;
 
 /// <summary>
 /// Something about a member's billing that they should be told: Notifications puts it in their inbox and emails it.

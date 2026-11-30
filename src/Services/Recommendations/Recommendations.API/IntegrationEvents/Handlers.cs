@@ -144,10 +144,10 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
     IIntegrationEventHandler<ShowRatingRemovedIntegrationEvent>
 {
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => { Follow(s, true, e.CreatedAt.UtcDateTime); return Task.CompletedTask; }, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Follow(s, true, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => { Follow(s, false, e.CreatedAt.UtcDateTime); return Task.CompletedTask; }, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Follow(s, false, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(EpisodeWatchedIntegrationEvent e, CancellationToken ct) =>
         UpdateAsync(e, e.UserId, e.ShowId, async s => s.EpisodesWatched += await WatchedAsync(e, ct), ct);
@@ -156,10 +156,10 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
         UpdateAsync(e, e.UserId, e.ShowId, async s => s.EpisodesWatched = Math.Max(0, s.EpisodesWatched - await UnwatchedAsync(e, s, ct)), ct);
 
     public Task HandleAsync(ShowRatedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => { Rate(s, e.Stars, e.CreatedAt.UtcDateTime); return Task.CompletedTask; }, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Rate(s, e.Stars, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
-        UpdateAsync(e, e.UserId, e.ShowId, s => { Rate(s, null, e.CreatedAt.UtcDateTime); return Task.CompletedTask; }, ct);
+        UpdateAsync(e, e.UserId, e.ShowId, s => Rate(s, null, e.CreatedAt.UtcDateTime), ct);
 
     /// <summary>
     /// Keeps a row for each episode the event says was watched, and returns how many are new: an episode already here
@@ -190,17 +190,15 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
     {
         // Remembered, so a snapshot taken before the unwatch doesn't bring the episode back.
         await db.MarkRemovedAsync(Unwatched, e.UserId, e.EpisodeId, e.CreatedAt, ct);
-        var removed = await db.Watches
-            .Where(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId && w.RecordedAtUtc <= e.CreatedAt.UtcDateTime)
-            .ExecuteDeleteAsync(ct);
-        if (removed > 0)
+        if (await db.Watches.FindAsync([e.UserId, e.EpisodeId], ct) is { } watch)
         {
-            return removed;
-        }
-        // The episode still has its row: it was watched again after this unwatch was sent, and nothing comes off.
-        if (await db.Watches.AnyAsync(w => w.UserId == e.UserId && w.EpisodeId == e.EpisodeId, ct))
-        {
-            return 0;
+            // Watched again after this unwatch was sent: the row stays, and nothing comes off.
+            if (watch.RecordedAtUtc > e.CreatedAt.UtcDateTime)
+            {
+                return 0;
+            }
+            db.Watches.Remove(watch);
+            return 1;
         }
         var rows = await db.Watches.CountAsync(w => w.UserId == e.UserId && w.ShowId == e.ShowId, ct);
         return signal.EpisodesWatched > rows ? 1 : 0;
@@ -211,23 +209,41 @@ public sealed class UserSignalHandler(RecommendationsContext db, RecommendationS
     /// </summary>
     internal const string Unwatched = "watch";
 
-    // What the owning service sent last stands: an older follow, unfollow, rating or removal that arrives after it is
-    // left out.
-    private static void Follow(UserShowSignal signal, bool followed, DateTime at)
+    /// <summary>
+    /// What the owning service sent last stands: a follow or unfollow older than the one applied (an event that
+    /// arrives late, a snapshot taken before it) is left out. True when it changed whether they follow.
+    /// </summary>
+    internal static bool Follow(UserShowSignal signal, bool followed, DateTime at)
     {
-        if (signal.FollowAsOfUtc <= at)
+        if (signal.FollowAsOfUtc > at)
         {
-            (signal.Followed, signal.FollowAsOfUtc) = (followed, at);
+            return false;
         }
+        var changed = signal.Followed != followed;
+        (signal.Followed, signal.FollowAsOfUtc) = (followed, at);
+        return changed;
     }
 
-    private static void Rate(UserShowSignal signal, int? stars, DateTime at)
+    /// <summary>
+    /// The same for a rating, or its removal (null).
+    /// </summary>
+    internal static bool Rate(UserShowSignal signal, int? stars, DateTime at)
     {
-        if (signal.RatingAsOfUtc <= at)
+        if (signal.RatingAsOfUtc > at)
         {
-            (signal.Rating, signal.RatingAsOfUtc) = (stars, at);
+            return false;
         }
+        var changed = signal.Rating != stars;
+        (signal.Rating, signal.RatingAsOfUtc) = (stars, at);
+        return changed;
     }
+
+    private Task UpdateAsync(IntegrationEvent e, string userId, Guid showId, Action<UserShowSignal> apply, CancellationToken ct) =>
+        UpdateAsync(e, userId, showId, signal =>
+        {
+            apply(signal);
+            return Task.CompletedTask;
+        }, ct);
 
     private async Task UpdateAsync(IntegrationEvent e, string userId, Guid showId, Func<UserShowSignal, Task> apply, CancellationToken ct)
     {
@@ -257,13 +273,26 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
     IIntegrationEventHandler<TrackingSnapshotIntegrationEvent>,
     IIntegrationEventHandler<RatingsSnapshotIntegrationEvent>
 {
-    public Task HandleAsync(TrackingSnapshotIntegrationEvent e, CancellationToken ct)
-    {
-        var followed = e.Follows.Select(f => f.ShowId).ToHashSet();
-        return RepairAsync(e, e.UserId, e.TakenAtUtc, followed.Union(e.Watches.Select(w => w.ShowId)),
-            signal => (signal.Followed, signal.FollowAsOfUtc) = (followed.Contains(signal.ShowId), e.TakenAtUtc.UtcDateTime),
-            ct, () => RepairWatchesAsync(e, ct));
-    }
+    public Task HandleAsync(TrackingSnapshotIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<SnapshotHandler>(e), async () =>
+        {
+            var takenAt = e.TakenAtUtc.UtcDateTime;
+            var followed = e.Follows.Select(f => f.ShowId).ToHashSet();
+            var watched = await RepairWatchesAsync(e, ct);
+            var signals = await SignalsAsync(e.UserId, followed.Concat(watched.Keys), ct);
+
+            var changed = false;
+            foreach (var signal in signals)
+            {
+                changed |= UserSignalHandler.Follow(signal, followed.Contains(signal.ShowId), takenAt);
+                // The count is the rows', whenever the signal was last touched: the rows already keep what was watched
+                // after the snapshot was taken.
+                var count = watched.GetValueOrDefault(signal.ShowId);
+                changed |= signal.EpisodesWatched != count;
+                signal.EpisodesWatched = count;
+            }
+            await ChangedAsync(e.UserId, signals, changed, takenAt, ct);
+        }, ct);
 
     /// <summary>
     /// Repairs the member's watched episodes from the snapshot, as the other copies are (<see cref="SnapshotRepair"/>),
@@ -272,7 +301,9 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
     /// </summary>
     private async Task<Dictionary<Guid, int>> RepairWatchesAsync(TrackingSnapshotIntegrationEvent e, CancellationToken ct)
     {
-        var held = await db.Watches.Where(w => w.UserId == e.UserId).ToListAsync(ct);
+        // Read without tracking and removed in one statement: someone with years of viewing has thousands of rows, and
+        // this runs for every member every day.
+        var held = await db.Watches.AsNoTracking().Where(w => w.UserId == e.UserId).ToListAsync(ct);
         var watches = SnapshotRepair.Of(held, e.Watches, w => w.EpisodeId, w => w.EpisodeId, w => w.RecordedAtUtc, e.TakenAtUtc);
         // Not the ones unwatched after the snapshot was taken: their rows are gone, and the snapshot still lists them.
         var unwatched = await db.RemovedSinceAsync(UserSignalHandler.Unwatched, e.UserId, watches.Missing.Select(w => w.EpisodeId).ToList(), e.TakenAtUtc, ct);
@@ -280,56 +311,55 @@ public sealed class SnapshotHandler(RecommendationsContext db, RecommendationSto
             .Select(w => new UserWatch { UserId = e.UserId, EpisodeId = w.EpisodeId, ShowId = w.ShowId, RecordedAtUtc = e.TakenAtUtc.UtcDateTime })
             .ToList();
         db.Watches.AddRange(missing);
-        db.Watches.RemoveRange(watches.Gone);
+        if (watches.Gone.Count > 0)
+        {
+            var gone = watches.Gone.Select(w => w.EpisodeId).ToList();
+            await db.Watches.Where(w => w.UserId == e.UserId && gone.Contains(w.EpisodeId)).ExecuteDeleteAsync(ct);
+        }
         return held.Except(watches.Gone).Concat(missing).GroupBy(w => w.ShowId).ToDictionary(g => g.Key, g => g.Count());
     }
 
-    public Task HandleAsync(RatingsSnapshotIntegrationEvent e, CancellationToken ct)
-    {
-        var ratings = e.Shows.DistinctBy(r => r.ShowId).ToDictionary(r => r.ShowId, r => r.Stars);
-        return RepairAsync(e, e.UserId, e.TakenAtUtc, ratings.Keys, signal => (signal.Rating, signal.RatingAsOfUtc) = (ratings.TryGetValue(signal.ShowId, out var stars) ? stars : null, e.TakenAtUtc.UtcDateTime), ct);
-    }
-
-    /// <param name="shows">Shows the snapshot has something for; the user's other signals are repaired too.</param>
-    /// <param name="watched">Repairs the watched episodes and gives each show's count, for a snapshot that carries them.</param>
-    private async Task RepairAsync(IntegrationEvent e, string userId, DateTimeOffset takenAt, IEnumerable<Guid> shows,
-        Action<UserShowSignal> apply, CancellationToken ct, Func<Task<Dictionary<Guid, int>>>? watched = null)
-    {
-        await db.HandleOnceAsync(e, InboxExtensions.HandlerName<SnapshotHandler>(e), async () =>
+    public Task HandleAsync(RatingsSnapshotIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<SnapshotHandler>(e), async () =>
         {
-            var signals = await db.Signals.Where(s => s.UserId == userId).ToDictionaryAsync(s => s.ShowId, ct);
-            var counts = watched is null ? null : await watched();
-            foreach (var showId in shows.Concat((IEnumerable<Guid>?)counts?.Keys ?? []).Distinct().Where(id => !signals.ContainsKey(id)).ToList())
-            {
-                var added = new UserShowSignal { UserId = userId, ShowId = showId };
-                db.Signals.Add(added);
-                signals[showId] = added;
-            }
+            var takenAt = e.TakenAtUtc.UtcDateTime;
+            var ratings = e.Shows.DistinctBy(r => r.ShowId).ToDictionary(r => r.ShowId, r => (int?)r.Stars);
+            var signals = await SignalsAsync(e.UserId, ratings.Keys, ct);
 
             var changed = false;
-            // The count is the rows', whenever the signal was last touched: the rows already keep what was watched
-            // after the snapshot was taken.
-            foreach (var signal in counts is null ? [] : signals.Values.Where(s => s.EpisodesWatched != counts.GetValueOrDefault(s.ShowId)))
+            foreach (var signal in signals)
             {
-                signal.EpisodesWatched = counts!.GetValueOrDefault(signal.ShowId);
-                changed = true;
+                changed |= UserSignalHandler.Rate(signal, ratings.GetValueOrDefault(signal.ShowId), takenAt);
             }
-            foreach (var signal in signals.Values.Where(s => s.UpdatedAtUtc < takenAt.UtcDateTime))
-            {
-                var before = (signal.Followed, signal.EpisodesWatched, signal.Rating);
-                apply(signal);
-                if (before != (signal.Followed, signal.EpisodesWatched, signal.Rating))
-                {
-                    signal.UpdatedAtUtc = takenAt.UtcDateTime;
-                    changed = true;
-                }
-            }
-
-            if (changed)
-            {
-                await store.MarkDirtyAsync(userId, ct);
-            }
+            await ChangedAsync(e.UserId, signals, changed, takenAt, ct);
         }, ct);
+
+    /// <summary>
+    /// Every signal the member has, with new ones for the <paramref name="shows"/> a snapshot names that they have none for.
+    /// </summary>
+    private async Task<List<UserShowSignal>> SignalsAsync(string userId, IEnumerable<Guid> shows, CancellationToken ct)
+    {
+        var signals = await db.Signals.Where(s => s.UserId == userId).ToListAsync(ct);
+        var added = shows.Distinct().Except(signals.Select(s => s.ShowId)).Select(id => new UserShowSignal { UserId = userId, ShowId = id }).ToList();
+        db.Signals.AddRange(added);
+        signals.AddRange(added);
+        return signals;
+    }
+
+    /// <summary>
+    /// After a repair that changed something: the signals carry the snapshot's time, and the member's list is worked out again.
+    /// </summary>
+    private async Task ChangedAsync(string userId, List<UserShowSignal> signals, bool changed, DateTime takenAt, CancellationToken ct)
+    {
+        if (!changed)
+        {
+            return;
+        }
+        foreach (var signal in signals.Where(s => s.UpdatedAtUtc < takenAt))
+        {
+            signal.UpdatedAtUtc = takenAt;
+        }
+        await store.MarkDirtyAsync(userId, ct);
     }
 }
 

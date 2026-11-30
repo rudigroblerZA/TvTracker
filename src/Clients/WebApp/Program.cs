@@ -125,10 +125,7 @@ builder.Services.AddScoped<IAccessTokenProvider, WebAccessTokenProvider>();
 builder.Services.AddScoped<IAuthActions, WebAuthActions>();
 builder.Services.AddScoped<IPlatformServices, WebPlatformServices>();
 
-if (FrontDoor.Trusted(builder.Configuration))
-{
-    builder.Services.Configure<ForwardedHeadersOptions>(FrontDoor.Configure);
-}
+builder.Services.Configure<ForwardedHeadersOptions>(FrontDoor.Configure);
 
 var app = builder.Build();
 

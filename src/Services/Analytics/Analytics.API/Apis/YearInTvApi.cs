@@ -44,9 +44,11 @@ public static class YearInTvApi
             .Select(e => new { e.EpisodeId, e.RuntimeMinutes, e.SeasonNumber, e.EpisodeNumber, e.Title, e.ExternalRating })
             .ToDictionaryAsync(e => e.EpisodeId, ct);
         List<YearInTv.Watch> Detailed(List<YearInTv.Watch> bare) => bare
-            .Select(w => episodes[w.EpisodeId] is var e
-                ? w with { Minutes = e.RuntimeMinutes ?? 0, Season = e.SeasonNumber, Number = e.EpisodeNumber, Title = e.Title, Rating = e.ExternalRating }
-                : w)
+            .Select(w =>
+            {
+                var e = episodes[w.EpisodeId];
+                return w with { Minutes = e.RuntimeMinutes ?? 0, Season = e.SeasonNumber, Number = e.EpisodeNumber, Title = e.Title, Rating = e.ExternalRating };
+            })
             .ToList();
         var (inYear, lastYear) = (Detailed(bareInYear), Detailed(bareLastYear));
         var bulkInYear = rows.Count(r => bulk.Contains((r.ShowId, r.WatchedAtUtc))

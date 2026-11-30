@@ -75,13 +75,13 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
 {
     // Registering says nothing about a picture: one set since (events arrive in any order) is kept.
     public Task HandleAsync(UserRegisteredIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e, e.UserId, e.DisplayName, kept => kept, ct), ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e.CreatedAt.UtcDateTime, e.UserId, e.DisplayName, kept => kept, ct), ct);
 
     public Task HandleAsync(UserProfileUpdatedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e, e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e.CreatedAt.UtcDateTime, e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
 
     public Task HandleAsync(UserProfileSnapshotIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e, e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => SetProfileAsync(e.CreatedAt.UtcDateTime, e.UserId, e.DisplayName, _ => e.Avatar, ct), ct);
 
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
     {
@@ -102,9 +102,8 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
     /// an older one that arrives after it is left out. <paramref name="avatar"/> gives the picture from the one already kept (null for someone new), so an event
     /// that says nothing about pictures can leave it as it is.
     /// </summary>
-    private async Task SetProfileAsync(IntegrationEvent e, string userId, string displayName, Func<string?, string?> avatar, CancellationToken ct)
+    private async Task SetProfileAsync(DateTime at, string userId, string displayName, Func<string?, string?> avatar, CancellationToken ct)
     {
-        var at = e.CreatedAt.UtcDateTime;
         var profile = await db.Profiles.FindAsync([userId], ct);
         var picture = avatar(profile?.Avatar);
         if (profile is null)
@@ -299,33 +298,29 @@ public sealed class UserStateHandlers(SocialContext db) :
 
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
-        {
-            var (show, at) = (await ShowAsync(e.UserId, e.ShowId, ct), e.CreatedAt.UtcDateTime);
-            if (show.FollowAsOfUtc <= at)
-            {
-                show.Followed = true;
-                show.FollowedAtUtc ??= at;
-                show.FollowAsOfUtc = at;
-            }
-        }, ct);
+            Follow(await ShowAsync(e.UserId, e.ShowId, ct), true, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () =>
-        {
-            var (show, at) = (await ShowAsync(e.UserId, e.ShowId, ct), e.CreatedAt.UtcDateTime);
-            if (show.FollowAsOfUtc <= at)
-            {
-                show.Followed = false;
-                show.FollowedAtUtc = null;
-                show.FollowAsOfUtc = at;
-            }
-        }, ct);
+            Follow(await ShowAsync(e.UserId, e.ShowId, ct), false, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowRatedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () => Rate(await ShowAsync(e.UserId, e.ShowId, ct), e.Stars, e.CreatedAt.UtcDateTime), ct);
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserStateHandlers>(e), async () => Rate(await ShowAsync(e.UserId, e.ShowId, ct), null, e.CreatedAt.UtcDateTime), ct);
+
+    // The follow or unfollow Tracking sent last stands: an older one that arrives after it is left out. A follow keeps
+    // the time they first followed.
+    private static void Follow(UserShow show, bool followed, DateTime at)
+    {
+        if (show.FollowAsOfUtc <= at)
+        {
+            show.Followed = followed;
+            show.FollowedAtUtc = followed ? show.FollowedAtUtc ?? at : null;
+            show.FollowAsOfUtc = at;
+        }
+    }
 
     // The rating Ratings sent last stands: an older rating, or an older removal, that arrives after it is left out.
     private static void Rate(UserShow show, int? stars, DateTime at)

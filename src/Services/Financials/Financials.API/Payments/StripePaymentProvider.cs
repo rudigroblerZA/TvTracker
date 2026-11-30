@@ -108,7 +108,7 @@ public sealed class StripePaymentProvider(HttpClient http, IOptions<PaymentOptio
                 "invoice.paid" => Paid(id, obj),
                 "customer.subscription.updated" => Updated(id, obj, data.TryGetProperty("previous_attributes", out var before) ? before : default),
                 "customer.subscription.deleted" => new PaymentEvent(id, PaymentEventKind.Ended, obj.GetProperty("id").GetString()!),
-                "invoice.payment_failed" => SubscriptionOf(obj) is { } failed
+                "invoice.payment_failed" => SubscriptionOf(obj, DetailsOf(obj)) is { } failed
                     ? new PaymentEvent(id, PaymentEventKind.PaymentFailed, failed, OccurredAtUtc: root.TryGetProperty("created", out var created)
                         && created.ValueKind == JsonValueKind.Number ? DateTimeOffset.FromUnixTimeSeconds(created.GetInt64()).UtcDateTime : null)
                     : Ignored(id),
@@ -135,7 +135,7 @@ public sealed class StripePaymentProvider(HttpClient http, IOptions<PaymentOptio
     /// <summary>
     /// The subscription an invoice is for; null for one that isn't for a subscription.
     /// </summary>
-    private static string? SubscriptionOf(JsonElement invoice) => Text(DetailsOf(invoice), "subscription") ?? Text(invoice, "subscription");
+    private static string? SubscriptionOf(JsonElement invoice, JsonElement details) => Text(details, "subscription") ?? Text(invoice, "subscription");
 
     /// <summary>
     /// A paid invoice. One not for a subscription (none are made here) is ignored.
@@ -143,7 +143,7 @@ public sealed class StripePaymentProvider(HttpClient http, IOptions<PaymentOptio
     private static PaymentEvent Paid(string id, JsonElement invoice)
     {
         var details = DetailsOf(invoice);
-        if (SubscriptionOf(invoice) is not { } subscription)
+        if (SubscriptionOf(invoice, details) is not { } subscription)
         {
             return Ignored(id);
         }

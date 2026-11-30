@@ -545,8 +545,10 @@ else if (builder.Configuration["Parameters:google-client-id"] is { Length: > 0 }
 // Email (alerts and the weekly digest), through Azure Communication Services: the secret parameter
 // email-connection-string and Email:SenderAddress. Without them, development sends to Mailpit (above) and a deployment
 // sends none (deliveries show as failed; digests are off). Links in the digest point at the web app's public address.
-if (builder.Configuration["Parameters:email-connection-string"] is { Length: > 0 } && builder.Configuration["Email:SenderAddress"] is { Length: > 0 } sender)
+var emailGivenToPublish = builder.Configuration["Parameters:email-connection-string"] is { Length: > 0 } && builder.Configuration["Email:SenderAddress"] is { Length: > 0 };
+if (emailGivenToPublish)
 {
+    var sender = builder.Configuration["Email:SenderAddress"]!;
     notificationsApi
         .WithEnvironment("Email__ConnectionString", builder.AddParameter("email-connection-string", secret: true))
         .WithEnvironment("Email__SenderAddress", sender);
@@ -790,7 +792,7 @@ if (publishing)
         .WithEnvironment("WebPush__Subject", ReferenceExpression.Create($"mailto:{contactEmail}"));
     // The app's own email (alerts, the weekly digest), likewise settable after the fact: EMAIL_CONNECTION_STRING (Azure
     // Communication Services) and EMAIL_SENDER_ADDRESS. Not when the publish was given them itself (above).
-    if (builder.Configuration["Parameters:email-connection-string"] is not { Length: > 0 } || builder.Configuration["Email:SenderAddress"] is not { Length: > 0 })
+    if (!emailGivenToPublish)
     {
         notificationsApi
             .WithEnvironment("Email__ConnectionString", builder.AddParameter("email-connection-string", "", secret: true))

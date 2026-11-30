@@ -2,6 +2,7 @@
 using Financials.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
 
 namespace Financials.API.Services;
@@ -64,11 +65,8 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
     /// </summary>
     private async Task RemindAsync(CancellationToken ct)
     {
+        // Off at 0: nothing is then due, and the query below finds nothing.
         var days = options.Value.RenewalReminderDays;
-        if (days <= 0)
-        {
-            return;
-        }
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FinancialsContext>();
         var outbox = scope.ServiceProvider.GetRequiredService<IIntegrationEventOutbox>();
@@ -81,7 +79,7 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
         foreach (var subscription in soon)
         {
             subscription.RenewalRemindedForUtc = subscription.CurrentPeriodEndUtc;
-            outbox.Add(new TvTracker.IntegrationEvents.BillingNoticeIntegrationEvent(subscription.UserId, TvTracker.IntegrationEvents.BillingNotices.RenewsSoon,
+            outbox.Add(new BillingNoticeIntegrationEvent(subscription.UserId, BillingNotices.RenewsSoon,
                 subscription.Plan, new DateTimeOffset(subscription.CurrentPeriodEndUtc, TimeSpan.Zero), subscription.Amount, subscription.Currency));
         }
         if (soon.Count > 0)

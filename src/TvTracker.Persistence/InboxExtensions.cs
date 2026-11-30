@@ -37,11 +37,9 @@ public static class InboxExtensions
         {
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (await db.HasProcessedAsync(e, handler, ct))
-            {
-                return;
-            }
-            if (e is IAboutMember about && await db.IsErasedAsync(about.UserId, ct))
+            // Already applied, or about a member whose deletion is on record: either way there is nothing to do, so
+            // one look-up answers both.
+            if (e is IAboutMember about ? await db.SkipAsync(e, handler, about.UserId, ct) : await db.HasProcessedAsync(e, handler, ct))
             {
                 return;
             }
@@ -53,7 +51,7 @@ public static class InboxExtensions
 
     /// <summary>
     /// The handler name of the inbox row that says a member was deleted here. The row's event id is made from the
-    /// member's id (<see cref="MemberKey"/>), so finding it is a look-up by key, and the id itself isn't kept.
+    /// member's id (<see cref="HashKey"/>), so finding it is a look-up by key, and the id itself isn't kept.
     /// </summary>
     public const string ErasedMember = "erased-member";
 
@@ -71,7 +69,7 @@ public static class InboxExtensions
     public static Task MarkErasedAsync<TContext>(this TContext db, string userId, CancellationToken ct)
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
-        var key = MemberKey(userId);
+        var key = HashKey(userId);
         // One command, so one transaction when the caller has none: the lock is held until the row is in.
         return db.Database.ExecuteSqlAsync($"""
             SELECT pg_advisory_xact_lock({LockOf(key)});
@@ -87,11 +85,33 @@ public static class InboxExtensions
     public static async Task<bool> IsErasedAsync<TContext>(this TContext db, string userId, CancellationToken ct)
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
-        var key = MemberKey(userId);
-        // Its own statement, before the look-up: a statement sees the database as it was when it started, so one that
-        // waited for the lock and looked in the same breath would miss the record it waited for.
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockOf(key)})", ct);
+        var key = await db.LockMemberAsync(userId, ct);
         return await db.ProcessedIntegrationEvents.AnyAsync(p => p.EventId == key && p.Handler == ErasedMember, ct);
+    }
+
+    /// <summary>
+    /// Whether an event about a member is to be skipped: this handler has applied it already, or the member's deletion
+    /// is on record. Holds the member's lock, as <see cref="IsErasedAsync"/> does.
+    /// </summary>
+    private static async Task<bool> SkipAsync<TContext>(this TContext db, IntegrationEvent e, string handler, string userId, CancellationToken ct)
+        where TContext : DbContext, IIntegrationEventLogDbContext
+    {
+        var key = await db.LockMemberAsync(userId, ct);
+        return await db.ProcessedIntegrationEvents.AnyAsync(
+            p => (p.EventId == e.Id && p.Handler == handler) || (p.EventId == key && p.Handler == ErasedMember), ct);
+    }
+
+    /// <summary>
+    /// Takes the member's lock for the rest of the transaction and returns their key. Shared: events about one member
+    /// don't wait for each other, only for a deletion being recorded (which takes it alone), and it for them.
+    /// </summary>
+    private static async Task<Guid> LockMemberAsync<TContext>(this TContext db, string userId, CancellationToken ct) where TContext : DbContext
+    {
+        var key = HashKey(userId);
+        // Its own statement, before any look-up: a statement sees the database as it was when it started, so one that
+        // waited for the lock and looked in the same breath would miss the record it waited for.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock_shared({LockOf(key)})", ct);
+        return key;
     }
 
     /// <summary>
@@ -106,7 +126,9 @@ public static class InboxExtensions
     public static Task MarkRemovedAsync<TContext>(this TContext db, string kind, string userId, Guid item, DateTimeOffset at, CancellationToken ct)
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
-        var (key, handler, when) = (RemovalKey(userId, item), RemovedPrefix + kind, at.UtcDateTime);
+        var key = RemovalKey(userId, item);
+        var handler = RemovedPrefix + kind;
+        var when = at.UtcDateTime;
         return db.Database.ExecuteSqlAsync($"""
             INSERT INTO processed_integration_events ("EventId", "Handler", "ProcessedAtUtc") VALUES ({key}, {handler}, {when})
             ON CONFLICT ("EventId", "Handler") DO UPDATE SET "ProcessedAtUtc" = GREATEST(processed_integration_events."ProcessedAtUtc", EXCLUDED."ProcessedAtUtc");
@@ -126,7 +148,9 @@ public static class InboxExtensions
             return [];
         }
         var keys = items.ToDictionary(item => RemovalKey(userId, item));
-        var (handler, after, ids) = (RemovedPrefix + kind, since.UtcDateTime, keys.Keys.ToList());
+        var handler = RemovedPrefix + kind;
+        var after = since.UtcDateTime;
+        var ids = keys.Keys.ToList();
         var removed = await db.ProcessedIntegrationEvents.AsNoTracking()
             .Where(p => p.Handler == handler && ids.Contains(p.EventId) && p.ProcessedAtUtc > after)
             .Select(p => p.EventId)
@@ -136,10 +160,12 @@ public static class InboxExtensions
 
     private const string RemovedPrefix = "removed:";
 
-    private static Guid RemovalKey(string userId, Guid item) =>
-        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{userId}|{item:N}")).AsSpan(0, 16));
+    private static Guid RemovalKey(string userId, Guid item) => HashKey($"{userId}|{item:N}");
 
-    private static Guid MemberKey(string userId) => new(SHA256.HashData(Encoding.UTF8.GetBytes(userId)).AsSpan(0, 16));
+    /// <summary>
+    /// A key that stands for some text without holding it: the first half of its SHA-256.
+    /// </summary>
+    private static Guid HashKey(string text) => new(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, 16));
 
     private static long LockOf(Guid key) => BitConverter.ToInt64(key.ToByteArray());
 

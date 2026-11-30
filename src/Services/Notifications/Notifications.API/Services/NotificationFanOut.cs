@@ -158,16 +158,20 @@ public sealed class NotificationFanOut(NotificationsContext db, CachedFlags flag
         return [.. allowed];
     }
 
-    private void AddDelivery(InboxItem item, DeliveryChannel channel, DateTime sendAt) =>
-        db.Deliveries.Add(new Delivery
-        {
-            Id = Guid.CreateVersion7(),
-            InboxItemId = item.Id,
-            UserId = item.UserId,
-            Channel = channel,
-            Status = DeliveryStatus.Pending,
-            ScheduledForUtc = sendAt
-        });
+    private void AddDelivery(InboxItem item, DeliveryChannel channel, DateTime sendAt) => db.Deliveries.Add(NewDelivery(item, channel, sendAt));
+
+    /// <summary>
+    /// An inbox item queued to go out on a channel, for whoever queues one: the fan-out, and a notice to one member.
+    /// </summary>
+    internal static Delivery NewDelivery(InboxItem item, DeliveryChannel channel, DateTime sendAt) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        InboxItemId = item.Id,
+        UserId = item.UserId,
+        Channel = channel,
+        Status = DeliveryStatus.Pending,
+        ScheduledForUtc = sendAt
+    };
 
     internal static bool Wants(NotificationPreferences pref, NotificationKind kind) => kind switch
     {

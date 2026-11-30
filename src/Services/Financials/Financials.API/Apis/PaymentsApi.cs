@@ -243,7 +243,7 @@ public static class PaymentsApi
             {
                 await named.CancelAsync(refunded, now: true, ct);
             }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+            catch (Exception ex) when (ProviderFailed(ex, ct))
             {
                 loggers.CreateLogger(typeof(PaymentsApi)).LogError(ex, "Subscription {Subscription} was refunded in full and ended here, but couldn't be stopped at {Provider}; stop it there by hand or it renews",
                     refunded.ProviderSubscriptionId, named.Name);

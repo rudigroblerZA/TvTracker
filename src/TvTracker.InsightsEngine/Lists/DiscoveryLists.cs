@@ -176,7 +176,7 @@ public static partial class DiscoveryLists
             Add(WorthTheWait, genre, inGenre
                 .Where(c => c.Turn is { } turn && InsightMath.Reaches(turn.After - turn.Before, WorthTheWaitMinLift) && c.Show.ExternalRating >= WorthTheWaitMinRating)
                 .OrderByDescending(c => c.Show.Popularity)
-                .Select(c => Entry(c.Show, Math.Round(c.Turn!.After - c.Turn.Before, 2)) with
+                .Select(c => Entry(c.Show, InsightMath.Round(c.Turn!.After - c.Turn.Before)) with
                 {
                     EpisodeId = c.Turn.EpisodeId,
                     SeasonNumber = c.Turn.SeasonNumber,
