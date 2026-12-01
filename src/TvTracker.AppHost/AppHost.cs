@@ -865,6 +865,11 @@ if (publishing)
             if (name.EndsWith("-dashboard", StringComparison.Ordinal))
             {
                 service.Ports = ["127.0.0.1:18888:18888"];
+                // The released image for the Aspire version in use. Left alone, the publisher names the nightly
+                // registry's image for this major.minor (mcr.microsoft.com/aspire/nightly/dashboard:17.0), a tag that
+                // moves; this one doesn't, and goes up with the Aspire packages.
+                var aspire = typeof(DistributedApplication).Assembly.GetName().Version!;
+                service.Image = $"mcr.microsoft.com/aspire/dashboard:{aspire.Major}.{aspire.Minor}.{aspire.Build}";
             }
         }
     });

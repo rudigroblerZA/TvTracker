@@ -134,6 +134,8 @@ The in-app inbox works with none of these.
 - An Analytics database migration, `EventTimes` (#331). It only adds columns and runs by itself at start.
 - Catalog.API's cache now takes answers up to 32 MB (it was the default 1 MB, which the whole-catalog answers outgrow). This is my reading of review finding 6, the HybridCache payload limit; I could not open the review to confirm which service it named.
 - Container memory ceilings, browser push and email settings in `.env`, and the Research model fetched on first use (sections 1, 7 and 9).
+- The Aspire dashboard (logs, traces, metrics, through the SSH tunnel) now runs the released image for the Aspire version in use, `mcr.microsoft.com/aspire/dashboard:17.0.0`, where it ran a tag from the nightly registry. The deploy pulls it; its stored telemetry starts empty, as it does on any restart.
+- App admins open the ops dashboard from Settings, Admin (#345).
 
 ## Not settings, but known limits
 
