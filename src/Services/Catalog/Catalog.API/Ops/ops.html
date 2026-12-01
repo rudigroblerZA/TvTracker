@@ -3,66 +3,117 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{app} ops</title>
+<title>Ops dashboard · {app}</title>
+<script>
+// The theme chosen in Settings, kept by the web app under this key; applied before the first paint.
+try { const t = localStorage.getItem("tvtracker.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { }
+</script>
 <style>
+  /* The app's own look (TvTracker.UI's app.css), copied here because this page is served on its own: the same
+     colours, type, header and panels as the settings page it is opened from. */
   :root {
-    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #65707c; --line: #e3e6ea;
-    --accent: #3b6fd8; --good: #2f8a4c; --warn: #b7791f; --bad: #c0392b; --track: #e9edf2;
-    color-scheme: light;
+    color-scheme: light dark;
+    --bg: light-dark(#fafaf9, #0c0a09);
+    --panel: light-dark(#ffffff, #1c1917);
+    --text: light-dark(#1c1917, #f5f5f4);
+    --muted: light-dark(#57534e, #a8a29e);
+    --line: light-dark(#e7e5e4, #292524);
+    --link: light-dark(#c2410c, #fb923c);
+    --accent: light-dark(#f97316, #fb923c);
+    --accent-2: light-dark(#ea580c, #f97316);
+    --accent-text: light-dark(#1c1917, #0c0a09);
+    --accent-soft: color-mix(in srgb, var(--link) 12%, transparent);
+    --tint: color-mix(in srgb, var(--text) 6%, transparent);
+    --good: light-dark(#15803d, #4ade80);
+    --warn: light-dark(#92400e, #fbbf24);
+    --bad: light-dark(#991b1b, #f87171);
+    --track: light-dark(#e7e5e4, #292524);
+    --radius: 14px;
+    --shadow-sm: 0 1px 2px light-dark(rgb(28 25 23 / 0.06), rgb(0 0 0 / 0.5)), 0 1px 3px light-dark(rgb(28 25 23 / 0.05), rgb(0 0 0 / 0.4));
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12151a; --panel: #1a1e25; --text: #e6e9ee; --muted: #9aa4b0; --line: #2a303a;
-      --accent: #6f9bf0; --good: #5cbf7a; --warn: #e0a64a; --bad: #e46a5d; --track: #2a303a;
-      color-scheme: dark;
-    }
-  }
+  /* The theme chosen in Settings, which the script in the head reads; unset follows the device. */
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 20px 24px 8px; }
-  h1 { font-size: 20px; margin: 0; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
-  main { padding: 8px 24px 32px; display: grid; gap: 16px; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.5; }
+  body { background-image: radial-gradient(1200px 420px at 50% -160px, color-mix(in srgb, var(--link) 9%, transparent), transparent 70%); background-repeat: no-repeat; }
+  a { color: var(--link); text-decoration: none; text-underline-offset: 0.18em; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 6px; }
+  code { font-size: 0.9em; background: var(--tint); padding: 1px 5px; border-radius: 5px; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 10px 24px;
+    background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
+  .brand { position: relative; display: inline-flex; align-items: center; gap: 9px; font-weight: 750; letter-spacing: -0.02em; font-size: 1.05rem; color: var(--text); }
+  .brand:hover { text-decoration: none; }
+  .brand::before, .brand::after { content: ""; width: 26px; height: 26px; flex: none; }
+  .brand::before { border-radius: 8px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: var(--shadow-sm), inset 0 1px 0 rgb(255 255 255 / 0.2); }
+  .brand::after { position: absolute; left: 0; top: 50%; transform: translateY(-50%); background: var(--accent-text); clip-path: polygon(38% 28%, 38% 72%, 74% 50%); pointer-events: none; }
+  .here { color: var(--link); background: var(--accent-soft); font-weight: 650; padding: 6px 10px; border-radius: 999px; font-size: 0.95rem; }
+  .back { margin-left: auto; color: var(--muted); padding: 6px 10px; border-radius: 999px; font-weight: 500; font-size: 0.95rem; }
+  .back:hover { color: var(--text); background: var(--tint); text-decoration: none; }
+  .back:empty { display: none; }
+  h1 { font-size: clamp(1.6rem, 1.3rem + 1.2vw, 2.1rem); font-weight: 750; letter-spacing: -0.018em; line-height: 1.2; margin: 0.75rem 0 0.2rem; }
+  h2 { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.018em; margin: 0 0 12px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 16px 24px 40px; display: grid; gap: 16px; }
+  .lede { margin: 0 0 4px; }
   .muted { color: var(--muted); }
-  .small { font-size: 12px; }
+  .small { font-size: 0.85rem; }
   .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
-  .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; min-width: 0; box-shadow: var(--shadow-sm); }
+  .tiles .panel > :first-child { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+  .value { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .grid2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
   .grid3 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
   .meter { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin: 8px 0 6px; display: flex; }
   .meter span { display: block; height: 100%; }
   ul.rows { list-style: none; margin: 0; padding: 0; }
-  ul.rows li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); min-width: 0; }
+  ul.rows li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); min-width: 0; }
   ul.rows li:first-child { border-top: 0; padding-top: 0; }
   .grow { flex: 1; min-width: 0; }
   .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  img.thumb { width: 36px; height: 50px; object-fit: cover; border-radius: 4px; background: var(--track); flex: none; }
+  /* A sentence of figures: the same digits, but it wraps. */
+  .figures { font-variant-numeric: tabular-nums; }
+  img.thumb { width: 36px; height: 50px; object-fit: cover; border-radius: 6px; background: var(--track); flex: none; }
   img.face { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; background: var(--track); flex: none; }
   .ph { display: inline-block; flex: none; background: var(--track); }
-  .badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-  .badge.good { color: var(--good); border-color: currentColor; }
-  .badge.warn { color: var(--warn); border-color: currentColor; }
+  .badge { font-size: 0.8rem; font-weight: 500; padding: 2px 10px; border-radius: 999px; background: var(--tint); color: var(--muted); white-space: nowrap; }
+  .badge.good { color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+  .badge.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
   .bar { height: 8px; border-radius: 4px; background: var(--accent); min-width: 2px; }
   .barrow { display: grid; grid-template-columns: minmax(80px, 140px) 1fr 36px; gap: 8px; align-items: center; padding: 3px 0; }
   .down { color: var(--bad); }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--good); margin-right: 6px; }
   .dot.off { background: var(--bad); }
   .flags { display: flex; flex-wrap: wrap; gap: 6px; }
-  .badge.bad { color: var(--bad); border-color: currentColor; }
+  button { font: inherit; font-weight: 600; font-size: 0.85rem; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  button:hover { background: var(--tint); }
+  button:disabled { opacity: 0.6; cursor: default; }
   @media (max-width: 600px) {
-    header, main { padding-left: 16px; padding-right: 16px; }
+    header { padding-left: 14px; padding-right: 14px; }
+    main { padding-left: 14px; padding-right: 14px; }
     .grid2, .grid3 { grid-template-columns: 1fr; }
+    /* A row's figures go under its name when they don't fit beside it. */
+    ul.rows li { flex-wrap: wrap; }
+    ul.rows li > .grow { flex-basis: 60%; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>{app} ops</h1>
-  <span class="muted small" id="updated">Loading…</span>
+  <span class="brand">{app}</span>
+  <span class="here">Ops</span>
+  {back}
 </header>
 <main>
+  <div>
+    <h1>Ops dashboard</h1>
+    <p class="lede muted" id="updated">Loading…</p>
+  </div>
   <section class="tiles" id="tiles"></section>
   <section class="grid2">
     <div class="panel"><h2>Most-credited actors</h2><ul class="rows" id="actors"></ul></div>
@@ -227,7 +278,7 @@ function render(data) {
   const ceiling = t ? t.permitsPerWindow * 360 : 1;
   $("tvmaze").innerHTML = !t ? `<div class="muted">No TVmaze figures (the sync worker is down, or runs on the mock provider).</div>` : `
     ${meter([[t.calls, ceiling, "var(--accent)"]])}
-    <div class="small num">${n(t.calls)} calls of ${n(ceiling)} the limiter allows · ${n(t.tooMany)} answered 429 ·
+    <div class="small figures">${n(t.calls)} calls of ${n(ceiling)} the limiter allows · ${n(t.tooMany)} answered 429 ·
       waiting now: ${n(t.waitingInteractive)} for people, ${n(t.waitingBackground)} background (background stops at ${t.backgroundPermits} of ${t.permitsPerWindow} per 10 s)</div>
     <ul class="rows">${t.callers.length ? t.callers.map(x => `
       <li><div class="grow clip">${esc(x.caller)} <span class="badge ${x.lane === "interactive" ? "good" : ""}">${esc(x.lane)}</span></div>
@@ -240,7 +291,7 @@ function render(data) {
       <span class="muted small">started ${ago(b.startedAtUtc)}${b.finishedAtUtc ? `, finished ${ago(b.finishedAtUtc)}` : ""}</span></div>
     ${b.stage && b.stage !== "Importing" ? `<div class="small" style="margin-top:8px">${esc(b.stage)}…</div>` : ""}
     ${meter([[b.processed, b.total, "var(--accent)"]])}
-    <div class="small num">${n(b.processed)} / ${n(b.total)} · ${n(b.imported)} imported · ${n(b.alreadyInCatalog)} already there · ${n(b.notFound + b.failed)} skipped</div>
+    <div class="small figures">${n(b.processed)} / ${n(b.total)} · ${n(b.imported)} imported · ${n(b.alreadyInCatalog)} already there · ${n(b.notFound + b.failed)} skipped</div>
     ${b.lastImported ? `<div class="muted small clip">Last: ${esc(b.lastImported)}</div>` : ""}
     ${b.error ? `<div class="down small">${esc(b.error)}</div>` : ""}`;
 }

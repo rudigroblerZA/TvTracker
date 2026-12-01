@@ -139,7 +139,7 @@ public static class OpsApi
     public static void MapAdminOpsApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api/v1/ops").RequireAuthorization().RequireAppAdmin();
-        api.MapGet("/page", (Branding brand) => Results.Text(OpsPage.Html(brand), "text/html; charset=utf-8")).ExcludeFromDescription();
+        api.MapGet("/page", (Branding brand) => Results.Text(OpsPage.Html(brand, fromSettings: true), "text/html; charset=utf-8")).ExcludeFromDescription();
         api.MapGet("/stats", GetStatsAsync);
     }
 
