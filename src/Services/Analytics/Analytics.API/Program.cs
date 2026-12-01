@@ -47,9 +47,9 @@ app.MapDefaultEndpoints();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    // For Catalog.API's ops dashboard (/ops); not signed in, so Development only.
-    app.MapOpsApi();
 }
+// For Catalog.API's ops dashboard, which asks as the internal client.
+app.MapOpsApi();
 
 app.UseDefaultAuthentication();
 

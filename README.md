@@ -1103,7 +1103,10 @@ dotnet run -- cleanup --prefix persona-                  # remove them and every
 
 ### Ops dashboard
 
-http://localhost:5102/ops (Catalog.API) is a one-page developer dashboard, refreshed every 10 seconds:
+A one-page dashboard, refreshed every 10 seconds. An app admin (`Admin:Users`) opens it from Settings, Admin, "Ops
+dashboard": the web app serves it at `/ops` with the admin's sign-in, in a deployment too, and anyone else gets a 404.
+In development it is also at http://localhost:5102/ops (Catalog.API) with no sign-in. Analytics' and Research's
+figures are answered only to Catalog.API, which asks as the internal client. It shows:
 - **Catalog:** what it holds (shows by status, episodes, people and credits), and the semantic index (current, stale, missing).
 - **Sync:** shows due for refresh and when the last sync ran.
 - **TVmaze budget, last hour:** calls against what the limiter allows, 429s, calls waiting now for people and in the

@@ -191,6 +191,9 @@ app.MapGet("/account/logout", () =>
     TypedResults.SignOut(new AuthenticationProperties { RedirectUri = "/" },
         [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
 
+// The ops dashboard for app admins, at /ops (the settings page links to it).
+app.MapOpsDashboard();
+
 // Where-to-watch clicks (affiliate links): Catalog.API records the click and says where to send the viewer, a link it
 // already lists for the show, wrapped by an affiliate program when one covers the service. A plain GET, so the show
 // page's links are ordinary links (open in a new tab, middle-click) and the phone can open them in the browser.

@@ -46,13 +46,13 @@ public record OpsPremiere(Guid ShowId, string ShowTitle, int SeasonNumber, DateT
 public record OpsConnectedShow(Guid ShowId, string Title, int SharedCast);
 
 /// <summary>
-/// Stats for the developer ops dashboard that Catalog.API serves. Mapped in Development only and without sign-in,
-/// since Catalog.API calls it server-side; the mobile gateway's /analytics route would otherwise expose it.
+/// Stats for the ops dashboard that Catalog.API serves. Catalog.API asks server-side as the internal client, and
+/// nothing else is answered: the mobile gateway's /analytics route reaches this address too.
 /// </summary>
 public static class OpsApi
 {
     public static void MapOpsApi(this IEndpointRouteBuilder app) =>
-        app.MapGet("/api/v1/ops/stats", GetStatsAsync);
+        app.MapGet("/api/v1/ops/stats", GetStatsAsync).RequireAuthorization(AuthenticationExtensions.InternalPolicy);
 
     private static async Task<AnalyticsOpsStats> GetStatsAsync(AnalyticsContext db, TimeProvider time, CancellationToken ct)
     {

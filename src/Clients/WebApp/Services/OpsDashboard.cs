@@ -1,0 +1,63 @@
+using System.Net.Http.Headers;
+using TvTracker.UI.Services;
+
+namespace WebApp.Services;
+
+/// <summary>
+/// The ops dashboard for app admins, at /ops: Catalog.API's page and its figures, fetched with the signed-in admin's
+/// token. The browser can't reach Catalog.API itself, and the page asks for its figures by relative address, so this
+/// site answers at the three addresses it uses. The settings page's Admin section links here.
+/// <list type="bullet">
+/// <item><b>Who:</b> Catalog.API decides (<c>Admin:Users</c>) and answers 404 to anyone else; that is passed on as it
+/// is. Someone not signed in is sent to sign in and back.</item>
+/// <item><b>The replay button</b> posts with the page's own header, which another site's page can't send, so a page
+/// open in another tab can't press it for the admin.</item>
+/// </list>
+/// </summary>
+public static class OpsDashboard
+{
+    private const string ReplayHeader = "X-Ops-Action";
+
+    public static void MapOpsDashboard(this WebApplication app)
+    {
+        app.MapGet("/ops", (HttpContext http, IHttpClientFactory clients, ServerTokenStore tokens) =>
+            http.User.Identity?.IsAuthenticated == true
+                ? ForwardAsync(http, clients, tokens, HttpMethod.Get, "api/v1/ops/page")
+                : Task.FromResult(Results.Redirect("/account/login?returnUrl=%2Fops")));
+        app.MapGet("/ops/stats", (HttpContext http, IHttpClientFactory clients, ServerTokenStore tokens) =>
+            ForwardAsync(http, clients, tokens, HttpMethod.Get, "api/v1/ops/stats"));
+        app.MapPost("/ops/dead-letters/replay", (HttpContext http, IHttpClientFactory clients, ServerTokenStore tokens) =>
+            http.Request.Headers[ReplayHeader] == "replay"
+                ? ForwardAsync(http, clients, tokens, HttpMethod.Post, "api/v1/ops/dead-letters/replay")
+                : Task.FromResult(Results.BadRequest()));
+    }
+
+    /// <summary>
+    /// Catalog.API's answer to the signed-in person, passed on: its status, and its body as it came. 404 when nobody
+    /// is signed in or the catalog can't be reached.
+    /// </summary>
+    private static async Task<IResult> ForwardAsync(HttpContext http, IHttpClientFactory clients, ServerTokenStore tokens, HttpMethod method, string path)
+    {
+        if (http.User.FindFirst("sub")?.Value is not { } userId || await tokens.GetValidAccessTokenAsync(userId, http.RequestAborted) is not { } token)
+        {
+            return Results.NotFound();
+        }
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        try
+        {
+            using var response = await clients.CreateClient(ApiClients.Catalog).SendAsync(request, http.RequestAborted);
+            var body = await response.Content.ReadAsByteArrayAsync(http.RequestAborted);
+            // Never kept: the figures change, and what an admin sees mustn't be served to the next person.
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.StatusCode = (int)response.StatusCode;
+            http.Response.ContentType = response.Content.Headers.ContentType?.ToString();
+            await http.Response.Body.WriteAsync(body, http.RequestAborted);
+            return Results.Empty;
+        }
+        catch (HttpRequestException)
+        {
+            return Results.NotFound();
+        }
+    }
+}

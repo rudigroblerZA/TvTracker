@@ -109,7 +109,13 @@ public record OpsActor(Guid Id, string Name, string? PhotoUrl, int Shows, IReadO
 /// A developer dashboard at /ops: what the catalog holds, how much of it is indexed for semantic search, the background
 /// backfills, nanogenres and universes, what Analytics has computed, the feature flags, the busiest actors, and the bulk
 /// import job. It refreshes itself every 10 seconds.
-/// Development only: it isn't signed in and the mobile gateway forwards /catalog/** here.
+/// <list type="bullet">
+/// <item><b>In Development,</b> at /ops with no sign-in (<see cref="MapOpsApi"/>). Not mapped anywhere else: the mobile
+/// gateway forwards /catalog/** here.</item>
+/// <item><b>For app admins, in any environment,</b> the same page and figures under /api/v1/ops
+/// (<see cref="MapAdminOpsApi"/>). The web app serves them at its own /ops with the admin's sign-in, which is where
+/// the settings page's link goes; the page asks for its figures by relative address, so it works at either.</item>
+/// </list>
 /// </summary>
 public static class OpsApi
 {
@@ -124,6 +130,17 @@ public static class OpsApi
             request.Headers[OpsHeader] == "replay"
                 ? TypedResults.Ok(await bus.ReplayDeadLettersAsync(MaxReplay, ct))
                 : TypedResults.BadRequest()).ExcludeFromDescription();
+    }
+
+    /// <summary>
+    /// The page and its figures for app admins (<c>Admin:Users</c>); 404 for anyone else, as if they weren't there. The
+    /// replay button's call is <see cref="MapDeadLettersApi"/>.
+    /// </summary>
+    public static void MapAdminOpsApi(this IEndpointRouteBuilder app)
+    {
+        var api = app.MapGroup("/api/v1/ops").RequireAuthorization().RequireAppAdmin();
+        api.MapGet("/page", (Branding brand) => Results.Text(OpsPage.Html(brand), "text/html; charset=utf-8")).ExcludeFromDescription();
+        api.MapGet("/stats", GetStatsAsync);
     }
 
     /// <summary>

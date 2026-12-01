@@ -269,6 +269,8 @@
                 @if (isAdmin)
                 {
                     <a class="settings-link" href="settings/branding"><strong>Name and company</strong><span class="muted small">the app's name and colour, and who runs it, for the privacy policy and terms</span></a>
+                    @* Not a page of this app's: the web app serves the dashboard at /ops, so it opens there, in a tab of its own. *@
+                    <a class="settings-link" href="@(Platform.PublicWebAddress)ops" target="_blank" rel="noopener"><strong>Ops dashboard</strong><span class="muted small">what the catalog holds, sync, the provider budget, dead letters and what has been computed</span></a>
                     <a class="settings-link" href="settings/flags"><strong>Feature flags</strong><span class="muted small">turn features on or off for everyone</span></a>
                     <Feature Flag="@FeatureFlags.Plans">
                         <a class="settings-link" href="settings/plans"><strong>Plans</strong><span class="muted small">set people's plans</span></a>

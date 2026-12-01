@@ -45,19 +45,22 @@ builder.Services.AddServiceToken("Internal", IdentitySettings.InternalClient);
 builder.Services.AddHttpClient<CatalogImportClient>(http => http.BaseAddress = new Uri("https+http://catalog-sync/"))
     .RemoveAllResilienceHandlers()
     .AddHttpMessageHandler<ServiceTokenHandler>();
-// For the ops dashboard (Development only): the other services' stats, skipped quickly when a service is down.
+// For the ops dashboard: the other services' stats, asked for as the internal client and skipped quickly when a
+// service is down.
 builder.Services.AddHttpClient("analytics", http =>
     {
         http.BaseAddress = new Uri("https+http://analytics-api/");
         http.Timeout = TimeSpan.FromSeconds(3);
     })
-    .RemoveAllResilienceHandlers();
+    .RemoveAllResilienceHandlers()
+    .AddHttpMessageHandler<ServiceTokenHandler>();
 builder.Services.AddHttpClient("research", http =>
     {
         http.BaseAddress = new Uri("https+http://research-api/");
         http.Timeout = TimeSpan.FromSeconds(3);
     })
-    .RemoveAllResilienceHandlers();
+    .RemoveAllResilienceHandlers()
+    .AddHttpMessageHandler<ServiceTokenHandler>();
 builder.Services.AddHttpClient("catalog-sync", http =>
     {
         http.BaseAddress = new Uri("https+http://catalog-sync/");
@@ -104,5 +107,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/api/v1/status", () => new { Service = "catalog-api", Status = "ok" });
 app.MapCatalogApi();
 app.MapDeadLettersApi();
+// The ops dashboard for app admins, which the web app serves at /ops.
+app.MapAdminOpsApi();
 
 app.Run();

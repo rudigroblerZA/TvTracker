@@ -53,8 +53,9 @@ app.MapDefaultEndpoints();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    app.MapOpsApi();
 }
+// For Catalog.API's ops dashboard, which asks as the internal client.
+app.MapOpsApi();
 
 app.UseDefaultAuthentication();
 

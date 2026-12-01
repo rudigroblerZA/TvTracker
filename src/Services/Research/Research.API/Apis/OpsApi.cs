@@ -13,13 +13,13 @@ public record ResearchOpsStats(int Dossiers, int ShowsSaved, int Versions, DateT
     int EpisodeNotes, int Essential, int Skippable, int NotedShows, int UnsentEvents);
 
 /// <summary>
-/// Counts for the developer ops dashboard that Catalog.API serves. Mapped in Development only and without sign-in,
-/// like Analytics', since Catalog.API calls it server-side.
+/// Counts for the ops dashboard that Catalog.API serves. Like Analytics', answered only to the internal client, which
+/// is how Catalog.API asks.
 /// </summary>
 public static class OpsApi
 {
     public static void MapOpsApi(this IEndpointRouteBuilder app) =>
-        app.MapGet("/api/v1/ops/stats", GetStatsAsync);
+        app.MapGet("/api/v1/ops/stats", GetStatsAsync).RequireAuthorization(AuthenticationExtensions.InternalPolicy);
 
     private static async Task<ResearchOpsStats> GetStatsAsync(ResearchContext db, CancellationToken ct) =>
         new(await db.Dossiers.CountAsync(ct),
