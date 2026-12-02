@@ -35,7 +35,10 @@ public sealed partial class DeliveryWorker(IServiceScopeFactory scopeFactory, Ti
         }
     }
 
-    private async Task<int> ProcessBatchAsync(CancellationToken ct)
+    /// <summary>
+    /// Sends the deliveries that are due, oldest first, up to a batch; returns how many it took.
+    /// </summary>
+    internal async Task<int> ProcessBatchAsync(CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NotificationsContext>();
