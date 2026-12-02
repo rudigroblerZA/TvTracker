@@ -50,7 +50,7 @@ public static partial class MemberData
     /// <summary>
     /// The columns of every table in the model that <paramref name="where"/> picks, as "table.Column".
     /// </summary>
-    private static IReadOnlyList<string> Columns(DbContext db, Func<IProperty, bool> where) => db.Model.GetEntityTypes()
+    private static List<string> Columns(DbContext db, Func<IProperty, bool> where) => db.Model.GetEntityTypes()
         .Where(t => t.GetTableName() is not null && !t.IsOwned())
         .SelectMany(t => t.GetProperties().Where(where).Select(p => $"{t.GetTableName()}.{p.Name}"))
         .Order().ToList();

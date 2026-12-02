@@ -19,20 +19,20 @@ public sealed class PlanCopyTests(TrackingDatabase database) : IClassFixture<Tra
     [Fact]
     public void With_no_copy_a_plan_is_kept_unless_it_is_free_and_never_changed()
     {
-        Assert.Equal((Plans.Plus, At), PlanCopyHandlers<TrackingContext>.Kept(null, Plans.Plus, At));
+        Assert.Equal((Plans.Plus, At), PlanCopy.Kept(null, Plans.Plus, At));
         // Back on free after paying: kept, so an older "plus" still on its way can't bring the plan back.
-        Assert.Equal((Plans.Free, At), PlanCopyHandlers<TrackingContext>.Kept(null, Plans.Free, At));
-        Assert.Null(PlanCopyHandlers<TrackingContext>.Kept(null, Plans.Free, DateTimeOffset.MinValue));
+        Assert.Equal((Plans.Free, At), PlanCopy.Kept(null, Plans.Free, At));
+        Assert.Null(PlanCopy.Kept(null, Plans.Free, DateTimeOffset.MinValue));
     }
 
     [Fact]
     public void The_newest_change_wins_over_a_copy()
     {
         var copy = (Plans.Plus, At);
-        Assert.Equal((Plans.Family, At.AddHours(1)), PlanCopyHandlers<TrackingContext>.Kept(copy, Plans.Family, At.AddHours(1)));
+        Assert.Equal((Plans.Family, At.AddHours(1)), PlanCopy.Kept(copy, Plans.Family, At.AddHours(1)));
         // The same moment again (the daily snapshot repeating the change) is taken.
-        Assert.Equal((Plans.Plus, At), PlanCopyHandlers<TrackingContext>.Kept(copy, Plans.Plus, At));
-        Assert.Null(PlanCopyHandlers<TrackingContext>.Kept(copy, Plans.Free, At.AddHours(-1)));
+        Assert.Equal((Plans.Plus, At), PlanCopy.Kept(copy, Plans.Plus, At));
+        Assert.Null(PlanCopy.Kept(copy, Plans.Free, At.AddHours(-1)));
     }
 
     private async Task<string?> PlanAsync()

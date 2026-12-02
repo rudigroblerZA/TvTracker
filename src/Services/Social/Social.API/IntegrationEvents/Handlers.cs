@@ -149,7 +149,7 @@ public sealed class ActivityEventHandlers(SocialContext db) :
     private static readonly TimeSpan RerateWindow = TimeSpan.FromDays(1);
 
     public Task HandleAsync(EpisodeWatchedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var at = (e.WatchedAtUtc ?? e.CreatedAt).UtcDateTime;
             var recent = await db.Activities
@@ -179,10 +179,10 @@ public sealed class ActivityEventHandlers(SocialContext db) :
 
             recent.EpisodeIds = recent.EpisodeIds.Union(e.EpisodeIds).ToList();
             recent.OccurredAtUtc = at > recent.OccurredAtUtc ? at : recent.OccurredAtUtc;
-        });
+        }, ct);
 
     public Task HandleAsync(EpisodeUnwatchedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var items = await db.Activities
                 .Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Watched && a.EpisodeIds.Contains(e.EpisodeId))
@@ -195,20 +195,20 @@ public sealed class ActivityEventHandlers(SocialContext db) :
                     db.Activities.Remove(item);
                 }
             }
-        });
+        }, ct);
 
     public Task HandleAsync(ShowCompletedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () =>
+        HandleOnceAsync(e, () =>
         {
             Add(e.UserId, ActivityKinds.Finished, e.ShowId, e.CreatedAt);
             return Task.CompletedTask;
-        });
+        }, ct);
 
     /// <summary>
     /// A follow that comes with a watch of the same show (watching follows it) is left to the watch.
     /// </summary>
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var at = e.CreatedAt.UtcDateTime;
             var watched = await db.Activities.AnyAsync(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Watched
@@ -217,16 +217,16 @@ public sealed class ActivityEventHandlers(SocialContext db) :
             {
                 Add(e.UserId, ActivityKinds.Followed, e.ShowId, e.CreatedAt);
             }
-        });
+        }, ct);
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () =>
+        HandleOnceAsync(e, () =>
             // Not a follow made after the unfollow was sent (followed again).
             db.Activities.Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Followed
-                && a.OccurredAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct));
+                && a.OccurredAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct), ct);
 
     public Task HandleAsync(ShowRatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var at = e.CreatedAt.UtcDateTime;
             var since = at - RerateWindow;
@@ -242,18 +242,18 @@ public sealed class ActivityEventHandlers(SocialContext db) :
                 return;
             }
             Add(e.UserId, ActivityKinds.Rated, e.ShowId, e.CreatedAt, e.Stars);
-        });
+        }, ct);
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () =>
+        HandleOnceAsync(e, () =>
             // Not a rating made after the removal was sent.
             db.Activities.Where(a => a.UserId == e.UserId && a.ShowId == e.ShowId && a.Kind == ActivityKinds.Rated
-                && a.OccurredAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct));
+                && a.OccurredAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct), ct);
 
     private void Add(string userId, string kind, Guid showId, DateTimeOffset at, int? stars = null) =>
         db.Activities.Add(new Activity { Id = Guid.CreateVersion7(), UserId = userId, Kind = kind, ShowId = showId, Stars = stars, OccurredAtUtc = at.UtcDateTime });
 
-    private Task HandleOnceAsync(IntegrationEvent e, CancellationToken ct, Func<Task> apply) =>
+    private Task HandleOnceAsync(IntegrationEvent e, Func<Task> apply, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<ActivityEventHandlers>(e), apply, ct);
 }
 

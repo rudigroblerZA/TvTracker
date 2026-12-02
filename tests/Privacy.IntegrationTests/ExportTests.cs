@@ -103,7 +103,7 @@ public sealed class ExportTests(PostgresServer server)
 
         await using var read = MemberData.Create(options);
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", member)], "test"));
-        var json = JsonSerializer.Serialize(Value(await export(user, read)), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var json = JsonSerializer.Serialize(Value(await export(user, read)), JsonSerializerOptions.Web);
         var held = await MemberData.DistinctiveAsync(read, member, Ct);
 
         var nothingToFind = held.Where(t => t.Value.Count == 0).Select(t => t.Key).Order().ToList();

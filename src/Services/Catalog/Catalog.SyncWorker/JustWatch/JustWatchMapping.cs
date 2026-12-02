@@ -38,7 +38,7 @@ public static class JustWatchMapping
     /// The title's page on justwatch.com, for the credit; null when the answer has none.
     /// </summary>
     public static string? PathOf(JustWatchTitle title) =>
-        title.FullPath is { Length: > 1 and <= 512 } path && path.StartsWith('/') && !path.StartsWith("//") ? path : null;
+        title.FullPath is { Length: > 1 and <= 512 } path && path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal) ? path : null;
 
     /// <summary>
     /// The offers as where-to-watch rows: one for each service and way of watching, whatever the picture quality.

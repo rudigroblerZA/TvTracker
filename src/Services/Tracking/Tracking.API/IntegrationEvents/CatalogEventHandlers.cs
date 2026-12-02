@@ -17,13 +17,13 @@ public sealed class CatalogEventHandlers(TrackingContext db, TimeProvider time) 
     IIntegrationEventHandler<EpisodeScheduledIntegrationEvent>
 {
     public Task HandleAsync(ShowAddedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () => UpsertShowAsync(e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, ct));
+        HandleOnceAsync(e, () => UpsertShowAsync(e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, ct), ct);
 
     public Task HandleAsync(ShowUpdatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () => UpsertShowAsync(e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, ct));
+        HandleOnceAsync(e, () => UpsertShowAsync(e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, ct), ct);
 
     public Task HandleAsync(ShowStatusChangedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var show = await db.Shows.FindAsync([e.ShowId], ct);
             if (show is not null)
@@ -31,17 +31,17 @@ public sealed class CatalogEventHandlers(TrackingContext db, TimeProvider time) 
                 show.Status = e.NewStatus;
                 show.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;
             }
-        });
+        }, ct);
 
     public Task HandleAsync(EpisodesScheduledIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () => UpsertEpisodesAsync(e.ShowId, e.ShowTitle, e.Episodes, ct));
+        HandleOnceAsync(e, () => UpsertEpisodesAsync(e.ShowId, e.ShowTitle, e.Episodes, ct), ct);
 
     /// <summary>
     /// Per-episode event published before batching; handled so messages still pending at upgrade apply.
     /// </summary>
     public Task HandleAsync(EpisodeScheduledIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () => UpsertEpisodesAsync(e.ShowId, e.ShowTitle,
-            [new ScheduledEpisode(e.EpisodeId, e.SeasonNumber, e.EpisodeNumber, e.Title, e.AirsAtUtc, e.RuntimeMinutes)], ct));
+        HandleOnceAsync(e, () => UpsertEpisodesAsync(e.ShowId, e.ShowTitle,
+            [new ScheduledEpisode(e.EpisodeId, e.SeasonNumber, e.EpisodeNumber, e.Title, e.AirsAtUtc, e.RuntimeMinutes)], ct), ct);
 
     private async Task UpsertEpisodesAsync(Guid showId, string showTitle, IReadOnlyList<ScheduledEpisode> episodes, CancellationToken ct)
     {
@@ -88,7 +88,7 @@ public sealed class CatalogEventHandlers(TrackingContext db, TimeProvider time) 
         show.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;
     }
 
-    private Task HandleOnceAsync(IntegrationEvent e, CancellationToken ct, Func<Task> apply) =>
+    private Task HandleOnceAsync(IntegrationEvent e, Func<Task> apply, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<CatalogEventHandlers>(e), apply, ct);
 }
 

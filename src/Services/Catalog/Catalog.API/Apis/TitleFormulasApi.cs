@@ -110,7 +110,7 @@ public static partial class TitleFormulasApi
             .OrderByDescending(f => titles[f.ShowId].Popularity).ThenByDescending(f => f.Matching)
             .Take(ListSize)
             .Select(f => new FormulaShowDto(f.ShowId, titles[f.ShowId].Title, titles[f.ShowId].PosterUrl, f.Prefix, f.Matching, f.Titled,
-                f.Examples.FirstOrDefault()?.Title))
+                f.Examples is [var first, ..] ? first.Title : null))
             .ToList();
         return TypedResults.Ok(new TitleFormulaListsDto(Of("phrase"), Of("numbered"), Of("article")));
     }
@@ -207,7 +207,7 @@ public static partial class TitleFormulasApi
         {
             var written = word.TrimEnd(':', ',', ';', '-', '–', '—').TrimStart('"', '“', '\'');
             var key = written.ToLowerInvariant().TrimEnd('.', '!', '?');
-            key = key.EndsWith("'s") || key.EndsWith("’s") ? key[..^2] : key;
+            key = key.EndsWith("'s", StringComparison.Ordinal) || key.EndsWith("’s", StringComparison.Ordinal) ? key[..^2] : key;
             if (key.Length > 0)
             {
                 keys.Add(key);

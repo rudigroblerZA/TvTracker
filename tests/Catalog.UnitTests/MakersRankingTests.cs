@@ -1,4 +1,5 @@
-﻿using Catalog.API.Apis;
+﻿using System.Globalization;
+using Catalog.API.Apis;
 using Catalog.Data;
 using TvTracker.IntegrationEvents;
 
@@ -143,10 +144,10 @@ public class MakersRankingTests
             ShowExternalId = "x",
             Title = "x",
             Status = stored,
-            Premiered = premiered is null ? null : DateOnly.Parse(premiered)
+            Premiered = premiered is null ? null : DateOnly.Parse(premiered, CultureInfo.InvariantCulture)
         };
 
-        var dto = MakersApi.ToDto(made, "tvmaze", new Dictionary<(string, string), Guid>(), DateTimeOffset.Parse(today + "T12:00:00Z"));
+        var dto = MakersApi.ToDto(made, "tvmaze", new Dictionary<(string, string), Guid>(), DateTimeOffset.Parse(today + "T12:00:00Z", CultureInfo.InvariantCulture));
 
         Assert.Equal((status, isNew), (dto.Status, dto.New));
     }

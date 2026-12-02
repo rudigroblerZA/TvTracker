@@ -78,7 +78,7 @@ public class WhileYouWaitTests
             _ => ["Drama", "Mystery", "Science-Fiction", "Thriller"], _ => mystery);
 
         // The taste line would repeat the genres Alike named, so only Alike's line shows; the rating is the pill.
-        Assert.DoesNotContain(plan[0].Picks[0].Reasons, r => r.StartsWith("Your kind of show") || r.StartsWith("Rated"));
+        Assert.DoesNotContain(plan[0].Picks[0].Reasons, r => r.StartsWith("Your kind of show", StringComparison.Ordinal) || r.StartsWith("Rated", StringComparison.Ordinal));
 
         Assert.Equal(["Severance", "Silo"], plan.Select(w => w.Title));
         Assert.Equal(2400, plan[0].BudgetMinutes);
@@ -106,7 +106,7 @@ public class WhileYouWaitTests
         Assert.True(likeness.NamedGenres);
     }
 
-    private static IReadOnlyDictionary<string, double> Dna(params (string Key, double Value)[] traits) => traits.ToDictionary(t => t.Key, t => t.Value);
+    private static Dictionary<string, double> Dna(params (string Key, double Value)[] traits) => traits.ToDictionary(t => t.Key, t => t.Value);
 
     private static ShelfCandidate Candidate(string title, int minutes, string[] genres, IReadOnlyDictionary<string, double>? dna, double rating)
     {

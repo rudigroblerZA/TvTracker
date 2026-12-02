@@ -38,9 +38,14 @@ public sealed class CatalogReplayRequester(
                 using var response = await http.PostAsync("api/v1/imports/replay", null, stoppingToken);
                 response.EnsureSuccessStatusCode();
                 // Accepted: the replay is under way whatever the body says, so it's never asked for again.
-                logger.LogInformation(await AlreadyRunningAsync(response, stoppingToken)
-                    ? "Catalog replay already running"
-                    : "Catalog replay started; shows and episodes arrive as catalog events");
+                if (await AlreadyRunningAsync(response, stoppingToken))
+                {
+                    logger.LogInformation("Catalog replay already running");
+                }
+                else
+                {
+                    logger.LogInformation("Catalog replay started; shows and episodes arrive as catalog events");
+                }
                 return;
             }
             // Nothing but being stopped ends this early: a fault here must not take the worker, and its event handlers,

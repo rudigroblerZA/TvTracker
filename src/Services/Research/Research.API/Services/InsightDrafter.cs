@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Research.Data;
@@ -83,7 +84,7 @@ public sealed partial class InsightDrafter(IConfiguration config, ILogger<Insigh
         var prompt = new StringBuilder($"Series: {showTitle}\n\nSources:\n");
         foreach (var (number, source) in sources)
         {
-            prompt.Append($"[{number}] {source.Title} ({source.Url})\n{Text.Clip(source.Excerpt, PerSource)}\n\n");
+            prompt.Append(CultureInfo.InvariantCulture, $"[{number}] {source.Title} ({source.Url})\n{Text.Clip(source.Excerpt, PerSource)}\n\n");
         }
         prompt.Append("Write the insight now.");
         if (Model.Contains("qwen3", StringComparison.OrdinalIgnoreCase))

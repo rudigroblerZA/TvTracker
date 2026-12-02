@@ -8,7 +8,7 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- The CI build fails on warnings other than the existing analyzer backlog. -->
     <TreatWarningsAsErrors Condition="'$(TvTrackerEnforceWarnings)' == 'true'">true</TreatWarningsAsErrors>
-    <WarningsNotAsErrors Condition="'$(TvTrackerEnforceWarnings)' == 'true'">$(WarningsNotAsErrors);CA1000;CA1001;CA1068;CA1305;CA1309;CA1310;CA1711;CA1716;CA1720;CA1725;CA1826;CA1848;CA1859;CA1861;CA1869;CA1873;CA2016;CA2254</WarningsNotAsErrors>
+    <WarningsNotAsErrors Condition="'$(TvTrackerEnforceWarnings)' == 'true'">$(WarningsNotAsErrors);CA1848;CA1873</WarningsNotAsErrors>
     <!-- Known-vulnerable packages, direct or transitive, fail the build. -->
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>

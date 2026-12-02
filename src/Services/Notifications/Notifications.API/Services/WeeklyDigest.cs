@@ -27,7 +27,7 @@ public sealed record Digest(string Subject, IReadOnlyList<DigestSection> Section
         var html = new StringBuilder();
         foreach (var section in Sections)
         {
-            html.Append($"<h2 style=\"font-size:16px;margin:20px 0 6px\">{WebUtility.HtmlEncode(section.Heading)}</h2><ul style=\"padding-left:18px;margin:0\">");
+            html.Append(CultureInfo.InvariantCulture, $"<h2 style=\"font-size:16px;margin:20px 0 6px\">{WebUtility.HtmlEncode(section.Heading)}</h2><ul style=\"padding-left:18px;margin:0\">");
             foreach (var line in section.Lines)
             {
                 var text = WebUtility.HtmlEncode(line.Text);

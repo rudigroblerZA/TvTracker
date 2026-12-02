@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Globalization;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Catalog.Data;
@@ -40,7 +41,7 @@ public sealed partial class TvMazeCatalogProvider(
             .DistinctBy(s => s.Id)
             .OrderByDescending(s => s.Weight)
             .Take(_options.FeaturedCount)
-            .Select(s => s.Id.ToString())
+            .Select(s => s.Id.ToString(CultureInfo.InvariantCulture))
             .ToList();
     }
 
@@ -74,7 +75,7 @@ public sealed partial class TvMazeCatalogProvider(
             .OrderByDescending(s => s.Weight)
             .ThenByDescending(s => s.Rating?.Average ?? 0)
             .Take(count)
-            .Select(s => s.Id.ToString())
+            .Select(s => s.Id.ToString(CultureInfo.InvariantCulture))
             .ToList();
     }
 
@@ -88,7 +89,7 @@ public sealed partial class TvMazeCatalogProvider(
             .Select(r => r.Show)
             .OfType<TvMazeShow>()
             .Take(limit)
-            .Select(s => s.Id.ToString())
+            .Select(s => s.Id.ToString(CultureInfo.InvariantCulture))
             .ToList();
     }
 
@@ -134,7 +135,7 @@ public sealed partial class TvMazeCatalogProvider(
         }
         response.EnsureSuccessStatusCode();
         var show = await response.Content.ReadFromJsonAsync<TvMazeShow>(cancellationToken);
-        return show is { Id: > 0 } ? show.Id.ToString() : null;
+        return show is { Id: > 0 } ? show.Id.ToString(CultureInfo.InvariantCulture) : null;
     }
 
     public async Task<IReadOnlyList<ProviderShowSummary>> SearchShowsAsync(string query, CancellationToken cancellationToken = default)
@@ -149,7 +150,7 @@ public sealed partial class TvMazeCatalogProvider(
             {
                 var channel = show.Network ?? show.WebChannel;
                 return new ProviderShowSummary(
-                    show.Id.ToString(),
+                    show.Id.ToString(CultureInfo.InvariantCulture),
                     Truncate(show.Name ?? $"Show {show.Id}", 256),
                     show.Image?.Medium ?? show.Image?.Original,
                     show.Premiered,
@@ -336,7 +337,7 @@ public sealed partial class TvMazeCatalogProvider(
                 .Select(g =>
                 {
                     var show = g.First().Embedded!.Show!;
-                    return new ProviderMadeShow(show.Id.ToString(), Truncate(show.Name ?? $"Show {show.Id}", 256),
+                    return new ProviderMadeShow(show.Id.ToString(CultureInfo.InvariantCulture), Truncate(show.Name ?? $"Show {show.Id}", 256),
                         show.Image?.Medium ?? show.Image?.Original, show.Premiered, show.Ended, MapStatus(show), show.Rating?.Average,
                         show.Weight, show.Type?.ToLowerInvariant(), g.Select(c => c.Type!).Distinct().Order().ToList());
                 })
@@ -365,7 +366,7 @@ public sealed partial class TvMazeCatalogProvider(
                 var show = g.First().Embedded!.Show!;
                 var characters = g.Select(c => c.Links?.Character?.Name).OfType<string>().Distinct().ToList();
                 return new ProviderActingRole(
-                    show.Id.ToString(),
+                    show.Id.ToString(CultureInfo.InvariantCulture),
                     Truncate(show.Name ?? $"Show {show.Id}", 256),
                     show.Image?.Medium ?? show.Image?.Original,
                     MapStatus(show),

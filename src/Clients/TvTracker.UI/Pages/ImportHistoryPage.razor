@@ -299,7 +299,7 @@
                 var status = follow.Status == "plan" ? WatchStatus.PlanToWatch : WatchStatus.Stopped;
                 if (!existing.Contains(showId))
                 {
-                    await Tracking.FollowAsync(showId, status, ct);
+                    await Tracking.FollowAsync(showId, status, ct: ct);
                 }
                 else if (status == WatchStatus.Stopped)
                 {

@@ -79,8 +79,8 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
         return false;
     }
 
-    private Task ResetPasswordAsync(string token, string userId, string password, CancellationToken cancellationToken) =>
-        SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{userId}/reset-password", token,
+    private async Task ResetPasswordAsync(string token, string userId, string password, CancellationToken cancellationToken) =>
+        await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{userId}/reset-password", token,
             new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false }, cancellationToken);
 
     /// <summary>

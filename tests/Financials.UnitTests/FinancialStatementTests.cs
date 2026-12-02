@@ -1,4 +1,5 @@
-﻿using Financials.API.Apis;
+﻿using System.Globalization;
+using Financials.API.Apis;
 using Financials.API.Services;
 using Financials.Data;
 
@@ -43,14 +44,14 @@ public class FinancialStatementTests
     [InlineData(0, "2026-11-01")]
     [InlineData(500, "2023-12-01")]
     public void The_window_is_whole_months_ending_with_this_one(int months, string first) =>
-        Assert.Equal(DateOnly.Parse(first), FinancialStatement.FirstMonth(Today, months));
+        Assert.Equal(DateOnly.Parse(first, CultureInfo.InvariantCulture), FinancialStatement.FirstMonth(Today, months));
 
     [Fact]
     public void A_monthly_cost_counts_in_every_month_it_runs_for_any_part_of()
     {
         var cost = Cost(40m, CostRecurrence.Monthly, new DateOnly(2026, 9, 20), new DateOnly(2026, 11, 2));
 
-        Assert.Equal([0m, 40m, 40m, 40m, 0m], new[] { 8, 9, 10, 11, 12 }.Select(m => FinancialStatement.InMonth(cost, new DateOnly(2026, m, 1))));
+        Assert.Equal([0m, 40m, 40m, 40m, 0m], Enumerable.Range(8, 5).Select(m => FinancialStatement.InMonth(cost, new DateOnly(2026, m, 1))));
     }
 
     [Fact]
@@ -61,7 +62,7 @@ public class FinancialStatementTests
 
         Assert.Equal(10m, FinancialStatement.InMonth(domain, Nov));
         Assert.Equal(0m, FinancialStatement.InMonth(domain, new DateOnly(2025, 12, 1)));
-        Assert.Equal([0m, 900m, 0m], new[] { 9, 10, 11 }.Select(m => FinancialStatement.InMonth(lawyer, new DateOnly(2026, m, 1))));
+        Assert.Equal([0m, 900m, 0m], Enumerable.Range(9, 3).Select(m => FinancialStatement.InMonth(lawyer, new DateOnly(2026, m, 1))));
     }
 
     [Fact]
@@ -157,7 +158,7 @@ public class FinancialStatementTests
 
     private static CostItemRequest Request(string? name = "Server", string? category = "hosting", decimal amount = 20m, string? currency = "usd",
         string? recurrence = "Monthly", string starts = "2026-11-01", string? ends = null, string? notes = null) =>
-        new(name, category, amount, currency, recurrence, DateOnly.Parse(starts), ends is null ? null : DateOnly.Parse(ends), notes);
+        new(name, category, amount, currency, recurrence, DateOnly.Parse(starts, CultureInfo.InvariantCulture), ends is null ? null : DateOnly.Parse(ends, CultureInfo.InvariantCulture), notes);
 
     [Fact]
     public void A_cost_as_entered_is_stored_trimmed_with_its_currency_in_capitals()

@@ -14,7 +14,7 @@ public sealed class VisibilityTests(SocialDatabase database) : IClassFixture<Soc
 
     private readonly string me = $"me-{Guid.NewGuid():N}";
 
-    private string NewUser() => $"user-{Guid.NewGuid():N}";
+    private static string NewUser() => $"user-{Guid.NewGuid():N}";
 
     private static Profile ProfileOf(string id, bool isPrivate = false, bool share = true) =>
         new() { UserId = id, DisplayName = id, Private = isPrivate, ShareActivity = share };

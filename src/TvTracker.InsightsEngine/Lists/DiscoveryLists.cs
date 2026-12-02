@@ -31,6 +31,9 @@ public static partial class DiscoveryLists
 {
     public const int ListLength = 30;
 
+    // The list across every genre comes first, under no genre.
+    private static readonly string[] AllGenres = [""];
+
     /// <summary>
     /// Hidden gems: shows rated at least this, outside the catalog's most popular <see cref="HiddenGemPopularShare"/>
     /// on the provider (TVmaze's popularity tops out at 100 for the famous ones), and followed by fewer than the
@@ -113,7 +116,7 @@ public static partial class DiscoveryLists
     /// </summary>
     public static List<DiscoveryEntry> Ranked(IReadOnlyCollection<DiscoveryCandidate> candidates)
     {
-        var genres = new[] { "" }.Concat(candidates.SelectMany(c => c.Show.Genres).Distinct());
+        var genres = AllGenres.Concat(candidates.SelectMany(c => c.Show.Genres).Distinct());
         var entries = new List<DiscoveryEntry>();
 
         var popularCutoff = PopularCutoff(candidates.Select(c => c.Show.Popularity));

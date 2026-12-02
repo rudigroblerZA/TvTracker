@@ -10,6 +10,7 @@ public static class Financials
     /// <summary>
     /// An amount with its sign said, for a figure that can be a loss: "+12.00 USD", "−3.50 USD".
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Signed as in carrying its sign, not the numeric type.")]
     public static string Signed(decimal amount, string currency) =>
         $"{(amount < 0 ? "−" : amount > 0 ? "+" : "")}{ReportFormat.Amount(Math.Abs(amount), currency)}";
 

@@ -147,11 +147,13 @@ public sealed class WebPageSource(ILogger<WebPageSource> logger)
     private static bool IsProxy(IReadOnlyList<DnsEndPoint> proxies, DnsEndPoint endpoint) =>
         proxies.Any(p => string.Equals(p.Host, endpoint.Host, StringComparison.OrdinalIgnoreCase) && p.Port == endpoint.Port);
 
+    private static readonly string[] ProxiedSchemes = ["http", "https"];
+
     /// <summary>
     /// The proxy's addresses for http and https pages, worked out once per handler (the proxy is fixed for its life).
     /// </summary>
-    private static IReadOnlyList<DnsEndPoint> ProxyEndpoints(IWebProxy? proxy) => proxy is null ? [] :
-        new[] { "http", "https" }
+    private static List<DnsEndPoint> ProxyEndpoints(IWebProxy? proxy) => proxy is null ? [] :
+        ProxiedSchemes
             .Select(scheme => new Uri($"{scheme}://proxy-probe.invalid/"))
             .Where(probe => !proxy.IsBypassed(probe))
             .Select(probe => proxy.GetProxy(probe))

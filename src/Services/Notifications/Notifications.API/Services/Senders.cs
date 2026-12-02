@@ -158,7 +158,7 @@ public sealed class WebPushSender(NotificationsContext db, IConfiguration config
         {
             try
             {
-                await client.SendNotificationAsync(new PushSubscription(device.Token, device.P256dh, device.Auth), payload, vapid);
+                await client.SendNotificationAsync(new PushSubscription(device.Token, device.P256dh, device.Auth), payload, vapid, ct);
                 sent++;
             }
             catch (WebPushException ex) when (ex.StatusCode is HttpStatusCode.Gone or HttpStatusCode.NotFound)

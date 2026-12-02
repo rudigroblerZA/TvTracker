@@ -51,7 +51,10 @@ public sealed class ProfileSnapshotPublisher(IServiceScopeFactory scopes, TimePr
             var outbox = scope.ServiceProvider.GetRequiredService<IIntegrationEventOutbox>();
 
             var batch = await db.Profiles.AsNoTracking()
+                // Compared in the database, by its own collation; the overload with a StringComparison isn't translated.
+#pragma warning disable CA1309
                 .Where(p => after == null || string.Compare(p.UserId, after) > 0)
+#pragma warning restore CA1309
                 .OrderBy(p => p.UserId)
                 .Take(ProfilesPerBatch)
                 .Select(p => new { p.UserId, p.DisplayName, Plan = p.EffectivePlan, PlanChangedAtUtc = p.EffectivePlanChangedAtUtc, p.AvatarVersion, p.AvatarUrl })

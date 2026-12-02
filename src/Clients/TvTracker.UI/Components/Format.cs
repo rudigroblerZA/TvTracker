@@ -1,3 +1,4 @@
+using System.Globalization;
 using TvTracker.UI.Models;
 
 namespace TvTracker.UI.Components;
@@ -100,7 +101,7 @@ public static class Format
     /// <summary>
     /// A provider rating (0-10), e.g. "7.9".
     /// </summary>
-    public static string Rating(double rating) => rating.ToString("0.0");
+    public static string Rating(double rating) => rating.ToString("0.0", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Our users' average stars with how many rated, e.g. "★ 4.2 (12)".
@@ -171,5 +172,5 @@ public static class Format
     public static string Years(int? from, int? to, bool running) => from is not { } start ? "year unknown"
         : running ? $"{start}–"
         : to is { } end && end != start ? $"{start}–{end}"
-        : start.ToString();
+        : start.ToString(CultureInfo.InvariantCulture);
 }

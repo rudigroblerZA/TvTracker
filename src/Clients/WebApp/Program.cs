@@ -306,6 +306,6 @@ app.Run();
 
 // Only allow local return URLs, so the login endpoint can't be used as an open redirect.
 static string SafeReturnUrl(string? returnUrl) =>
-    !string.IsNullOrEmpty(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") && !returnUrl.StartsWith("/\\")
+    !string.IsNullOrEmpty(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//", StringComparison.Ordinal) && !returnUrl.StartsWith("/\\", StringComparison.Ordinal)
         ? returnUrl
         : "/";

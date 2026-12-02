@@ -156,7 +156,7 @@ public sealed class BulkImportRunner(
             var synchronizer = scope.ServiceProvider.GetRequiredService<CatalogSynchronizer>();
             try
             {
-                var externalId = item.IsTitle ? (await provider.SearchShowIdsAsync(item.Value, 1, ct)).FirstOrDefault() : item.Value;
+                var externalId = item.IsTitle ? await provider.SearchShowIdsAsync(item.Value, 1, ct) is [var found, ..] ? found : null : item.Value;
                 var result = externalId is null ? new ImportResult(ImportOutcome.NotFound, null) : await synchronizer.ImportShowAsync(externalId, ct);
                 job.Update(j =>
                 {

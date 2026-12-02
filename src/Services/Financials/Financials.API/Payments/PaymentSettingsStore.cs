@@ -90,7 +90,7 @@ public sealed record StoredPaymentSettings(string? Provider, string? StripeSecre
 /// </list>
 /// </summary>
 public sealed class EffectivePaymentOptions(IOptionsMonitor<PaymentOptions> configured, SettingsCipher cipher, ILogger<EffectivePaymentOptions> logger)
-    : IOptions<PaymentOptions>
+    : IOptions<PaymentOptions>, IDisposable
 {
     public static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(1);
 
@@ -100,6 +100,8 @@ public sealed class EffectivePaymentOptions(IOptionsMonitor<PaymentOptions> conf
     // One reload at a time, each reading and then publishing: a read begun before a save can't land after the
     // save's own, and put the old settings back.
     private readonly SemaphoreSlim reloading = new(1, 1);
+
+    public void Dispose() => reloading.Dispose();
 
     private sealed record Merged(PaymentOptions From, StoredPaymentSettings? With, PaymentOptions Result);
 

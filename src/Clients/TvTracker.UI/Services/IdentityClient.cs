@@ -5,6 +5,8 @@ namespace TvTracker.UI.Services;
 
 public sealed class IdentityClient(IHttpClientFactory f, IAccessTokenProvider t, IOfflineStore o, ConnectionState c, ClientInfo i) : ApiClientBase(f, t, o, c, i)
 {
+    private static readonly System.Text.Json.JsonSerializerOptions Indented = new() { WriteIndented = true };
+
     public Task<Profile?> GetProfileAsync(CancellationToken ct = default) =>
         GetAsync<Profile>(ApiClients.Identity, "api/v1/profile", ct, cacheForOffline: true);
 
@@ -92,6 +94,6 @@ public sealed class IdentityClient(IHttpClientFactory f, IAccessTokenProvider t,
     public async Task<string> ExportAsync(CancellationToken ct = default)
     {
         var json = await GetAsync<System.Text.Json.JsonElement>(ApiClients.Identity, "api/v1/account/export", ct);
-        return System.Text.Json.JsonSerializer.Serialize(json, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        return System.Text.Json.JsonSerializer.Serialize(json, Indented);
     }
 }

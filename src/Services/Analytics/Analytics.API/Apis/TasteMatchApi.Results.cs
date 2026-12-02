@@ -20,7 +20,7 @@ public static partial class TasteMatchApi
     /// or it can't compare the two yet (a show with no vector leaves a side with too few), told as <paramref name="tooFew"/>.
     /// </summary>
     private static async Task<(TasteMatchDto? Result, ProblemHttpResult? Refusal)> ResultAsync(AnalyticsContext db, CatalogMatchClient catalog,
-        TasteMatchRow match, IReadOnlyDictionary<Guid, double> friend, IReadOnlySet<Guid> friendKnown, string tooFew, ILoggerFactory loggers,
+        TasteMatchRow match, IReadOnlyDictionary<Guid, double> friend, HashSet<Guid> friendKnown, string tooFew, ILoggerFactory loggers,
         CancellationToken ct)
     {
         var (inviterKnown, inviterLoved) = await ReunionsApi.LoveAsync(db, match.InviterUserId, ct);

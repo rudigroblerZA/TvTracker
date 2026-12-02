@@ -11,13 +11,13 @@ namespace Catalog.SyncWorker;
 /// </summary>
 public sealed class ShowTagsChangedHandler(CatalogContext db) : IIntegrationEventHandler<ShowTagsChangedIntegrationEvent>
 {
-    public async Task HandleAsync(ShowTagsChangedIntegrationEvent @event, CancellationToken cancellationToken = default)
+    public async Task HandleAsync(ShowTagsChangedIntegrationEvent e, CancellationToken ct = default)
     {
-        await db.HandleOnceAsync(@event, nameof(ShowTagsChangedHandler), async () =>
+        await db.HandleOnceAsync(e, nameof(ShowTagsChangedHandler), async () =>
         {
-            var tagsById = @event.Shows.DistinctBy(s => s.ShowId).ToDictionary(s => s.ShowId, s => s.Tags);
+            var tagsById = e.Shows.DistinctBy(s => s.ShowId).ToDictionary(s => s.ShowId, s => s.Tags);
             var ids = tagsById.Keys.ToList();
-            var shows = await db.Shows.Where(s => ids.Contains(s.Id)).ToListAsync(cancellationToken);
+            var shows = await db.Shows.Where(s => ids.Contains(s.Id)).ToListAsync(ct);
             foreach (var show in shows)
             {
                 var tags = tagsById[show.Id].ToList();
@@ -26,6 +26,6 @@ public sealed class ShowTagsChangedHandler(CatalogContext db) : IIntegrationEven
                     show.Tags = tags;
                 }
             }
-        }, cancellationToken);
+        }, ct);
     }
 }

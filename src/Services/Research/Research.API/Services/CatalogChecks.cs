@@ -212,11 +212,11 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             }
             if (w.Started is { } started && !SameStart(started, show.FirstAirDate))
             {
-                Differs("premiered", show.FirstAirDate?.ToString("yyyy-MM-dd"), started.Precision switch
+                Differs("premiered", show.FirstAirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), started.Precision switch
                 {
-                    >= 11 => started.Date.ToString("yyyy-MM-dd"),
-                    10 => started.Date.ToString("yyyy-MM"),
-                    _ => started.Date.ToString("yyyy")
+                    >= 11 => started.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    10 => started.Date.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                    _ => started.Date.ToString("yyyy", CultureInfo.InvariantCulture)
                 });
             }
             if (show.Status is ShowStatus.Ended or ShowStatus.Cancelled && w.Episodes is { } count && !SameEpisodes(count, show.AiredEpisodes))
@@ -394,6 +394,6 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             return true;
         }
         var (ia, ib) = (Initials(Plain(wikidata)), Initials(Plain(catalog!)));
-        return ia.Length >= 2 && b.StartsWith(ia) || ib.Length >= 2 && a.StartsWith(ib);
+        return ia.Length >= 2 && b.StartsWith(ia, StringComparison.Ordinal) || ib.Length >= 2 && a.StartsWith(ib, StringComparison.Ordinal);
     }
 }

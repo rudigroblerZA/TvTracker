@@ -49,7 +49,7 @@ public class TvdbClientTests
         string? loginBody = null;
         var tvdb = new FakeTvdb((request, body) =>
         {
-            if (request.RequestUri!.AbsolutePath.EndsWith("/login"))
+            if (request.RequestUri!.AbsolutePath.EndsWith("/login", StringComparison.Ordinal))
             {
                 loginBody = body;
                 return Json("""{ "status": "success", "data": { "token": "t1" } }""");
@@ -72,7 +72,7 @@ public class TvdbClientTests
     {
         var tokens = 0;
         var tvdb = new FakeTvdb((request, _) =>
-            request.RequestUri!.AbsolutePath.EndsWith("/login") ? Json($$"""{ "data": { "token": "t{{++tokens}}" } }""")
+            request.RequestUri!.AbsolutePath.EndsWith("/login", StringComparison.Ordinal) ? Json($$"""{ "data": { "token": "t{{++tokens}}" } }""")
             : request.Headers.Authorization!.Parameter == "t1" ? Json("""{ "status": "failure" }""", HttpStatusCode.Unauthorized)
             : Json("""{ "data": { "id": 1, "name": "Show" } }"""));
         var (client, _) = Client(tvdb);
@@ -87,7 +87,7 @@ public class TvdbClientTests
     public async Task A_token_refused_twice_is_an_error_not_a_loop()
     {
         var tvdb = new FakeTvdb((request, _) =>
-            request.RequestUri!.AbsolutePath.EndsWith("/login") ? Json("""{ "data": { "token": "t" } }""")
+            request.RequestUri!.AbsolutePath.EndsWith("/login", StringComparison.Ordinal) ? Json("""{ "data": { "token": "t" } }""")
             : Json("{}", HttpStatusCode.Unauthorized));
         var (client, _) = Client(tvdb);
 
@@ -99,7 +99,7 @@ public class TvdbClientTests
     public async Task A_record_TheTVDB_doesnt_have_is_null()
     {
         var tvdb = new FakeTvdb((request, _) =>
-            request.RequestUri!.AbsolutePath.EndsWith("/login") ? Json("""{ "data": { "token": "t" } }""")
+            request.RequestUri!.AbsolutePath.EndsWith("/login", StringComparison.Ordinal) ? Json("""{ "data": { "token": "t" } }""")
             : Json("""{ "status": "failure", "message": "Not Found" }""", HttpStatusCode.NotFound));
         var (client, options) = Client(tvdb);
         var provider = Provider(client, options);
@@ -205,7 +205,7 @@ public class TvdbClientTests
     public async Task An_answer_that_cant_be_read_is_a_failed_request()
     {
         var tvdb = new FakeTvdb((request, _) =>
-            request.RequestUri!.AbsolutePath.EndsWith("/login") ? Json("""{ "data": { "token": "t" } }""")
+            request.RequestUri!.AbsolutePath.EndsWith("/login", StringComparison.Ordinal) ? Json("""{ "data": { "token": "t" } }""")
             : Json("""{ "data": { "id": "not a number" } }"""));
         var (client, _) = Client(tvdb);
 

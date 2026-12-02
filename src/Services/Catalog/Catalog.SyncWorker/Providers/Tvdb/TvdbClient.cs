@@ -55,7 +55,7 @@ public sealed class TvdbOptions
 /// TheTVDB's v4 API: signs in with the key for a bearer token (valid about a month), keeps it, and signs in again when
 /// a request is refused. A singleton, so every caller shares the token; at most <see cref="MaxAtOnce"/> requests at a time.
 /// </summary>
-public sealed class TvdbClient(IHttpClientFactory httpFactory, IOptions<TvdbOptions> options, TimeProvider time)
+public sealed class TvdbClient(IHttpClientFactory httpFactory, IOptions<TvdbOptions> options, TimeProvider time) : IDisposable
 {
     public const string HttpClientName = "tvdb";
     private const int MaxAtOnce = 4;
@@ -73,6 +73,12 @@ public sealed class TvdbClient(IHttpClientFactory httpFactory, IOptions<TvdbOpti
 
     private readonly SemaphoreSlim gate = new(MaxAtOnce);
     private readonly SemaphoreSlim signIn = new(1);
+
+    public void Dispose()
+    {
+        gate.Dispose();
+        signIn.Dispose();
+    }
     private string? token;
     private DateTimeOffset refusedUntil = DateTimeOffset.MinValue;
 

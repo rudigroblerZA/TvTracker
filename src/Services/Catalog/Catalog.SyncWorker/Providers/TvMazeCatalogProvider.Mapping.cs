@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Globalization;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Catalog.Data;
@@ -16,7 +17,7 @@ public sealed partial class TvMazeCatalogProvider
         var episodes = embedded.Episodes
             .Where(e => e.Season is not null && e.Number is not null)
             .Select(e => new ProviderEpisode(
-                ExternalId: e.Id.ToString(),
+                ExternalId: e.Id.ToString(CultureInfo.InvariantCulture),
                 SeasonNumber: e.Season!.Value,
                 EpisodeNumber: e.Number!.Value,
                 Title: Truncate(string.IsNullOrWhiteSpace(e.Name) ? $"Episode {e.Number}" : e.Name, 256),
@@ -45,9 +46,9 @@ public sealed partial class TvMazeCatalogProvider
                 Truncate(g.Key, 256),
                 Truncate(string.Join(" / ", g.Select(c => c.Character?.Name).OfType<string>().Distinct()), 256) is { Length: > 0 } character ? character : null,
                 g.First().Person!.Image?.Medium,
-                g.Select(c => c.Character?.Id).OfType<int>().Distinct().Select(id => id.ToString()).ToList(),
+                g.Select(c => c.Character?.Id).OfType<int>().Distinct().Select(id => id.ToString(CultureInfo.InvariantCulture)).ToList(),
                 g.First().Person is { Id: { } personId } p
-                    ? new ProviderPerson(personId.ToString(), p.Birthday, p.Deathday, p.Gender, p.Country?.Name)
+                    ? new ProviderPerson(personId.ToString(CultureInfo.InvariantCulture), p.Birthday, p.Deathday, p.Gender, p.Country?.Name)
                     : null))
             .ToList();
 
@@ -59,7 +60,7 @@ public sealed partial class TvMazeCatalogProvider
         var backdrop = Image("background");
 
         return new ProviderShow(
-            ExternalId: s.Id.ToString(),
+            ExternalId: s.Id.ToString(CultureInfo.InvariantCulture),
             Title: Truncate(s.Name ?? $"Show {s.Id}", 256),
             Overview: StripHtml(s.Summary),
             PosterUrl: s.Image?.Original ?? s.Image?.Medium,
@@ -149,13 +150,13 @@ public sealed partial class TvMazeCatalogProvider
     /// </summary>
     private static List<ProviderCreative> Creatives(List<TvMazeCrewCredit> crew) => crew
         .Where(c => c.Person?.Name is not null && c.Type is not null && CreativeRoles.Contains(c.Type))
-        .GroupBy(c => c.Person!.Id?.ToString() ?? c.Person.Name!)
+        .GroupBy(c => c.Person!.Id?.ToString(CultureInfo.InvariantCulture) ?? c.Person.Name!)
         .Select(g => new ProviderCreative(
             Truncate(g.First().Person!.Name!, 256),
             g.First().Person!.Image?.Medium,
             g.Select(c => c.Type!).Distinct().OrderBy(t => Array.IndexOf(CreativeRoles, t)).ToList(),
             g.First().Person is { Id: { } personId } p
-                ? new ProviderPerson(personId.ToString(), p.Birthday, p.Deathday, p.Gender, p.Country?.Name)
+                ? new ProviderPerson(personId.ToString(CultureInfo.InvariantCulture), p.Birthday, p.Deathday, p.Gender, p.Country?.Name)
                 : null))
         .OrderBy(c => c.Roles.Contains("Executive Producer") && c.Roles.Count == 1)
         .ToList();

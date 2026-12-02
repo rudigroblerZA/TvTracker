@@ -101,7 +101,8 @@ public sealed partial class RabbitMQEventBus(
         }
 
         // RabbitMQ may still be starting; keep retrying in the background so the service can start.
-        _consumerTask = Task.Run(() => StartConsumingWithRetryAsync(_stopping.Token));
+        // Not the start-up token: the consumer outlives start-up and is stopped by its own (_stopping).
+        _consumerTask = Task.Run(() => StartConsumingWithRetryAsync(_stopping.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
 
