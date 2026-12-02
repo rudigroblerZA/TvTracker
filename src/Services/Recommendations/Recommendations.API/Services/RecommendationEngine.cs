@@ -190,7 +190,9 @@ public sealed class RecommendationEngine(RecommendationsContext db)
                     : $"Because you watch {best.Show.Title}"
                 : coFollowScore > 0.5
                     ? "Popular with people who watch what you watch"
-                    : candidate.Genres.OrderByDescending(g => genreWeights.GetValueOrDefault(g)).Select(g => $"Because you like {g}").FirstOrDefault()
+                    // A genre the member's own shows have, never just the candidate's first.
+                    : candidate.Genres.Where(g => genreWeights.GetValueOrDefault(g) > 0).OrderByDescending(g => genreWeights[g])
+                        .Select(g => $"Because you like {g}").FirstOrDefault()
                       ?? "Recommended for you";
 
             scored.Add(new ScoredShow(candidate.ShowId, Math.Round(score, 4), reason));
