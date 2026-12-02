@@ -5,6 +5,7 @@
        outside sources are set up (built as the service builds them, answered by a stand-in). No database or network. -->
 
   <ItemGroup>
+    <Compile Include="..\Shared\Http\*.cs" LinkBase="Shared" />
     <ProjectReference Include="..\..\src\Services\Research\Research.API\Research.API.csproj" />
   </ItemGroup>
 

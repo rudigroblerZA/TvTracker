@@ -1,0 +1,47 @@
+using System.Net;
+using System.Text;
+
+namespace TvTracker.Tests;
+
+/// <summary>
+/// Stands in for the network: every client it makes is answered by <paramref name="answer"/>, and each request is kept,
+/// with its body, for the test to read. Given to a class as its <see cref="IHttpClientFactory"/>.
+/// </summary>
+public sealed class StandInHttp(Func<StandInHttp.Asked, HttpResponseMessage> answer) : IHttpClientFactory
+{
+    /// <param name="Body">The request's content as text; empty when it had none.</param>
+    public sealed record Asked(HttpMethod Method, Uri Url, string Body, string? UserAgent);
+
+    private readonly Func<Asked, HttpResponseMessage> answer = answer;
+    private readonly List<Asked> asked = [];
+
+    public IReadOnlyList<Asked> Requests => asked;
+
+    /// <summary>
+    /// The names clients were asked for, in order.
+    /// </summary>
+    public List<string> Names { get; } = [];
+
+    public HttpClient CreateClient(string name)
+    {
+        Names.Add(name);
+        return new HttpClient(new Handler(this));
+    }
+
+    public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    public static HttpResponseMessage Page(string body, string type = "text/html", HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, type) };
+
+    private sealed class Handler(StandInHttp owner) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            var asked = new Asked(request.Method, request.RequestUri!, body, request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null);
+            owner.asked.Add(asked);
+            return owner.answer(asked);
+        }
+    }
+}
