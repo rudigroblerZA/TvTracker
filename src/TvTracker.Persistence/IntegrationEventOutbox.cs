@@ -30,7 +30,7 @@ public interface IIntegrationEventOutbox
     Task<(int Outbox, int Inbox)> TrimAsync(DateTime publishedBefore, DateTime processedBefore, int batch, CancellationToken cancellationToken = default);
 }
 
-public sealed class IntegrationEventOutbox<TContext>(
+public sealed partial class IntegrationEventOutbox<TContext>(
     TContext dbContext,
     IEventBus eventBus,
     ILogger<IntegrationEventOutbox<TContext>> logger) : IIntegrationEventOutbox
@@ -120,7 +120,7 @@ public sealed class IntegrationEventOutbox<TContext>(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Publishing event {EventId} failed; it will be retried", entry.EventId);
+                PublishingFailed(logger, ex, entry.EventId);
                 entry.State = EventState.PublishFailed;
             }
 
@@ -132,4 +132,7 @@ public sealed class IntegrationEventOutbox<TContext>(
             await dbContext.SaveChangesAsync(cancellationToken);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing event {EventId} failed; it will be retried")]
+    private static partial void PublishingFailed(ILogger logger, Exception exception, Guid eventId);
 }

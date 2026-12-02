@@ -10,7 +10,7 @@ namespace TvTracker.Persistence;
 /// change tracker or hold a long lock, until every kind of row comes up short of a batch. A failed run is logged and
 /// tried again next interval.
 /// </summary>
-public abstract class PeriodicTrim(IServiceScopeFactory scopes, TimeProvider time, ILogger logger) : BackgroundService
+public abstract partial class PeriodicTrim(IServiceScopeFactory scopes, TimeProvider time, ILogger logger) : BackgroundService
 {
     public const int Batch = 5000;
 
@@ -35,7 +35,7 @@ public abstract class PeriodicTrim(IServiceScopeFactory scopes, TimeProvider tim
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "{Job} failed; trying again in {Interval}", GetType().Name, Interval);
+                TrimFailed(logger, ex, GetType().Name, Interval);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -58,9 +58,15 @@ public abstract class PeriodicTrim(IServiceScopeFactory scopes, TimeProvider tim
                 break;
             }
         }
-        if (totals.Values.Any(t => t > 0))
+        if (totals.Values.Any(t => t > 0) && logger.IsEnabled(LogLevel.Information))
         {
-            logger.LogInformation("Trimmed {Counts}", string.Join(", ", totals.Select(t => $"{t.Value} {t.Key}")));
+            Trimmed(logger, string.Join(", ", totals.Select(t => $"{t.Value} {t.Key}")));
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Job} failed; trying again in {Interval}")]
+    private static partial void TrimFailed(ILogger logger, Exception exception, string job, TimeSpan interval);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Counts}")]
+    private static partial void Trimmed(ILogger logger, string counts);
 }

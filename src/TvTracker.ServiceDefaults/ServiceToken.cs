@@ -20,7 +20,7 @@ namespace TvTracker;
 /// (<c>Keycloak:AdminUsername</c> / <c>AdminPassword</c>; no service is given it today).
 /// </para>
 /// </summary>
-public sealed class ServiceToken(HttpClient http, IConfiguration config, IHostEnvironment environment, ILogger<ServiceToken> logger,
+public sealed partial class ServiceToken(HttpClient http, IConfiguration config, IHostEnvironment environment, ILogger<ServiceToken> logger,
     string section, string defaultClientId)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -123,9 +123,12 @@ public sealed class ServiceToken(HttpClient http, IConfiguration config, IHostEn
             return true;
         }
         created.EnsureSuccessStatusCode();
-        logger.LogInformation("Created the Keycloak client {ClientId}", ClientId);
+        ClientCreated(logger, ClientId);
         return true;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Created the Keycloak client {ClientId}")]
+    private static partial void ClientCreated(ILogger logger, string clientId);
 
     private sealed record TokenResponse(
         [property: JsonPropertyName("access_token")] string AccessToken,

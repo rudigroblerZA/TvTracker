@@ -8,7 +8,7 @@ namespace TvTracker.Persistence;
 /// Retries events that were saved but not published (for example, RabbitMQ was down, or the process
 /// stopped between SaveChanges and publishing).
 /// </summary>
-public sealed class OutboxPublisher(IServiceScopeFactory scopeFactory, ILogger<OutboxPublisher> logger) : BackgroundService
+public sealed partial class OutboxPublisher(IServiceScopeFactory scopeFactory, ILogger<OutboxPublisher> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
@@ -27,8 +27,11 @@ public sealed class OutboxPublisher(IServiceScopeFactory scopeFactory, ILogger<O
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Outbox publishing failed");
+                PublishingFailed(logger, ex);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox publishing failed")]
+    private static partial void PublishingFailed(ILogger logger, Exception exception);
 }

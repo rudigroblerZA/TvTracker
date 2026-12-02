@@ -42,7 +42,7 @@ public sealed class Branding
 /// <item><b>Never in the way:</b> Identity.API down or slow just leaves the name as it was.</item>
 /// </list>
 /// </summary>
-public sealed class BrandingRefresher(IHttpClientFactory clients, Branding branding, ILogger<BrandingRefresher> logger) : BackgroundService
+public sealed partial class BrandingRefresher(IHttpClientFactory clients, Branding branding, ILogger<BrandingRefresher> logger) : BackgroundService
 {
     public const string ClientName = "branding";
 
@@ -60,18 +60,24 @@ public sealed class BrandingRefresher(IHttpClientFactory clients, Branding brand
                 branding.Apply(settings?.AppName);
                 if (branding.AppName != before)
                 {
-                    logger.LogInformation("The app's name is now {AppName}, from Settings", branding.AppName);
+                    NameChanged(logger, branding.AppName);
                 }
             }
             // Whatever goes wrong (Identity.API not up yet, a timeout from the resilience handler, a bad answer): an
             // exception leaving a BackgroundService stops the whole service, and a name isn't worth that.
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogDebug(ex, "Couldn't read the app's name from Identity.API; keeping {AppName}", branding.AppName);
+                ReadFailed(logger, ex, branding.AppName);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The app's name is now {AppName}, from Settings")]
+    private static partial void NameChanged(ILogger logger, string appName);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Couldn't read the app's name from Identity.API; keeping {AppName}")]
+    private static partial void ReadFailed(ILogger logger, Exception exception, string appName);
 
     private sealed record SiteBranding(string? AppName);
 }

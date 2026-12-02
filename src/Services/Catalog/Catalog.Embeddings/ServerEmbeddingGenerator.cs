@@ -20,7 +20,7 @@ internal interface IWarmUp
 /// While the server is down (or doesn't have the model), calls throw <see cref="EmbeddingsUnavailableException"/>
 /// straight away for a short while, so search doesn't wait on it for every term.
 /// </summary>
-public sealed class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider time, ILogger<ServerEmbeddingGenerator> logger)
+public sealed partial class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider time, ILogger<ServerEmbeddingGenerator> logger)
     : IEmbeddingGenerator<string, Embedding<float>>, IWarmUp
 {
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromSeconds(30);
@@ -51,7 +51,7 @@ public sealed class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider t
         try
         {
             await GenerateAsync(["warm up"], cancellationToken: ct);
-            logger.LogInformation("Embedding model {Model} is served by {Endpoint}", spec.ServedModel, spec.Endpoint);
+            ModelServed(logger, spec.ServedModel, spec.Endpoint);
         }
         catch (EmbeddingsUnavailableException)
         {
@@ -76,8 +76,7 @@ public sealed class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider t
                     }
                 }
 
-                logger.LogInformation("Pulling embedding model {Model} into Docker Model Runner; search matches titles only until it's ready",
-                    spec.ServedModel);
+                PullingModel(logger, spec.ServedModel);
                 using var pull = await api.PostAsJsonAsync("models/create", new PullRequest(spec.ServedModel), ct);
                 // The response streams progress, one JSON object a line, ending with "success" or "error"; Model Runner
                 // HTML-escapes the quotes (&#34;).
@@ -88,7 +87,7 @@ public sealed class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider t
                     throw new HttpRequestException($"{(int)pull.StatusCode}: {last[..Math.Min(last.Length, 300)]}");
                 }
 
-                logger.LogInformation("Pulled embedding model {Model}", spec.ServedModel);
+                ModelPulled(logger, spec.ServedModel);
                 return;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
@@ -96,8 +95,7 @@ public sealed class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider t
                 // Logged the first time and then every 10 minutes, so a long outage doesn't fill the log.
                 if (failures++ % 10 == 0)
                 {
-                    logger.LogWarning(ex, "Couldn't pull embedding model {Model} from Docker Model Runner at {Endpoint}; retrying every {Retry}",
-                        spec.ServedModel, api.BaseAddress, PullRetry);
+                    PullFailed(logger, ex, spec.ServedModel, api.BaseAddress, PullRetry);
                 }
             }
 
@@ -153,8 +151,7 @@ public sealed class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider t
             {
                 // Once per outage: search and the indexer keep calling while the server is down.
                 _warned = true;
-                logger.LogWarning(ex, "Embedding server {Endpoint} couldn't embed with {Model} (is it running, with the model pulled?); " +
-                    "search works without vectors until it can", spec.Endpoint, spec.ServedModel);
+                EmbeddingFailed(logger, ex, spec.Endpoint, spec.ServedModel);
             }
             throw new EmbeddingsUnavailableException($"The embedding server at {spec.Endpoint} is unavailable.", ex);
         }
@@ -184,6 +181,21 @@ public sealed class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider t
         serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
 
     public void Dispose() => _http.Dispose();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Embedding model {Model} is served by {Endpoint}")]
+    private static partial void ModelServed(ILogger logger, string model, string endpoint);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Pulling embedding model {Model} into Docker Model Runner; search matches titles only until it's ready")]
+    private static partial void PullingModel(ILogger logger, string model);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Pulled embedding model {Model}")]
+    private static partial void ModelPulled(ILogger logger, string model);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't pull embedding model {Model} from Docker Model Runner at {Endpoint}; retrying every {Retry}")]
+    private static partial void PullFailed(ILogger logger, Exception exception, string model, Uri? endpoint, TimeSpan retry);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Embedding server {Endpoint} couldn't embed with {Model} (is it running, with the model pulled?); search works without vectors until it can")]
+    private static partial void EmbeddingFailed(ILogger logger, Exception exception, string endpoint, string model);
 
     private sealed record PullRequest([property: JsonPropertyName("from")] string From);
 

@@ -35,7 +35,7 @@ public sealed partial class RabbitMQEventBus
         await PublishPooledAsync(_publishChannels, channelOptions: null, ExchangeName, routingKey, mandatory: false, properties, body,
             cancellationToken);
 
-        logger.LogDebug("Published {EventName} {EventId}", routingKey, @event.Id);
+        Published(logger, routingKey, @event.Id);
     }
 
     /// <summary>

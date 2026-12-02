@@ -77,7 +77,7 @@ public sealed partial class RabbitMQEventBus
             }
             catch (global::RabbitMQ.Client.Exceptions.PublishException ex)
             {
-                logger.LogWarning(ex, "Dead letter for {Queue} wasn't accepted (is the queue gone?); kept", queue);
+                DeadLetterRejected(logger, ex, queue);
                 kept.Add(letter.DeliveryTag);
                 continue;
             }
@@ -94,7 +94,7 @@ public sealed partial class RabbitMQEventBus
         {
             replayed[KeptKey] = kept.Count;
         }
-        logger.LogInformation("Replayed dead letters: {Replayed}", replayed);
+        DeadLettersReplayed(logger, replayed);
         return replayed;
     }
 }

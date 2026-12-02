@@ -67,7 +67,7 @@ public sealed class EmbeddingsUnavailableException(string message, Exception? in
 /// with ONNX Runtime and normalized, so cosine distance compares them. The model is downloaded and checksummed on
 /// first use; until then, and for a few minutes after a failed download, calls throw <see cref="EmbeddingsUnavailableException"/>.
 /// </summary>
-public sealed class LocalEmbeddingGenerator(
+public sealed partial class LocalEmbeddingGenerator(
     EmbeddingModel spec, IOptions<EmbeddingOptions> options, TimeProvider time, ILogger<LocalEmbeddingGenerator> logger)
     : IEmbeddingGenerator<string, Embedding<float>>, IWarmUp
 {
@@ -142,13 +142,13 @@ public sealed class LocalEmbeddingGenerator(
             {
                 var directory = await EnsureFilesAsync(ct);
                 _model = new Model(spec, Path.Combine(directory, Path.GetFileName(spec.OnnxPath)), Path.Combine(directory, Path.GetFileName(spec.VocabPath)));
-                logger.LogInformation("Embedding model {Model} loaded from {Directory}", spec.Id, directory);
+                ModelLoaded(logger, spec.Id, directory);
                 return _model;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _retryAt = time.GetUtcNow() + RetryAfterFailure;
-                logger.LogWarning(ex, "Couldn't load embedding model {Model}; search works without vectors until it loads", spec.Id);
+                ModelLoadFailed(logger, ex, spec.Id);
                 throw new EmbeddingsUnavailableException("The embedding model failed to load.", ex);
             }
         }
@@ -174,7 +174,7 @@ public sealed class LocalEmbeddingGenerator(
                 continue;
             }
 
-            logger.LogInformation("Downloading {File} for embedding model {Model}", remotePath, spec.Id);
+            Downloading(logger, remotePath, spec.Id);
             // Downloaded to a temporary name and moved into place once verified, so a process that's stopped
             // mid-download, or another service downloading at the same time, never leaves a partial file behind.
             var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
@@ -205,6 +205,15 @@ public sealed class LocalEmbeddingGenerator(
 
         return directory;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Embedding model {Model} loaded from {Directory}")]
+    private static partial void ModelLoaded(ILogger logger, string model, string directory);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't load embedding model {Model}; search works without vectors until it loads")]
+    private static partial void ModelLoadFailed(ILogger logger, Exception exception, string model);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Downloading {File} for embedding model {Model}")]
+    private static partial void Downloading(ILogger logger, string file, string model);
 
     private sealed class Model : IDisposable
     {

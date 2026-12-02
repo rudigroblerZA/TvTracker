@@ -17,7 +17,7 @@ namespace TvTracker.Persistence;
 /// Only one service per database runs this (for catalogdb that's Catalog.API), and copies of that service starting
 /// together take turns: the whole of it runs under a Postgres advisory lock, held on the context's connection.
 /// </summary>
-public sealed class DatabaseInitializer<TContext>(
+public sealed partial class DatabaseInitializer<TContext>(
     IServiceScopeFactory scopeFactory,
     ILogger<DatabaseInitializer<TContext>> logger,
     Func<TContext, IServiceProvider, CancellationToken, Task>? seed,
@@ -42,7 +42,7 @@ public sealed class DatabaseInitializer<TContext>(
                 if (!await creator.ExistsAsync(cancellationToken))
                 {
                     await creator.CreateAsync(cancellationToken);
-                    logger.LogInformation("Created the database for {Context}", typeof(TContext).Name);
+                    DatabaseCreated(logger, typeof(TContext).Name);
                 }
 
                 // Session-level, so it needs the one connection kept open until it's released; a second copy of the
@@ -63,7 +63,7 @@ public sealed class DatabaseInitializer<TContext>(
             }
             catch (Exception ex) when (attempt < 10 && ex is not (OperationCanceledException or PreMigrationsDatabaseException))
             {
-                logger.LogWarning(ex, "Database initialisation failed (attempt {Attempt}); retrying", attempt);
+                InitialisationFailed(logger, ex, attempt);
                 await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
             }
         }
@@ -87,7 +87,7 @@ public sealed class DatabaseInitializer<TContext>(
         else
         {
             var created = await db.Database.EnsureCreatedAsync(cancellationToken);
-            logger.LogInformation("Database for {Context} ready (schema created: {Created})", typeof(TContext).Name, created);
+            SchemaReady(logger, typeof(TContext).Name, created);
         }
 
         if (seed is not null)
@@ -114,7 +114,7 @@ public sealed class DatabaseInitializer<TContext>(
             var history = db.GetService<IHistoryRepository>();
             await db.Database.ExecuteSqlRawAsync(history.GetCreateIfNotExistsScript(), cancellationToken);
             await db.Database.ExecuteSqlRawAsync(history.GetInsertScript(new HistoryRow(first, ProductInfo.GetVersion())), cancellationToken);
-            logger.LogInformation("Database for {Context} was made by EnsureCreated; marked as at migration {Baseline}", typeof(TContext).Name, first);
+            BaselineMarked(logger, typeof(TContext).Name, first);
             hasHistory = true;
         }
 
@@ -130,7 +130,7 @@ public sealed class DatabaseInitializer<TContext>(
             pending = db.Database.GetMigrations().ToList();
         }
         await db.Database.MigrateAsync(cancellationToken);
-        logger.LogInformation("Database for {Context} ready (applied migrations: {Pending})",
+        MigrationsApplied(logger,
             typeof(TContext).Name, pending.Count == 0 ? "none" : string.Join(", ", pending));
     }
 
@@ -146,6 +146,21 @@ public sealed class DatabaseInitializer<TContext>(
             .SingleAsync(cancellationToken);
         return (state.Tables, state.HasHistory);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Created the database for {Context}")]
+    private static partial void DatabaseCreated(ILogger logger, string context);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Database initialisation failed (attempt {Attempt}); retrying")]
+    private static partial void InitialisationFailed(ILogger logger, Exception exception, int attempt);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Database for {Context} ready (schema created: {Created})")]
+    private static partial void SchemaReady(ILogger logger, string context, bool created);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Database for {Context} was made by EnsureCreated; marked as at migration {Baseline}")]
+    private static partial void BaselineMarked(ILogger logger, string context, string baseline);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Database for {Context} ready (applied migrations: {Pending})")]
+    private static partial void MigrationsApplied(ILogger logger, string context, string pending);
 
     private sealed record SchemaState(int Tables, bool HasHistory);
 }

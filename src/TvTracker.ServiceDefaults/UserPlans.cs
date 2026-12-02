@@ -113,7 +113,7 @@ public abstract class UserPlansBase(CachedFlags flags, IMemoryCache cache) : IUs
 /// Asks Identity (<c>GET /api/v1/me/plan</c>, with the caller's own token), for services that keep no copy of plans.
 /// Identity answers with the plan the user gets, so a family member reads "family". Kept a minute per user.
 /// </summary>
-public sealed class IdentityUserPlans(IHttpClientFactory http, CachedFlags flags, IMemoryCache cache, ILogger<IdentityUserPlans> logger)
+public sealed partial class IdentityUserPlans(IHttpClientFactory http, CachedFlags flags, IMemoryCache cache, ILogger<IdentityUserPlans> logger)
     : UserPlansBase(flags, cache)
 {
     public const string ClientName = "identity-plans";
@@ -139,8 +139,11 @@ public sealed class IdentityUserPlans(IHttpClientFactory http, CachedFlags flags
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            logger.LogDebug(ex, "Couldn't look up a plan; plan rules let the caller in for now");
+            LookupFailed(logger, ex);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Couldn't look up a plan; plan rules let the caller in for now")]
+    private static partial void LookupFailed(ILogger logger, Exception exception);
 }

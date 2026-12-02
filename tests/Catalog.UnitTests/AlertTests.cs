@@ -3,6 +3,7 @@ using Catalog.API.Alerts;
 using Catalog.SyncWorker.Alerts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TvTracker;
 using TvTracker.Persistence;
@@ -62,11 +63,56 @@ public class AlertTests
         Assert.Empty(monitor.Firing);
     }
 
-    private static AlertMonitor Monitor(IAlertCheck check)
+    [Fact]
+    public async Task The_monitor_logs_transitions_and_failures_with_structured_details()
+    {
+        var check = new ScriptedCheck();
+        var logger = new RecordingLogger();
+        var monitor = Monitor(check, logger);
+
+        check.Next = new AlertState(true, "stuck");
+        await monitor.CheckAllAsync(CancellationToken.None);
+        await monitor.CheckAllAsync(CancellationToken.None);
+        check.Next = null;
+        await monitor.CheckAllAsync(CancellationToken.None);
+        check.Next = new AlertState(false, "clear");
+        await monitor.CheckAllAsync(CancellationToken.None);
+
+        Assert.Equal(3, logger.Entries.Count);
+        Assert.Equal(3, logger.Entries.Select(entry => entry.EventId.Id).Distinct().Count());
+        Assert.Equal(LogLevel.Error, logger.Entries[0].Level);
+        Assert.Equal("Alert scripted firing: stuck", logger.Entries[0].Message);
+        Assert.Equal("scripted", logger.Entries[0].Values["Alert"]);
+        Assert.Equal("stuck", logger.Entries[0].Values["Detail"]);
+        Assert.Equal("Alert {Alert} firing: {Detail}", logger.Entries[0].Values["{OriginalFormat}"]);
+        Assert.Equal(LogLevel.Warning, logger.Entries[1].Level);
+        Assert.IsType<InvalidOperationException>(logger.Entries[1].Exception);
+        Assert.Equal("scripted", logger.Entries[1].Values["Alert"]);
+        Assert.Equal(LogLevel.Information, logger.Entries[2].Level);
+        Assert.Equal("Alert scripted resolved: clear", logger.Entries[2].Message);
+    }
+
+    private static AlertMonitor Monitor(IAlertCheck check, ILogger<AlertMonitor>? logger = null)
     {
         var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         return new AlertMonitor([check], services.GetRequiredService<IMeterFactory>(), new ConfigurationBuilder().Build(),
-            TimeProvider.System, NullLogger<AlertMonitor>.Instance);
+            TimeProvider.System, logger ?? NullLogger<AlertMonitor>.Instance);
+    }
+
+    private sealed class RecordingLogger : ILogger<AlertMonitor>
+    {
+        public List<(LogLevel Level, EventId EventId, string Message, Exception? Exception, Dictionary<string, object?> Values)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var values = ((IEnumerable<KeyValuePair<string, object?>>)state!).ToDictionary(pair => pair.Key, pair => pair.Value);
+            Entries.Add((logLevel, eventId, formatter(state, exception), exception, values));
+        }
     }
 
     /// <summary>

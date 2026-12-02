@@ -12,7 +12,7 @@ namespace Catalog.Search;
 /// Finds shows whose title, genres and summary are close in meaning to a search term ("stranded in space",
 /// "chefs competing"), using the vectors the sync worker keeps. Search lists these after the title matches.
 /// </summary>
-public sealed class SemanticSearch(
+public sealed partial class SemanticSearch(
     IEmbeddingGenerator<string, Embedding<float>> generator, EmbeddingModel model, ILogger<SemanticSearch> logger)
 {
     /// <summary>
@@ -42,7 +42,7 @@ public sealed class SemanticSearch(
         }
         catch (EmbeddingsUnavailableException)
         {
-            logger.LogDebug("Embedding model not loaded; searching titles only");
+            ModelUnavailable(logger);
             return [];
         }
 
@@ -55,6 +55,9 @@ public sealed class SemanticSearch(
             .Select(x => x.Id)
             .ToListAsync(ct);
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Embedding model not loaded; searching titles only")]
+    private static partial void ModelUnavailable(ILogger logger);
 
     /// <summary>
     /// Each of <paramref name="showIds"/>' cosine distance to <paramref name="text"/> (0 = same meaning), for ranking

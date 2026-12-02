@@ -42,7 +42,7 @@ public interface IAlertCheck
 /// A check that throws is logged and leaves its last state as it was: not being able to look isn't the same as finding
 /// the condition, and a flapping database would otherwise fire and resolve every alert in turn.
 /// </summary>
-public sealed class AlertMonitor : BackgroundService
+public sealed partial class AlertMonitor : BackgroundService
 {
     public const string MeterName = "TvTracker.Alerts";
 
@@ -95,7 +95,7 @@ public sealed class AlertMonitor : BackgroundService
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Alert {Alert} couldn't be checked; it stays as it was", check.Name);
+                CheckFailed(logger, ex, check.Name);
                 continue;
             }
 
@@ -103,14 +103,23 @@ public sealed class AlertMonitor : BackgroundService
             states[check.Name] = now;
             if (now.Firing && !was)
             {
-                logger.LogError("Alert {Alert} firing: {Detail}", check.Name, now.Detail);
+                AlertFiring(logger, check.Name, now.Detail);
             }
             else if (!now.Firing && was)
             {
-                logger.LogInformation("Alert {Alert} resolved: {Detail}", check.Name, now.Detail);
+                AlertResolved(logger, check.Name, now.Detail);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Alert {Alert} couldn't be checked; it stays as it was")]
+    private static partial void CheckFailed(ILogger logger, Exception exception, string alert);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Alert {Alert} firing: {Detail}")]
+    private static partial void AlertFiring(ILogger logger, string alert, string detail);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Alert {Alert} resolved: {Detail}")]
+    private static partial void AlertResolved(ILogger logger, string alert, string detail);
 }
 
 /// <summary>

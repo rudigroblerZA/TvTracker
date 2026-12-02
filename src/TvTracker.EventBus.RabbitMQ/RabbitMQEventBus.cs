@@ -96,7 +96,7 @@ public sealed partial class RabbitMQEventBus(
     {
         if (subscriptionInfo.Value.EventTypes.Count == 0)
         {
-            logger.LogInformation("No event subscriptions registered; not consuming");
+            NoSubscriptions(logger);
             return Task.CompletedTask;
         }
 
@@ -111,7 +111,7 @@ public sealed partial class RabbitMQEventBus(
         if (_consumerChannel is { IsOpen: true } channel && _consumerTag is { } tag)
         {
             try { await channel.BasicCancelAsync(tag, cancellationToken: cancellationToken); }
-            catch (Exception ex) { logger.LogDebug(ex, "Couldn't cancel the consumer"); }
+            catch (Exception ex) { CancelFailed(logger, ex); }
         }
         await _stopping.CancelAsync();
         if (_consumerTask is not null)
@@ -133,7 +133,7 @@ public sealed partial class RabbitMQEventBus(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Could not start consuming from RabbitMQ; retrying in {Delay}", delay);
+                ConsumeStartFailed(logger, ex, delay);
                 await Task.Delay(delay, cancellationToken);
                 delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
             }
@@ -174,7 +174,7 @@ public sealed partial class RabbitMQEventBus(
         _consumerTag = await channel.BasicConsumeAsync(queueName, autoAck: false, consumer: consumer, cancellationToken: cancellationToken);
 
         _consumerChannel = channel;
-        logger.LogInformation("Consuming queue {Queue} for {Count} event types", queueName, subscriptionInfo.Value.EventTypes.Count);
+        Consuming(logger, queueName, subscriptionInfo.Value.EventTypes.Count);
     }
 
     private async Task OnMessageReceivedAsync(object sender, BasicDeliverEventArgs args)
@@ -218,7 +218,7 @@ public sealed partial class RabbitMQEventBus(
             }
             else
             {
-                logger.LogWarning("No subscription for {EventName}", eventName);
+                NoSubscription(logger, eventName);
             }
         }
         catch (Exception) when (_stopping.IsCancellationRequested)
@@ -247,19 +247,19 @@ public sealed partial class RabbitMQEventBus(
             if (unreadable is not null)
             {
                 await DeadLetterAsync(args, eventName, attempt, $"Could not deserialize {eventName}: {unreadable}");
-                logger.LogError("Could not deserialize {EventName} {MessageId} ({Reason}); sent to {DeadLetters}", eventName,
+                DeserializationFailed(logger, eventName,
                     args.BasicProperties.MessageId, unreadable, DeadLetterQueue);
             }
             else if (attempt < delays.Length)
             {
                 await RetryAsync(args, eventName, attempt + 1, delays[attempt]);
-                logger.LogWarning(failure, "Error handling {EventName} {EventId} (attempt {Attempt}); retrying in {Delay}",
+                HandlingRetry(logger, failure,
                     eventName, @event?.Id, attempt + 1, delays[attempt]);
             }
             else
             {
                 await DeadLetterAsync(args, eventName, attempt, failure!.ToString());
-                logger.LogError(failure, "Error handling {EventName} {EventId} after {Attempts} attempts; sent to {DeadLetters}",
+                HandlingFailed(logger, failure,
                     eventName, @event?.Id, attempt + 1, DeadLetterQueue);
             }
         }
@@ -268,7 +268,7 @@ public sealed partial class RabbitMQEventBus(
             // Couldn't park it (the broker didn't confirm the copy): fall back to RabbitMQ's own redelivery rather than
             // lose it at once.
             var requeue = !args.Redelivered;
-            logger.LogError(forwardError, "Couldn't forward failed {EventName}; requeue: {Requeue}", eventName, requeue);
+            ForwardFailed(logger, forwardError, eventName, requeue);
             await TrySettleAsync(channel, args, eventName, ack: false, requeue: requeue);
             return;
         }
@@ -294,7 +294,7 @@ public sealed partial class RabbitMQEventBus(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Couldn't {Settle} {EventName}; RabbitMQ will redeliver it", ack ? "ack" : "nack", eventName);
+            SettleFailed(logger, ex, ack ? "ack" : "nack", eventName);
         }
     }
 
@@ -315,6 +315,45 @@ public sealed partial class RabbitMQEventBus(
             headers[QueueHeader] = QueueName();
             headers[ErrorHeader] = error.Length > MaxErrorLength ? error[..MaxErrorLength] : error;
         }), args.Body);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "No event subscriptions registered; not consuming")]
+    private static partial void NoSubscriptions(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Couldn't cancel the consumer")]
+    private static partial void CancelFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not start consuming from RabbitMQ; retrying in {Delay}")]
+    private static partial void ConsumeStartFailed(ILogger logger, Exception exception, TimeSpan delay);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Consuming queue {Queue} for {Count} event types")]
+    private static partial void Consuming(ILogger logger, string queue, int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No subscription for {EventName}")]
+    private static partial void NoSubscription(ILogger logger, string eventName);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not deserialize {EventName} {MessageId} ({Reason}); sent to {DeadLetters}")]
+    private static partial void DeserializationFailed(ILogger logger, string eventName, string? messageId, string reason, string deadLetters);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Error handling {EventName} {EventId} (attempt {Attempt}); retrying in {Delay}")]
+    private static partial void HandlingRetry(ILogger logger, Exception? exception, string eventName, Guid? eventId, int attempt, TimeSpan delay);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Error handling {EventName} {EventId} after {Attempts} attempts; sent to {DeadLetters}")]
+    private static partial void HandlingFailed(ILogger logger, Exception? exception, string eventName, Guid? eventId, int attempts, string deadLetters);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Couldn't forward failed {EventName}; requeue: {Requeue}")]
+    private static partial void ForwardFailed(ILogger logger, Exception exception, string eventName, bool requeue);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't {Settle} {EventName}; RabbitMQ will redeliver it")]
+    private static partial void SettleFailed(ILogger logger, Exception exception, string settle, string eventName);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Published {EventName} {EventId}")]
+    private static partial void Published(ILogger logger, string eventName, Guid eventId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Dead letter for {Queue} wasn't accepted (is the queue gone?); kept")]
+    private static partial void DeadLetterRejected(ILogger logger, Exception exception, string queue);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Replayed dead letters: {Replayed}")]
+    private static partial void DeadLettersReplayed(ILogger logger, Dictionary<string, int> replayed);
 
     private static readonly CreateChannelOptions ConfirmedChannel =
         new(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
