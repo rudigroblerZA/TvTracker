@@ -1,9 +1,12 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
-  <!-- Unit tests of the shared UI's pure parts: the history import parser (on the files in samples/history-import) and
-       Tonight's planner. No browser, network or services. -->
+  <!-- Unit tests of the shared UI: its pure parts (the history import parser on the files in samples/history-import,
+       Tonight's planner, formatting), the services every page goes through (the API plumbing, feature flags, the
+       session) against stand-ins, and components rendered by bUnit. No browser, network or services. -->
 
   <ItemGroup>
+    <Compile Include="..\Shared\Http\*.cs" LinkBase="Shared" />
+    <PackageReference Include="bunit" />
     <ProjectReference Include="..\..\src\Clients\TvTracker.UI\TvTracker.UI.csproj" />
   </ItemGroup>
 

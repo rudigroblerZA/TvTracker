@@ -1,0 +1,8 @@
+@using TvTracker.UI.Services
+
+@* Says which plan it was told it is locked to, as ToolLink reads it. *@
+<p>@(Lock is null ? "Open" : $"Locked to {Lock.Plan}")</p>
+
+@code {
+    [CascadingParameter] public FeatureLock? Lock { get; set; }
+}

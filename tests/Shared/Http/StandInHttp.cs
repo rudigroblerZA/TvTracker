@@ -25,7 +25,8 @@ public sealed class StandInHttp(Func<StandInHttp.Asked, HttpResponseMessage> ans
     public HttpClient CreateClient(string name)
     {
         Names.Add(name);
-        return new HttpClient(new Handler(this));
+        // An address to put a relative path on, as a host gives its named clients; a full URL is asked as it is.
+        return new HttpClient(new Handler(this)) { BaseAddress = new Uri($"https://{(name.Length > 0 ? name : "stand-in")}.test/") };
     }
 
     public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
