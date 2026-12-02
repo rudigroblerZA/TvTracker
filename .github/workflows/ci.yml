@@ -49,13 +49,32 @@ jobs:
           dotnet build src/Tools/TvTracker.LoadGen -c Release
 
       # Every project in tests/: the unit tests, and the integration tests, which start Postgres in a container
-      # (the runner has Docker).
+      # (the runner has Docker). Each run also writes which lines it reached.
       - name: Tests
         run: |
           status=0
           for project in tests/*/*.csproj; do
             echo "::group::$project"
-            dotnet test "$(dirname "$project")" -c Release || status=1
+            dotnet test "$(dirname "$project")" -c Release \
+              --coverage --coverage-output-format cobertura \
+              --coverage-output "$PWD/coverage/$(basename "$project" .csproj).cobertura.xml" || status=1
             echo "::endgroup::"
           done
           exit $status
+
+      # The projects' coverage merged into one report: its summary on the run's page, the whole of it as an artifact.
+      # Migrations and generated code are left out. It reports and fails nothing: there is no threshold yet. An
+      # assembly no test loads is missing from it, not counted as uncovered.
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: |
+          dotnet reportgenerator -reports:"coverage/*.cobertura.xml" -targetdir:coverage/report \
+            -reporttypes:"MarkdownSummaryGithub;Cobertura;Html" -filefilters:"-*/Migrations/*;-*/obj/*"
+          cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage
+          path: coverage/report
+          retention-days: 14

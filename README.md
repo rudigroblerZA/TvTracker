@@ -905,6 +905,10 @@ GitHub Actions (`.github/workflows/ci.yml`) builds the services, the web app and
 `tests/` on each pull request and on `main`. To make a red run block merging, require the "build-and-test" check in the
 repository's branch protection (Settings, Branches).
 
+CI measures which lines the tests reach (`--coverage` on every test project, merged by `reportgenerator`): the summary
+is on the run's page and the full report is its `coverage` artifact. Nothing fails on it; there is no threshold. To see
+it locally, run the test loop from `.github/workflows/ci.yml` and then its `dotnet reportgenerator` line.
+
 Builds run the SDK's latest recommended analyzers and build-time code style checks. CI sets
 `TvTrackerEnforceWarnings=true`, making every warning an error. A rule the codebase answers by convention instead of by
 changing code is switched off in `.editorconfig`, with the reason beside it. NuGet vulnerability warnings are errors in

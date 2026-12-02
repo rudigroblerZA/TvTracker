@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- Adds the coverage option to every test run; nothing is measured unless a run asks (CI does). -->
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <Using Include="Xunit" />
   </ItemGroup>
 
