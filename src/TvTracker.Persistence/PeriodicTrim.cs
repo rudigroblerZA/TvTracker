@@ -58,9 +58,13 @@ public abstract partial class PeriodicTrim(IServiceScopeFactory scopes, TimeProv
                 break;
             }
         }
-        if (totals.Values.Any(t => t > 0) && logger.IsEnabled(LogLevel.Information))
+        if (totals.Values.Any(t => t > 0))
         {
-            Trimmed(logger, string.Join(", ", totals.Select(t => $"{t.Value} {t.Key}")));
+            // Asked on its own, so the text is only put together when it will be written.
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                Trimmed(logger, string.Join(", ", totals.Select(t => $"{t.Value} {t.Key}")));
+            }
         }
     }
 
