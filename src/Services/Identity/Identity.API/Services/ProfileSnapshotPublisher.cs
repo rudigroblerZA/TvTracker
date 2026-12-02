@@ -10,7 +10,7 @@ namespace Identity.API.Services;
 /// and then daily. Social, which started after most users registered, learns their names from it; Tracking their plans;
 /// a lost profile or plan event heals.
 /// </summary>
-public sealed class ProfileSnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<ProfileSnapshotPublisher> logger)
+public sealed partial class ProfileSnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<ProfileSnapshotPublisher> logger)
     : BackgroundService
 {
     /// <summary>
@@ -34,7 +34,7 @@ public sealed class ProfileSnapshotPublisher(IServiceScopeFactory scopes, TimePr
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Couldn't send profile snapshots; trying again in a day");
+                SnapshotsFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -76,6 +76,12 @@ public sealed class ProfileSnapshotPublisher(IServiceScopeFactory scopes, TimePr
             after = batch[^1].UserId;
         }
 
-        logger.LogInformation("Sent profile snapshots for {Profiles} users", sent);
+        SnapshotsSent(logger, sent);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't send profile snapshots; trying again in a day")]
+    private static partial void SnapshotsFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sent profile snapshots for {Profiles} users")]
+    private static partial void SnapshotsSent(ILogger logger, int profiles);
 }

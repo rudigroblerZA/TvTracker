@@ -7,7 +7,7 @@ namespace Identity.API.Services;
 /// configured one each start (the realm file's is the development value). Its username is also in <c>Admin:Users</c>,
 /// which is what makes it an admin of the app. Retried as <see cref="KeycloakRetry"/> says.
 /// </summary>
-public sealed class AdminAccountSeeder(KeycloakAdminClient keycloak, IConfiguration config, ILogger<AdminAccountSeeder> logger)
+public sealed partial class AdminAccountSeeder(KeycloakAdminClient keycloak, IConfiguration config, ILogger<AdminAccountSeeder> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -21,7 +21,10 @@ public sealed class AdminAccountSeeder(KeycloakAdminClient keycloak, IConfigurat
         {
             var created = await keycloak.EnsureUserAsync(username, password, $"{username}@example.com", "App", "Admin", stoppingToken);
             // Said every start, not only when it's new: scripts/deploy.sh waits for this line before saying sign-in works.
-            logger.LogInformation("The admin account {Username} is ready in Keycloak ({What})", username, created ? "created" : "password set");
+            AdminAccountReady(logger, username, created ? "created" : "password set");
         }, stoppingToken);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The admin account {Username} is ready in Keycloak ({What})")]
+    private static partial void AdminAccountReady(ILogger logger, string username, string what);
 }

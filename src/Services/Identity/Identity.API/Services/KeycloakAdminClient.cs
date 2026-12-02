@@ -28,7 +28,7 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
             HttpStatusCode.NotFound);
         if (status == HttpStatusCode.NotFound)
         {
-            logger.LogInformation("Keycloak user {UserId} was already deleted", userId);
+            UserAlreadyDeleted(logger, userId);
         }
     }
 
@@ -308,4 +308,7 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
     }
 
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Keycloak user {UserId} was already deleted")]
+    private static partial void UserAlreadyDeleted(ILogger logger, string userId);
 }

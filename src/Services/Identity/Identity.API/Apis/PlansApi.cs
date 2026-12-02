@@ -30,7 +30,7 @@ public record AccountsDto(int Accounts, int OnPaidPlan, IReadOnlyList<DateTime> 
 /// and admins (<c>Admin:Users</c>) can still set one; both make the same change (<see cref="PlanState.SetPaidPlanAsync"/>).
 /// Non-admins get 404 from the admin endpoints.
 /// </summary>
-public static class PlansApi
+public static partial class PlansApi
 {
     private const int MaxAccountDays = 365;
 
@@ -98,8 +98,9 @@ public static class PlansApi
         {
             await db.SaveChangesAsync(ct);
             await outbox.PublishAddedAsync(ct);
-            loggers.CreateLogger(typeof(PlansApi)).LogInformation("Plan of {UserId} set to {Plan} by {Admin}",
-                profile.UserId, profile.Plan, user.FindFirstValue("preferred_username"));
+            var logger = loggers.CreateLogger(typeof(PlansApi));
+            var admin = user.FindFirstValue("preferred_username");
+            PlanSetByAdmin(logger, profile.UserId, profile.Plan, admin);
         }
 
         return TypedResults.Ok(new PlanUserDto(profile.UserId, profile.DisplayName, profile.Email, profile.Plan, profile.PlanChangedAtUtc));
@@ -125,4 +126,7 @@ public static class PlansApi
         return new PlanDto(profile.EffectivePlan, Plans.Name(profile.EffectivePlan), limits.MaxLists, limits.ShareLists,
             profile.EffectivePlanChangedAtUtc, profile.Plan, limits.TrackServices);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Plan of {UserId} set to {Plan} by {Admin}")]
+    private static partial void PlanSetByAdmin(ILogger logger, string userId, string plan, string? admin);
 }

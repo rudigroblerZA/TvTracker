@@ -81,7 +81,7 @@ public static partial class BrandingApi
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Couldn't rename Keycloak's mail; saving again or the next start sets it");
+            MailRenameFailed(logger, ex);
         }
     }
 
@@ -120,4 +120,7 @@ public static partial class BrandingApi
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex Email();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't rename Keycloak's mail; saving again or the next start sets it")]
+    private static partial void MailRenameFailed(ILogger logger, Exception exception);
 }

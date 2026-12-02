@@ -23,12 +23,12 @@ public sealed partial class KeycloakAdminClient
         {
             if (await ClearMailAccountAsync(token, cancellationToken))
             {
-                logger.LogInformation("Took the mail account off the Keycloak realm: the app no longer has one");
+                MailAccountRemoved(logger);
             }
         }
         else if (await SetMailAccountAsync(token, mail, MailAccount.VerifiesAddresses(configuration), cancellationToken))
         {
-            logger.LogInformation("Keycloak sends mail through {Host}:{Port} as {FromName} <{From}>", mail.Host, mail.Port, mail.FromName, mail.From);
+            MailAccountSet(logger, mail.Host, mail.Port, mail.FromName, mail.From);
         }
     }
 
@@ -54,7 +54,7 @@ public sealed partial class KeycloakAdminClient
         var renamed = (JsonObject)current.DeepClone();
         renamed["fromDisplayName"] = name;
         await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, token, new JsonObject { ["smtpServer"] = renamed }, cancellationToken);
-        logger.LogInformation("Keycloak's mail now comes from {Name}", name);
+        MailRenamed(logger, name);
     }
 
     /// <summary>
@@ -179,4 +179,13 @@ public sealed partial class KeycloakAdminClient
             await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, new JsonObject { ["emailVerified"] = true }, cancellationToken);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Took the mail account off the Keycloak realm: the app no longer has one")]
+    private static partial void MailAccountRemoved(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Keycloak sends mail through {Host}:{Port} as {FromName} <{From}>")]
+    private static partial void MailAccountSet(ILogger logger, string host, int port, string fromName, string from);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Keycloak's mail now comes from {Name}")]
+    private static partial void MailRenamed(ILogger logger, string name);
 }

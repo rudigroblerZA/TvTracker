@@ -11,7 +11,7 @@ public record StoredTokens(string AccessToken, string? RefreshToken, string? IdT
 /// Keeps each signed-in user's Keycloak tokens on the server (in Redis), keyed by user id,
 /// and refreshes the access token when it is about to expire. Tokens never reach the browser.
 /// </summary>
-public sealed class ServerTokenStore(
+public sealed partial class ServerTokenStore(
     IDistributedCache cache,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
@@ -104,7 +104,7 @@ public sealed class ServerTokenStore(
 
         if (!response.IsSuccessStatusCode)
         {
-            logger.LogInformation("Token refresh failed with {Status}; the user must sign in again", response.StatusCode);
+            RefreshFailed(logger, response.StatusCode);
             return null;
         }
 
@@ -128,4 +128,7 @@ public sealed class ServerTokenStore(
         [property: JsonPropertyName("refresh_token")] string? RefreshToken,
         [property: JsonPropertyName("id_token")] string? IdToken,
         [property: JsonPropertyName("expires_in")] int ExpiresIn);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Token refresh failed with {Status}; the user must sign in again")]
+    private static partial void RefreshFailed(ILogger logger, System.Net.HttpStatusCode status);
 }

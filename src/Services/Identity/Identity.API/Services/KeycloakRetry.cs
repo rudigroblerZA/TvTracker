@@ -7,7 +7,7 @@ namespace Identity.API.Services;
 /// nobody can sign in as the admin until they're through. Shared so the seeders handle failures the same way; a seeder that threw
 /// out of <c>ExecuteAsync</c> would stop Identity.API.
 /// </summary>
-public static class KeycloakRetry
+public static partial class KeycloakRetry
 {
     private static readonly TimeSpan QuickDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
@@ -27,12 +27,18 @@ public static class KeycloakRetry
             {
                 if (attempt == MaxAttempts)
                 {
-                    logger.LogError(ex, "Gave up trying to {What} in Keycloak after {Attempts} attempts", what, attempt);
+                    GaveUp(logger, ex, what, attempt);
                     return;
                 }
-                logger.LogWarning(ex, "Couldn't {What} in Keycloak (attempt {Attempt}); trying again", what, attempt);
+                AttemptFailed(logger, ex, what, attempt);
                 await Task.Delay(attempt <= QuickAttempts ? QuickDelay : RetryDelay, stoppingToken);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Gave up trying to {What} in Keycloak after {Attempts} attempts")]
+    private static partial void GaveUp(ILogger logger, Exception exception, string what, int attempts);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't {What} in Keycloak (attempt {Attempt}); trying again")]
+    private static partial void AttemptFailed(ILogger logger, Exception exception, string what, int attempt);
 }

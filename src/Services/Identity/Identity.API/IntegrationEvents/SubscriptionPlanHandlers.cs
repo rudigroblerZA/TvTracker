@@ -20,7 +20,7 @@ namespace Identity.API.IntegrationEvents;
 /// A member without a profile has nothing to move: a checkout makes the profile first, so this is an account deleted
 /// since.
 /// </summary>
-public sealed class SubscriptionPlanHandlers(IdentityContext db, IIntegrationEventOutbox outbox, ILogger<SubscriptionPlanHandlers> logger)
+public sealed partial class SubscriptionPlanHandlers(IdentityContext db, IIntegrationEventOutbox outbox, ILogger<SubscriptionPlanHandlers> logger)
     : IIntegrationEventHandler<SubscriptionStartedIntegrationEvent>, IIntegrationEventHandler<SubscriptionEndedIntegrationEvent>
 {
     public Task HandleAsync(SubscriptionStartedIntegrationEvent e, CancellationToken ct) =>
@@ -30,7 +30,7 @@ public sealed class SubscriptionPlanHandlers(IdentityContext db, IIntegrationEve
             if (e.SubscriptionId is { } id && id == profile.EndedSubscriptionId && at < profile.EndedSubscriptionAtUtc)
             {
                 // Its own ending got here first: this subscription is already over.
-                logger.LogInformation("The start of subscription {Subscription} for {UserId} was left: it has ended since", id, e.UserId);
+                StartLeft(logger, id, e.UserId);
             }
             else if (Older(profile, e.StartedAtUtc))
             {
@@ -39,7 +39,7 @@ public sealed class SubscriptionPlanHandlers(IdentityContext db, IIntegrationEve
             else if (await PlanState.SetPaidPlanAsync(db, outbox, profile, e.Plan, e.StartedAtUtc, ct))
             {
                 profile.PlanSubscriptionId = e.SubscriptionId;
-                logger.LogInformation("Plan of {UserId} set to {Plan} by their subscription", e.UserId, profile.Plan);
+                PlanSetBySubscription(logger, e.UserId, profile.Plan);
             }
             else
             {
@@ -64,7 +64,7 @@ public sealed class SubscriptionPlanHandlers(IdentityContext db, IIntegrationEve
                 && (e.SubscriptionId is null || profile.PlanSubscriptionId is null || profile.PlanSubscriptionId == e.SubscriptionId);
             if (paysForTheirPlan && !Older(profile, e.EndedAtUtc) && await PlanState.SetPaidPlanAsync(db, outbox, profile, Plans.Free, e.EndedAtUtc, ct))
             {
-                logger.LogInformation("Plan of {UserId} set to {Plan}: their subscription ended", e.UserId, profile.Plan);
+                PlanSetSubscriptionEnded(logger, e.UserId, profile.Plan);
             }
         }, ct);
 
@@ -78,7 +78,7 @@ public sealed class SubscriptionPlanHandlers(IdentityContext db, IIntegrationEve
         {
             return false;
         }
-        logger.LogInformation("A subscription event of {At:u} for {UserId} was left: their plan changed after it, at {Changed:u}", at, profile.UserId, changed);
+        OlderEventLeft(logger, at, profile.UserId, changed);
         return true;
     }
 
@@ -94,4 +94,16 @@ public sealed class SubscriptionPlanHandlers(IdentityContext db, IIntegrationEve
         }, ct);
         await outbox.PublishAddedAsync(ct);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The start of subscription {Subscription} for {UserId} was left: it has ended since")]
+    private static partial void StartLeft(ILogger logger, Guid subscription, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Plan of {UserId} set to {Plan} by their subscription")]
+    private static partial void PlanSetBySubscription(ILogger logger, string userId, string plan);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Plan of {UserId} set to {Plan}: their subscription ended")]
+    private static partial void PlanSetSubscriptionEnded(ILogger logger, string userId, string plan);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A subscription event of {At:u} for {UserId} was left: their plan changed after it, at {Changed:u}")]
+    private static partial void OlderEventLeft(ILogger logger, DateTimeOffset at, string userId, DateTime changed);
 }
