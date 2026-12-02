@@ -23,13 +23,12 @@ public sealed class WikimediaBusyException(TimeSpan? retryAfter) : Exception("Wi
 /// timeout. A 429 is thrown as <see cref="WikimediaBusyException"/> for the caller to wait out.
 /// </para>
 /// </summary>
-public static partial class WikiquoteClient
+public sealed partial class WikiquoteClient(IHttpClientFactory clients)
 {
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
-    {
-        Timeout = TimeSpan.FromSeconds(30),
-        DefaultRequestHeaders = { { "User-Agent", "TvTracker-quotes/1.0 (+https://github.com/rudigroblerZA/TvTracker)" } }
-    };
+    /// <summary>
+    /// The named client, registered in Program.cs with its timeout and the contact Wikimedia asks for.
+    /// </summary>
+    public const string HttpClientName = "wikiquote";
 
     private const string Sparql = """
         SELECT ?tvmaze ?page WHERE {
@@ -42,7 +41,7 @@ public static partial class WikiquoteClient
     /// <summary>
     /// Each TVmaze id's Wikiquote page title ("Friends (TV series)"); ids without one are left out.
     /// </summary>
-    public static async Task<Dictionary<string, string>> FindPagesAsync(IEnumerable<string> tvmazeIds, CancellationToken ct)
+    public async Task<Dictionary<string, string>> FindPagesAsync(IEnumerable<string> tvmazeIds, CancellationToken ct)
     {
         var values = string.Join(' ', tvmazeIds.Select(id => $"\"{id}\""));
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://query.wikidata.org/sparql")
@@ -70,7 +69,7 @@ public static partial class WikiquoteClient
     /// <summary>
     /// A page's wikitext, following one redirect; null when the page doesn't exist.
     /// </summary>
-    public static async Task<string?> GetWikitextAsync(string page, CancellationToken ct)
+    public async Task<string?> GetWikitextAsync(string page, CancellationToken ct)
     {
         for (var hop = 0; hop < 2; hop++)
         {
@@ -91,9 +90,9 @@ public static partial class WikiquoteClient
         return null;
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        var response = await Http.SendAsync(request, ct);
+        var response = await clients.CreateClient(HttpClientName).SendAsync(request, ct);
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             var after = response.Headers.RetryAfter?.Delta;

@@ -86,12 +86,12 @@ public static class RecommendationsApi
     }
 
     private static async Task<NoContent> DismissAsync(
-        Guid showId, ClaimsPrincipal user, RecommendationsContext db, RecommendationStore store, CancellationToken ct)
+        Guid showId, ClaimsPrincipal user, RecommendationsContext db, RecommendationStore store, TimeProvider time, CancellationToken ct)
     {
         var userId = user.GetUserId();
         if (await db.Dismissals.FindAsync([userId, showId], ct) is null)
         {
-            db.Dismissals.Add(new Dismissal { UserId = userId, ShowId = showId, DismissedAtUtc = DateTime.UtcNow });
+            db.Dismissals.Add(new Dismissal { UserId = userId, ShowId = showId, DismissedAtUtc = time.GetUtcNow().UtcDateTime });
         }
 
         // Remove it from the current list straight away; the full rebuild happens in the background.

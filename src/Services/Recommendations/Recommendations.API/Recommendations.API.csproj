@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Recommendations.UnitTests" />
+    <InternalsVisibleTo Include="Recommendations.IntegrationTests" />
     <InternalsVisibleTo Include="Privacy.IntegrationTests" />
   </ItemGroup>
 

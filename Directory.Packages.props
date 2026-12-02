@@ -71,9 +71,12 @@
   </ItemGroup>
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="$(ExtensionsVersion)" />
     <!-- A real Postgres in a container, for the *.IntegrationTests projects. -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <!-- A real RabbitMQ in a container, for EventBus.IntegrationTests. -->
+    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <!-- Testcontainers brings in 8.0.0, which has a known vulnerability; the test projects ask for the current one. -->
     <PackageVersion Include="System.Formats.Cbor" Version="11.0.0" />
   </ItemGroup>

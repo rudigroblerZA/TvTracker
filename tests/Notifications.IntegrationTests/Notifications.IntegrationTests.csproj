@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests of who an alert is queued for and on which channels, and of how queued deliveries are sent, retried and
+       given up on, against a real Postgres in a container (tests/Shared). The delivery worker takes whatever is due,
+       so each test has a database of its own. Needs Docker. -->
+
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <ProjectReference Include="..\..\src\Services\Notifications\Notifications.API\Notifications.API.csproj" />
+  </ItemGroup>
+
+</Project>

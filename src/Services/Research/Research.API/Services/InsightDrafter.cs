@@ -19,14 +19,19 @@ namespace Research.API.Services;
 /// <item><b>Reasoning models:</b> Qwen3 is asked not to think (<c>/no_think</c>), and any &lt;think&gt; block is cut.</item>
 /// </list>
 /// </summary>
-public sealed partial class InsightDrafter(IConfiguration config, ILogger<InsightDrafter> logger)
+public sealed partial class InsightDrafter(IConfiguration config, IHttpClientFactory clients, ILogger<InsightDrafter> logger)
 {
     /// <summary>
     /// Characters of each source the model reads; small models lose the thread in long prompts.
     /// </summary>
     private const int PerSource = 1500;
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
+    /// <summary>
+    /// The named client for Model Runner (<see cref="ExternalSources.AddExternalSources"/>): ten minutes, one try.
+    /// </summary>
+    public const string HttpClientName = "model-runner";
+
+    private HttpClient Http => clients.CreateClient(HttpClientName);
 
     public string Model => config["Research:ChatModel"] is { Length: > 0 } model ? model : "ai/qwen3:0.6B-Q4_K_M";
 

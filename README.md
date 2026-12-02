@@ -883,6 +883,7 @@ dotnet test tests/Privacy.IntegrationTests    # every service forgets a deleted 
 dotnet test tests/Identity.IntegrationTests   # a member's plan as subscription events move it
 dotnet test tests/Catalog.IntegrationTests    # show sync: a scripted provider in; catalog rows and published events out
 dotnet test tests/Ratings.IntegrationTests    # favourite-character votes: the upsert, the counts, and a vote going with its watch
+dotnet test tests/EventBus.IntegrationTests   # the event bus against a real RabbitMQ: who hears an event, the retries, the dead letters and their replay
 ```
 
 - **The subscription ledger** (`SubscriptionLedger.ApplyAsync`): a first payment, the same event again, a checkout
@@ -905,15 +906,19 @@ GitHub Actions (`.github/workflows/ci.yml`) builds the services, the web app and
 `tests/` on each pull request and on `main`. To make a red run block merging, require the "build-and-test" check in the
 repository's branch protection (Settings, Branches).
 
+CI measures which lines the tests reach (`--coverage` on every test project, merged by `reportgenerator`): the summary
+is on the run's page and the full report is its `coverage` artifact. Nothing fails on it; there is no threshold. To see
+it locally, run the test loop from `.github/workflows/ci.yml` and then its `dotnet reportgenerator` line.
+
 Builds run the SDK's latest recommended analyzers and build-time code style checks. CI sets
 `TvTrackerEnforceWarnings=true`, making every warning an error. A rule the codebase answers by convention instead of by
 changing code is switched off in `.editorconfig`, with the reason beside it. NuGet vulnerability warnings are errors in
 every build.
 
-`BannedSymbols.txt` rejects direct `DateTime.UtcNow` and `HttpClient` construction in production projects.
-Tests and the MAUI and shared UI projects are excluded for now; existing production uses are excepted by file in
-`.editorconfig`, which also permits new banned uses in those files until they are migrated. The shared UI has existing
-uses in Razor-generated code. Remove exceptions as those uses are addressed.
+`BannedSymbols.txt` rejects direct `DateTime.UtcNow` and `HttpClient` construction: a service takes its clock from an
+injected `TimeProvider` and its clients from `IHttpClientFactory`. No file is excepted. Three kinds of project are left
+out whole: the tests (fixtures make clients and read the wall clock), the command-line tools under `src/Tools` (no host
+to inject from) and the MAUI app (its own package versions).
 
 ### Backing up development data
 

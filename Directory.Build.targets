@@ -1,6 +1,6 @@
 <Project>
-  <!-- MAUI uses its own package versions; the UI has existing Razor uses to migrate. -->
-  <ItemGroup Condition="'$(TvTrackerSkipBannedApis)' != 'true' and '$(MSBuildProjectName)' != 'MobileApp' and '$(MSBuildProjectName)' != 'TvTracker.UI'">
+  <!-- MAUI uses its own package versions. -->
+  <ItemGroup Condition="'$(TvTrackerSkipBannedApis)' != 'true' and '$(MSBuildProjectName)' != 'MobileApp'">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
   </ItemGroup>

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Tracking.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
@@ -41,6 +43,22 @@ public sealed class HandledOnceTests(TrackingDatabase database) : IClassFixture<
         await using var read = database.Context();
         Assert.Equal(1, applied);
         Assert.Equal([$"{userId}-1"], await PlansAsync(read));
+    }
+
+    [Fact]
+    public async Task The_mark_carries_the_time_on_the_services_clock()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2031, 5, 6, 7, 8, 9, TimeSpan.Zero));
+        await using var services = new ServiceCollection().AddSingleton<TimeProvider>(time).BuildServiceProvider();
+        var e = new UserDeletedIntegrationEvent(userId);
+        await using (var db = database.Context(services))
+        {
+            await db.HandleOnceAsync(e, Handler, () => Task.CompletedTask, Ct);
+        }
+
+        await using var read = database.Context();
+        var mark = await read.ProcessedIntegrationEvents.SingleAsync(p => p.EventId == e.Id, Ct);
+        Assert.Equal(time.GetUtcNow().UtcDateTime, mark.ProcessedAtUtc);
     }
 
     [Fact]

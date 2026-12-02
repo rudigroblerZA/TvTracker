@@ -3,6 +3,7 @@
 @inject AnalyticsClient Analytics
 @inject UserSession Session
 @inject IPlatformServices Platform
+@inject TimeProvider Time
 
 <PageTitle>Your TV life · @Brand.AppName</PageTitle>
 
@@ -18,7 +19,7 @@
         <form class="inline-form" @onsubmit="LoadAsync" @onsubmit:preventDefault>
             <label>
                 <span class="muted small">Born in </span>
-                <input type="number" min="1920" max="@DateTime.UtcNow.Year" value="@born" @oninput="e => born = int.TryParse(e.Value?.ToString(), out var y) ? y : null" aria-label="Year you were born" style="width: 6em" />
+                <input type="number" min="1920" max="@Time.GetUtcNow().Year" value="@born" @oninput="e => born = int.TryParse(e.Value?.ToString(), out var y) ? y : null" aria-label="Year you were born" style="width: 6em" />
             </label>
             <button class="btn" type="submit" disabled="@(born is null || loading)">@(loading ? "Loading…" : "Show my TV life")</button>
         </form>

@@ -71,7 +71,7 @@ public static class RatingsApi
     }
 
     private static async Task<Results<NoContent, ValidationProblem>> RateShowAsync(
-        Guid showId, RateRequest request, ClaimsPrincipal user, RatingsContext db, IIntegrationEventOutbox outbox, HybridCache cache, CancellationToken ct)
+        Guid showId, RateRequest request, ClaimsPrincipal user, RatingsContext db, IIntegrationEventOutbox outbox, HybridCache cache, TimeProvider time, CancellationToken ct)
     {
         if (!IsValidStars(request.Stars))
         {
@@ -86,7 +86,7 @@ public static class RatingsApi
             db.ShowRatings.Add(rating);
         }
         rating.Stars = request.Stars;
-        rating.RatedAtUtc = DateTime.UtcNow;
+        rating.RatedAtUtc = time.GetUtcNow().UtcDateTime;
 
         outbox.Add(new ShowRatedIntegrationEvent(userId, showId, request.Stars));
         await db.SaveChangesAsync(ct);
@@ -121,7 +121,7 @@ public static class RatingsApi
     }
 
     private static async Task<Results<NoContent, ValidationProblem>> RateEpisodeAsync(
-        Guid episodeId, RateEpisodeRequest request, ClaimsPrincipal user, RatingsContext db, IIntegrationEventOutbox outbox, HybridCache cache, CancellationToken ct)
+        Guid episodeId, RateEpisodeRequest request, ClaimsPrincipal user, RatingsContext db, IIntegrationEventOutbox outbox, HybridCache cache, TimeProvider time, CancellationToken ct)
     {
         if (!IsValidStars(request.Stars))
         {
@@ -136,7 +136,7 @@ public static class RatingsApi
             db.EpisodeRatings.Add(rating);
         }
         rating.Stars = request.Stars;
-        rating.RatedAtUtc = DateTime.UtcNow;
+        rating.RatedAtUtc = time.GetUtcNow().UtcDateTime;
 
         outbox.Add(new EpisodeRatedIntegrationEvent(userId, request.ShowId, episodeId, request.Stars));
         await db.SaveChangesAsync(ct);

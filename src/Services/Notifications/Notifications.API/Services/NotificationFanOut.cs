@@ -40,7 +40,7 @@ public sealed partial class NotificationFanOut(NotificationsContext db, CachedFl
         }
         if (heldBack == 0)
         {
-            db.MarkProcessed(identity, handler);
+            db.MarkProcessed(identity, handler, time);
             await db.SaveChangesAsync(ct);
         }
     }

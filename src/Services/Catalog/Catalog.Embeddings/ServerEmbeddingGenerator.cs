@@ -20,14 +20,12 @@ internal interface IWarmUp
 /// While the server is down (or doesn't have the model), calls throw <see cref="EmbeddingsUnavailableException"/>
 /// straight away for a short while, so search doesn't wait on it for every term.
 /// </summary>
-public sealed partial class ServerEmbeddingGenerator(EmbeddingModel spec, TimeProvider time, ILogger<ServerEmbeddingGenerator> logger)
+public sealed partial class ServerEmbeddingGenerator(EmbeddingModel spec, IHttpClientFactory clients, TimeProvider time, ILogger<ServerEmbeddingGenerator> logger)
     : IEmbeddingGenerator<string, Embedding<float>>, IWarmUp
 {
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan EmbedWithin = TimeSpan.FromSeconds(60);
 
-    // Its own client, without the standard resilience handler: retrying a server that's down would make every search
-    // wait, and the callers already retry (the indexer next round, search without vectors).
-    private readonly HttpClient _http = new() { BaseAddress = new Uri(spec.Endpoint), Timeout = TimeSpan.FromSeconds(60) };
     private DateTimeOffset _retryAt = DateTimeOffset.MinValue;
     private bool _warned;
 
@@ -62,7 +60,8 @@ public sealed partial class ServerEmbeddingGenerator(EmbeddingModel spec, TimePr
     private async Task PullAsync(CancellationToken ct)
     {
         // Model Runner's own API sits at the root, next to the OpenAI-compatible /engines/v1/.
-        using var api = new HttpClient { BaseAddress = new Uri(new Uri(spec.Endpoint), "/"), Timeout = Timeout.InfiniteTimeSpan };
+        using var api = clients.CreateClient(EmbeddingServiceCollectionExtensions.HttpClientName);
+        api.BaseAddress = new Uri(new Uri(spec.Endpoint), "/");
         var failures = 0;
         while (!ct.IsCancellationRequested)
         {
@@ -122,7 +121,9 @@ public sealed partial class ServerEmbeddingGenerator(EmbeddingModel spec, TimePr
 
         try
         {
-            using var response = await _http.PostAsJsonAsync("embeddings", new EmbeddingRequest(spec.ServedModel, texts), cancellationToken);
+            using var http = clients.CreateClient(EmbeddingServiceCollectionExtensions.HttpClientName);
+            (http.BaseAddress, http.Timeout) = (new Uri(spec.Endpoint), EmbedWithin);
+            using var response = await http.PostAsJsonAsync("embeddings", new EmbeddingRequest(spec.ServedModel, texts), cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 var detail = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -180,7 +181,10 @@ public sealed partial class ServerEmbeddingGenerator(EmbeddingModel spec, TimePr
     public object? GetService(Type serviceType, object? serviceKey = null) =>
         serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
 
-    public void Dispose() => _http.Dispose();
+    // Nothing of its own to release: its clients come from the factory, one per call.
+    public void Dispose()
+    {
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Embedding model {Model} is served by {Endpoint}")]
     private static partial void ModelServed(ILogger logger, string model, string endpoint);

@@ -8,6 +8,7 @@ obj/
 *.swp
 .DS_Store
 TestResults/
+coverage/
 
 # Feature flag overrides written by the flags page (Identity.API); flagd.json is the checked-in baseline.
 src/TvTracker.AppHost/Flags/overrides.json

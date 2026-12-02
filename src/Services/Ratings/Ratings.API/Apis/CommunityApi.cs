@@ -57,10 +57,10 @@ public static class CommunityApi
         var api = app.MapGroup("/api/v1").RequireAuthorization();
 
         // Flagging is part of keeping things civil, so it isn't behind a feature flag.
-        api.MapPost("/comments/{id:guid}/flag", (Guid id, FlagRequest request, ClaimsPrincipal user, RatingsContext db, CancellationToken ct) =>
-            FlagAsync(CommentKind, id, request, user, db, ct));
-        api.MapPost("/community-insights/{id:guid}/flag", (Guid id, FlagRequest request, ClaimsPrincipal user, RatingsContext db, CancellationToken ct) =>
-            FlagAsync(InsightKind, id, request, user, db, ct));
+        api.MapPost("/comments/{id:guid}/flag", (Guid id, FlagRequest request, ClaimsPrincipal user, RatingsContext db, TimeProvider time, CancellationToken ct) =>
+            FlagAsync(CommentKind, id, request, user, db, time, ct));
+        api.MapPost("/community-insights/{id:guid}/flag", (Guid id, FlagRequest request, ClaimsPrincipal user, RatingsContext db, TimeProvider time, CancellationToken ct) =>
+            FlagAsync(InsightKind, id, request, user, db, time, ct));
 
         var insights = api.MapGroup("").RequireFeature(FeatureFlags.CommunityInsights);
         insights.MapGet("/shows/{showId:guid}/community-insights", GetInsightsAsync);
@@ -86,7 +86,7 @@ public static class CommunityApi
         TypedResults.Problem($"That's a lot of {what} in an hour. Please wait a little.", statusCode: StatusCodes.Status429TooManyRequests);
 
     private static async Task<Results<Ok<FlagResultDto>, NotFound, ValidationProblem, ProblemHttpResult>> FlagAsync(
-        string kind, Guid id, FlagRequest request, ClaimsPrincipal user, RatingsContext db, CancellationToken ct)
+        string kind, Guid id, FlagRequest request, ClaimsPrincipal user, RatingsContext db, TimeProvider time, CancellationToken ct)
     {
         if (!Moderation.FlagReasons.Contains(request.Reason ?? ""))
         {
@@ -104,7 +104,7 @@ public static class CommunityApi
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["You can't flag your own post."] });
         }
-        var now = DateTime.UtcNow;
+        var now = time.GetUtcNow().UtcDateTime;
         if (!await db.Flags.AnyAsync(f => f.TargetKind == kind && f.TargetId == id && f.UserId == userId, ct))
         {
             if (await Moderation.TooManyFlagsAsync(db, userId, now, ct))
@@ -165,7 +165,7 @@ public static class CommunityApi
     }
 
     private static async Task<Results<Created<CommunityInsightDto>, ValidationProblem, ProblemHttpResult>> PostInsightAsync(
-        Guid showId, PostInsightRequest request, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CancellationToken ct)
+        Guid showId, PostInsightRequest request, ClaimsPrincipal user, RatingsContext db, Moderation moderation, TimeProvider time, CancellationToken ct)
     {
         var text = request.Text?.Trim() ?? "";
         if (text.Length is < InsightMinLength or > InsightMaxLength)
@@ -180,7 +180,7 @@ public static class CommunityApi
             return refused;
         }
         var userId = user.GetUserId();
-        var now = DateTime.UtcNow;
+        var now = time.GetUtcNow().UtcDateTime;
         if (await Moderation.TooManyPostsAsync(db, userId, now, ct))
         {
             return TooMany("posts");
@@ -215,7 +215,7 @@ public static class CommunityApi
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, NotFound, ValidationProblem>> VoteAsync(Guid id, ClaimsPrincipal user, RatingsContext db, CancellationToken ct)
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> VoteAsync(Guid id, ClaimsPrincipal user, RatingsContext db, TimeProvider time, CancellationToken ct)
     {
         var userId = user.GetUserId();
         if (await db.Insights.FindAsync([id], ct) is not { HiddenReason: null } insight)
@@ -228,7 +228,7 @@ public static class CommunityApi
         }
         if (!await db.InsightVotes.AnyAsync(v => v.InsightId == id && v.UserId == userId, ct))
         {
-            db.InsightVotes.Add(new InsightVote { InsightId = id, UserId = userId, CreatedAtUtc = DateTime.UtcNow });
+            db.InsightVotes.Add(new InsightVote { InsightId = id, UserId = userId, CreatedAtUtc = time.GetUtcNow().UtcDateTime });
             await db.SaveChangesAsync(ct);
         }
         return TypedResults.NoContent();
@@ -246,7 +246,7 @@ public static class CommunityApi
     /// pending, replaces it rather than queueing twice.
     /// </summary>
     private static async Task<Results<Ok<CorrectionDto>, ValidationProblem, ProblemHttpResult>> SuggestAsync(
-        SuggestCorrectionRequest request, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CancellationToken ct)
+        SuggestCorrectionRequest request, ClaimsPrincipal user, RatingsContext db, Moderation moderation, TimeProvider time, CancellationToken ct)
     {
         var value = request.SuggestedValue?.Trim() ?? "";
         if (ValidateCorrection(request.Field, request.EpisodeId, value) is { } error)
@@ -264,7 +264,7 @@ public static class CommunityApi
         }
 
         var userId = user.GetUserId();
-        var now = DateTime.UtcNow;
+        var now = time.GetUtcNow().UtcDateTime;
         var correction = await db.Corrections.FirstOrDefaultAsync(c => c.UserId == userId && c.Status == "pending"
             && c.ShowId == request.ShowId && c.EpisodeId == request.EpisodeId && c.Field == request.Field, ct);
         if (correction is null)

@@ -37,10 +37,10 @@ public static class ModerationApi
     {
         var api = app.MapGroup("/api/v1/moderation").RequireAuthorization();
         api.MapGet("", GetQueueAsync);
-        api.MapPost("/posts/{kind}/{id:guid}/restore", (string kind, Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CancellationToken ct) =>
-            SettleAsync(kind, id, restore: true, user, db, moderation, ct));
-        api.MapPost("/posts/{kind}/{id:guid}/remove", (string kind, Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CancellationToken ct) =>
-            SettleAsync(kind, id, restore: false, user, db, moderation, ct));
+        api.MapPost("/posts/{kind}/{id:guid}/restore", (string kind, Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, TimeProvider time, CancellationToken ct) =>
+            SettleAsync(kind, id, restore: true, user, db, moderation, time, ct));
+        api.MapPost("/posts/{kind}/{id:guid}/remove", (string kind, Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, TimeProvider time, CancellationToken ct) =>
+            SettleAsync(kind, id, restore: false, user, db, moderation, time, ct));
         api.MapPost("/corrections/{id:guid}/accept", AcceptAsync);
         api.MapPost("/corrections/{id:guid}/reject", RejectAsync);
         api.MapPost("/corrections/{id:guid}/revert", RevertAsync);
@@ -87,7 +87,7 @@ public static class ModerationApi
     }
 
     private static async Task<Results<NoContent, NotFound>> SettleAsync(
-        string kind, Guid id, bool restore, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CancellationToken ct)
+        string kind, Guid id, bool restore, ClaimsPrincipal user, RatingsContext db, Moderation moderation, TimeProvider time, CancellationToken ct)
     {
         if (!moderation.IsModerator(user) || kind is not (CommunityApi.CommentKind or CommunityApi.InsightKind))
         {
@@ -103,14 +103,14 @@ public static class ModerationApi
         await db.Flags.Where(f => f.TargetKind == kind && f.TargetId == id && !f.Resolved)
             .ExecuteUpdateAsync(f => f.SetProperty(x => x.Resolved, true), ct);
         var text = post is Comment c ? Gifs.WithGif(c.Text, c.GifId) : ((CommunityInsight)post).Text;
-        Log(db, user, restore ? "restore" : "remove", kind, id, text);
+        Log(db, user, restore ? "restore" : "remove", kind, id, text, time);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<Results<Ok<CorrectionDto>, NotFound, ValidationProblem, ProblemHttpResult>> AcceptAsync(
         Guid id, AcceptCorrectionRequest? request, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CatalogSyncClient sync,
-        CancellationToken ct)
+        TimeProvider time, CancellationToken ct)
     {
         if (!moderation.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "pending" } correction)
         {
@@ -139,20 +139,20 @@ public static class ModerationApi
         }
 
         correction.SuggestedValue = value;
-        Review(correction, user, "accepted");
-        Log(db, user, "accept", CommunityApi.CorrectionKind, id, $"{correction.Context}: {correction.Field} → {value}");
+        Review(correction, user, "accepted", time);
+        Log(db, user, "accept", CommunityApi.CorrectionKind, id, $"{correction.Context}: {correction.Field} → {value}", time);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(CommunityApi.ToDto(correction));
     }
 
-    private static async Task<Results<Ok<CorrectionDto>, NotFound>> RejectAsync(Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CancellationToken ct)
+    private static async Task<Results<Ok<CorrectionDto>, NotFound>> RejectAsync(Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, TimeProvider time, CancellationToken ct)
     {
         if (!moderation.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "pending" } correction)
         {
             return TypedResults.NotFound();
         }
-        Review(correction, user, "rejected");
-        Log(db, user, "reject", CommunityApi.CorrectionKind, id, $"{correction.Context}: {correction.Field}");
+        Review(correction, user, "rejected", time);
+        Log(db, user, "reject", CommunityApi.CorrectionKind, id, $"{correction.Context}: {correction.Field}", time);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(CommunityApi.ToDto(correction));
     }
@@ -161,7 +161,7 @@ public static class ModerationApi
     /// Undoes an accepted correction: the provider's value comes back on the show's next refresh.
     /// </summary>
     private static async Task<Results<Ok<CorrectionDto>, NotFound, ProblemHttpResult>> RevertAsync(
-        Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CatalogSyncClient sync, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, RatingsContext db, Moderation moderation, CatalogSyncClient sync, TimeProvider time, CancellationToken ct)
     {
         if (!moderation.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "accepted" } correction)
         {
@@ -171,20 +171,20 @@ public static class ModerationApi
         {
             return TypedResults.Problem("The catalog can't be reached right now; try again in a moment.", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
-        Review(correction, user, "reverted");
-        Log(db, user, "revert", CommunityApi.CorrectionKind, id, $"{correction.Context}: {correction.Field}");
+        Review(correction, user, "reverted", time);
+        Log(db, user, "revert", CommunityApi.CorrectionKind, id, $"{correction.Context}: {correction.Field}", time);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(CommunityApi.ToDto(correction));
     }
 
-    private static void Review(Correction correction, ClaimsPrincipal user, string status)
+    private static void Review(Correction correction, ClaimsPrincipal user, string status, TimeProvider time)
     {
         correction.Status = status;
         correction.ReviewedBy = user.GetDisplayName() ?? user.FindFirstValue("preferred_username");
-        correction.ReviewedAtUtc = DateTime.UtcNow;
+        correction.ReviewedAtUtc = time.GetUtcNow().UtcDateTime;
     }
 
-    private static void Log(RatingsContext db, ClaimsPrincipal user, string action, string kind, Guid id, string? summary) =>
+    private static void Log(RatingsContext db, ClaimsPrincipal user, string action, string kind, Guid id, string? summary, TimeProvider time) =>
         db.ModerationActions.Add(new ModerationAction
         {
             Id = Guid.CreateVersion7(),
@@ -194,6 +194,6 @@ public static class ModerationApi
             TargetKind = kind,
             TargetId = id,
             Summary = summary is null ? null : summary[..Math.Min(300, summary.Length)],
-            AtUtc = DateTime.UtcNow
+            AtUtc = time.GetUtcNow().UtcDateTime
         });
 }

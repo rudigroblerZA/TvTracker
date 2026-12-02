@@ -21,19 +21,17 @@ namespace Research.API.Services;
 /// the proxy, which is allowed as configured infrastructure, and the proxy does its own lookups.
 /// </para>
 /// </summary>
-public sealed partial class WebPageSource(ILogger<WebPageSource> logger)
+public sealed partial class WebPageSource(IHttpClientFactory clients, ILogger<WebPageSource> logger)
 {
     private const int MaxBytes = 2 * 1024 * 1024;
 
-    // Above Http: static fields are set in the order written, and making the handler reads this.
     private static readonly string[] ProxiedSchemes = ["http", "https"];
 
-    // Its own client: no automatic redirects (each is checked), and none of the standard resilience retries.
-    private static readonly HttpClient Http = new(CreateHandler(HttpClient.DefaultProxy))
-    {
-        Timeout = TimeSpan.FromSeconds(15),
-        DefaultRequestHeaders = { { "User-Agent", "TvTracker-research/1.0 (+https://github.com/rudigroblerZA/TvTracker)" } }
-    };
+    /// <summary>
+    /// Its own named client (<see cref="ExternalSources.AddExternalSources"/>), on <see cref="CreateHandler"/>: no
+    /// automatic redirects (each is checked), and none of the standard resilience retries.
+    /// </summary>
+    public const string HttpClientName = "web-page";
 
     /// <summary>
     /// The page as a source, or the reason it can't be added.
@@ -55,7 +53,7 @@ public sealed partial class WebPageSource(ILogger<WebPageSource> logger)
             HttpResponseMessage response;
             try
             {
-                response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+                response = await clients.CreateClient(HttpClientName).GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
             }
             catch (HttpRequestException ex) when (ex.InnerException is NotPublicException)
             {

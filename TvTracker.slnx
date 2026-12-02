@@ -69,12 +69,15 @@
     <Project Path="tests/Analytics.UnitTests/Analytics.UnitTests.csproj" />
     <Project Path="tests/Catalog.IntegrationTests/Catalog.IntegrationTests.csproj" />
     <Project Path="tests/Catalog.UnitTests/Catalog.UnitTests.csproj" />
+    <Project Path="tests/EventBus.IntegrationTests/EventBus.IntegrationTests.csproj" />
     <Project Path="tests/Financials.IntegrationTests/Financials.IntegrationTests.csproj" />
     <Project Path="tests/Financials.UnitTests/Financials.UnitTests.csproj" />
     <Project Path="tests/Identity.IntegrationTests/Identity.IntegrationTests.csproj" />
     <Project Path="tests/Identity.UnitTests/Identity.UnitTests.csproj" />
+    <Project Path="tests/Notifications.IntegrationTests/Notifications.IntegrationTests.csproj" />
     <Project Path="tests/Notifications.UnitTests/Notifications.UnitTests.csproj" />
     <Project Path="tests/Privacy.IntegrationTests/Privacy.IntegrationTests.csproj" />
+    <Project Path="tests/Recommendations.IntegrationTests/Recommendations.IntegrationTests.csproj" />
     <Project Path="tests/Ratings.IntegrationTests/Ratings.IntegrationTests.csproj" />
     <Project Path="tests/Ratings.UnitTests/Ratings.UnitTests.csproj" />
     <Project Path="tests/Recommendations.UnitTests/Recommendations.UnitTests.csproj" />

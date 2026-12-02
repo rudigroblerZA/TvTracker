@@ -446,7 +446,7 @@ public sealed class SubscriptionLedgerTests(FinancialsDatabase database) : IClas
     private async Task<LedgerResult> ApplyAsync(PaymentEvent e, params IInterceptor[] interceptors)
     {
         await using var db = database.Context(interceptors);
-        var outbox = new IntegrationEventOutbox<FinancialsContext>(db, bus, NullLogger<IntegrationEventOutbox<FinancialsContext>>.Instance);
+        var outbox = new IntegrationEventOutbox<FinancialsContext>(db, bus, time, NullLogger<IntegrationEventOutbox<FinancialsContext>>.Instance);
         return await new SubscriptionLedger(db, outbox, time, NullLogger<SubscriptionLedger>.Instance).ApplyAsync(Provider, e, Ct);
     }
 

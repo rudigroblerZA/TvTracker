@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests of the recommendation engine's lists and the stored lists built from them, against a real Postgres in a
+       container (tests/Shared): which shows are candidates at all is decided in queries over array columns, and a
+       member's picks read every show the service knows, so each test has a database of its own. Needs Docker. -->
+
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <ProjectReference Include="..\..\src\Services\Recommendations\Recommendations.API\Recommendations.API.csproj" />
+  </ItemGroup>
+
+</Project>

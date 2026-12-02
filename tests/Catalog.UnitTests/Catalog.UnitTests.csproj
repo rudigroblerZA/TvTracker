@@ -8,6 +8,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\Http\*.cs" LinkBase="Shared" />
     <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Data\Catalog.Data.csproj" />
     <ProjectReference Include="..\..\src\Services\Catalog\Catalog.API\Catalog.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Catalog\Catalog.SyncWorker\Catalog.SyncWorker.csproj" />

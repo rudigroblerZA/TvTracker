@@ -63,7 +63,7 @@ public static partial class TasteMatchApi
         match.DoneAtUtc = now;
         match.ExpiresAtUtc = now + TasteMatchRow.KeptFor;
         db.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(
-            new TasteMatchAnsweredIntegrationEvent(match.InviterUserId, match.Token, match.FriendDisplayName, result.Score)));
+            new TasteMatchAnsweredIntegrationEvent(match.InviterUserId, match.Token, match.FriendDisplayName, result.Score), time));
         return await SaveIfUnchangedAsync(db, ct);
     }
 

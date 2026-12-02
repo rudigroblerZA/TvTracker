@@ -111,7 +111,7 @@ public static class CommentsApi
 
     private static async Task<Results<Created<CommentDto>, ValidationProblem, ProblemHttpResult>> PostCommentAsync(
         Guid episodeId, PostCommentRequest request, ClaimsPrincipal user, RatingsContext db, Moderation moderation,
-        IOptionsSnapshot<GiphyOptions> giphy, CancellationToken ct)
+        IOptionsSnapshot<GiphyOptions> giphy, TimeProvider time, CancellationToken ct)
     {
         var text = request.Text?.Trim() ?? "";
         var gifId = string.IsNullOrWhiteSpace(request.GifId) ? null : request.GifId.Trim();
@@ -123,7 +123,7 @@ public static class CommentsApi
         {
             return refused;
         }
-        if (await Moderation.TooManyPostsAsync(db, user.GetUserId(), DateTime.UtcNow, ct))
+        if (await Moderation.TooManyPostsAsync(db, user.GetUserId(), time.GetUtcNow().UtcDateTime, ct))
         {
             return CommunityApi.TooMany("posts");
         }
@@ -139,7 +139,7 @@ public static class CommentsApi
             GifId = gifId,
             IsSpoiler = request.IsSpoiler,
             HiddenReason = moderation.Check(text) == TextVerdict.Held ? HiddenReasons.Held : null,
-            CreatedAtUtc = DateTime.UtcNow
+            CreatedAtUtc = time.GetUtcNow().UtcDateTime
         };
         db.Comments.Add(comment);
         await db.SaveChangesAsync(ct);
@@ -172,7 +172,7 @@ public static class CommentsApi
 
     private static async Task<Results<Ok<CommentDto>, NotFound, ValidationProblem, Conflict<string>, ProblemHttpResult>> EditCommentAsync(
         Guid id, EditCommentRequest request, ClaimsPrincipal user, RatingsContext db, Moderation moderation,
-        IOptionsSnapshot<GiphyOptions> giphy, CancellationToken ct)
+        IOptionsSnapshot<GiphyOptions> giphy, TimeProvider time, CancellationToken ct)
     {
         var userId = user.GetUserId();
         // Read without tracking: the write below is one guarded statement, not a save of this copy.
@@ -195,12 +195,12 @@ public static class CommentsApi
         var (was, wasSpoiler, wasEdited, rewritten) = (comment.HiddenReason, comment.IsSpoiler, comment.EditedAtUtc, text != comment.Text);
         if (rewritten)
         {
-            if (comment.EditedAtUtc is { } edited && DateTime.UtcNow - edited < Moderation.EditEvery)
+            if (comment.EditedAtUtc is { } edited && time.GetUtcNow().UtcDateTime - edited < Moderation.EditEvery)
             {
                 return TypedResults.Problem("That comment was edited a moment ago. Wait a few seconds and try again.",
                     statusCode: StatusCodes.Status429TooManyRequests);
             }
-            (comment.Text, comment.EditedAtUtc) = (text, DateTime.UtcNow);
+            (comment.Text, comment.EditedAtUtc) = (text, time.GetUtcNow().UtcDateTime);
             comment.HiddenReason = HiddenAfterEdit(was, moderation.Check(text));
         }
         // The author can always add the spoiler mark, and take off their own; one that readers' flags put there stays.
@@ -262,7 +262,7 @@ public static class CommentsApi
     }
 
     private static async Task<Results<NoContent, ValidationProblem>> ReactAsync(
-        Guid episodeId, ReactRequest request, ClaimsPrincipal user, RatingsContext db, CancellationToken ct)
+        Guid episodeId, ReactRequest request, ClaimsPrincipal user, RatingsContext db, TimeProvider time, CancellationToken ct)
     {
         if (!AllowedEmoji.Contains(request.Emoji))
         {
@@ -276,12 +276,12 @@ public static class CommentsApi
         var reaction = await db.Reactions.FindAsync([userId, episodeId], ct);
         if (reaction is null)
         {
-            db.Reactions.Add(new Reaction { UserId = userId, EpisodeId = episodeId, Emoji = request.Emoji, CreatedAtUtc = DateTime.UtcNow });
+            db.Reactions.Add(new Reaction { UserId = userId, EpisodeId = episodeId, Emoji = request.Emoji, CreatedAtUtc = time.GetUtcNow().UtcDateTime });
         }
         else
         {
             reaction.Emoji = request.Emoji;
-            reaction.CreatedAtUtc = DateTime.UtcNow;
+            reaction.CreatedAtUtc = time.GetUtcNow().UtcDateTime;
         }
 
         await db.SaveChangesAsync(ct);

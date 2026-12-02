@@ -25,7 +25,7 @@ namespace Catalog.SyncWorker.Settings;
 /// and a failed round is simply tried again in the next. A plain client with one try, as Research's sources.
 /// </para>
 /// </summary>
-public sealed partial class SettingsService(IServiceScopeFactory scopeFactory, TimeProvider time, IConfiguration configuration,
+public sealed partial class SettingsService(IServiceScopeFactory scopeFactory, IHttpClientFactory clients, TimeProvider time, IConfiguration configuration,
     [FromKeyedServices(Supplement.WikidataJobs.Atlas)] JobRun run, ILogger<SettingsService> logger)
     : BackgroundService
 {
@@ -41,11 +41,10 @@ public sealed partial class SettingsService(IServiceScopeFactory scopeFactory, T
     private static readonly TimeSpan LookupAfter = TimeSpan.FromDays(30);
     private static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(30);
 
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
-    {
-        Timeout = TimeSpan.FromSeconds(60),
-        DefaultRequestHeaders = { { "User-Agent", "TvTracker-atlas/1.0 (+https://github.com/rudigroblerZA/TvTracker)" } }
-    };
+    /// <summary>
+    /// The named client, registered in Program.cs with its timeout and the contact Wikimedia asks for.
+    /// </summary>
+    public const string HttpClientName = "atlas";
 
     // Q2 is Earth: places on other globes have coordinates too.
     private const string Sparql = """
@@ -158,7 +157,7 @@ public sealed partial class SettingsService(IServiceScopeFactory scopeFactory, T
     /// <summary>
     /// Each show's places, one row per place (its first coordinates and country when Wikidata has several).
     /// </summary>
-    private static async Task<List<Place>> QueryAsync(IEnumerable<string> tvmazeIds, CancellationToken ct)
+    private async Task<List<Place>> QueryAsync(IEnumerable<string> tvmazeIds, CancellationToken ct)
     {
         var values = string.Join(' ', tvmazeIds.Select(id => $"\"{id}\""));
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://query.wikidata.org/sparql")
@@ -166,7 +165,7 @@ public sealed partial class SettingsService(IServiceScopeFactory scopeFactory, T
             Content = new FormUrlEncodedContent([new("query", Sparql.Replace("{IDS}", values))])
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/sparql-results+json"));
-        using var response = await Http.SendAsync(request, ct);
+        using var response = await clients.CreateClient(HttpClientName).SendAsync(request, ct);
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             throw new WikimediaBusyException(response.Headers.RetryAfter?.Delta);

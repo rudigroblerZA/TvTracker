@@ -36,10 +36,16 @@ public static class ExternalSources
     {
         Register(services, Client, Timeout);
         Register(services, LongClient, LongTimeout);
+        // A page a researcher names: connected to only where WebPageSource's handler allows.
+        Register(services, WebPageSource.HttpClientName, TimeSpan.FromSeconds(15), () => WebPageSource.CreateHandler(HttpClient.DefaultProxy));
+#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
+        // Model Runner, not an outside source: a draft on CPU takes minutes, and a retry would only start it again.
+        services.AddHttpClient(InsightDrafter.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(10)).RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
         return services;
     }
 
-    private static void Register(IServiceCollection services, string name, TimeSpan timeout)
+    private static void Register(IServiceCollection services, string name, TimeSpan timeout, Func<SocketsHttpHandler>? handler = null)
     {
 #pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
         services.AddHttpClient(name, client =>
@@ -47,11 +53,11 @@ public static class ExternalSources
                 client.Timeout = timeout;
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker-research/1.0 (+https://github.com/rudigroblerZA/TvTracker)");
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            .ConfigurePrimaryHttpMessageHandler(handler ?? (() => new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.All,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-            })
+            }))
             .RemoveAllResilienceHandlers();
 #pragma warning restore EXTEXP0001
     }

@@ -8,6 +8,13 @@ namespace Catalog.Embeddings;
 public static class EmbeddingServiceCollectionExtensions
 {
     /// <summary>
+    /// The client the generators download and call the model server with. No resilience handler: retrying a server
+    /// that's down would make every search wait, and the callers already retry (the indexer next round, search without
+    /// vectors). No timeout either: each use sets its own, from a minute for an embedding to none for pulling a model.
+    /// </summary>
+    internal const string HttpClientName = "embeddings";
+
+    /// <summary>
     /// Registers the configured embedding model as <see cref="EmbeddingModel"/> and
     /// <see cref="IEmbeddingGenerator{TInput,TEmbedding}"/> (run in-process, or called on its server), and loads it at startup (in the background, so the
     /// service starts straight away). Fails at startup if the model is unknown, incomplete, or doesn't fit
@@ -28,6 +35,9 @@ public static class EmbeddingServiceCollectionExtensions
             model.Pull = false;
         }
         services.AddSingleton(model);
+#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
+        services.AddHttpClient(HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan).RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
         if (model.Source == EmbeddingSource.Server)
         {
             services.AddSingleton<ServerEmbeddingGenerator>();

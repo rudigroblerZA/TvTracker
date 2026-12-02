@@ -17,7 +17,7 @@ namespace Catalog.SyncWorker.Quotes;
 /// catalog's episodes when read, so a line still finds its episode after a refresh re-creates it.</item>
 /// </list>
 /// </summary>
-public sealed partial class QuotesService(IServiceScopeFactory scopeFactory, TimeProvider time, IConfiguration configuration, ILogger<QuotesService> logger)
+public sealed partial class QuotesService(IServiceScopeFactory scopeFactory, WikiquoteClient wikiquote, TimeProvider time, IConfiguration configuration, ILogger<QuotesService> logger)
     : BackgroundService
 {
     /// <summary>
@@ -81,7 +81,7 @@ public sealed partial class QuotesService(IServiceScopeFactory scopeFactory, Tim
             return;
         }
 
-        var pages = await WithRetryAsync(() => WikiquoteClient.FindPagesAsync(due.Select(s => s.ExternalId), ct), ct);
+        var pages = await WithRetryAsync(() => wikiquote.FindPagesAsync(due.Select(s => s.ExternalId), ct), ct);
         var ids = due.Select(s => s.Id).ToList();
         var existing = await db.QuoteSources.Where(q => ids.Contains(q.ShowId)).ToDictionaryAsync(q => q.ShowId, ct);
         foreach (var show in due)
@@ -165,7 +165,7 @@ public sealed partial class QuotesService(IServiceScopeFactory scopeFactory, Tim
     /// </summary>
     private async Task<List<ParsedQuote>> ReadPagesAsync(string page, CancellationToken ct)
     {
-        var main = await WithRetryAsync(() => WikiquoteClient.GetWikitextAsync(page, ct), ct);
+        var main = await WithRetryAsync(() => wikiquote.GetWikitextAsync(page, ct), ct);
         if (main is null)
         {
             return [];
@@ -175,7 +175,7 @@ public sealed partial class QuotesService(IServiceScopeFactory scopeFactory, Tim
         foreach (var season in WikiquoteParser.SeasonPages(main, page))
         {
             await Task.Delay(BetweenPages, time, ct);
-            if (await WithRetryAsync(() => WikiquoteClient.GetWikitextAsync(season, ct), ct) is { } text)
+            if (await WithRetryAsync(() => wikiquote.GetWikitextAsync(season, ct), ct) is { } text)
             {
                 // Episodes only (lines about the whole show come from its own page), and one that an earlier page already
                 // had keeps that page's lines.
