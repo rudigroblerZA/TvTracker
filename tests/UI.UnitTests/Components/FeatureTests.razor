@@ -1,0 +1,96 @@
+@using Bunit
+@using Microsoft.Extensions.DependencyInjection
+@using TvTracker.IntegrationEvents
+@using TvTracker.Tests
+@using TvTracker.UI.Components
+@using TvTracker.UI.Services
+@inherits BunitContext
+
+@* The Feature component, which gates most of the app: its content while the flag is on, what to show instead while
+   it's off, and the offer of a plan while it's off only because of the person's plan. *@
+
+@code {
+    private const string Flag = "deep-cuts";
+
+    // Every component is given the brand (_Imports.razor).
+    public FeatureTests() => Services.AddSingleton(new Branding("Couch Club"));
+
+    /// <summary>
+    /// Registers the flag store for a member on <paramref name="plan"/>, with the flag part of <paramref name="plans"/>
+    /// only (no plans: off for everyone).
+    /// </summary>
+    private async Task SellAsync(string plan, params string[] plans)
+    {
+        var backend = new Backend(_ => StandInHttp.Json($$"""{"plan":"{{plan}}","name":"{{plan}}","shareLists":false}"""));
+        backend.Flagd.IsOn = (flag, asPlan) => flag != Flag || plans.Contains(asPlan);
+        backend.Auth.Be("ann");
+        Services.AddSingleton(await backend.FlagsAsync());
+    }
+
+    [Fact]
+    public async Task While_the_flag_is_on_the_content_shows()
+    {
+        await SellAsync(Plans.Plus, Plans.Plus);
+
+        var cut = Render(@<Feature Flag="@Flag"><ChildContent><p>The insight</p></ChildContent><Off><p>Nothing here</p></Off></Feature>);
+
+        cut.WaitForAssertion(() => cut.MarkupMatches(@<p>The insight</p>));
+    }
+
+    [Fact]
+    public async Task While_it_is_off_for_everyone_the_alternative_shows_or_nothing()
+    {
+        await SellAsync(Plans.Free);
+
+        var withOff = Render(@<Feature Flag="@Flag"><ChildContent><p>The insight</p></ChildContent><Off><p>Nothing here</p></Off><Locked><p>Get @context</p></Locked></Feature>);
+        var bare = Render(@<Feature Flag="@Flag"><p>The insight</p></Feature>);
+
+        withOff.WaitForAssertion(() => withOff.MarkupMatches(@<p>Nothing here</p>));
+        bare.WaitForAssertion(() => Assert.Equal("", bare.Markup.Trim()));
+    }
+
+    [Fact]
+    public async Task While_it_is_off_only_for_their_plan_the_plan_that_has_it_is_offered()
+    {
+        await SellAsync(Plans.Free, Plans.Family);
+
+        var cut = Render(@<Feature Flag="@Flag"><ChildContent><p>The insight</p></ChildContent><Off><p>Nothing here</p></Off><Locked><p>Get @context</p></Locked></Feature>);
+
+        cut.WaitForAssertion(() => cut.MarkupMatches(@<p>Get family</p>));
+    }
+
+    [Fact]
+    public async Task A_part_that_marks_itself_locked_is_shown_and_told_the_plan()
+    {
+        await SellAsync(Plans.Free, Plans.Plus);
+
+        var cut = Render(@<Feature Flag="@Flag" ShowLocked><CascadingValue Value="0"><LockProbe /></CascadingValue></Feature>);
+
+        cut.WaitForAssertion(() => cut.MarkupMatches(@<p>Locked to plus</p>));
+    }
+
+    [Fact]
+    public async Task Without_an_offer_to_show_a_locked_feature_is_simply_off()
+    {
+        await SellAsync(Plans.Free, Plans.Plus);
+
+        var cut = Render(@<Feature Flag="@Flag"><ChildContent><p>The insight</p></ChildContent><Off><p>Nothing here</p></Off></Feature>);
+
+        cut.WaitForAssertion(() => cut.MarkupMatches(@<p>Nothing here</p>));
+    }
+
+    [Fact]
+    public void An_error_notice_shows_its_message_offers_another_try_when_there_is_one_and_is_absent_without_a_message()
+    {
+        var retries = 0;
+
+        var silent = Render(@<ErrorNotice />);
+        var plain = Render(@<ErrorNotice Message="Can't connect right now." />);
+        var retrying = Render(@<ErrorNotice Message="Can't connect right now." OnRetry="() => retries++" />);
+
+        Assert.Equal("", silent.Markup.Trim());
+        plain.MarkupMatches(@<div class="error-notice" role="alert"><span>Can't connect right now.</span></div>);
+        retrying.Find("button").Click();
+        Assert.Equal(1, retries);
+    }
+}

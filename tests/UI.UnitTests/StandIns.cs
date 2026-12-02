@@ -1,0 +1,170 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Components.Authorization;
+using OpenFeature;
+using OpenFeature.Model;
+using TvTracker;
+using TvTracker.Tests;
+using TvTracker.UI.Services;
+
+namespace UI.UnitTests;
+
+/// <summary>
+/// What a host gives the shared UI, stood in for: who is signed in, their token, the device's storage and the flags.
+/// </summary>
+public sealed class Tokens : IAccessTokenProvider
+{
+    public string? Token { get; set; }
+
+    public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult(Token);
+}
+
+/// <summary>
+/// The phone's offline store, in memory.
+/// </summary>
+public sealed class PhoneStorage : IOfflineStore
+{
+    public bool IsEnabled => true;
+
+    public Dictionary<string, string> Responses { get; } = [];
+
+    public List<PendingRequest> Queue { get; } = [];
+
+    public Task StoreResponseAsync(string key, string json)
+    {
+        Responses[key] = json;
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> GetResponseAsync(string key) => Task.FromResult(Responses.GetValueOrDefault(key));
+
+    public Task EnqueueAsync(PendingRequest request)
+    {
+        Queue.Add(request);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class SignedIn : AuthenticationStateProvider
+{
+    private ClaimsPrincipal user = new(new ClaimsIdentity());
+
+    public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(user));
+
+    /// <summary>
+    /// Signs someone in (or, with null, out) and tells whoever listens, as a host does.
+    /// </summary>
+    public void Be(string? userId)
+    {
+        user = new(userId is null ? new ClaimsIdentity() : new ClaimsIdentity([new Claim("sub", userId)], "test"));
+        NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+    }
+}
+
+/// <summary>
+/// The flag server: answers from <see cref="IsOn"/>, given the flag and the plan in the context (null for none), and
+/// keeps what it was asked.
+/// </summary>
+public sealed class Flagd : FeatureProvider
+{
+    public Func<string, string?, bool> IsOn { get; set; } = (_, _) => true;
+
+    public List<(string Flag, string? Plan)> Asked { get; } = [];
+
+    /// <summary>
+    /// A client of this provider, under a name of its own: OpenFeature's providers are process-wide.
+    /// </summary>
+    public async Task<IFeatureClient> ClientAsync()
+    {
+        var domain = Guid.NewGuid().ToString("N");
+        await Api.Instance.SetProviderAsync(domain, this);
+        return Api.Instance.GetClient(domain);
+    }
+
+    public override Metadata GetMetadata() => new("stand-in");
+
+    public override Task<ResolutionDetails<bool>> ResolveBooleanValueAsync(string flagKey, bool defaultValue, EvaluationContext? context = null,
+        CancellationToken cancellationToken = default)
+    {
+        var plan = context?.ContainsKey(FeatureFlags.PlanAttribute) == true ? context.GetValue(FeatureFlags.PlanAttribute).AsString : null;
+        lock (Asked)
+        {
+            Asked.Add((flagKey, plan));
+        }
+        return Task.FromResult(new ResolutionDetails<bool>(flagKey, IsOn(flagKey, plan)));
+    }
+
+    public override Task<ResolutionDetails<string>> ResolveStringValueAsync(string flagKey, string defaultValue, EvaluationContext? context = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<string>(flagKey, defaultValue));
+
+    public override Task<ResolutionDetails<int>> ResolveIntegerValueAsync(string flagKey, int defaultValue, EvaluationContext? context = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<int>(flagKey, defaultValue));
+
+    public override Task<ResolutionDetails<double>> ResolveDoubleValueAsync(string flagKey, double defaultValue, EvaluationContext? context = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<double>(flagKey, defaultValue));
+
+    public override Task<ResolutionDetails<Value>> ResolveStructureValueAsync(string flagKey, Value defaultValue, EvaluationContext? context = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<Value>(flagKey, defaultValue));
+}
+
+/// <summary>
+/// The device: its preferences in memory, the rest of what a host offers left out.
+/// </summary>
+public sealed class Device : IPlatformServices
+{
+    public Dictionary<string, string> Preferences { get; } = [];
+
+    /// <summary>
+    /// Thrown by the next read of a preference, as storage that can't be reached does.
+    /// </summary>
+    public Exception? StorageFails { get; set; }
+
+    public Task<string?> GetPreferenceAsync(string key) =>
+        StorageFails is { } failure ? Task.FromException<string?>(failure) : Task.FromResult(Preferences.GetValueOrDefault(key));
+
+    public Task SetPreferenceAsync(string key, string? value)
+    {
+        if (value is null)
+        {
+            Preferences.Remove(key);
+        }
+        else
+        {
+            Preferences[key] = value;
+        }
+        return Task.CompletedTask;
+    }
+
+    public bool SupportsPush => false;
+    public string PublicWebAddress => "https://tv.example/";
+    public Task<string?> GetDeviceTimeZoneAsync() => Task.FromResult<string?>(null);
+    public Task<bool> EnablePushAsync() => Task.FromResult(false);
+    public Task SaveTextFileAsync(string fileName, string content) => Task.CompletedTask;
+    public Task<bool> ShareLinkAsync(string title, string url) => Task.FromResult(false);
+}
+
+/// <summary>
+/// The services, answered by the test, and the UI's clients of them, signed in or out as <see cref="Auth"/> says.
+/// </summary>
+public sealed class Backend
+{
+    public Backend(Func<StandInHttp.Asked, HttpResponseMessage> answer)
+    {
+        Http = new StandInHttp(answer);
+        Identity = new IdentityClient(Http, Tokens, Offline, Connection, Client);
+        Analytics = new AnalyticsClient(Http, Tokens, Offline, Connection, Client);
+    }
+
+    public StandInHttp Http { get; }
+    public Tokens Tokens { get; } = new();
+    public IOfflineStore Offline { get; } = new OnlineOnly();
+    public ConnectionState Connection { get; } = new();
+    public ClientInfo Client { get; } = new();
+    public SignedIn Auth { get; } = new();
+    public Flagd Flagd { get; } = new();
+    public IdentityClient Identity { get; }
+    public AnalyticsClient Analytics { get; }
+
+    public async Task<FeatureFlagStore> FlagsAsync() => new(await Flagd.ClientAsync(), Auth, Identity);
+
+    public IEnumerable<string> Paths => Http.Requests.Select(r => r.Url.PathAndQuery.TrimStart('/'));
+}

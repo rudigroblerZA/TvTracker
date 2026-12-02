@@ -65,9 +65,6 @@ public static class Format
         : $"{minutes / (60 * 24)} day{(minutes / (60 * 24) == 1 ? "" : "s")} {minutes % (60 * 24) / 60} h";
 
     /// <summary>
-    /// Watching time in whole hours ("365 h") for long stretches, where days would be misleading.
-    /// </summary>
-    /// <summary>
     /// A wait in days as people say it: "3 weeks", "8 months", "2 years 9 months".
     /// </summary>
     public static string Wait(int days)
@@ -81,6 +78,9 @@ public static class Format
         return rest == 0 || years >= 10 ? y : $"{y} {rest} {(rest == 1 ? "month" : "months")}";
     }
 
+    /// <summary>
+    /// Watching time in whole hours ("365 h") for long stretches, where days would be misleading.
+    /// </summary>
     public static string Hours(int minutes) => minutes < 120 ? Duration(minutes) : $"{Math.Round(minutes / 60.0):N0} h";
 
     /// <summary>
