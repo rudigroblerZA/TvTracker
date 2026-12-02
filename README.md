@@ -910,10 +910,10 @@ Builds run the SDK's latest recommended analyzers and build-time code style chec
 changing code is switched off in `.editorconfig`, with the reason beside it. NuGet vulnerability warnings are errors in
 every build.
 
-`BannedSymbols.txt` rejects direct `DateTime.UtcNow` and `HttpClient` construction in production projects.
-Tests and the MAUI and shared UI projects are excluded for now; existing production uses are excepted by file in
-`.editorconfig`, which also permits new banned uses in those files until they are migrated. The shared UI has existing
-uses in Razor-generated code. Remove exceptions as those uses are addressed.
+`BannedSymbols.txt` rejects direct `DateTime.UtcNow` and `HttpClient` construction: a service takes its clock from an
+injected `TimeProvider` and its clients from `IHttpClientFactory`. No file is excepted. Three kinds of project are left
+out whole: the tests (fixtures make clients and read the wall clock), the command-line tools under `src/Tools` (no host
+to inject from) and the MAUI app (its own package versions).
 
 ### Backing up development data
 

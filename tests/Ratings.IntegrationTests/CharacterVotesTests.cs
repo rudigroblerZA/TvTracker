@@ -84,7 +84,7 @@ public sealed class CharacterVotesTests(RatingsDatabase database) : IClassFixtur
     private async Task<object> VoteAsync(string user, Guid person, Guid? ofEpisode = null, CatalogLookup? catalog = null)
     {
         await using var db = database.Context();
-        var result = await CharacterVotesApi.VoteAsync(ofEpisode ?? episode, new CharacterVoteRequest(person), As(user), db, catalog ?? Catalog(), Ct);
+        var result = await CharacterVotesApi.VoteAsync(ofEpisode ?? episode, new CharacterVoteRequest(person), As(user), db, catalog ?? Catalog(), TimeProvider.System, Ct);
         return result.Result;
     }
 

@@ -1,5 +1,6 @@
 @page "/people/{Id:guid}"
 @inject CatalogClient Catalog
+@inject TimeProvider Time
 
 <PageTitle>@(person?.Name ?? "Person") · @Brand.AppName</PageTitle>
 
@@ -115,7 +116,7 @@ else
         var parts = new List<string>();
         if (person!.Birthday is { } born)
         {
-            var end = person.Deathday ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            var end = person.Deathday ?? DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime);
             var age = end.Year - born.Year - (end < born.AddYears(end.Year - born.Year) ? 1 : 0);
             parts.Add(person.Deathday is { } died
                 ? $"{born:d MMM yyyy} – {died:d MMM yyyy} ({age})"

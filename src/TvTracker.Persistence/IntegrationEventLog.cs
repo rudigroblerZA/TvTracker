@@ -37,7 +37,7 @@ public class IntegrationEventLogEntry
     /// context directly, in the same save as the change, and the worker's <see cref="OutboxPublisher"/> sends it within
     /// the minute.
     /// </summary>
-    public static IntegrationEventLogEntry For(TvTracker.EventBus.IntegrationEvent @event)
+    public static IntegrationEventLogEntry For(TvTracker.EventBus.IntegrationEvent @event, TimeProvider time)
     {
         var type = @event.GetType();
         return new IntegrationEventLogEntry
@@ -45,7 +45,7 @@ public class IntegrationEventLogEntry
             EventId = @event.Id,
             EventTypeName = type.AssemblyQualifiedName!,
             Content = System.Text.Json.JsonSerializer.Serialize(@event, type, JsonOptions),
-            CreatedAtUtc = DateTime.UtcNow,
+            CreatedAtUtc = time.GetUtcNow().UtcDateTime,
             State = EventState.NotPublished
         };
     }

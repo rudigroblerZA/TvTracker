@@ -68,7 +68,7 @@ public sealed class EmbeddingsUnavailableException(string message, Exception? in
 /// first use; until then, and for a few minutes after a failed download, calls throw <see cref="EmbeddingsUnavailableException"/>.
 /// </summary>
 public sealed partial class LocalEmbeddingGenerator(
-    EmbeddingModel spec, IOptions<EmbeddingOptions> options, TimeProvider time, ILogger<LocalEmbeddingGenerator> logger)
+    EmbeddingModel spec, IOptions<EmbeddingOptions> options, IHttpClientFactory clients, TimeProvider time, ILogger<LocalEmbeddingGenerator> logger)
     : IEmbeddingGenerator<string, Embedding<float>>, IWarmUp
 {
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(5);
@@ -165,7 +165,8 @@ public sealed partial class LocalEmbeddingGenerator(
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TvTracker", "models", spec.Id);
         Directory.CreateDirectory(directory);
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        using var http = clients.CreateClient(EmbeddingServiceCollectionExtensions.HttpClientName);
+        http.Timeout = TimeSpan.FromMinutes(10);
         foreach (var (remotePath, sha256) in new[] { (spec.OnnxPath, spec.OnnxSha256), (spec.VocabPath, spec.VocabSha256) })
         {
             var target = Path.Combine(directory, Path.GetFileName(remotePath));

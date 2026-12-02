@@ -23,5 +23,7 @@ public sealed class TrackingDatabase(PostgresServer server) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    public TrackingContext Context() => new(new DbContextOptionsBuilder<TrackingContext>().UseNpgsql(connectionString).Options);
+    /// <param name="services">The service's own services, for what a context asks them for (its clock); none as a rule.</param>
+    public TrackingContext Context(IServiceProvider? services = null) =>
+        new(new DbContextOptionsBuilder<TrackingContext>().UseNpgsql(connectionString).UseApplicationServiceProvider(services).Options);
 }

@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using TvTracker.EventBus;
 
 namespace TvTracker.Persistence;
@@ -44,7 +46,7 @@ public static class InboxExtensions
                 return;
             }
             await apply();
-            db.MarkProcessed(e, handler);
+            db.MarkProcessed(e, handler, db.Clock());
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         });
@@ -66,7 +68,7 @@ public static class InboxExtensions
         // One command, so one transaction when the caller has none: the lock is held until the row is in.
         return db.Database.ExecuteSqlAsync($"""
             SELECT pg_advisory_xact_lock({LockOf(key)});
-            INSERT INTO erased_members ("Key", "ErasedAtUtc") VALUES ({key}, {DateTime.UtcNow}) ON CONFLICT DO NOTHING;
+            INSERT INTO erased_members ("Key", "ErasedAtUtc") VALUES ({key}, {db.Clock().GetUtcNow().UtcDateTime}) ON CONFLICT DO NOTHING;
             """, ct);
     }
 
@@ -145,11 +147,20 @@ public static class InboxExtensions
     public static Task<bool> HasProcessedAsync(this IIntegrationEventLogDbContext db, IntegrationEvent @event, string handler, CancellationToken cancellationToken = default) =>
         db.ProcessedIntegrationEvents.AnyAsync(p => p.EventId == @event.Id && p.Handler == handler, cancellationToken);
 
-    public static void MarkProcessed(this IIntegrationEventLogDbContext db, IntegrationEvent @event, string handler) =>
+    public static void MarkProcessed(this IIntegrationEventLogDbContext db, IntegrationEvent @event, string handler, TimeProvider time) =>
         db.ProcessedIntegrationEvents.Add(new ProcessedIntegrationEvent
         {
             EventId = @event.Id,
             Handler = handler,
-            ProcessedAtUtc = DateTime.UtcNow
+            ProcessedAtUtc = time.GetUtcNow().UtcDateTime
         });
+
+    /// <summary>
+    /// The clock of the service the context belongs to, so that the times written here and the retention that reads
+    /// them (<see cref="IntegrationEventRetention"/>) go by the same one. The system's for a context made by hand,
+    /// which has no services to ask.
+    /// </summary>
+    private static TimeProvider Clock(this DbContext db) =>
+        db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider?.GetService<TimeProvider>()
+        ?? TimeProvider.System;
 }

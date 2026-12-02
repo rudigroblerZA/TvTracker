@@ -188,7 +188,7 @@ public sealed class SubscriptionPlanHandlersTests(IdentityDatabase database) : I
     private async Task HandleAsync(IntegrationEvent e)
     {
         await using var db = database.Context();
-        var outbox = new IntegrationEventOutbox<IdentityContext>(db, bus, NullLogger<IntegrationEventOutbox<IdentityContext>>.Instance);
+        var outbox = new IntegrationEventOutbox<IdentityContext>(db, bus, TimeProvider.System, NullLogger<IntegrationEventOutbox<IdentityContext>>.Instance);
         var handlers = new SubscriptionPlanHandlers(db, outbox, NullLogger<SubscriptionPlanHandlers>.Instance);
         await (e switch
         {

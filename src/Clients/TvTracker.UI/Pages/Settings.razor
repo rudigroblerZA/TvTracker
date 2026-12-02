@@ -11,6 +11,7 @@
 @inject ThemeStore Theme
 @implements IAsyncDisposable
 @inject SocialClient Social
+@inject TimeProvider Time
 
 <PageTitle>Settings · @Brand.AppName</PageTitle>
 
@@ -575,7 +576,7 @@
     private Task ExportAsync() => RunAsync(async () =>
     {
         var json = await Identity.ExportAsync();
-        await Platform.SaveTextFileAsync($"tvtracker-export-{DateTime.UtcNow:yyyyMMdd}.json", json);
+        await Platform.SaveTextFileAsync($"tvtracker-export-{Time.GetUtcNow().UtcDateTime:yyyyMMdd}.json", json);
         saved = "Your data export is ready.";
     });
 

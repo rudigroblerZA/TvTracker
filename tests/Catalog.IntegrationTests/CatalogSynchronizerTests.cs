@@ -332,7 +332,7 @@ public sealed class CatalogSynchronizerTests(CatalogDatabase database) : IClassF
     private async Task<T> SyncAsync<T>(Func<CatalogSynchronizer, Task<T>> call)
     {
         await using var db = database.Context();
-        var outbox = new IntegrationEventOutbox<CatalogContext>(db, bus, NullLogger<IntegrationEventOutbox<CatalogContext>>.Instance);
+        var outbox = new IntegrationEventOutbox<CatalogContext>(db, bus, time, NullLogger<IntegrationEventOutbox<CatalogContext>>.Instance);
         return await call(new CatalogSynchronizer(db, provider, outbox, Cache, time, NullLogger<CatalogSynchronizer>.Instance));
     }
 

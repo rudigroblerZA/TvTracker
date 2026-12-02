@@ -33,6 +33,7 @@ public interface IIntegrationEventOutbox
 public sealed partial class IntegrationEventOutbox<TContext>(
     TContext dbContext,
     IEventBus eventBus,
+    TimeProvider time,
     ILogger<IntegrationEventOutbox<TContext>> logger) : IIntegrationEventOutbox
     where TContext : DbContext, IIntegrationEventLogDbContext
 {
@@ -42,7 +43,7 @@ public sealed partial class IntegrationEventOutbox<TContext>(
 
     public void Add(IntegrationEvent e)
     {
-        dbContext.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(e));
+        dbContext.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(e, time));
         _added.Add(e.Id);
     }
 
@@ -68,7 +69,7 @@ public sealed partial class IntegrationEventOutbox<TContext>(
 
     public async Task PublishPendingAsync(TimeSpan olderThan, CancellationToken cancellationToken = default)
     {
-        var cutoff = DateTime.UtcNow - olderThan;
+        var cutoff = time.GetUtcNow().UtcDateTime - olderThan;
 
         var entries = await dbContext.IntegrationEventLogs
             .Where(e => e.State != EventState.Published && e.CreatedAtUtc < cutoff)

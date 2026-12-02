@@ -43,6 +43,17 @@ builder.Services.AddHttpClient(WikidataSparql.HttpClientName, http =>
     })
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
     .RemoveAllResilienceHandlers();
+// Wikiquote's pages and the atlas's places, each under its own name to Wikimedia. One try per request here too.
+foreach (var (name, agent, seconds) in new[] { (WikiquoteClient.HttpClientName, "TvTracker-quotes", 30), (SettingsService.HttpClientName, "TvTracker-atlas", 60) })
+{
+    builder.Services.AddHttpClient(name, http =>
+        {
+            http.Timeout = TimeSpan.FromSeconds(seconds);
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"{agent}/1.0 (+https://github.com/rudigroblerZA/TvTracker)");
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+        .RemoveAllResilienceHandlers();
+}
 #pragma warning restore EXTEXP0001
 builder.Services.AddSingleton<WikidataSparql>();
 
@@ -100,6 +111,7 @@ builder.Services.AddHostedService<CatalogSyncService>();
 builder.Services.AddHostedService<CreativesService>();
 builder.Services.AddHostedService<CastCreditsService>();
 // Memorable lines from Wikiquote, for show and episode pages.
+builder.Services.AddSingleton<WikiquoteClient>();
 builder.Services.AddHostedService<QuotesService>();
 
 // Where to watch from JustWatch's Partner API, when there's a token (JustWatch:Token). One try per request and no

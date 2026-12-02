@@ -30,7 +30,7 @@ public sealed class TrackingServiceTests(TrackingDatabase database) : IClassFixt
     private TrackingService Service(TrackingContext db)
     {
         var services = new ServiceCollection().AddHybridCache().Services.BuildServiceProvider();
-        var outbox = new IntegrationEventOutbox<TrackingContext>(db, bus, NullLogger<IntegrationEventOutbox<TrackingContext>>.Instance);
+        var outbox = new IntegrationEventOutbox<TrackingContext>(db, bus, time, NullLogger<IntegrationEventOutbox<TrackingContext>>.Instance);
         return new TrackingService(db, outbox, new UserCache(services.GetRequiredService<HybridCache>()), time, metrics);
     }
 

@@ -1,6 +1,7 @@
 @page "/waiting"
 @attribute [RequiresFeature(FeatureFlags.WaitingRoom)]
 @inject AnalyticsClient Analytics
+@inject TimeProvider Time
 
 <PageTitle>Waiting room · @Brand.AppName</PageTitle>
 
@@ -70,7 +71,7 @@
         }
     }
 
-    private static string When(WaitingShow show) => show.Kind switch
+    private string When(WaitingShow show) => show.Kind switch
     {
         "episode" => $"Next episode {Day(show.BackAtUtc!.Value)}",
         "season" => $"Season {show.SeasonNumber} premieres {Day(show.BackAtUtc!.Value)}",
@@ -79,9 +80,9 @@
         _ => "No word on more yet"
     };
 
-    private static string Day(DateTimeOffset at)
+    private string Day(DateTimeOffset at)
     {
-        var days = (at.Date - DateTime.UtcNow.Date).Days;
+        var days = (at.Date - Time.GetUtcNow().UtcDateTime.Date).Days;
         return days switch { 0 => "today", 1 => "tomorrow", < 7 => $"on {at:dddd}", _ => $"on {at:d MMMM yyyy}" };
     }
 }

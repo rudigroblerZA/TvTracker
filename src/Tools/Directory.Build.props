@@ -1,0 +1,10 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- Command-line tools have no host to inject from: each run makes its HTTP client, reads the clock and exits. -->
+    <TvTrackerSkipBannedApis>true</TvTrackerSkipBannedApis>
+  </PropertyGroup>
+
+</Project>

@@ -96,7 +96,7 @@ public static class CharacterVotesApi
     private const string NotWatched = "Mark the episode watched before voting on it.";
 
     internal static async Task<Results<Ok<EpisodeCharacterVotesDto>, ValidationProblem, Conflict<string>>> VoteAsync(
-        Guid episodeId, CharacterVoteRequest request, ClaimsPrincipal user, RatingsContext db, CatalogLookup catalog, CancellationToken ct)
+        Guid episodeId, CharacterVoteRequest request, ClaimsPrincipal user, RatingsContext db, CatalogLookup catalog, TimeProvider time, CancellationToken ct)
     {
         if (request.PersonId == Guid.Empty)
         {
@@ -133,7 +133,7 @@ public static class CharacterVotesApi
         {
             // One statement, so two votes at once from the same viewer can't both add the row: the later pick wins.
             await db.Database.ExecuteSqlAsync($"""
-                insert into character_votes ("UserId", "EpisodeId", "ShowId", "PersonId", "CreatedAtUtc") values ({userId}, {episodeId}, {showId.Value}, {request.PersonId}, {DateTime.UtcNow})
+                insert into character_votes ("UserId", "EpisodeId", "ShowId", "PersonId", "CreatedAtUtc") values ({userId}, {episodeId}, {showId.Value}, {request.PersonId}, {time.GetUtcNow().UtcDateTime})
                 on conflict ("UserId", "EpisodeId") do update set "ShowId" = excluded."ShowId", "PersonId" = excluded."PersonId", "CreatedAtUtc" = excluded."CreatedAtUtc"
                 """, ct);
         }

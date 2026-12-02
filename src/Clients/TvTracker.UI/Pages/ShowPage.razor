@@ -7,6 +7,7 @@
 @inject UserSession Session
 @inject FeatureFlagStore Flags
 @inject IPlatformServices Platform
+@inject TimeProvider Time
 
 <PageTitle>@(show?.Title ?? "Show") · @Brand.AppName</PageTitle>
 
@@ -457,7 +458,7 @@ else
 
     private Task FollowAsync(WatchStatus status) => RunAsync(async () =>
     {
-        follow = await Tracking.FollowAsync(Id, status, from: From) ?? new Follow(Id, show?.Title, show?.PosterUrl, show?.Status, status, 0, 0, DateTime.UtcNow);
+        follow = await Tracking.FollowAsync(Id, status, from: From) ?? new Follow(Id, show?.Title, show?.PosterUrl, show?.Status, status, 0, 0, Time.GetUtcNow().UtcDateTime);
     });
 
     private Task UnfollowAsync() => RunAsync(async () =>
