@@ -6,9 +6,8 @@
     <LangVersion>latest</LangVersion>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <!-- The CI build fails on warnings other than the existing analyzer backlog. -->
+    <!-- The CI build fails on any warning. -->
     <TreatWarningsAsErrors Condition="'$(TvTrackerEnforceWarnings)' == 'true'">true</TreatWarningsAsErrors>
-    <WarningsNotAsErrors Condition="'$(TvTrackerEnforceWarnings)' == 'true'">$(WarningsNotAsErrors);CA1848;CA1873</WarningsNotAsErrors>
     <!-- Known-vulnerable packages, direct or transitive, fail the build. -->
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>

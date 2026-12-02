@@ -25,6 +25,9 @@ public sealed partial class WebPageSource(ILogger<WebPageSource> logger)
 {
     private const int MaxBytes = 2 * 1024 * 1024;
 
+    // Above Http: static fields are set in the order written, and making the handler reads this.
+    private static readonly string[] ProxiedSchemes = ["http", "https"];
+
     // Its own client: no automatic redirects (each is checked), and none of the standard resilience retries.
     private static readonly HttpClient Http = new(CreateHandler(HttpClient.DefaultProxy))
     {
@@ -146,8 +149,6 @@ public sealed partial class WebPageSource(ILogger<WebPageSource> logger)
 
     private static bool IsProxy(IReadOnlyList<DnsEndPoint> proxies, DnsEndPoint endpoint) =>
         proxies.Any(p => string.Equals(p.Host, endpoint.Host, StringComparison.OrdinalIgnoreCase) && p.Port == endpoint.Port);
-
-    private static readonly string[] ProxiedSchemes = ["http", "https"];
 
     /// <summary>
     /// The proxy's addresses for http and https pages, worked out once per handler (the proxy is fixed for its life).

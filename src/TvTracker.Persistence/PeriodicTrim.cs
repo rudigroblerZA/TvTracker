@@ -60,10 +60,11 @@ public abstract partial class PeriodicTrim(IServiceScopeFactory scopes, TimeProv
         }
         if (totals.Values.Any(t => t > 0))
         {
-            // Asked on its own, so the text is only put together when it will be written.
+            // The text is only put together when it will be written.
             if (logger.IsEnabled(LogLevel.Information))
             {
-                Trimmed(logger, string.Join(", ", totals.Select(t => $"{t.Value} {t.Key}")));
+                var counts = string.Join(", ", totals.Select(t => $"{t.Value} {t.Key}"));
+                Trimmed(logger, counts);
             }
         }
     }
