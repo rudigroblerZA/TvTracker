@@ -6,7 +6,7 @@ namespace Catalog.SyncWorker;
 /// Every hour (and at startup): mark what the provider changed as due (<see cref="ProviderChanges"/>), import featured
 /// shows, refresh shows that are due, resolve similar shows.
 /// </summary>
-public sealed class CatalogSyncService(IServiceScopeFactory scopeFactory, ProviderChanges changes, TimeProvider time, ILogger<CatalogSyncService> logger)
+public sealed partial class CatalogSyncService(IServiceScopeFactory scopeFactory, ProviderChanges changes, TimeProvider time, ILogger<CatalogSyncService> logger)
     : BackgroundService
 {
     private static readonly TimeSpan Tick = TimeSpan.FromMinutes(1);
@@ -31,7 +31,7 @@ public sealed class CatalogSyncService(IServiceScopeFactory scopeFactory, Provid
                     }
                     catch (HttpRequestException ex)
                     {
-                        logger.LogWarning(ex, "Couldn't read the provider's update lists; refreshing on schedule");
+                        UpdateListsUnreadable(logger, ex);
                     }
                     await RunAsync(async s =>
                     {
@@ -45,7 +45,7 @@ public sealed class CatalogSyncService(IServiceScopeFactory scopeFactory, Provid
                             refreshed = await s.RefreshDueAsync(stoppingToken);
                         }
                         var similar = await s.ResolveSimilarShowsAsync(stoppingToken);
-                        logger.LogInformation("Catalog sync: {Imported} imported, {Refreshed} refreshed, {Similar} similar lists updated",
+                        CatalogSynced(logger,
                             imported, refreshed, similar);
                     });
                     lastSync = now;
@@ -56,13 +56,13 @@ public sealed class CatalogSyncService(IServiceScopeFactory scopeFactory, Provid
                     var aired = await s.PublishAiredEpisodesAsync(stoppingToken);
                     if (aired > 0)
                     {
-                        logger.LogInformation("Published EpisodeAired for {Count} episodes", aired);
+                        AiredEpisodesPublished(logger, aired);
                     }
                 });
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Catalog sync failed; will retry on the next tick");
+                SyncFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -73,4 +73,16 @@ public sealed class CatalogSyncService(IServiceScopeFactory scopeFactory, Provid
         await using var scope = scopeFactory.CreateAsyncScope();
         await work(scope.ServiceProvider.GetRequiredService<CatalogSynchronizer>());
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't read the provider's update lists; refreshing on schedule")]
+    private static partial void UpdateListsUnreadable(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Catalog sync: {Imported} imported, {Refreshed} refreshed, {Similar} similar lists updated")]
+    private static partial void CatalogSynced(ILogger logger, int imported, int refreshed, int similar);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Published EpisodeAired for {Count} episodes")]
+    private static partial void AiredEpisodesPublished(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Catalog sync failed; will retry on the next tick")]
+    private static partial void SyncFailed(ILogger logger, Exception exception);
 }

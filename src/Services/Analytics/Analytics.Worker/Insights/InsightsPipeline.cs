@@ -22,7 +22,7 @@ namespace Analytics.Worker.Insights;
 /// behind.
 /// The insights only compute; loading, batching, storage and events all happen here.
 /// </summary>
-public sealed class InsightsPipeline(
+public sealed partial class InsightsPipeline(
     AnalyticsContext db,
     IIntegrationEventOutbox outbox,
     IEnumerable<IShowInsight> stages,
@@ -89,15 +89,23 @@ public sealed class InsightsPipeline(
             await outbox.PublishAddedAsync(ct);
         }
 
+        // The summaries are put together only when they will be logged.
         if (published.Any(p => p.Count > 0))
         {
-            logger.LogInformation("Published {Changes}", string.Join(", ", published.Where(p => p.Count > 0).Select(p => $"{p.Name} for {p.Count} shows")));
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                var changes = string.Join(", ", published.Where(p => p.Count > 0).Select(p => $"{p.Name} for {p.Count} shows"));
+                Published(logger, changes);
+            }
         }
         await ReplaceListsAsync(builders, ct);
 
-        logger.LogInformation("Computed insights for {Shows} shows; lists: {Lists}",
-            sources.Shows.Count, string.Join(", ", builders.Select(b => $"{b.Name} {b.Count}")));
-        logger.LogInformation("Forecast backtests: {Forecasts}", sources.Forecasts.Summary);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            var lists = string.Join(", ", builders.Select(b => $"{b.Name} {b.Count}"));
+            InsightsComputed(logger, sources.Shows.Count, lists);
+        }
+        ForecastsBacktested(logger, sources.Forecasts.Summary);
         return sources.Shows.Count;
     }
 
@@ -122,4 +130,13 @@ public sealed class InsightsPipeline(
             await transaction.CommitAsync(ct);
             db.ChangeTracker.Clear();
         });
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Published {Changes}")]
+    private static partial void Published(ILogger logger, string changes);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Computed insights for {Shows} shows; lists: {Lists}")]
+    private static partial void InsightsComputed(ILogger logger, int shows, string lists);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forecast backtests: {Forecasts}")]
+    private static partial void ForecastsBacktested(ILogger logger, string forecasts);
 }

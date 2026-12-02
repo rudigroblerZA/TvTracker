@@ -67,7 +67,7 @@ public sealed partial class CatalogSynchronizer(
             catch (HttpRequestException ex)
             {
                 // The provider failing one show (it happens per show in an outage) shouldn't stop the rest importing.
-                logger.LogWarning(ex, "Couldn't import show {ExternalId}; skipping it", externalId);
+                ImportFailed(logger, ex, externalId);
             }
         }
 
@@ -108,7 +108,7 @@ public sealed partial class CatalogSynchronizer(
             }
 
             // A concurrent import (the hourly sync or another search) added it first; nothing to do.
-            logger.LogDebug(ex, "Show {ExternalId} was imported concurrently", externalId);
+            ImportedConcurrently(logger, ex, externalId);
             return new ImportResult(ImportOutcome.AlreadyInCatalog, show.Title);
         }
     }
@@ -145,7 +145,7 @@ public sealed partial class CatalogSynchronizer(
             catch (HttpRequestException ex)
             {
                 // One show the provider is failing shouldn't hold up the rest of the queue; try it again in an hour.
-                logger.LogWarning(ex, "Couldn't refresh show {ExternalId}; retrying in an hour", item.ExternalId);
+                RefreshFailed(logger, ex, item.ExternalId);
                 await db.Shows.Where(s => s.Id == item.Id)
                     .ExecuteUpdateAsync(u => u.SetProperty(s => s.NextRefreshAtUtc, now.AddHours(1)), ct);
                 continue;
@@ -153,7 +153,7 @@ public sealed partial class CatalogSynchronizer(
 
             if (providerShow is null)
             {
-                logger.LogWarning("Provider no longer has show {ExternalId}; skipping for a week", item.ExternalId);
+                ShowGone(logger, item.ExternalId);
                 await db.Shows.Where(s => s.Id == item.Id)
                     .ExecuteUpdateAsync(u => u.SetProperty(s => s.NextRefreshAtUtc, now.AddDays(7)), ct);
                 continue;
@@ -284,7 +284,7 @@ public sealed partial class CatalogSynchronizer(
         await db.SaveChangesAsync(ct);
         await outbox.PublishAddedAsync(ct);
         await cache.RemoveByTagAsync(CacheKeys.ShowTag(show.Id), ct);
-        logger.LogInformation("Override {Id} applied to {Show}: {Field}", o.Id, show.Title, o.Field);
+        OverrideApplied(logger, o.Id, show.Title, o.Field);
         return true;
     }
 
@@ -390,7 +390,7 @@ public sealed partial class CatalogSynchronizer(
             await outbox.PublishAddedAsync(ct);
         }
 
-        logger.LogInformation("Replayed {Count} shows", ids.Count);
+        ShowsReplayed(logger, ids.Count);
         return ids.Count;
     }
 
@@ -404,4 +404,22 @@ public sealed partial class CatalogSynchronizer(
             .Where(s => s.Id == showId && s.NextRefreshAtUtc > now)
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.NextRefreshAtUtc, now), ct);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't import show {ExternalId}; skipping it")]
+    private static partial void ImportFailed(ILogger logger, Exception exception, string externalId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Show {ExternalId} was imported concurrently")]
+    private static partial void ImportedConcurrently(ILogger logger, Exception exception, string externalId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't refresh show {ExternalId}; retrying in an hour")]
+    private static partial void RefreshFailed(ILogger logger, Exception exception, string externalId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Provider no longer has show {ExternalId}; skipping for a week")]
+    private static partial void ShowGone(ILogger logger, string externalId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Override {Id} applied to {Show}: {Field}")]
+    private static partial void OverrideApplied(ILogger logger, Guid id, string show, string field);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Replayed {Count} shows")]
+    private static partial void ShowsReplayed(ILogger logger, int count);
 }

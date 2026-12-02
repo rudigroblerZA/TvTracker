@@ -14,7 +14,7 @@ namespace Catalog.SyncWorker;
 /// or "The Office" is a coin toss. Lookups are cached for <see cref="CacheFor"/>
 /// (misses too, for a day), so a second import of the same export costs no provider calls for lookups.
 /// </summary>
-public sealed class HistoryResolver(ICatalogProvider provider, CatalogSynchronizer synchronizer, HybridCache cache, TimeProvider time,
+public sealed partial class HistoryResolver(ICatalogProvider provider, CatalogSynchronizer synchronizer, HybridCache cache, TimeProvider time,
     ILogger<HistoryResolver> logger)
 {
     /// <summary>
@@ -50,7 +50,7 @@ public sealed class HistoryResolver(ICatalogProvider provider, CatalogSynchroniz
             }
             catch (HttpRequestException ex)
             {
-                logger.LogWarning(ex, "Couldn't resolve {Title} (TVDB {TvdbId}) for a history import", show.Title, show.TvdbId);
+                ResolveFailed(logger, ex, show.Title, show.TvdbId);
                 results.Add(new ResolvedShow(show.Key, null, "failed"));
             }
         }
@@ -103,4 +103,7 @@ public sealed class HistoryResolver(ICatalogProvider provider, CatalogSynchroniz
         }
         return value.Length == 0 ? null : value;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't resolve {Title} (TVDB {TvdbId}) for a history import")]
+    private static partial void ResolveFailed(ILogger logger, Exception exception, string? title, string? tvdbId);
 }

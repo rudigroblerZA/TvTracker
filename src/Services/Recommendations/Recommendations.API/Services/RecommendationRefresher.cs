@@ -6,7 +6,7 @@ namespace Recommendations.API.Services;
 /// <summary>
 /// Rebuilds "for you" lists for users whose signals changed, so requests only read pre-computed rows.
 /// </summary>
-public sealed class RecommendationRefresher(IServiceScopeFactory scopeFactory, ILogger<RecommendationRefresher> logger) : BackgroundService
+public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFactory, ILogger<RecommendationRefresher> logger) : BackgroundService
 {
     public const int ListSize = 30;
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
@@ -35,15 +35,21 @@ public sealed class RecommendationRefresher(IServiceScopeFactory scopeFactory, I
 
                 if (dirty.Count > 0)
                 {
-                    logger.LogInformation("Rebuilt recommendations for {Count} users", dirty.Count);
+                    RecommendationsRebuilt(logger, dirty.Count);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Recommendation refresh failed");
+                RefreshFailed(logger, ex);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Rebuilt recommendations for {Count} users")]
+    private static partial void RecommendationsRebuilt(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Recommendation refresh failed")]
+    private static partial void RefreshFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>

@@ -25,7 +25,7 @@ namespace Catalog.SyncWorker.Settings;
 /// and a failed round is simply tried again in the next. A plain client with one try, as Research's sources.
 /// </para>
 /// </summary>
-public sealed class SettingsService(IServiceScopeFactory scopeFactory, TimeProvider time, IConfiguration configuration,
+public sealed partial class SettingsService(IServiceScopeFactory scopeFactory, TimeProvider time, IConfiguration configuration,
     [FromKeyedServices(Supplement.WikidataJobs.Atlas)] JobRun run, ILogger<SettingsService> logger)
     : BackgroundService
 {
@@ -68,7 +68,7 @@ public sealed class SettingsService(IServiceScopeFactory scopeFactory, TimeProvi
         if (CatalogSources.Configured(configuration) != Provider)
         {
             run.TurnOff("Off: the catalog isn't from TVmaze, and shows are found by their TVmaze id.");
-            logger.LogInformation("The TV atlas: off, since the catalog isn't from TVmaze and shows are found by their TVmaze id");
+            TurnedOff(logger);
             return;
         }
         await run.SleepAsync(FirstDelay, time, stoppingToken);
@@ -89,7 +89,7 @@ public sealed class SettingsService(IServiceScopeFactory scopeFactory, TimeProvi
             // one escaping here would stop the whole service.
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "TV atlas: looking up settings failed; trying again in {Round}", Round);
+                RoundFailed(logger, ex, Round);
                 run.RoundEnded(0, null, time.GetUtcNow().UtcDateTime, ex.Message);
                 next = Round;
             }
@@ -147,9 +147,11 @@ public sealed class SettingsService(IServiceScopeFactory scopeFactory, TimeProvi
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         });
-        logger.LogInformation("TV atlas: looked up {Shows} shows, {Set} with a setting, {Filmed} with a filming location",
-            due.Count, due.Count(s => places[s.ExternalId].Any(p => p.Kind == ShowSettingKinds.Set)),
-            due.Count(s => places[s.ExternalId].Any(p => p.Kind == ShowSettingKinds.Filmed)));
+        var withSetting = due.Count(s => places[s.ExternalId].Any(p => p.Kind == ShowSettingKinds.Set));
+        var withFilming = due.Count(s => places[s.ExternalId].Any(p => p.Kind == ShowSettingKinds.Filmed));
+        SettingsLookedUp(logger,
+            due.Count, withSetting,
+            withFilming);
         return (due.Count, await waiting.CountAsync(ct));
     }
 
@@ -198,9 +200,21 @@ public sealed class SettingsService(IServiceScopeFactory scopeFactory, TimeProvi
             catch (WikimediaBusyException busy) when (attempt < Attempts)
             {
                 var wait = busy.RetryAfter is { } after && after < MaxWait ? after : TimeSpan.FromMinutes(attempt * 2);
-                logger.LogInformation("TV atlas: Wikidata is busy; waiting {Seconds:0} s", wait.TotalSeconds);
+                WikidataBusy(logger, wait.TotalSeconds);
                 await Task.Delay(wait, time, ct);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The TV atlas: off, since the catalog isn't from TVmaze and shows are found by their TVmaze id")]
+    private static partial void TurnedOff(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TV atlas: looking up settings failed; trying again in {Round}")]
+    private static partial void RoundFailed(ILogger logger, Exception exception, TimeSpan round);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "TV atlas: looked up {Shows} shows, {Set} with a setting, {Filmed} with a filming location")]
+    private static partial void SettingsLookedUp(ILogger logger, int shows, int set, int filmed);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "TV atlas: Wikidata is busy; waiting {Seconds:0} s")]
+    private static partial void WikidataBusy(ILogger logger, double seconds);
 }

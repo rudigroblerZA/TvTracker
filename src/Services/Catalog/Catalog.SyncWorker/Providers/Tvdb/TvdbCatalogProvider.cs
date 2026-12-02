@@ -16,7 +16,7 @@ namespace Catalog.SyncWorker.Providers.Tvdb;
 /// show), so the features built on those stay empty for TheTVDB's shows.
 /// </para>
 /// </summary>
-public sealed class TvdbCatalogProvider(TvdbClient tvdb, IOptions<TvdbOptions> options, TimeProvider time, ILogger<TvdbCatalogProvider> logger)
+public sealed partial class TvdbCatalogProvider(TvdbClient tvdb, IOptions<TvdbOptions> options, TimeProvider time, ILogger<TvdbCatalogProvider> logger)
     : ICatalogProvider
 {
     private const int SearchLimit = 20;
@@ -161,8 +161,9 @@ public sealed class TvdbCatalogProvider(TvdbClient tvdb, IOptions<TvdbOptions> o
         var kept = updates.Where(u => u.MethodInt != TvdbUpdate.Deleted).ToList();
         if (!complete)
         {
-            logger.LogInformation("TheTVDB's {Type} updates since {Since} run past {Pages} pages; using the {Count} read",
-                type, DateTimeOffset.FromUnixTimeSeconds(since), MaxUpdatePages, kept.Count);
+            var sinceTime = DateTimeOffset.FromUnixTimeSeconds(since);
+            UpdatesTruncated(logger,
+                type, sinceTime, MaxUpdatePages, kept.Count);
         }
         return kept;
     }
@@ -267,4 +268,7 @@ public sealed class TvdbCatalogProvider(TvdbClient tvdb, IOptions<TvdbOptions> o
         Task.FromResult<IReadOnlyList<ProviderActingRole>?>(null);
 
     private static string Text(long id) => id.ToString(CultureInfo.InvariantCulture);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "TheTVDB's {Type} updates since {Since} run past {Pages} pages; using the {Count} read")]
+    private static partial void UpdatesTruncated(ILogger logger, string type, DateTimeOffset since, int pages, int count);
 }

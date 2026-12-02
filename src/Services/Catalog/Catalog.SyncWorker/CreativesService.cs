@@ -15,7 +15,7 @@ namespace Catalog.SyncWorker;
 /// person changed, else every 120 days.</item>
 /// </list>
 /// </summary>
-public sealed class CreativesService(
+public sealed partial class CreativesService(
     IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<CreativesService> logger) : BackgroundService
 {
     private const int ShowsPerRound = 30;
@@ -42,12 +42,12 @@ public sealed class CreativesService(
                 var people = await RefreshCareersAsync(stoppingToken);
                 if (shows + people > 0)
                 {
-                    logger.LogInformation("Creatives: backfilled {Shows} shows, refreshed {People} careers", shows, people);
+                    CreativesUpdated(logger, shows, people);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Updating creatives failed; retrying in {Round}", Round);
+                UpdateFailed(logger, ex, Round);
             }
 
             await Task.Delay(Round, time, stoppingToken);
@@ -86,7 +86,7 @@ public sealed class CreativesService(
             {
                 // The provider failing one show shouldn't stop the round, or come first in every round after.
                 _failed[externalId] = now + BackfillRetry;
-                logger.LogWarning(ex, "Couldn't backfill show {ExternalId}; retrying in {Retry}", externalId, BackfillRetry);
+                BackfillFailed(logger, ex, externalId, BackfillRetry);
             }
         }
 
@@ -131,7 +131,7 @@ public sealed class CreativesService(
             {
                 // One person failing shouldn't lose the round, or come first in every round after.
                 _failedCareers[person.Id] = now + BackfillRetry;
-                logger.LogWarning(ex, "Couldn't refresh the career of person {ExternalId}; retrying in {Retry}", person.ExternalId, BackfillRetry);
+                CareerRefreshFailed(logger, ex, person.ExternalId, BackfillRetry);
                 continue;
             }
 
@@ -172,4 +172,16 @@ public sealed class CreativesService(
         await outbox.PublishAddedAsync(ct);
         return refreshed.Count;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Creatives: backfilled {Shows} shows, refreshed {People} careers")]
+    private static partial void CreativesUpdated(ILogger logger, int shows, int people);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Updating creatives failed; retrying in {Round}")]
+    private static partial void UpdateFailed(ILogger logger, Exception exception, TimeSpan round);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't backfill show {ExternalId}; retrying in {Retry}")]
+    private static partial void BackfillFailed(ILogger logger, Exception exception, string externalId, TimeSpan retry);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't refresh the career of person {ExternalId}; retrying in {Retry}")]
+    private static partial void CareerRefreshFailed(ILogger logger, Exception exception, string? externalId, TimeSpan retry);
 }

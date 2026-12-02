@@ -15,7 +15,7 @@ namespace Catalog.SyncWorker.Providers.Wikidata;
 /// Every request goes through <see cref="WikidataSparql"/>, one at a time.
 /// </para>
 /// </summary>
-public sealed class WikidataCatalogProvider(WikidataSparql wikidata, TimeProvider time, ILogger<WikidataCatalogProvider> logger) : ICatalogProvider
+public sealed partial class WikidataCatalogProvider(WikidataSparql wikidata, TimeProvider time, ILogger<WikidataCatalogProvider> logger) : ICatalogProvider
 {
     private const int MaxCast = 20;
     private const int FeaturedCount = 100;
@@ -192,7 +192,7 @@ public sealed class WikidataCatalogProvider(WikidataSparql wikidata, TimeProvide
         }
         catch (HttpRequestException ex)
         {
-            logger.LogInformation(ex, "No Wikipedia summary for {Article}; using Wikidata's description", article);
+            NoSummary(logger, ex, article);
             return null;
         }
     }
@@ -396,4 +396,7 @@ public sealed class WikidataCatalogProvider(WikidataSparql wikidata, TimeProvide
             new(Item, Title, WikidataMapping.Image(Image, 340), Start, End, Status(Start, End, TodayOf(time)), null,
                 Popularity(Sitelinks), Kind, roles);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "No Wikipedia summary for {Article}; using Wikidata's description")]
+    private static partial void NoSummary(ILogger logger, Exception exception, string article);
 }

@@ -370,7 +370,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
 /// removes what's gone. A row recorded after the snapshot was taken is kept, since the snapshot can't know about it;
 /// a rating changed after it was taken likewise keeps its stars.
 /// </summary>
-public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandlers> logger) :
+public sealed partial class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandlers> logger) :
     IIntegrationEventHandler<TrackingSnapshotIntegrationEvent>,
     IIntegrationEventHandler<RatingsSnapshotIntegrationEvent>
 {
@@ -411,8 +411,7 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
 
         if (addWatches.Count + watches.Gone.Count + addFollows.Count + follows.Gone.Count > 0)
         {
-            logger.LogInformation(
-                "Repaired {UserId}'s activity from Tracking's snapshot: watches +{AddedWatches} -{RemovedWatches}, follows +{AddedFollows} -{RemovedFollows}",
+            ActivityRepaired(logger,
                 e.UserId, addWatches.Count, watches.Gone.Count, addFollows.Count, follows.Gone.Count);
         }
     }
@@ -467,9 +466,15 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
 
         if (changes > 0)
         {
-            logger.LogInformation("Repaired {UserId}'s ratings from Ratings' snapshot: {Changes} changed", e.UserId, changes);
+            RatingsRepaired(logger, e.UserId, changes);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s activity from Tracking's snapshot: watches +{AddedWatches} -{RemovedWatches}, follows +{AddedFollows} -{RemovedFollows}")]
+    private static partial void ActivityRepaired(ILogger logger, string userId, int addedWatches, int removedWatches, int addedFollows, int removedFollows);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s ratings from Ratings' snapshot: {Changes} changed")]
+    private static partial void RatingsRepaired(ILogger logger, string userId, int changes);
 }
 
 /// <summary>

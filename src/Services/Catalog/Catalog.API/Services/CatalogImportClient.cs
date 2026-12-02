@@ -9,7 +9,7 @@ namespace Catalog.API.Services;
 /// searches for the same term share one call, and <see cref="SearchImportLimiter"/> caps new terms across all callers.
 /// Failures are logged and search carries on with what the catalog has.
 /// </summary>
-public sealed class CatalogImportClient(HttpClient http, HybridCache cache, SearchImportLimiter limiter, ILogger<CatalogImportClient> logger)
+public sealed partial class CatalogImportClient(HttpClient http, HybridCache cache, SearchImportLimiter limiter, ILogger<CatalogImportClient> logger)
 {
     private static readonly TimeSpan ImportInterval = TimeSpan.FromHours(6);
 
@@ -51,15 +51,15 @@ public sealed class CatalogImportClient(HttpClient http, HybridCache cache, Sear
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning("Importing search matches for {Query} took longer than {MaxWait}; searching the catalog as it is", query, MaxWait);
+            ImportTimedOut(logger, query, MaxWait);
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Importing search matches for {Query} failed; searching the catalog as it is", query);
+            ImportFailed(logger, ex, query);
         }
         catch (ImportCapReachedException)
         {
-            logger.LogInformation("Search import cap reached; searching the catalog as it is for {Query}", query);
+            ImportCapReached(logger, query);
         }
     }
 
@@ -78,5 +78,14 @@ public sealed class CatalogImportClient(HttpClient http, HybridCache cache, Sear
     private sealed class ImportCapReachedException : Exception;
 
     private sealed record SearchImportResult(int Imported);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Importing search matches for {Query} took longer than {MaxWait}; searching the catalog as it is")]
+    private static partial void ImportTimedOut(ILogger logger, string query, TimeSpan maxWait);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Importing search matches for {Query} failed; searching the catalog as it is")]
+    private static partial void ImportFailed(ILogger logger, Exception exception, string query);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Search import cap reached; searching the catalog as it is for {Query}")]
+    private static partial void ImportCapReached(ILogger logger, string query);
 }
 

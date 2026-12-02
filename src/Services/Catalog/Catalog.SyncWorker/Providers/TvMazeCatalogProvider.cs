@@ -195,7 +195,7 @@ public sealed partial class TvMazeCatalogProvider(
         catch (HttpRequestException ex) when ((int?)ex.StatusCode >= 500)
         {
             embedOutage.Report();
-            logger.LogWarning(ex, "TVmaze failed show {ExternalId} with its embeds ({Status}); using separate requests until {Until}",
+            EmbedsFailed(logger, ex,
                 externalId, (int?)ex.StatusCode, embedOutage.Until);
             return await GetShowInPartsAsync(externalId, cancellationToken);
         }
@@ -248,7 +248,7 @@ public sealed partial class TvMazeCatalogProvider(
         }
         catch (HttpRequestException ex) when ((int?)ex.StatusCode >= 500)
         {
-            logger.LogWarning("TVmaze failed the {Part} of show {ExternalId} ({Status}); importing without it", name, externalId, (int?)ex.StatusCode);
+            PartFailed(logger, name, externalId, (int?)ex.StatusCode);
             return null;
         }
     }
@@ -268,7 +268,7 @@ public sealed partial class TvMazeCatalogProvider(
         var show = await response.Content.ReadFromJsonAsync<TvMazeShow>(cancellationToken);
         if (show is null)
         {
-            logger.LogWarning("TVmaze returned an empty body for show {ExternalId}", externalId);
+            EmptyBody(logger, externalId);
         }
         return show;
     }
@@ -290,7 +290,7 @@ public sealed partial class TvMazeCatalogProvider(
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Couldn't get the crew of TVmaze show {ExternalId}; its creatives are filled in later", externalId);
+            CrewFailed(logger, ex, externalId);
             return null;
         }
     }
@@ -378,4 +378,16 @@ public sealed partial class TvMazeCatalogProvider(
             })
             .ToList();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TVmaze failed show {ExternalId} with its embeds ({Status}); using separate requests until {Until}")]
+    private static partial void EmbedsFailed(ILogger logger, Exception exception, string externalId, int? status, DateTimeOffset until);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TVmaze failed the {Part} of show {ExternalId} ({Status}); importing without it")]
+    private static partial void PartFailed(ILogger logger, string part, string externalId, int? status);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TVmaze returned an empty body for show {ExternalId}")]
+    private static partial void EmptyBody(ILogger logger, string externalId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't get the crew of TVmaze show {ExternalId}; its creatives are filled in later")]
+    private static partial void CrewFailed(ILogger logger, Exception exception, string externalId);
 }

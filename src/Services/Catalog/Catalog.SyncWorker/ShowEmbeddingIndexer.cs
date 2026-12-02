@@ -13,7 +13,7 @@ namespace Catalog.SyncWorker;
 /// since they were embedded, or were embedded by another model, most popular first. A sync that changes none of the
 /// embedded text only updates the timestamp. On first start this backfills the whole catalog.
 /// </summary>
-public sealed class ShowEmbeddingIndexer(
+public sealed partial class ShowEmbeddingIndexer(
     IServiceScopeFactory scopeFactory,
     IEmbeddingGenerator<string, Embedding<float>> generator,
     EmbeddingModel model,
@@ -38,7 +38,7 @@ public sealed class ShowEmbeddingIndexer(
 
                 if (embedded > 0)
                 {
-                    logger.LogInformation("Embedded {Count} shows for semantic search", embedded);
+                    ShowsEmbedded(logger, embedded);
                 }
             }
             catch (EmbeddingsUnavailableException)
@@ -47,7 +47,7 @@ public sealed class ShowEmbeddingIndexer(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Embedding shows failed; retrying in {Interval}", Interval);
+                EmbeddingFailed(logger, ex, Interval);
             }
 
             await Task.Delay(Interval, time, stoppingToken);
@@ -131,4 +131,10 @@ public sealed class ShowEmbeddingIndexer(
     }
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Embedded {Count} shows for semantic search")]
+    private static partial void ShowsEmbedded(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Embedding shows failed; retrying in {Interval}")]
+    private static partial void EmbeddingFailed(ILogger logger, Exception exception, TimeSpan interval);
 }

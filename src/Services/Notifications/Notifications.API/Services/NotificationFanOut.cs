@@ -16,7 +16,7 @@ public record NotificationContent(NotificationKind Kind, Guid ShowId, Guid? Epis
 /// Turns one catalog event into an inbox item per interested follower plus one queued delivery per channel.
 /// The delivery worker sends the deliveries; this only writes rows, in batches.
 /// </summary>
-public sealed class NotificationFanOut(NotificationsContext db, CachedFlags flags, TimeProvider time, ILogger<NotificationFanOut> logger)
+public sealed partial class NotificationFanOut(NotificationsContext db, CachedFlags flags, TimeProvider time, ILogger<NotificationFanOut> logger)
 {
     private const int BatchSize = 500;
     private const int ConcurrentFlagChecks = 16;
@@ -135,7 +135,7 @@ public sealed class NotificationFanOut(NotificationsContext db, CachedFlags flag
             db.ChangeTracker.Clear();
         }
 
-        logger.LogInformation("{Kind} for show {ShowId}: {Count} notifications queued, {HeldBack} held back by the flag",
+        NotificationsQueued(logger,
             content.Kind, content.ShowId, created, heldBack);
         return heldBack;
     }
@@ -182,4 +182,7 @@ public sealed class NotificationFanOut(NotificationsContext db, CachedFlags flag
         NotificationKind.StatusChange => pref.StatusChanges,
         _ => false
     };
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind} for show {ShowId}: {Count} notifications queued, {HeldBack} held back by the flag")]
+    private static partial void NotificationsQueued(ILogger logger, NotificationKind kind, Guid showId, int count, int heldBack);
 }

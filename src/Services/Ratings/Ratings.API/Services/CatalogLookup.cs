@@ -13,7 +13,7 @@ namespace Ratings.API.Services;
 /// let through, as it was before there was a check. A show's page lists only its cast, so a stray id never shows.</item>
 /// </list>
 /// </summary>
-public sealed class CatalogLookup(HttpClient http, HybridCache cache, ILogger<CatalogLookup> logger)
+public sealed partial class CatalogLookup(HttpClient http, HybridCache cache, ILogger<CatalogLookup> logger)
 {
     public static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(10);
 
@@ -55,7 +55,7 @@ public sealed class CatalogLookup(HttpClient http, HybridCache cache, ILogger<Ca
         }
         catch (Exception ex) when (CouldNotSay(ex, ct))
         {
-            logger.LogWarning(ex, "Couldn't ask the catalog for the cast of {ShowId}; it goes unchecked", showId);
+            CastLookupFailed(logger, ex, showId);
             return null;
         }
     }
@@ -73,7 +73,7 @@ public sealed class CatalogLookup(HttpClient http, HybridCache cache, ILogger<Ca
         }
         catch (Exception ex) when (CouldNotSay(ex, ct))
         {
-            logger.LogWarning(ex, "Couldn't ask the catalog which show episode {EpisodeId} belongs to", episodeId);
+            EpisodeShowLookupFailed(logger, ex, episodeId);
             return null;
         }
     }
@@ -107,4 +107,10 @@ public sealed class CatalogLookup(HttpClient http, HybridCache cache, ILogger<Ca
     private sealed record CastMember(Guid PersonId);
 
     private sealed record EpisodeShow(Guid ShowId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't ask the catalog for the cast of {ShowId}; it goes unchecked")]
+    private static partial void CastLookupFailed(ILogger logger, Exception exception, Guid showId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't ask the catalog which show episode {EpisodeId} belongs to")]
+    private static partial void EpisodeShowLookupFailed(ILogger logger, Exception exception, Guid episodeId);
 }

@@ -10,7 +10,7 @@ namespace Analytics.Worker;
 /// then its calls wait. This loads what the rule reads and stores the score. Run after each insights run, so the
 /// verdicts it reads are the latest.
 /// </summary>
-public sealed class SeasonCallScorer(AnalyticsContext db, TimeProvider time, ILogger<SeasonCallScorer> logger)
+public sealed partial class SeasonCallScorer(AnalyticsContext db, TimeProvider time, ILogger<SeasonCallScorer> logger)
 {
     private sealed record VerdictRow(Guid ShowId, int? Season);
 
@@ -54,7 +54,10 @@ public sealed class SeasonCallScorer(AnalyticsContext db, TimeProvider time, ILo
         }
         if (scored > 0)
         {
-            logger.LogInformation("Scored {Calls} season calls", scored);
+            SeasonCallsScored(logger, scored);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Scored {Calls} season calls")]
+    private static partial void SeasonCallsScored(ILogger logger, int calls);
 }

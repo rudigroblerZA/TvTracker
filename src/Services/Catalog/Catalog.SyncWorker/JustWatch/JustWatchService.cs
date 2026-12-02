@@ -19,7 +19,7 @@ namespace Catalog.SyncWorker.JustWatch;
 /// round, and a refused token stops the asking for <see cref="RefusedWait"/>.</item>
 /// </list>
 /// </summary>
-public sealed class JustWatchService(IServiceScopeFactory scopeFactory, JustWatchClient client, IOptions<JustWatchOptions> options,
+public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, JustWatchClient client, IOptions<JustWatchOptions> options,
     IConfiguration configuration, TimeProvider time, ILogger<JustWatchService> logger) : BackgroundService
 {
     private const int Batch = 25;
@@ -37,11 +37,12 @@ public sealed class JustWatchService(IServiceScopeFactory scopeFactory, JustWatc
     {
         if (string.IsNullOrWhiteSpace(options.Value.Token))
         {
-            logger.LogInformation("JustWatch: off, since there is no partner token (JustWatch:Token)");
+            TurnedOff(logger);
             return;
         }
         var regions = Regions();
-        logger.LogInformation("JustWatch: on for {Regions}", string.Join(", ", regions));
+        var regionList = string.Join(", ", regions);
+        TurnedOn(logger, regionList);
         await Task.Delay(FirstDelay, time, stoppingToken);
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -56,11 +57,11 @@ public sealed class JustWatchService(IServiceScopeFactory scopeFactory, JustWatc
             catch (JustWatchRefusedException ex)
             {
                 wait = RefusedWait;
-                logger.LogError("JustWatch: {Reason} Check JustWatch:Token; trying again in {Wait}", ex.Message, wait);
+                Refused(logger, ex.Message, wait);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "JustWatch: the round failed; trying again in {Round}", Round);
+                RoundFailed(logger, ex, Round);
             }
             await Task.Delay(wait, time, stoppingToken);
         }
@@ -127,7 +128,7 @@ public sealed class JustWatchService(IServiceScopeFactory scopeFactory, JustWatc
         }
         if (due.Count > 0)
         {
-            logger.LogInformation("JustWatch: asked about {Shows} shows in {Region}; it knows {Found}", due.Count, region, found);
+            RegionAsked(logger, due.Count, region, found);
         }
     }
 
@@ -168,4 +169,19 @@ public sealed class JustWatchService(IServiceScopeFactory scopeFactory, JustWatc
             await transaction.CommitAsync(ct);
         });
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "JustWatch: off, since there is no partner token (JustWatch:Token)")]
+    private static partial void TurnedOff(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "JustWatch: on for {Regions}")]
+    private static partial void TurnedOn(ILogger logger, string regions);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "JustWatch: {Reason} Check JustWatch:Token; trying again in {Wait}")]
+    private static partial void Refused(ILogger logger, string reason, TimeSpan wait);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "JustWatch: the round failed; trying again in {Round}")]
+    private static partial void RoundFailed(ILogger logger, Exception exception, TimeSpan round);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "JustWatch: asked about {Shows} shows in {Region}; it knows {Found}")]
+    private static partial void RegionAsked(ILogger logger, int shows, string region, int found);
 }

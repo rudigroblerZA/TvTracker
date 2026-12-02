@@ -117,7 +117,7 @@ public record OpsActor(Guid Id, string Name, string? PhotoUrl, int Shows, IReadO
 /// the settings page's link goes; the page asks for its figures by relative address, so it works at either.</item>
 /// </list>
 /// </summary>
-public static class OpsApi
+public static partial class OpsApi
 {
     public static void MapOpsApi(this IEndpointRouteBuilder app)
     {
@@ -201,7 +201,7 @@ public static class OpsApi
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogDebug(ex, "Couldn't count dead letters");
+            DeadLetterCountFailed(logger, ex);
             return null;
         }
     }
@@ -398,8 +398,14 @@ public static class OpsApi
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            logger.LogDebug(ex, "Ops dashboard: {Client} unavailable", client);
+            ClientUnavailable(logger, ex, client);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Couldn't count dead letters")]
+    private static partial void DeadLetterCountFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ops dashboard: {Client} unavailable")]
+    private static partial void ClientUnavailable(ILogger logger, Exception exception, string client);
 }

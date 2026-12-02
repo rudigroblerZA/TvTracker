@@ -35,7 +35,7 @@ public record BulkImportProblem(string Item, string Reason);
 /// (TVmaze allows about two shows a second) but can't starve the rest of the worker. Job state is kept in memory:
 /// a restart ends the job, and running it again skips the shows already imported.
 /// </summary>
-public sealed class BulkImportRunner(
+public sealed partial class BulkImportRunner(
     IServiceScopeFactory scopeFactory, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<BulkImportRunner> logger)
 {
     public const int MaxItems = 5000;
@@ -116,17 +116,18 @@ public sealed class BulkImportRunner(
             }
 
             job.Finish("completed", time);
-            logger.LogInformation("Bulk import {Id} completed: {Status}", job.Id, job.Snapshot());
+            var finished = job.Snapshot();
+            ImportCompleted(logger, job.Id, finished);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             job.Finish("cancelled", time);
-            logger.LogInformation("Bulk import {Id} cancelled", job.Id);
+            ImportCancelled(logger, job.Id);
         }
         catch (Exception ex)
         {
             job.Finish("failed", time, ex.Message);
-            logger.LogError(ex, "Bulk import {Id} failed", job.Id);
+            ImportFailed(logger, ex, job.Id);
         }
         finally
         {
@@ -179,7 +180,7 @@ public sealed class BulkImportRunner(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // One bad show shouldn't end the job; the hourly sync or a rerun picks it up.
-                logger.LogWarning(ex, "Bulk import {Id}: importing {Item} failed", job.Id, item.Value);
+                ItemFailed(logger, ex, job.Id, item.Value);
                 job.Update(j =>
                 {
                     j.Failed++;
@@ -252,4 +253,16 @@ public sealed class BulkImportRunner(
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Bulk import {Id} completed: {Status}")]
+    private static partial void ImportCompleted(ILogger logger, Guid id, BulkImportStatus status);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Bulk import {Id} cancelled")]
+    private static partial void ImportCancelled(ILogger logger, Guid id);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Bulk import {Id} failed")]
+    private static partial void ImportFailed(ILogger logger, Exception exception, Guid id);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Bulk import {Id}: importing {Item} failed")]
+    private static partial void ItemFailed(ILogger logger, Exception exception, Guid id, string item);
 }

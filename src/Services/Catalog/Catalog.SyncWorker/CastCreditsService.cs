@@ -11,7 +11,7 @@ namespace Catalog.SyncWorker;
 /// provider's rate limit stays shared, leads of popular shows first; refreshed when the provider says they changed, else
 /// every 120 days. Each round's people are sent as one <see cref="TvTracker.IntegrationEvents.PeopleCastCreditsUpdatedIntegrationEvent"/>.
 /// </summary>
-public sealed class CastCreditsService(
+public sealed partial class CastCreditsService(
     IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<CastCreditsService> logger) : BackgroundService
 {
     private const int PeoplePerRound = 30;
@@ -34,12 +34,12 @@ public sealed class CastCreditsService(
             {
                 if (await RefreshAsync(stoppingToken) is > 0 and var people)
                 {
-                    logger.LogInformation("Cast credits: refreshed {People} people", people);
+                    CreditsRefreshed(logger, people);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Refreshing cast credits failed; retrying in {Round}", Round);
+                RefreshFailed(logger, ex, Round);
             }
 
             await Task.Delay(Round, time, stoppingToken);
@@ -83,7 +83,7 @@ public sealed class CastCreditsService(
             {
                 // One person failing shouldn't stop the round, or come first in every round after.
                 _failed[person.Id] = now + FailureRetry;
-                logger.LogWarning(ex, "Couldn't fetch cast credits for {Person}; retrying in {Retry}", person.ExternalId, FailureRetry);
+                PersonFailed(logger, ex, person.ExternalId, FailureRetry);
             }
         }
 
@@ -129,4 +129,13 @@ public sealed class CastCreditsService(
         await outbox.PublishAddedAsync(ct);
         return refreshed.Count;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Cast credits: refreshed {People} people")]
+    private static partial void CreditsRefreshed(ILogger logger, int people);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Refreshing cast credits failed; retrying in {Round}")]
+    private static partial void RefreshFailed(ILogger logger, Exception exception, TimeSpan round);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't fetch cast credits for {Person}; retrying in {Retry}")]
+    private static partial void PersonFailed(ILogger logger, Exception exception, string? person, TimeSpan retry);
 }

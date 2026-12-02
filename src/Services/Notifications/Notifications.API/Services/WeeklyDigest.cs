@@ -159,7 +159,7 @@ public sealed class DigestOptions
 /// (so a late run or a changed day can't send two in one week). A week with nothing in it sends nothing, but counts as
 /// sent. Email logs instead of sending until it's configured (<see cref="EmailOptions"/>).
 /// </summary>
-public sealed class DigestWorker(IServiceScopeFactory scopes, IConfiguration configuration, IHostEnvironment environment, TimeProvider time,
+public sealed partial class DigestWorker(IServiceScopeFactory scopes, IConfiguration configuration, IHostEnvironment environment, TimeProvider time,
     ILogger<DigestWorker> logger)
     : BackgroundService
 {
@@ -175,7 +175,7 @@ public sealed class DigestWorker(IServiceScopeFactory scopes, IConfiguration con
         // belong there, so without an email account there are no digests, said once.
         if (!_email.IsConfigured && !environment.IsDevelopment())
         {
-            logger.LogWarning("Weekly digests are off: email isn't configured (Email:ConnectionString and Email:SenderAddress)");
+            DigestsOff(logger);
             return;
         }
 
@@ -188,7 +188,7 @@ public sealed class DigestWorker(IServiceScopeFactory scopes, IConfiguration con
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Weekly digests failed; trying again in {Minutes} minutes", Interval.TotalMinutes);
+                DigestsFailed(logger, ex, Interval.TotalMinutes);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -229,12 +229,12 @@ public sealed class DigestWorker(IServiceScopeFactory scopes, IConfiguration con
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // One user's failure (the catalog down, a bad address) leaves the rest; theirs is tried again next run.
-                logger.LogWarning(ex, "Weekly digest for {UserId} failed", prefs.UserId);
+                DigestFailed(logger, ex, prefs.UserId);
             }
         }
         if (sent > 0)
         {
-            logger.LogInformation("Sent {Count} weekly digests", sent);
+            DigestsSent(logger, sent);
         }
     }
 
@@ -252,9 +252,29 @@ public sealed class DigestWorker(IServiceScopeFactory scopes, IConfiguration con
     {
         if (!_email.IsConfigured)
         {
-            logger.LogInformation("[email not configured] Digest to {Email}: {Subject}\n{Text}", email, digest.Subject, digest.Text());
+            // The digest's text is written out only when it will be logged.
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                var text = digest.Text();
+                EmailNotConfigured(logger, email, digest.Subject, text);
+            }
             return;
         }
         await _email.SendAsync(email, digest.Subject, digest.Html(_options.BaseUrl), digest.Text(), ct);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Weekly digests are off: email isn't configured (Email:ConnectionString and Email:SenderAddress)")]
+    private static partial void DigestsOff(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Weekly digests failed; trying again in {Minutes} minutes")]
+    private static partial void DigestsFailed(ILogger logger, Exception exception, double minutes);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Weekly digest for {UserId} failed")]
+    private static partial void DigestFailed(ILogger logger, Exception exception, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sent {Count} weekly digests")]
+    private static partial void DigestsSent(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "[email not configured] Digest to {Email}: {Subject}\n{Text}")]
+    private static partial void EmailNotConfigured(ILogger logger, string email, string subject, string text);
 }

@@ -35,7 +35,7 @@ public sealed class NotificationHubOptions
 /// Mobile push through Azure Notification Hubs. Each device is an installation tagged "user:{id}",
 /// so one send reaches all of a user's phones. Without a connection string it only logs.
 /// </summary>
-public sealed class NotificationHubPush(NotificationsContext db, IConfiguration configuration, ILogger<NotificationHubPush> logger) : IChannelSender
+public sealed partial class NotificationHubPush(NotificationsContext db, IConfiguration configuration, ILogger<NotificationHubPush> logger) : IChannelSender
 {
     private readonly NotificationHubClient? _client = CreateClient(configuration);
 
@@ -45,7 +45,7 @@ public sealed class NotificationHubPush(NotificationsContext db, IConfiguration 
     {
         if (_client is null || device.Platform == DevicePlatform.Web)
         {
-            logger.LogInformation("Notification Hubs not configured; device {DeviceId} stored only", device.Id);
+            DeviceStoredOnly(logger, device.Id);
             return;
         }
 
@@ -73,7 +73,7 @@ public sealed class NotificationHubPush(NotificationsContext db, IConfiguration 
         var item = delivery.InboxItem;
         if (_client is null)
         {
-            logger.LogInformation("[push not configured] To {UserId}: {Title} — {Body}", delivery.UserId, item.Title, item.Body);
+            PushNotConfigured(logger, delivery.UserId, item.Title, item.Body);
             return SendResult.Ok;
         }
 
@@ -115,6 +115,12 @@ public sealed class NotificationHubPush(NotificationsContext db, IConfiguration 
     }
 
     private static string UserTag(string userId) => $"user:{userId}";
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Notification Hubs not configured; device {DeviceId} stored only")]
+    private static partial void DeviceStoredOnly(ILogger logger, Guid deviceId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "[push not configured] To {UserId}: {Title} — {Body}")]
+    private static partial void PushNotConfigured(ILogger logger, string userId, string title, string body);
 }
 
 public sealed class WebPushOptions
@@ -133,7 +139,7 @@ public sealed class WebPushOptions
 /// <summary>
 /// Browser push (VAPID). Subscriptions the push service reports as gone are removed.
 /// </summary>
-public sealed class WebPushSender(NotificationsContext db, IConfiguration configuration, ILogger<WebPushSender> logger) : IChannelSender
+public sealed partial class WebPushSender(NotificationsContext db, IConfiguration configuration, ILogger<WebPushSender> logger) : IChannelSender
 {
     private readonly WebPushOptions _options = configuration.GetSection("WebPush").Get<WebPushOptions>() ?? new WebPushOptions();
 
@@ -144,7 +150,7 @@ public sealed class WebPushSender(NotificationsContext db, IConfiguration config
         var item = delivery.InboxItem;
         if (!_options.IsConfigured)
         {
-            logger.LogInformation("[web push not configured] To {UserId}: {Title} — {Body}", delivery.UserId, item.Title, item.Body);
+            WebPushNotConfigured(logger, delivery.UserId, item.Title, item.Body);
             return SendResult.Ok;
         }
 
@@ -163,18 +169,27 @@ public sealed class WebPushSender(NotificationsContext db, IConfiguration config
             }
             catch (WebPushException ex) when (ex.StatusCode is HttpStatusCode.Gone or HttpStatusCode.NotFound)
             {
-                logger.LogInformation("Removing expired web push subscription {DeviceId}", device.Id);
+                RemovingExpiredSubscription(logger, device.Id);
                 db.Devices.Remove(device);
             }
             catch (WebPushException ex)
             {
-                logger.LogWarning(ex, "Web push to {DeviceId} failed", device.Id);
+                WebPushFailed(logger, ex, device.Id);
             }
         }
 
         await db.SaveChangesAsync(ct);
         return sent > 0 || devices.Count == 0 ? SendResult.Ok : new SendResult(false, "No web push subscription accepted the message.");
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "[web push not configured] To {UserId}: {Title} — {Body}")]
+    private static partial void WebPushNotConfigured(ILogger logger, string userId, string title, string body);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Removing expired web push subscription {DeviceId}")]
+    private static partial void RemovingExpiredSubscription(ILogger logger, Guid deviceId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Web push to {DeviceId} failed")]
+    private static partial void WebPushFailed(ILogger logger, Exception exception, Guid deviceId);
 }
 
 /// <summary>
@@ -221,7 +236,7 @@ public sealed class SmtpOptions
 /// <summary>
 /// Email, as <see cref="EmailOptions"/> says where.
 /// </summary>
-public sealed class EmailSender(NotificationsContext db, IConfiguration configuration, IHostEnvironment environment, ILogger<EmailSender> logger) : IChannelSender
+public sealed partial class EmailSender(NotificationsContext db, IConfiguration configuration, IHostEnvironment environment, ILogger<EmailSender> logger) : IChannelSender
 {
     private readonly EmailOptions _options = configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
 
@@ -244,7 +259,7 @@ public sealed class EmailSender(NotificationsContext db, IConfiguration configur
             {
                 return new SendResult(false, "Email isn't configured (Email:ConnectionString or Email:Smtp:Host, and Email:SenderAddress).");
             }
-            logger.LogInformation("[email not configured] To {Email}: {Title} — {Body}", email, item.Title, item.Body);
+            EmailNotConfigured(logger, email, item.Title, item.Body);
             return SendResult.Ok;
         }
 
@@ -252,4 +267,7 @@ public sealed class EmailSender(NotificationsContext db, IConfiguration configur
         await _options.SendAsync(email, item.Title, html, item.Body, ct);
         return SendResult.Ok;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "[email not configured] To {Email}: {Title} — {Body}")]
+    private static partial void EmailNotConfigured(ILogger logger, string email, string title, string body);
 }
