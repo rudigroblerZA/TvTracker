@@ -10,7 +10,7 @@ namespace Ratings.API.Services;
 /// and then daily, so Analytics and Recommendations can repair copies that missed events (as Tracking does for
 /// activity).
 /// </summary>
-public sealed class RatingsSnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<RatingsSnapshotPublisher> logger)
+public sealed partial class RatingsSnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<RatingsSnapshotPublisher> logger)
     : BackgroundService
 {
     /// <summary>
@@ -34,7 +34,7 @@ public sealed class RatingsSnapshotPublisher(IServiceScopeFactory scopes, TimePr
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Couldn't send ratings snapshots; trying again in a day");
+                SnapshotsFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -71,6 +71,12 @@ public sealed class RatingsSnapshotPublisher(IServiceScopeFactory scopes, TimePr
             await outbox.PublishAddedAsync(ct);
         }
 
-        logger.LogInformation("Sent ratings snapshots for {Users} users", users.Count);
+        SnapshotsSent(logger, users.Count);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't send ratings snapshots; trying again in a day")]
+    private static partial void SnapshotsFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sent ratings snapshots for {Users} users")]
+    private static partial void SnapshotsSent(ILogger logger, int users);
 }

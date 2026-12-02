@@ -9,7 +9,7 @@ namespace Research.API.Services;
 /// drafts at once. The dossier says it's drafting until the result (or the problem) is stored; the page checks back.
 /// A restart loses queued drafts, and a dossier left "drafting" for more than <see cref="Stale"/> can be drafted again.
 /// </summary>
-public sealed class DraftQueue(IServiceScopeFactory scopes, InsightDrafter drafter, ILogger<DraftQueue> logger) : BackgroundService
+public sealed partial class DraftQueue(IServiceScopeFactory scopes, InsightDrafter drafter, ILogger<DraftQueue> logger) : BackgroundService
 {
     public static readonly TimeSpan Stale = TimeSpan.FromMinutes(15);
 
@@ -38,8 +38,11 @@ public sealed class DraftQueue(IServiceScopeFactory scopes, InsightDrafter draft
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Couldn't store the draft for {Show}", title);
+                StoreFailed(logger, ex, title);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Couldn't store the draft for {Show}")]
+    private static partial void StoreFailed(ILogger logger, Exception exception, string show);
 }

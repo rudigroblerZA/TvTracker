@@ -17,7 +17,7 @@ namespace Catalog.SyncWorker.Quotes;
 /// catalog's episodes when read, so a line still finds its episode after a refresh re-creates it.</item>
 /// </list>
 /// </summary>
-public sealed class QuotesService(IServiceScopeFactory scopeFactory, TimeProvider time, IConfiguration configuration, ILogger<QuotesService> logger)
+public sealed partial class QuotesService(IServiceScopeFactory scopeFactory, TimeProvider time, IConfiguration configuration, ILogger<QuotesService> logger)
     : BackgroundService
 {
     /// <summary>
@@ -41,7 +41,7 @@ public sealed class QuotesService(IServiceScopeFactory scopeFactory, TimeProvide
     {
         if (CatalogSources.Configured(configuration) != Provider)
         {
-            logger.LogInformation("Memorable lines: off, since the catalog isn't from TVmaze and shows are found by their TVmaze id");
+            TurnedOff(logger);
             return;
         }
         await Task.Delay(FirstDelay, time, stoppingToken);
@@ -54,7 +54,7 @@ public sealed class QuotesService(IServiceScopeFactory scopeFactory, TimeProvide
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Memorable lines: the round failed; trying again in {Round}", Round);
+                RoundFailed(logger, ex, Round);
             }
             await Task.Delay(Round, time, stoppingToken);
         }
@@ -101,7 +101,7 @@ public sealed class QuotesService(IServiceScopeFactory scopeFactory, TimeProvide
             source.CheckedAtUtc = now;
         }
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("Memorable lines: looked up {Shows} shows on Wikidata, {Found} have a Wikiquote page", due.Count, pages.Count);
+        PagesLookedUp(logger, due.Count, pages.Count);
     }
 
     /// <summary>
@@ -132,7 +132,7 @@ public sealed class QuotesService(IServiceScopeFactory scopeFactory, TimeProvide
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _failed[next.ShowId] = now + FailureRetry;
-            logger.LogWarning(ex, "Memorable lines: couldn't read {Page}; trying again in {Retry}", next.Page, FailureRetry);
+            PageUnreadable(logger, ex, next.Page, FailureRetry);
             return;
         }
 
@@ -155,8 +155,9 @@ public sealed class QuotesService(IServiceScopeFactory scopeFactory, TimeProvide
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         });
-        logger.LogInformation("Memorable lines: {Quotes} from {Page} ({Episodes} episodes)", quotes.Count, next.Page,
-            quotes.Where(q => q.EpisodeNumber is not null).Select(q => (q.SeasonNumber, q.EpisodeNumber)).Distinct().Count());
+        var episodes = quotes.Where(q => q.EpisodeNumber is not null).Select(q => (q.SeasonNumber, q.EpisodeNumber)).Distinct().Count();
+        QuotesRead(logger, quotes.Count, next.Page,
+            episodes);
     }
 
     /// <summary>
@@ -199,9 +200,27 @@ public sealed class QuotesService(IServiceScopeFactory scopeFactory, TimeProvide
             catch (WikimediaBusyException busy) when (attempt < Attempts)
             {
                 var wait = busy.RetryAfter is { } after && after < MaxWait ? after : TimeSpan.FromMinutes(attempt * 2);
-                logger.LogInformation("Memorable lines: Wikimedia is busy; waiting {Seconds:0} s", wait.TotalSeconds);
+                WikimediaBusy(logger, wait.TotalSeconds);
                 await Task.Delay(wait, time, ct);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Memorable lines: off, since the catalog isn't from TVmaze and shows are found by their TVmaze id")]
+    private static partial void TurnedOff(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Memorable lines: the round failed; trying again in {Round}")]
+    private static partial void RoundFailed(ILogger logger, Exception exception, TimeSpan round);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Memorable lines: looked up {Shows} shows on Wikidata, {Found} have a Wikiquote page")]
+    private static partial void PagesLookedUp(ILogger logger, int shows, int found);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Memorable lines: couldn't read {Page}; trying again in {Retry}")]
+    private static partial void PageUnreadable(ILogger logger, Exception exception, string? page, TimeSpan retry);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Memorable lines: {Quotes} from {Page} ({Episodes} episodes)")]
+    private static partial void QuotesRead(ILogger logger, int quotes, string? page, int episodes);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Memorable lines: Wikimedia is busy; waiting {Seconds:0} s")]
+    private static partial void WikimediaBusy(ILogger logger, double seconds);
 }

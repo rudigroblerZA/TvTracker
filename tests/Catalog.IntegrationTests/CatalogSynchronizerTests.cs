@@ -336,7 +336,7 @@ public sealed class CatalogSynchronizerTests(CatalogDatabase database) : IClassF
         return await call(new CatalogSynchronizer(db, provider, outbox, Cache, time, NullLogger<CatalogSynchronizer>.Instance));
     }
 
-    private Task SyncAsync(Func<CatalogSynchronizer, Task> call) => SyncAsync(async s => { await call(s); return true; });
+    private async Task SyncAsync(Func<CatalogSynchronizer, Task> call) => await SyncAsync(async s => { await call(s); return true; });
 
     /// <summary>
     /// Has the provider offer the show, under an id of this test's own.

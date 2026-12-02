@@ -80,7 +80,7 @@ public static class ServicesApi
             try
             {
                 using var response = await client.GetAsync($"https://www.google.com/s2/favicons?domain={Uri.EscapeDataString(s.Domain)}&sz=64", ct);
-                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType is not { } type || !type.StartsWith("image/"))
+                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType is not { } type || !type.StartsWith("image/", StringComparison.Ordinal))
                 {
                     return (s.Key, Logo: (string?)null);
                 }

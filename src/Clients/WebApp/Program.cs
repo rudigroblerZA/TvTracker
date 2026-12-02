@@ -155,8 +155,7 @@ if (app.Environment.IsDevelopment() && publicUrl is null)
         var host = forwardedHost ?? http.Request.Host.Host;
         if (host is { Length: > 0 } && host is not ("localhost" or "127.0.0.1" or "[::1]") && seen.TryAdd(host, true))
         {
-            origins.LogWarning("Reached from outside at Host {Host}, X-Forwarded-Host {ForwardedHost}, X-Forwarded-Proto {ForwardedProto}; " +
-                "set WebApp__PublicUrl to that address for sign-in to work there",
+            Log.ReachedFromOutside(origins,
                 http.Request.Host.Value, forwardedHost, http.Request.Headers["X-Forwarded-Proto"].FirstOrDefault());
         }
         return next(http);
@@ -223,11 +222,11 @@ app.MapGet("/go/{showId:guid}", async (Guid showId, string provider, int type, s
         {
             return Results.Redirect(target.AbsoluteUri);
         }
-        loggers.CreateLogger("Outbound").LogWarning("Where-to-watch click for {ShowId} on {Provider} answered {Status}", showId, provider, response.StatusCode);
+        Log.OutboundClickAnswered(loggers.CreateLogger("Outbound"), showId, provider, response.StatusCode);
     }
     catch (HttpRequestException ex)
     {
-        loggers.CreateLogger("Outbound").LogWarning(ex, "Where-to-watch click for {ShowId} on {Provider} failed", showId, provider);
+        Log.OutboundClickFailed(loggers.CreateLogger("Outbound"), ex, showId, provider);
     }
     // Back to the show, whose links are direct while the flag is off or the catalog can't be reached.
     return Results.Redirect($"/shows/{showId}");
@@ -306,6 +305,6 @@ app.Run();
 
 // Only allow local return URLs, so the login endpoint can't be used as an open redirect.
 static string SafeReturnUrl(string? returnUrl) =>
-    !string.IsNullOrEmpty(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") && !returnUrl.StartsWith("/\\")
+    !string.IsNullOrEmpty(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//", StringComparison.Ordinal) && !returnUrl.StartsWith("/\\", StringComparison.Ordinal)
         ? returnUrl
         : "/";

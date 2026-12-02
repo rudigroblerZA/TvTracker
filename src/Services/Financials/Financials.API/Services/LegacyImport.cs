@@ -20,7 +20,7 @@ namespace Financials.API.Services;
 /// link by name, as Catalog's events give them.</item>
 /// </list>
 /// </summary>
-public static class LegacyImport
+public static partial class LegacyImport
 {
     private static readonly string[] PaymentTables =
         ["payment_settings", "checkout_sessions", "subscriptions", "payment_receipts", "processed_payment_events"];
@@ -124,7 +124,8 @@ public static class LegacyImport
             await transaction.CommitAsync(ct);
             if (copied.Count > 0)
             {
-                logger.LogInformation("Copied {What} from where they were kept before: {Copied}", what, string.Join(", ", copied));
+                var list = string.Join(", ", copied);
+                Copied(logger, what, list);
             }
         }
         finally
@@ -135,4 +136,7 @@ public static class LegacyImport
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Copied {What} from where they were kept before: {Copied}")]
+    private static partial void Copied(ILogger logger, string what, string copied);
 }

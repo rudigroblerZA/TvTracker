@@ -11,7 +11,7 @@ public interface IIntegrationEventOutbox
     /// Adds the event to the service's DbContext. It is written by the next SaveChanges,
     /// in the same transaction as the data change.
     /// </summary>
-    void Add(IntegrationEvent @event);
+    void Add(IntegrationEvent e);
 
     /// <summary>
     /// Publishes the events added through this instance. Call after SaveChanges.
@@ -40,10 +40,10 @@ public sealed partial class IntegrationEventOutbox<TContext>(
 
     private readonly List<Guid> _added = [];
 
-    public void Add(IntegrationEvent @event)
+    public void Add(IntegrationEvent e)
     {
-        dbContext.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(@event));
-        _added.Add(@event.Id);
+        dbContext.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(e));
+        _added.Add(e.Id);
     }
 
     public async Task PublishAddedAsync(CancellationToken cancellationToken = default)

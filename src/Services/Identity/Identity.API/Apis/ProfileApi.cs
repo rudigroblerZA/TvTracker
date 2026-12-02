@@ -34,7 +34,7 @@ public record UpdateProfileRequest(
     string Region,
     string Language);
 
-public static class ProfileApi
+public static partial class ProfileApi
 {
     /// <summary>
     /// Services that hold per-user data and expose GET api/v1/me/export; each is an HttpClient of that name.
@@ -252,7 +252,7 @@ public static class ProfileApi
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException)
             {
-                logger.LogWarning(ex, "Export from {Source} failed", source);
+                ExportFailed(logger, ex, source);
                 export[source] = new JsonObject { ["error"] = "This service's data could not be exported right now." };
             }
         }
@@ -329,4 +329,7 @@ public static class ProfileApi
 
     private static ProfileDto ToDto(UserProfile p) =>
         new(p.UserId, p.DisplayName, p.Email, p.AvatarUrl, p.TimeZone, p.Region, p.Language, p.Avatar, p.AvatarVersion is not null);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Export from {Source} failed")]
+    private static partial void ExportFailed(ILogger logger, Exception exception, string source);
 }

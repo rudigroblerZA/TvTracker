@@ -77,7 +77,7 @@ public static class LedgerResults
 /// so a renewal that doesn't state it still records the right amount and currency.</item>
 /// </list>
 /// </summary>
-public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOutbox outbox, TimeProvider time, ILogger<SubscriptionLedger> logger)
+public sealed partial class SubscriptionLedger(FinancialsContext db, IIntegrationEventOutbox outbox, TimeProvider time, ILogger<SubscriptionLedger> logger)
 {
     public async Task<LedgerResult> ApplyAsync(string provider, PaymentEvent e, CancellationToken ct)
     {
@@ -139,7 +139,7 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
                 }
                 break;
             case PaymentEventKind.ByHand:
-                logger.LogError("{Provider} reported a refund or a dispute on charge {Charge} (event {Event}), which the app can't tie to a receipt: find the member at the provider and end or keep their plan by hand",
+                NeedsHandling(logger,
                     provider, e.PaymentId, e.Id);
                 break;
             case PaymentEventKind.CancelScheduled or PaymentEventKind.Resumed or PaymentEventKind.Ended or PaymentEventKind.PaymentFailed:
@@ -162,7 +162,7 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
                 : LedgerResult.Duplicate;
         }
         await outbox.PublishAddedAsync(ct);
-        logger.LogInformation("Payment event {Event} ({Kind}) applied to subscription {Subscription}", e.Id, e.Kind, e.SubscriptionId);
+        EventApplied(logger, e.Id, e.Kind, e.SubscriptionId);
         return LedgerResult.Applied;
     }
 
@@ -200,7 +200,7 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
         var before = receipt.RefundedAmount;
         if (!e.FullRefund && e.Amount is null)
         {
-            logger.LogError("{Provider} reported a partial refund of payment {Payment} (event {Event}) without an amount the app can read: nothing was recorded; look it up at the provider",
+            PartialRefundUnreadable(logger,
                 provider, payment, e.Id);
         }
         receipt.RefundedAmount = Refunded(receipt.Amount, before, e.Amount, e.FullRefund);
@@ -247,7 +247,7 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
 
     private LedgerResult Refuse(PaymentEvent e, string userId, string why)
     {
-        logger.LogError("Payment event {Event} for {UserId} refused ({Why}); the provider took the payment, so refund it there", e.Id, userId, why);
+        EventRefused(logger, e.Id, userId, why);
         return LedgerResult.Refused;
     }
 
@@ -318,4 +318,16 @@ public sealed class SubscriptionLedger(FinancialsContext db, IIntegrationEventOu
     }
 
     private static DateTime Max(DateTime a, DateTime b) => a > b ? a : b;
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} reported a refund or a dispute on charge {Charge} (event {Event}), which the app can't tie to a receipt: find the member at the provider and end or keep their plan by hand")]
+    private static partial void NeedsHandling(ILogger logger, string provider, string? charge, string @event);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Payment event {Event} ({Kind}) applied to subscription {Subscription}")]
+    private static partial void EventApplied(ILogger logger, string @event, PaymentEventKind kind, string subscription);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} reported a partial refund of payment {Payment} (event {Event}) without an amount the app can read: nothing was recorded; look it up at the provider")]
+    private static partial void PartialRefundUnreadable(ILogger logger, string provider, string payment, string @event);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Payment event {Event} for {UserId} refused ({Why}); the provider took the payment, so refund it there")]
+    private static partial void EventRefused(ILogger logger, string @event, string userId, string why);
 }

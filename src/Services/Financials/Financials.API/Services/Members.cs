@@ -10,7 +10,7 @@ public sealed record AccountsSummary(int Accounts, int OnPaidPlan, IReadOnlyList
 /// revenue report, how many accounts there are. Each call forwards the caller's own token, so Identity answers for
 /// that person, or checks that they're an admin, itself.
 /// </summary>
-public sealed class Members(IHttpClientFactory clients, ILogger<Members> logger)
+public sealed partial class Members(IHttpClientFactory clients, ILogger<Members> logger)
 {
     public const string Client = "identity";
 
@@ -46,8 +46,11 @@ public sealed class Members(IHttpClientFactory clients, ILogger<Members> logger)
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException && !ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Couldn't ask Identity for {Url}", url);
+            IdentityUnreachable(logger, ex, url);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't ask Identity for {Url}")]
+    private static partial void IdentityUnreachable(ILogger logger, Exception exception, string url);
 }

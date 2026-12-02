@@ -43,7 +43,7 @@ public record SetFlagRequest(bool? On, IReadOnlyList<string>? Plans = null);
 /// </item>
 /// </list>
 /// </summary>
-public static class FlagsApi
+public static partial class FlagsApi
 {
     public const string OverridesFile = "overrides.json";
     private const string BaseFile = "flagd.json";
@@ -143,8 +143,9 @@ public static class FlagsApi
             {
                 ResyncBaseLater(directory, logger);
             }
-            logger.LogInformation("Flag {Flag} set to {Value} (plans {Plans}) by {User}", key, request.On?.ToString() ?? "flagd.json's",
-                plans is null ? "all" : string.Join(",", plans), user.FindFirstValue("preferred_username"));
+            var value = request.On?.ToString() ?? "flagd.json's";
+            var admin = user.FindFirstValue("preferred_username");
+            FlagSet(logger, key, value, plans is null ? "all" : string.Join(",", plans), admin);
         }
         finally
         {
@@ -179,7 +180,7 @@ public static class FlagsApi
         catch (Exception ex)
         {
             // Nothing awaits this task, so any failure (not only I/O) must be logged here or it's lost.
-            logger.LogWarning(ex, "Couldn't make flagd re-read flagd.json; a flag reset to it may be missing until flagd.json changes");
+            ResyncFailed(logger, ex);
         }
     });
 
@@ -232,4 +233,10 @@ public static class FlagsApi
 
     private static string? Directory(IConfiguration config) =>
         config["Flags:Directory"] is { Length: > 0 } directory && System.IO.Directory.Exists(directory) ? directory : null;
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Flag {Flag} set to {Value} (plans {Plans}) by {User}")]
+    private static partial void FlagSet(ILogger logger, string flag, string value, string plans, string? user);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't make flagd re-read flagd.json; a flag reset to it may be missing until flagd.json changes")]
+    private static partial void ResyncFailed(ILogger logger, Exception exception);
 }

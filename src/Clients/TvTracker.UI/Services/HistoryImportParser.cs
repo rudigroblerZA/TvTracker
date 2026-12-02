@@ -68,7 +68,7 @@ public static partial class HistoryImportParser
         void ReadEntry(string name, Stream content)
         {
             var lower = name.ToLowerInvariant();
-            var (w, f, n, kind) = lower.EndsWith(".json") ? ReadJson(content) : lower.EndsWith(".csv") ? ReadCsv(content) : (0, 0, 0, null);
+            var (w, f, n, kind) = lower.EndsWith(".json", StringComparison.Ordinal) ? ReadJson(content) : lower.EndsWith(".csv", StringComparison.Ordinal) ? ReadCsv(content) : (0, 0, 0, null);
             if (w > 0 || f > 0)
             {
                 files.Add(kind == "IMDb" ? $"{Path.GetFileName(name)}: {f} series" : $"{Path.GetFileName(name)}: {w} watches, {f} follows");
@@ -87,7 +87,7 @@ public static partial class HistoryImportParser
                 if (item.TryGetProperty("show", out var show) && show.ValueKind == JsonValueKind.Object)
                 {
                     var key = AddShow(show.TryGetProperty("ids", out var ids) && ids.TryGetProperty("tvdb", out var tvdb) && tvdb.ValueKind == JsonValueKind.Number
-                        ? tvdb.GetInt64().ToString() : null,
+                        ? tvdb.GetInt64().ToString(CultureInfo.InvariantCulture) : null,
                         show.TryGetProperty("title", out var t) ? t.GetString() : null,
                         show.TryGetProperty("year", out var y) && y.ValueKind == JsonValueKind.Number ? y.GetInt32() : null);
                     if (key is null) { n++; continue; }
@@ -251,7 +251,7 @@ public static partial class HistoryImportParser
         }
 
         var lowerName = fileName.ToLowerInvariant();
-        if (lowerName.EndsWith(".zip"))
+        if (lowerName.EndsWith(".zip", StringComparison.Ordinal))
         {
             using var zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
             foreach (var entry in zip.Entries.Where(e => e.Length > 0 && !IsPrivate(e.Name)).OrderBy(e => e.FullName, StringComparer.Ordinal))

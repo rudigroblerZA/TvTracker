@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 
@@ -87,12 +88,12 @@ public static partial class WikiquoteParser
                 }
                 if (EpisodeNumbers().Match(heading.Groups[2].Value) is { Success: true } numbers)
                 {
-                    section = (int.Parse(numbers.Groups[1].Value), int.Parse(numbers.Groups[2].Value));
+                    section = (int.Parse(numbers.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(numbers.Groups[2].Value, CultureInfo.InvariantCulture));
                     sectionLevel = level;
                 }
                 else if (seasonHeading.Success)
                 {
-                    seasonGroup = (int.Parse(seasonHeading.Groups[1].Value), level);
+                    seasonGroup = (int.Parse(seasonHeading.Groups[1].Value, CultureInfo.InvariantCulture), level);
                     counted = 0;
                     section = null;
                     sectionLevel = 0;
@@ -121,11 +122,11 @@ public static partial class WikiquoteParser
                 continue;
             }
 
-            if (line.Length == 0 || line.StartsWith("<hr", StringComparison.OrdinalIgnoreCase) || line.StartsWith("----"))
+            if (line.Length == 0 || line.StartsWith("<hr", StringComparison.OrdinalIgnoreCase) || line.StartsWith("----", StringComparison.Ordinal))
             {
                 Flush();
             }
-            else if (line.StartsWith("**") || line.StartsWith("*:") || line.StartsWith(":*") || IsMarkup(line))
+            else if (line.StartsWith("**", StringComparison.Ordinal) || line.StartsWith("*:", StringComparison.Ordinal) || line.StartsWith(":*", StringComparison.Ordinal) || IsMarkup(line))
             {
                 // A bullet's note or a citation (who said it, where), a file, a template or a table: not a line.
             }
@@ -153,7 +154,7 @@ public static partial class WikiquoteParser
 
     private static bool IsMarkup(string line) =>
         line.StartsWith("[[File:", StringComparison.OrdinalIgnoreCase) || line.StartsWith("[[Image:", StringComparison.OrdinalIgnoreCase)
-        || line.StartsWith("{{") || line.StartsWith("{|") || line.StartsWith('|') || line.StartsWith('!') || line.StartsWith("__");
+        || line.StartsWith("{{", StringComparison.Ordinal) || line.StartsWith("{|", StringComparison.Ordinal) || line.StartsWith('|') || line.StartsWith('!') || line.StartsWith("__", StringComparison.Ordinal);
 
     /// <summary>
     /// A line as (speaker, text), the speaker empty for a direction; null when nothing readable is left.

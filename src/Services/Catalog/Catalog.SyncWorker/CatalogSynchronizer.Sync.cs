@@ -221,7 +221,7 @@ public sealed partial class CatalogSynchronizer
             await cache.RemoveAsync(CacheKeys.Trending, ct);
         }
 
-        logger.LogInformation("Synced {Title} ({ExternalId}): new={IsNew}, events={EventCount}",
+        ShowSynced(logger,
             show.Title, show.ExternalId, isNew, showEvents.Count + events.Count);
     }
 
@@ -416,4 +416,7 @@ public sealed partial class CatalogSynchronizer
             .OfType<Guid>()
             .ToList();
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Synced {Title} ({ExternalId}): new={IsNew}, events={EventCount}")]
+    private static partial void ShowSynced(ILogger logger, string title, string externalId, bool isNew, int eventCount);
 }

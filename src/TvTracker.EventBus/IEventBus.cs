@@ -2,7 +2,7 @@ namespace TvTracker.EventBus;
 
 public interface IEventBus
 {
-    Task PublishAsync(IntegrationEvent @event, CancellationToken cancellationToken = default);
+    Task PublishAsync(IntegrationEvent e, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -10,7 +10,7 @@ public interface IEventBus
 /// </summary>
 public interface IIntegrationEventHandler<in TEvent> where TEvent : IntegrationEvent
 {
-    Task HandleAsync(TEvent @event, CancellationToken cancellationToken = default);
+    Task HandleAsync(TEvent e, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -18,12 +18,12 @@ public interface IIntegrationEventHandler<in TEvent> where TEvent : IntegrationE
 /// </summary>
 public interface IIntegrationEventHandler
 {
-    Task HandleAsync(IntegrationEvent @event, CancellationToken cancellationToken = default);
+    Task HandleAsync(IntegrationEvent e, CancellationToken ct = default);
 }
 
 internal sealed class IntegrationEventHandlerAdapter<TEvent>(IIntegrationEventHandler<TEvent> inner) : IIntegrationEventHandler
     where TEvent : IntegrationEvent
 {
-    public Task HandleAsync(IntegrationEvent @event, CancellationToken cancellationToken = default) =>
-        inner.HandleAsync((TEvent)@event, cancellationToken);
+    public Task HandleAsync(IntegrationEvent e, CancellationToken ct = default) =>
+        inner.HandleAsync((TEvent)e, ct);
 }

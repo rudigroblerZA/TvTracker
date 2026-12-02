@@ -7,7 +7,7 @@ public enum OverrideOutcome { Applied, NotInCatalog, Invalid, Unavailable }
 /// <summary>
 /// The catalog sync worker's overrides API, which applies accepted corrections to the catalog.
 /// </summary>
-public sealed class CatalogSyncClient(HttpClient http, ILogger<CatalogSyncClient> logger)
+public sealed partial class CatalogSyncClient(HttpClient http, ILogger<CatalogSyncClient> logger)
 {
     public async Task<(OverrideOutcome Outcome, string? Detail)> ApplyAsync(Guid id, Guid showId, Guid? episodeId, string field, string value,
         CancellationToken ct)
@@ -25,7 +25,7 @@ public sealed class CatalogSyncClient(HttpClient http, ILogger<CatalogSyncClient
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Couldn't reach the catalog sync worker to apply correction {Id}", id);
+            ApplyCorrectionFailed(logger, ex, id);
             return (OverrideOutcome.Unavailable, null);
         }
     }
@@ -42,8 +42,14 @@ public sealed class CatalogSyncClient(HttpClient http, ILogger<CatalogSyncClient
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Couldn't reach the catalog sync worker to revert correction {Id}", id);
+            RevertCorrectionFailed(logger, ex, id);
             return false;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't reach the catalog sync worker to apply correction {Id}")]
+    private static partial void ApplyCorrectionFailed(ILogger logger, Exception exception, Guid id);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't reach the catalog sync worker to revert correction {Id}")]
+    private static partial void RevertCorrectionFailed(ILogger logger, Exception exception, Guid id);
 }

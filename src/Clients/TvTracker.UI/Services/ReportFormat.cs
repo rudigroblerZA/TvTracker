@@ -1,3 +1,4 @@
+using System.Globalization;
 using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 
@@ -25,7 +26,7 @@ public static class ReportFormat
     public static string Share(int part, int whole) => whole == 0 ? "–" : Format.Percent((double)part / whole);
 
     public static string Amount(decimal amount, string? currency, int decimals = 2) =>
-        $"{amount.ToString($"N{decimals}")} {currency}".Trim();
+        $"{amount.ToString($"N{decimals}", CultureInfo.InvariantCulture)} {currency}".Trim();
 
     /// <summary>
     /// Money per currency, "12.50 USD + 89.00 ZAR"; a dash for none.

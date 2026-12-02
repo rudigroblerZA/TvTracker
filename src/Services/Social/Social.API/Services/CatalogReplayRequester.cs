@@ -8,7 +8,7 @@ namespace Social.API.Services;
 /// sync worker to republish the catalog, so the feed can name shows and progress can count aired episodes. Analytics
 /// does the same on its first start.
 /// </summary>
-public sealed class CatalogReplayRequester(IServiceScopeFactory scopeFactory, HttpClient http, ILogger<CatalogReplayRequester> logger)
+public sealed partial class CatalogReplayRequester(IServiceScopeFactory scopeFactory, HttpClient http, ILogger<CatalogReplayRequester> logger)
     : BackgroundService
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(15);
@@ -33,16 +33,25 @@ public sealed class CatalogReplayRequester(IServiceScopeFactory scopeFactory, Ht
             {
                 using var response = await http.PostAsync("api/v1/imports/replay", null, stoppingToken);
                 response.EnsureSuccessStatusCode();
-                logger.LogInformation("Asked the catalog sync worker to replay the catalog for Social's copy");
+                ReplayRequested(logger);
                 return;
             }
             catch (HttpRequestException ex)
             {
-                logger.LogDebug(ex, "Catalog sync worker not reachable yet (attempt {Attempt})", attempt);
+                SyncWorkerNotReachableYet(logger, ex, attempt);
                 await Task.Delay(RetryDelay, stoppingToken);
             }
         }
 
-        logger.LogWarning("Couldn't reach the catalog sync worker to replay the catalog; Social fills only from new catalog events");
+        SyncWorkerUnreachable(logger);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Asked the catalog sync worker to replay the catalog for Social's copy")]
+    private static partial void ReplayRequested(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Catalog sync worker not reachable yet (attempt {Attempt})")]
+    private static partial void SyncWorkerNotReachableYet(ILogger logger, Exception exception, int attempt);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't reach the catalog sync worker to replay the catalog; Social fills only from new catalog events")]
+    private static partial void SyncWorkerUnreachable(ILogger logger);
 }

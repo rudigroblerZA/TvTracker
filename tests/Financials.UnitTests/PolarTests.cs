@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Financials.API.Payments;
 using Financials.Data;
@@ -31,7 +32,7 @@ public class PolarTests
     private static HeaderDictionary Signed(string body, byte[]? key = null, DateTimeOffset? at = null, string id = Delivery) => new()
     {
         [PolarPaymentProvider.IdHeader] = id,
-        [PolarPaymentProvider.TimestampHeader] = (at ?? Now).ToUnixTimeSeconds().ToString(),
+        [PolarPaymentProvider.TimestampHeader] = (at ?? Now).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
         [PolarPaymentProvider.SignatureHeader] = PolarPaymentProvider.Sign(body, id, at ?? Now, key ?? Key)
     };
 

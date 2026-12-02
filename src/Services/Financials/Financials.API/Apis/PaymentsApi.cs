@@ -46,7 +46,7 @@ public record CheckoutRecordDto(string Plan, string Interval, decimal Amount, st
 /// <item><b>Cancel and resume</b> ask the provider, then record it, so the page reflects it at once.</item>
 /// </list>
 /// </summary>
-public static class PaymentsApi
+public static partial class PaymentsApi
 {
     public static void MapPaymentsApi(this IEndpointRouteBuilder app)
     {
@@ -130,7 +130,7 @@ public static class PaymentsApi
         catch (Exception ex) when (ProviderFailed(ex, ct))
         {
             // The session stays unused; nothing was charged.
-            logger.LogError(ex, "{Provider} couldn't make a checkout for session {Session}", provider.Name, session.Id);
+            CheckoutFailed(logger, ex, provider.Name, session.Id);
             return TypedResults.Problem("The payment provider didn't answer; try again in a moment.", statusCode: StatusCodes.Status502BadGateway);
         }
     }
@@ -182,7 +182,7 @@ public static class PaymentsApi
             }
             catch (Exception ex) when (ProviderFailed(ex, ct))
             {
-                logger.LogError(ex, "{Provider} couldn't {Change} subscription {Subscription}", provider.Name, cancel ? "cancel" : "resume",
+                ChangeFailed(logger, ex, provider.Name, cancel ? "cancel" : "resume",
                     subscription.ProviderSubscriptionId);
                 return TypedResults.Problem("The payment provider didn't answer; nothing changed. Try again in a moment.",
                     statusCode: StatusCodes.Status502BadGateway);
@@ -227,7 +227,7 @@ public static class PaymentsApi
         }
         if (named.ReadWebhook(body, request.Headers, time.GetUtcNow()) is not { } e)
         {
-            loggers.CreateLogger(typeof(PaymentsApi)).LogWarning("A {Provider} webhook was refused: bad or stale signature, or not an event the app acts on", provider);
+            WebhookRefused(loggers.CreateLogger(typeof(PaymentsApi)), provider);
             return TypedResults.BadRequest();
         }
         if (e.Kind == PaymentEventKind.Ignored)
@@ -259,4 +259,13 @@ public static class PaymentsApi
         new(s.Plan, s.Interval, s.Status == SubscriptionStatus.Active, s.CancelAtPeriodEnd, s.CurrentPeriodEndUtc, s.EndedAtUtc, s.Provider,
             s.Status == SubscriptionStatus.Active ? providers.Named(s.Provider)?.ManageUrl(s) : null,
             s.Status == SubscriptionStatus.Active ? s.PaymentFailedAtUtc : null);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} couldn't make a checkout for session {Session}")]
+    private static partial void CheckoutFailed(ILogger logger, Exception exception, string provider, Guid session);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} couldn't {Change} subscription {Subscription}")]
+    private static partial void ChangeFailed(ILogger logger, Exception exception, string provider, string change, string subscription);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A {Provider} webhook was refused: bad or stale signature, or not an event the app acts on")]
+    private static partial void WebhookRefused(ILogger logger, string provider);
 }

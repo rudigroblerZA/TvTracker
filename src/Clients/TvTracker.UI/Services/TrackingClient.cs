@@ -12,7 +12,7 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
         GetAsync<Follow>(ApiClients.Tracking, $"api/v1/follows/{showId}", ct, cacheForOffline: true);
 
     /// <param name="from">Where the follow started (<see cref="FollowSources"/>), when the show was opened from a tool's results.</param>
-    public Task<Follow?> FollowAsync(Guid showId, WatchStatus status = WatchStatus.Watching, CancellationToken ct = default, string? from = null) =>
+    public Task<Follow?> FollowAsync(Guid showId, WatchStatus status = WatchStatus.Watching, string? from = null, CancellationToken ct = default) =>
         SendAsync<Follow>(ApiClients.Tracking, HttpMethod.Post,
             from is null ? $"api/v1/follows/{showId}" : $"api/v1/follows/{showId}?{FollowSources.Parameter}={Uri.EscapeDataString(from)}", new { status }, ct, queueIfOffline: true);
 

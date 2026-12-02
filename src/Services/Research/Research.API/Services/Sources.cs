@@ -123,7 +123,7 @@ public sealed partial class WikimediaSource(IHttpClientFactory httpClients, ILog
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Wikidata lookup failed for {Show}", show.Title);
+                WikidataFailed(logger, ex, show.Title);
                 notes.Add($"Wikidata didn't answer ({ex.Message}).");
             }
         }
@@ -141,7 +141,7 @@ public sealed partial class WikimediaSource(IHttpClientFactory httpClients, ILog
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Wikipedia lookup failed for {Show}", show.Title);
+            WikipediaFailed(logger, ex, show.Title);
             notes.Add($"Wikipedia didn't answer ({ex.Message}).");
         }
 
@@ -271,6 +271,12 @@ public sealed partial class WikimediaSource(IHttpClientFactory httpClients, ILog
 
     [GeneratedRegex(@"\b(television|TV) (series|show|programme|program|miniseries|sitcom|drama|anthology)\b|\bseries\b", RegexOptions.IgnoreCase)]
     private static partial Regex TvSeries();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Wikidata lookup failed for {Show}")]
+    private static partial void WikidataFailed(ILogger logger, Exception exception, string show);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Wikipedia lookup failed for {Show}")]
+    private static partial void WikipediaFailed(ILogger logger, Exception exception, string show);
 }
 
 /// <summary>

@@ -87,7 +87,7 @@ public static class TvLife
             older.Count,
             oldest is null ? null : Dto(oldest.ShowId),
             oldest?.First.Year,
-            Top(premieres[born], 1).FirstOrDefault(),
+            Top(premieres[born], 1) is [var top, ..] ? top : null,
             minutesByYear.Count == 0 ? null : minutesByYear.MaxBy(m => m.Value).Key,
             watches.Sum(w => w.Minutes),
             watchedShows.Count(shows.ContainsKey));

@@ -13,9 +13,9 @@ namespace TvTracker.EventBus.RabbitMQ;
 
 public sealed partial class RabbitMQEventBus
 {
-    public async Task PublishAsync(IntegrationEvent @event, CancellationToken cancellationToken = default)
+    public async Task PublishAsync(IntegrationEvent e, CancellationToken cancellationToken = default)
     {
-        var routingKey = EventName.For(@event.GetType());
+        var routingKey = EventName.For(e.GetType());
         using var activity = ActivitySource.StartActivity($"publish {routingKey}", ActivityKind.Producer);
 
         // Opening a channel per publish and declaring the exchange each time cost three round trips per event inside
@@ -23,11 +23,11 @@ public sealed partial class RabbitMQEventBus
         // declared once per connection.
         await EnsureExchangeAsync(await GetConnectionAsync(cancellationToken), cancellationToken);
 
-        var body = JsonSerializer.SerializeToUtf8Bytes(@event, @event.GetType(), JsonOptions);
+        var body = JsonSerializer.SerializeToUtf8Bytes(e, e.GetType(), JsonOptions);
         var properties = new BasicProperties
         {
             DeliveryMode = DeliveryModes.Persistent,
-            MessageId = @event.Id.ToString(),
+            MessageId = e.Id.ToString(),
             Type = routingKey,
             ContentType = "application/json"
         };
@@ -35,7 +35,7 @@ public sealed partial class RabbitMQEventBus
         await PublishPooledAsync(_publishChannels, channelOptions: null, ExchangeName, routingKey, mandatory: false, properties, body,
             cancellationToken);
 
-        Published(logger, routingKey, @event.Id);
+        Published(logger, routingKey, e.Id);
     }
 
     /// <summary>

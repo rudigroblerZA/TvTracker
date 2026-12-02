@@ -7,7 +7,7 @@ namespace Notifications.API.Services;
 /// Sends queued deliveries whose time has come. Failed sends are retried with backoff, up to
 /// <see cref="MaxAttempts"/> times.
 /// </summary>
-public sealed class DeliveryWorker(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<DeliveryWorker> logger) : BackgroundService
+public sealed partial class DeliveryWorker(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<DeliveryWorker> logger) : BackgroundService
 {
     private const int MaxAttempts = 4;
     private const int BatchSize = 100;
@@ -30,7 +30,7 @@ public sealed class DeliveryWorker(IServiceScopeFactory scopeFactory, TimeProvid
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Delivery batch failed");
+                BatchFailed(logger, ex);
             }
         }
     }
@@ -80,7 +80,7 @@ public sealed class DeliveryWorker(IServiceScopeFactory scopeFactory, TimeProvid
             {
                 delivery.Status = DeliveryStatus.Failed;
                 delivery.LastError = Truncate(result.Error);
-                logger.LogWarning("Delivery {DeliveryId} ({Channel}) failed permanently: {Error}", delivery.Id, delivery.Channel, result.Error);
+                DeliveryFailedPermanently(logger, delivery.Id, delivery.Channel, result.Error);
             }
             else
             {
@@ -95,4 +95,10 @@ public sealed class DeliveryWorker(IServiceScopeFactory scopeFactory, TimeProvid
     }
 
     private static string? Truncate(string? s) => s is { Length: > 1000 } ? s[..1000] : s;
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Delivery batch failed")]
+    private static partial void BatchFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery {DeliveryId} ({Channel}) failed permanently: {Error}")]
+    private static partial void DeliveryFailedPermanently(ILogger logger, Guid deliveryId, DeliveryChannel channel, string? error);
 }

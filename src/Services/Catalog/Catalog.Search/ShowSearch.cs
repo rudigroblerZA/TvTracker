@@ -84,7 +84,7 @@ public sealed class ShowSearch(SemanticSearch semantic)
         return shows;
     }
 
-    private static async Task<List<Show>> InOrderAsync(CatalogContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    private static async Task<List<Show>> InOrderAsync(CatalogContext db, List<Guid> ids, CancellationToken ct)
     {
         if (ids.Count == 0)
         {

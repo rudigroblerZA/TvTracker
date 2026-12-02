@@ -28,7 +28,7 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
             HttpStatusCode.NotFound);
         if (status == HttpStatusCode.NotFound)
         {
-            logger.LogInformation("Keycloak user {UserId} was already deleted", userId);
+            UserAlreadyDeleted(logger, userId);
         }
     }
 
@@ -79,8 +79,8 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
         return false;
     }
 
-    private Task ResetPasswordAsync(string token, string userId, string password, CancellationToken cancellationToken) =>
-        SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{userId}/reset-password", token,
+    private async Task ResetPasswordAsync(string token, string userId, string password, CancellationToken cancellationToken) =>
+        await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{userId}/reset-password", token,
             new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false }, cancellationToken);
 
     /// <summary>
@@ -308,4 +308,7 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
     }
 
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Keycloak user {UserId} was already deleted")]
+    private static partial void UserAlreadyDeleted(ILogger logger, string userId);
 }

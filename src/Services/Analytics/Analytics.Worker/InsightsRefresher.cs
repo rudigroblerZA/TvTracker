@@ -6,7 +6,7 @@ namespace Analytics.Worker;
 /// Recomputes all insights shortly after startup, then every <c>Analytics:RefreshInterval</c> (default one hour), and
 /// scores the season calls whose seasons are over.
 /// </summary>
-public sealed class InsightsRefresher(IServiceScopeFactory scopeFactory, IConfiguration configuration, TimeProvider time, InsightsRunStatus status,
+public sealed partial class InsightsRefresher(IServiceScopeFactory scopeFactory, IConfiguration configuration, TimeProvider time, InsightsRunStatus status,
     ILogger<InsightsRefresher> logger)
     : BackgroundService
 {
@@ -45,7 +45,7 @@ public sealed class InsightsRefresher(IServiceScopeFactory scopeFactory, IConfig
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 status.Failed(ex);
-                logger.LogError(ex, "Computing insights failed; will retry at the next interval");
+                ComputingInsightsFailed(logger, ex);
             }
 
             // After the documents, whose season verdicts say a season is over; on its own, so one failing doesn't stop the other.
@@ -56,9 +56,15 @@ public sealed class InsightsRefresher(IServiceScopeFactory scopeFactory, IConfig
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Scoring season calls failed; will retry at the next interval");
+                ScoringSeasonCallsFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Computing insights failed; will retry at the next interval")]
+    private static partial void ComputingInsightsFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Scoring season calls failed; will retry at the next interval")]
+    private static partial void ScoringSeasonCallsFailed(ILogger logger, Exception exception);
 }

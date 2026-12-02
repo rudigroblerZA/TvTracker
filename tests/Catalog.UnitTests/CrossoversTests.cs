@@ -19,7 +19,7 @@ public class CrossoversTests
             (Pd, "Infection (Part III)", Monday.AddHours(2))
         ]);
 
-        Assert.Equal(new string?[] { "Infection", "Infection", "Infection" }, labels);
+        Assert.Equal(["Infection", "Infection", "Infection"], labels);
     }
 
     [Fact]

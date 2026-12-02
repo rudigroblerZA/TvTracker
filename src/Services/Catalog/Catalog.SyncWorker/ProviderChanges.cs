@@ -17,7 +17,7 @@ namespace Catalog.SyncWorker;
 /// time since the last good poll plus <see cref="CacheLag"/>.</item>
 /// </list>
 /// </summary>
-public sealed class ProviderChanges(IServiceScopeFactory scopes, TimeProvider time, ILogger<ProviderChanges> logger)
+public sealed partial class ProviderChanges(IServiceScopeFactory scopes, TimeProvider time, ILogger<ProviderChanges> logger)
 {
     public static readonly TimeSpan CacheLag = TimeSpan.FromHours(1);
     public static readonly TimeSpan FirstLook = TimeSpan.FromDays(7);
@@ -79,7 +79,7 @@ public sealed class ProviderChanges(IServiceScopeFactory scopes, TimeProvider ti
         }
 
         lastPolled = now;
-        logger.LogInformation("Provider changes (last {Hours:0} h): {Shows} shows due, {People} people stale", within.TotalHours, shows, people);
+        ChangesPolled(logger, within.TotalHours, shows, people);
         return (shows, people);
     }
 
@@ -93,4 +93,7 @@ public sealed class ProviderChanges(IServiceScopeFactory scopes, TimeProvider ti
                 && (k.FetchedAtUtc is not { } fetched || at > new DateTimeOffset(fetched, TimeSpan.Zero) - CacheLag))
             .Select(k => k.Id)
             .ToList();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Provider changes (last {Hours:0} h): {Shows} shows due, {People} people stale")]
+    private static partial void ChangesPolled(ILogger logger, double hours, int? shows, int? people);
 }

@@ -10,6 +10,6 @@ namespace Catalog.SyncWorker;
 /// </summary>
 public sealed class ShowFollowedHandler(CatalogContext db, CatalogSynchronizer synchronizer) : IIntegrationEventHandler<ShowFollowedIntegrationEvent>
 {
-    public Task HandleAsync(ShowFollowedIntegrationEvent @event, CancellationToken cancellationToken = default) =>
-        db.HandleOnceAsync(@event, nameof(ShowFollowedHandler), () => synchronizer.MarkForRefreshAsync(@event.ShowId, cancellationToken), cancellationToken);
+    public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct = default) =>
+        db.HandleOnceAsync(e, nameof(ShowFollowedHandler), () => synchronizer.MarkForRefreshAsync(e.ShowId, ct), ct);
 }

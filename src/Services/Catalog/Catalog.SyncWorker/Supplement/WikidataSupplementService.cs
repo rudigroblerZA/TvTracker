@@ -18,7 +18,7 @@ namespace Catalog.SyncWorker.Supplement;
 /// <see cref="WikidataSparql"/>, which spaces them and waits out Wikimedia's 429s.
 /// </para>
 /// </summary>
-public sealed class WikidataSupplementService(IServiceScopeFactory scopeFactory, WikidataSparql wikidata, TimeProvider time,
+public sealed partial class WikidataSupplementService(IServiceScopeFactory scopeFactory, WikidataSparql wikidata, TimeProvider time,
     IConfiguration configuration, [FromKeyedServices(WikidataJobs.Fill)] JobRun run, ILogger<WikidataSupplementService> logger)
     : BackgroundService
 {
@@ -36,7 +36,7 @@ public sealed class WikidataSupplementService(IServiceScopeFactory scopeFactory,
         if (CatalogSupplements.IdProperty(source) is not { } property)
         {
             run.TurnOff($"Off: Wikidata has no id to find {source}'s shows by.");
-            logger.LogInformation("Wikidata gap-fill: off, since Wikidata has no id to find {Source}'s shows by", source);
+            TurnedOff(logger, source);
             return;
         }
         await run.SleepAsync(FirstDelay, time, stoppingToken);
@@ -54,7 +54,7 @@ public sealed class WikidataSupplementService(IServiceScopeFactory scopeFactory,
             // one escaping here would stop the whole service.
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Wikidata gap-fill: the round failed; trying again in {Round}", Round);
+                RoundFailed(logger, ex, Round);
                 run.RoundEnded(0, null, time.GetUtcNow().UtcDateTime, ex.Message);
                 next = Round;
             }
@@ -128,7 +128,7 @@ public sealed class WikidataSupplementService(IServiceScopeFactory scopeFactory,
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.NextRefreshAtUtc, now), ct);
             await transaction.CommitAsync(ct);
         });
-        logger.LogInformation("Wikidata gap-fill: asked about {Shows} shows, {Found} on Wikidata, {Helped} with something to fill in",
+        ShowsAsked(logger,
             due.Count, found.Count, helped.Count);
         return (due.Count, await incomplete.CountAsync(ct));
     }
@@ -166,8 +166,20 @@ public sealed class WikidataSupplementService(IServiceScopeFactory scopeFactory,
         }
         catch (HttpRequestException ex)
         {
-            logger.LogInformation(ex, "Wikidata gap-fill: no Wikipedia summary for {Article}; using Wikidata's description", article);
+            NoSummary(logger, ex, article);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Wikidata gap-fill: off, since Wikidata has no id to find {Source}'s shows by")]
+    private static partial void TurnedOff(ILogger logger, string source);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Wikidata gap-fill: the round failed; trying again in {Round}")]
+    private static partial void RoundFailed(ILogger logger, Exception exception, TimeSpan round);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Wikidata gap-fill: asked about {Shows} shows, {Found} on Wikidata, {Helped} with something to fill in")]
+    private static partial void ShowsAsked(ILogger logger, int shows, int found, int helped);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Wikidata gap-fill: no Wikipedia summary for {Article}; using Wikidata's description")]
+    private static partial void NoSummary(ILogger logger, Exception exception, string article);
 }

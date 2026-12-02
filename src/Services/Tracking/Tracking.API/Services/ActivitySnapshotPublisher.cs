@@ -10,7 +10,7 @@ namespace Tracking.API.Services;
 /// start and then daily. Analytics and Recommendations repair their copies from it: a lost event (there's no
 /// dead-letter queue) would otherwise leave a user's insights and picks wrong for good.
 /// </summary>
-public sealed class ActivitySnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<ActivitySnapshotPublisher> logger)
+public sealed partial class ActivitySnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<ActivitySnapshotPublisher> logger)
     : BackgroundService
 {
     /// <summary>
@@ -34,7 +34,7 @@ public sealed class ActivitySnapshotPublisher(IServiceScopeFactory scopes, TimeP
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Couldn't send activity snapshots; trying again in a day");
+                SnapshotsFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -76,6 +76,12 @@ public sealed class ActivitySnapshotPublisher(IServiceScopeFactory scopes, TimeP
             await outbox.PublishAddedAsync(ct);
         }
 
-        logger.LogInformation("Sent activity snapshots for {Users} users", users.Count);
+        SnapshotsSent(logger, users.Count);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't send activity snapshots; trying again in a day")]
+    private static partial void SnapshotsFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sent activity snapshots for {Users} users")]
+    private static partial void SnapshotsSent(ILogger logger, int users);
 }

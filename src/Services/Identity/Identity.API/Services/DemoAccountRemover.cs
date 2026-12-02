@@ -15,7 +15,7 @@ namespace Identity.API.Services;
 /// <item>Retried as <see cref="KeycloakRetry"/> says.</item>
 /// </list>
 /// </summary>
-public sealed class DemoAccountRemover(IServiceScopeFactory scopes, ILogger<DemoAccountRemover> logger) : BackgroundService
+public sealed partial class DemoAccountRemover(IServiceScopeFactory scopes, ILogger<DemoAccountRemover> logger) : BackgroundService
 {
     /// <summary>
     /// The demo user's id in <c>Realms/tvtracker-realm.json</c>.
@@ -34,6 +34,9 @@ public sealed class DemoAccountRemover(IServiceScopeFactory scopes, ILogger<Demo
             }
             await ProfileApi.DeleteAccountByIdAsync(UserId, services.GetRequiredService<IdentityContext>(), services.GetRequiredService<IIntegrationEventOutbox>(),
                 keycloak, services.GetRequiredService<TimeProvider>(), stoppingToken);
-            logger.LogWarning("Deleted the demo account: it comes with the realm file and isn't for production");
+            DemoAccountDeleted(logger);
         }, stoppingToken);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Deleted the demo account: it comes with the realm file and isn't for production")]
+    private static partial void DemoAccountDeleted(ILogger logger);
 }

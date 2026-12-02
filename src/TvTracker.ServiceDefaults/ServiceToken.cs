@@ -21,9 +21,11 @@ namespace TvTracker;
 /// </para>
 /// </summary>
 public sealed partial class ServiceToken(HttpClient http, IConfiguration config, IHostEnvironment environment, ILogger<ServiceToken> logger,
-    string section, string defaultClientId)
+    string section, string defaultClientId) : IDisposable
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+
+    public void Dispose() => gate.Dispose();
     private string? token;
     private DateTimeOffset refreshAt;
 

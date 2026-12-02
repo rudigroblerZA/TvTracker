@@ -11,7 +11,7 @@ namespace Research.API.Services;
 /// then daily, so Analytics' copy heals from a lost event (there's no dead-letter queue). Notes are written by hand,
 /// a few hundred at most, so one event holds them all.
 /// </summary>
-public sealed class EpisodeNotesPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<EpisodeNotesPublisher> logger)
+public sealed partial class EpisodeNotesPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<EpisodeNotesPublisher> logger)
     : BackgroundService
 {
     /// <summary>
@@ -37,13 +37,19 @@ public sealed class EpisodeNotesPublisher(IServiceScopeFactory scopes, TimeProvi
                 outbox.Add(new EpisodeNotesChangedIntegrationEvent(null, notes.Select(EpisodeNotesApi.ToItem).ToList(), takenAt));
                 await db.SaveChangesAsync(stoppingToken);
                 await outbox.PublishAddedAsync(stoppingToken);
-                logger.LogInformation("Sent {Notes} episode notes", notes.Count);
+                NotesSent(logger, notes.Count);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Couldn't send episode notes; trying again in a day");
+                SendFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sent {Notes} episode notes")]
+    private static partial void NotesSent(ILogger logger, int notes);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't send episode notes; trying again in a day")]
+    private static partial void SendFailed(ILogger logger, Exception exception);
 }

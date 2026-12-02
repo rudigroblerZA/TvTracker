@@ -25,7 +25,7 @@ namespace Financials.API.Services;
 /// stop; the one that finds the row already gone carries on with the next.</item>
 /// </list>
 /// </summary>
-public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider time, ILogger<ProviderStopper> logger) : BackgroundService
+public sealed partial class ProviderStopper(IServiceScopeFactory scopes, TimeProvider time, ILogger<ProviderStopper> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
     private const int Batch = 20;
@@ -72,7 +72,7 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Stopping ended subscriptions at their providers failed; trying again in a minute");
+                RunFailed(logger, ex);
             }
         }
     }
@@ -90,8 +90,7 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
             if (await db.Subscriptions.AnyAsync(x => x.Provider == stop.Provider && x.ProviderSubscriptionId == stop.ProviderSubscriptionId
                 && x.Status == SubscriptionStatus.Active, ct))
             {
-                logger.LogError(
-                    "Subscription {Subscription} ({Reason}) was renewed at {Provider} before it could be stopped: it is being stopped now, and the renewal's payment needs refunding there by hand",
+                RenewedBeforeStopped(logger,
                     stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
             }
             var (outcome, error) = await TryStopAsync(providers, stop, ct);
@@ -99,13 +98,12 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
             {
                 db.ProviderStops.Remove(stop);
                 stopped++;
-                logger.LogInformation("Subscription {Subscription} ({Reason}) stopped at {Provider}", stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
+                Stopped(logger, stop.ProviderSubscriptionId, stop.Reason, stop.Provider);
             }
             else if (outcome == Outcome.Refused || now - stop.CreatedAtUtc >= GiveUpAfter)
             {
                 db.ProviderStops.Remove(stop);
-                logger.LogError(
-                    "Giving up on stopping subscription {Subscription} ({Reason}) at {Provider} after {Attempts} tries: {Error}. Check it there by hand",
+                GaveUp(logger,
                     stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts + 1, error);
             }
             else
@@ -113,8 +111,7 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
                 stop.Attempts++;
                 stop.LastError = error!.Length > 512 ? error[..512] : error;
                 stop.NextAttemptAtUtc = now + RetryIn(stop.Attempts);
-                logger.Log(stop.Attempts >= AttemptsBeforeAlarm ? LogLevel.Error : LogLevel.Warning,
-                    "Subscription {Subscription} ({Reason}) couldn't be stopped at {Provider} after {Attempts} tries: {Error}. Next try at {Next:u}; stop it there by hand if this goes on",
+                StopFailed(logger, stop.Attempts >= AttemptsBeforeAlarm ? LogLevel.Error : LogLevel.Warning,
                     stop.ProviderSubscriptionId, stop.Reason, stop.Provider, stop.Attempts, error, stop.NextAttemptAtUtc);
             }
             try
@@ -171,4 +168,19 @@ public sealed class ProviderStopper(IServiceScopeFactory scopes, TimeProvider ti
             return (Outcome.Failed, ex.Message);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Stopping ended subscriptions at their providers failed; trying again in a minute")]
+    private static partial void RunFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Subscription {Subscription} ({Reason}) was renewed at {Provider} before it could be stopped: it is being stopped now, and the renewal's payment needs refunding there by hand")]
+    private static partial void RenewedBeforeStopped(ILogger logger, string subscription, string reason, string provider);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Subscription {Subscription} ({Reason}) stopped at {Provider}")]
+    private static partial void Stopped(ILogger logger, string subscription, string reason, string provider);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Giving up on stopping subscription {Subscription} ({Reason}) at {Provider} after {Attempts} tries: {Error}. Check it there by hand")]
+    private static partial void GaveUp(ILogger logger, string subscription, string reason, string provider, int attempts, string? error);
+
+    [LoggerMessage(Message = "Subscription {Subscription} ({Reason}) couldn't be stopped at {Provider} after {Attempts} tries: {Error}. Next try at {Next:u}; stop it there by hand if this goes on")]
+    private static partial void StopFailed(ILogger logger, LogLevel level, string subscription, string reason, string provider, int attempts, string? error, DateTime next);
 }

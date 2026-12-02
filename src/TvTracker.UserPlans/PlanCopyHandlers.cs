@@ -29,7 +29,7 @@ public sealed class PlanCopyHandlers<TContext>(TContext db)
         db.HandleOnceAsync(e, InboxExtensions.HandlerName(InboxName, e), async () =>
         {
             var copy = await db.Plans.FindAsync([userId], ct);
-            if (Kept(copy is null ? null : (copy.Plan, copy.ChangedAtUtc), plan, changedAt) is not { } kept)
+            if (PlanCopy.Kept(copy is null ? null : (copy.Plan, copy.ChangedAtUtc), plan, changedAt) is not { } kept)
             {
                 return;
             }
@@ -42,7 +42,13 @@ public sealed class PlanCopyHandlers<TContext>(TContext db)
                 (copy.Plan, copy.ChangedAtUtc) = kept;
             }
         }, ct);
+}
 
+/// <summary>
+/// The rule for a copy of a member's plan, apart from any context.
+/// </summary>
+public static class PlanCopy
+{
     /// <summary>
     /// What the copy should hold after hearing of a plan, or null when it stays as it is.
     /// <list type="bullet">

@@ -20,7 +20,7 @@ public static partial class TasteMatchApi
     /// or it can't compare the two yet (a show with no vector leaves a side with too few), told as <paramref name="tooFew"/>.
     /// </summary>
     private static async Task<(TasteMatchDto? Result, ProblemHttpResult? Refusal)> ResultAsync(AnalyticsContext db, CatalogMatchClient catalog,
-        TasteMatchRow match, IReadOnlyDictionary<Guid, double> friend, IReadOnlySet<Guid> friendKnown, string tooFew, ILoggerFactory loggers,
+        TasteMatchRow match, IReadOnlyDictionary<Guid, double> friend, HashSet<Guid> friendKnown, string tooFew, ILoggerFactory loggers,
         CancellationToken ct)
     {
         var (inviterKnown, inviterLoved) = await ReunionsApi.LoveAsync(db, match.InviterUserId, ct);
@@ -33,7 +33,7 @@ public static partial class TasteMatchApi
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            loggers.CreateLogger(LogCategory).LogWarning(ex, "Couldn't ask the catalog to compare two tastes for a match");
+            CatalogCompareFailed(loggers.CreateLogger(LogCategory), ex);
             return (null, TryAgain());
         }
         if (compared.Alike is not { } alike)
@@ -87,7 +87,7 @@ public static partial class TasteMatchApi
         // Anything but the caller going away: Social down or slow, its circuit open, the service token refused.
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            loggers.CreateLogger(LogCategory).LogWarning(ex, "Couldn't ask Social about blocks for a taste match");
+            BlocksLookupFailed(loggers.CreateLogger(LogCategory), ex);
             return Blocks.Unknown;
         }
     }
@@ -175,4 +175,10 @@ public static partial class TasteMatchApi
 
     private static ProblemHttpResult Problem(string code, string detail) =>
         TypedResults.Problem(detail, statusCode: StatusCodes.Status409Conflict, title: "Not yet", extensions: new Dictionary<string, object?> { ["code"] = code });
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't ask the catalog to compare two tastes for a match")]
+    private static partial void CatalogCompareFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't ask Social about blocks for a taste match")]
+    private static partial void BlocksLookupFailed(ILogger logger, Exception exception);
 }

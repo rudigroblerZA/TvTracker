@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -107,7 +108,7 @@ internal static class EvalHttp
     /// <param name="years">The start year of each show in the catalog with that title.</param>
     public static string WhySkipped(string title, int? year, IReadOnlyList<int?> years)
     {
-        var found = string.Join(", ", years.Select(y => y?.ToString() ?? "no year"));
+        var found = string.Join(", ", years.Select(y => y?.ToString(CultureInfo.InvariantCulture) ?? "no year"));
         return (years.Count, year) switch
         {
             (0, _) => $"{title} isn't in the catalog",

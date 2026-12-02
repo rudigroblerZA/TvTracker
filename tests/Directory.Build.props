@@ -8,7 +8,6 @@
     <IsPackable>false</IsPackable>
     <!-- Test fixtures legitimately construct HTTP clients and use wall-clock time. -->
     <TvTrackerSkipBannedApis>true</TvTrackerSkipBannedApis>
-    <WarningsNotAsErrors Condition="'$(TvTrackerEnforceWarnings)' == 'true'">$(WarningsNotAsErrors);CA1707;CA1822</WarningsNotAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

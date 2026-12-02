@@ -241,7 +241,7 @@ async Task<(bool ClientCreated, int UsersCreated)> EnsureUsersAsync(ParseResult 
 static TimeSpan ParseDuration(string text)
 {
     text = text.Trim().ToLowerInvariant();
-    var (number, unit) = text.EndsWith("ms") ? (text[..^2], 0.001) : text[^1] switch
+    var (number, unit) = text.EndsWith("ms", StringComparison.Ordinal) ? (text[..^2], 0.001) : text[^1] switch
     {
         's' => (text[..^1], 1.0),
         'm' => (text[..^1], 60.0),

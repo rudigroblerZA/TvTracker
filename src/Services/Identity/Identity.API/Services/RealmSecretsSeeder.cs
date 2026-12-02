@@ -37,7 +37,7 @@ namespace Identity.API.Services;
 /// 401 from Keycloak until Identity restarts.</item>
 /// </list>
 /// </summary>
-public sealed class RealmSecretsSeeder(KeycloakAdminClient keycloak, IConfiguration config, IHostEnvironment environment,
+public sealed partial class RealmSecretsSeeder(KeycloakAdminClient keycloak, IConfiguration config, IHostEnvironment environment,
     IServiceScopeFactory scopes, ILogger<RealmSecretsSeeder> logger) : BackgroundService
 {
     private const string WebClientId = "tvtracker-web";
@@ -70,7 +70,7 @@ public sealed class RealmSecretsSeeder(KeycloakAdminClient keycloak, IConfigurat
             {
                 if (await keycloak.EnsureServiceClientAsync(token, clientId, name, secrets[clientId], stoppingToken))
                 {
-                    logger.LogInformation("Created the Keycloak service client {ClientId}", clientId);
+                    ServiceClientCreated(logger, clientId);
                 }
             }
             foreach (var (clientId, secret) in secrets)
@@ -78,20 +78,20 @@ public sealed class RealmSecretsSeeder(KeycloakAdminClient keycloak, IConfigurat
                 switch (await keycloak.SetClientSecretAsync(token, clientId, secret, stoppingToken))
                 {
                     case null:
-                        logger.LogInformation("Keycloak has no client {ClientId} yet; its secret is set when it's created", clientId);
+                        ClientMissing(logger, clientId);
                         break;
                     case true:
-                        logger.LogInformation("Set the secret of the Keycloak client {ClientId} from the AppHost", clientId);
+                        ClientSecretSet(logger, clientId);
                         break;
                 }
             }
             if (!environment.IsDevelopment() && await keycloak.HardenRealmAsync(token, stoppingToken))
             {
-                logger.LogInformation("Set the Keycloak realm to require HTTPS and to lock accounts after repeated wrong passwords");
+                RealmHardened(logger);
             }
             if (await keycloak.SetLoginThemeAsync(token, LoginTheme, stoppingToken))
             {
-                logger.LogInformation("Set the Keycloak realm's sign-in pages to the {Theme} theme", LoginTheme);
+                LoginThemeSet(logger, LoginTheme);
             }
             // Sign in with Google, when the app has been given its Google client (Keycloak:Google:ClientId and
             // :ClientSecret, from the AppHost's google-client-id and google-client-secret).
@@ -100,12 +100,12 @@ public sealed class RealmSecretsSeeder(KeycloakAdminClient keycloak, IConfigurat
                 var outcome = await keycloak.EnsureIdentityProviderAsync(token, "google", googleId, googleSecret, stoppingToken);
                 if (outcome != "kept")
                 {
-                    logger.LogInformation("Sign in with Google: {Outcome} the Keycloak identity provider", outcome);
+                    GoogleSignInSet(logger, outcome);
                 }
             }
             if (webPublicUrl is not null && await keycloak.AllowRedirectAsync(token, WebClientId, webPublicUrl, stoppingToken) == true)
             {
-                logger.LogInformation("Allowed {Address} as a redirect of the Keycloak client {ClientId}", webPublicUrl, WebClientId);
+                RedirectAllowed(logger, webPublicUrl, WebClientId);
             }
         }, stoppingToken);
 
@@ -122,4 +122,25 @@ public sealed class RealmSecretsSeeder(KeycloakAdminClient keycloak, IConfigurat
             await keycloak.ApplyMailAccountAsync(nameInSettings, stoppingToken);
         }, stoppingToken);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Created the Keycloak service client {ClientId}")]
+    private static partial void ServiceClientCreated(ILogger logger, string clientId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Keycloak has no client {ClientId} yet; its secret is set when it's created")]
+    private static partial void ClientMissing(ILogger logger, string clientId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Set the secret of the Keycloak client {ClientId} from the AppHost")]
+    private static partial void ClientSecretSet(ILogger logger, string clientId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Set the Keycloak realm to require HTTPS and to lock accounts after repeated wrong passwords")]
+    private static partial void RealmHardened(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Set the Keycloak realm's sign-in pages to the {Theme} theme")]
+    private static partial void LoginThemeSet(ILogger logger, string theme);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sign in with Google: {Outcome} the Keycloak identity provider")]
+    private static partial void GoogleSignInSet(ILogger logger, string outcome);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Allowed {Address} as a redirect of the Keycloak client {ClientId}")]
+    private static partial void RedirectAllowed(ILogger logger, string address, string clientId);
 }

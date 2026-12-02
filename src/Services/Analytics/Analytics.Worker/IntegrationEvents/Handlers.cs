@@ -19,13 +19,13 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
     IIntegrationEventHandler<SeasonAnnouncedIntegrationEvent>
 {
     public Task HandleAsync(ShowAddedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct));
+        HandleOnceAsync(e, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct), ct);
 
     public Task HandleAsync(ShowUpdatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct));
+        HandleOnceAsync(e, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct), ct);
 
     public Task HandleAsync(PeopleCareersUpdatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var ids = e.People.Select(p => p.PersonId).Distinct().ToList();
             var existing = await db.Careers.Where(c => ids.Contains(c.PersonId)).ToDictionaryAsync(c => c.PersonId, ct);
@@ -42,13 +42,13 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
                 career.Created = person.Created;
                 career.ExecutiveProduced = person.ExecutiveProduced;
             }
-        });
+        }, ct);
 
     /// <summary>
     /// Each person's roles replace the ones held for them.
     /// </summary>
     public Task HandleAsync(PeopleCastCreditsUpdatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var people = e.People.DistinctBy(p => p.PersonId).ToList();
             var ids = people.Select(p => p.PersonId).ToList();
@@ -78,10 +78,10 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
                 // What's left was dropped from the person's credits.
                 db.CastCredits.RemoveRange(credits.Values);
             }
-        });
+        }, ct);
 
     public Task HandleAsync(ShowStatusChangedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var at = e.CreatedAt.UtcDateTime;
             if (await db.Shows.FindAsync([e.ShowId], ct) is { } show && show.StatusAsOfUtc <= at)
@@ -90,10 +90,10 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
                 show.StatusAsOfUtc = at;
                 show.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;
             }
-        });
+        }, ct);
 
     public Task HandleAsync(EpisodesScheduledIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             // The episodes may arrive before their show (for example after a missed ShowAdded).
             if (await db.Shows.FindAsync([e.ShowId], ct) is null)
@@ -127,10 +127,10 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
                 episode.RuntimeMinutes = scheduled.RuntimeMinutes;
                 episode.ExternalRating = scheduled.ExternalRating;
             }
-        });
+        }, ct);
 
     public Task HandleAsync(SeasonAnnouncedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var at = e.CreatedAt.UtcDateTime;
             var season = await db.AnnouncedSeasons.FindAsync([e.ShowId, e.SeasonNumber], ct);
@@ -143,7 +143,7 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
                 season.PremieresAtUtc = e.PremieresAtUtc;
                 season.AsOfUtc = at;
             }
-        });
+        }, ct);
 
     private async Task UpsertShowAsync(
         DateTime at, Guid showId, string title, string? posterUrl, ShowStatus status, IReadOnlyList<string> genres, double popularity,
@@ -212,7 +212,7 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
         }
     }
 
-    private Task HandleOnceAsync(IntegrationEvent e, CancellationToken ct, Func<Task> apply) =>
+    private Task HandleOnceAsync(IntegrationEvent e, Func<Task> apply, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<CatalogEventHandlers>(e), apply, ct);
 }
 
@@ -226,7 +226,7 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
     IIntegrationEventHandler<EpisodeRatingRemovedIntegrationEvent>
 {
     public Task HandleAsync(ShowRatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var at = e.CreatedAt.UtcDateTime;
             var rating = await db.ShowRatings.FindAsync([e.UserId, e.ShowId], ct);
@@ -242,10 +242,10 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
             {
                 (rating.Stars, rating.RatedAtUtc) = (e.Stars, at);
             }
-        });
+        }, ct);
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             await db.MarkRemovedAsync(Removals.ShowRating, e.UserId, e.ShowId, e.CreatedAt, ct);
             // Not a rating made after the removal was sent.
@@ -253,10 +253,10 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
             {
                 db.ShowRatings.Remove(rating);
             }
-        });
+        }, ct);
 
     public Task HandleAsync(EpisodeRatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var at = e.CreatedAt.UtcDateTime;
             var rating = await db.EpisodeRatings.FindAsync([e.UserId, e.EpisodeId], ct);
@@ -271,19 +271,19 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
             {
                 (rating.Stars, rating.RatedAtUtc) = (e.Stars, at);
             }
-        });
+        }, ct);
 
     public Task HandleAsync(EpisodeRatingRemovedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             await db.MarkRemovedAsync(Removals.EpisodeRating, e.UserId, e.EpisodeId, e.CreatedAt, ct);
             if (await db.EpisodeRatings.FindAsync([e.UserId, e.EpisodeId], ct) is { } rating && rating.RatedAtUtc <= e.CreatedAt.UtcDateTime)
             {
                 db.EpisodeRatings.Remove(rating);
             }
-        });
+        }, ct);
 
-    private Task HandleOnceAsync(IntegrationEvent e, CancellationToken ct, Func<Task> apply) =>
+    private Task HandleOnceAsync(IntegrationEvent e, Func<Task> apply, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<RatingEventHandlers>(e), apply, ct);
 }
 
@@ -297,7 +297,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
     IIntegrationEventHandler<ShowUnfollowedIntegrationEvent>
 {
     public Task HandleAsync(EpisodeWatchedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             var ids = e.EpisodeIds.Distinct().ToList();
             var existing = await db.Watches
@@ -319,10 +319,10 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
                 WatchedAtUtc = (e.WatchedAtUtc ?? e.CreatedAt).UtcDateTime,
                 RecordedAtUtc = e.CreatedAt.UtcDateTime
             }));
-        });
+        }, ct);
 
     public Task HandleAsync(EpisodeUnwatchedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             await db.MarkRemovedAsync(Removals.Watch, e.UserId, e.EpisodeId, e.CreatedAt, ct);
             // Not a mark made after the unmarking was sent (watched again).
@@ -330,10 +330,10 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
             {
                 db.Watches.Remove(watch);
             }
-        });
+        }, ct);
 
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             if (await db.Follows.FindAsync([e.UserId, e.ShowId], ct) is not { } follow)
             {
@@ -348,10 +348,10 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
                 // Followed again, and the unfollow between never got here: an unfollow older than this mustn't remove it.
                 follow.FollowedAtUtc = SnapshotRepair.Recorded(follow.FollowedAtUtc, e.CreatedAt);
             }
-        });
+        }, ct);
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, ct, async () =>
+        HandleOnceAsync(e, async () =>
         {
             await db.MarkRemovedAsync(Removals.Follow, e.UserId, e.ShowId, e.CreatedAt, ct);
             // Not a follow made after the unfollow was sent (followed again).
@@ -359,9 +359,9 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
             {
                 db.Follows.Remove(follow);
             }
-        });
+        }, ct);
 
-    private Task HandleOnceAsync(IntegrationEvent e, CancellationToken ct, Func<Task> apply) =>
+    private Task HandleOnceAsync(IntegrationEvent e, Func<Task> apply, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<TrackingEventHandlers>(e), apply, ct);
 }
 
@@ -370,7 +370,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
 /// removes what's gone. A row recorded after the snapshot was taken is kept, since the snapshot can't know about it;
 /// a rating changed after it was taken likewise keeps its stars.
 /// </summary>
-public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandlers> logger) :
+public sealed partial class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandlers> logger) :
     IIntegrationEventHandler<TrackingSnapshotIntegrationEvent>,
     IIntegrationEventHandler<RatingsSnapshotIntegrationEvent>
 {
@@ -411,8 +411,7 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
 
         if (addWatches.Count + watches.Gone.Count + addFollows.Count + follows.Gone.Count > 0)
         {
-            logger.LogInformation(
-                "Repaired {UserId}'s activity from Tracking's snapshot: watches +{AddedWatches} -{RemovedWatches}, follows +{AddedFollows} -{RemovedFollows}",
+            ActivityRepaired(logger,
                 e.UserId, addWatches.Count, watches.Gone.Count, addFollows.Count, follows.Gone.Count);
         }
     }
@@ -467,9 +466,15 @@ public sealed class SnapshotHandlers(AnalyticsContext db, ILogger<SnapshotHandle
 
         if (changes > 0)
         {
-            logger.LogInformation("Repaired {UserId}'s ratings from Ratings' snapshot: {Changes} changed", e.UserId, changes);
+            RatingsRepaired(logger, e.UserId, changes);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s activity from Tracking's snapshot: watches +{AddedWatches} -{RemovedWatches}, follows +{AddedFollows} -{RemovedFollows}")]
+    private static partial void ActivityRepaired(ILogger logger, string userId, int addedWatches, int removedWatches, int addedFollows, int removedFollows);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s ratings from Ratings' snapshot: {Changes} changed")]
+    private static partial void RatingsRepaired(ILogger logger, string userId, int changes);
 }
 
 /// <summary>

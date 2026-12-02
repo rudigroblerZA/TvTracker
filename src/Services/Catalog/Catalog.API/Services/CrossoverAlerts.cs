@@ -9,7 +9,7 @@ namespace Catalog.API.Services;
 /// bus and are sent again each hour while the crossover is ahead: a lost one heals, and Notifications keys on the
 /// crossover's id, so followers hear once.
 /// </summary>
-public sealed class CrossoverAlerts(Crossovers crossovers, IEventBus bus, TimeProvider time, ILogger<CrossoverAlerts> logger)
+public sealed partial class CrossoverAlerts(Crossovers crossovers, IEventBus bus, TimeProvider time, ILogger<CrossoverAlerts> logger)
     : BackgroundService
 {
     /// <summary>
@@ -42,13 +42,19 @@ public sealed class CrossoverAlerts(Crossovers crossovers, IEventBus bus, TimePr
                         c.Parts.Select(p => new CrossoverPartItem(p.ShowId, p.ShowTitle, p.EpisodeId, p.SeasonNumber, p.EpisodeNumber, p.AirsAtUtc)).ToList()),
                         stoppingToken);
                 }
-                logger.LogInformation("Crossover alerts: {Count} crossovers in the next {Days} days", soon.Count, LeadTime.TotalDays);
+                AlertsSent(logger, soon.Count, LeadTime.TotalDays);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Couldn't send crossover alerts; trying again in an hour");
+                AlertsFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Crossover alerts: {Count} crossovers in the next {Days} days")]
+    private static partial void AlertsSent(ILogger logger, int count, double days);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't send crossover alerts; trying again in an hour")]
+    private static partial void AlertsFailed(ILogger logger, Exception exception);
 }

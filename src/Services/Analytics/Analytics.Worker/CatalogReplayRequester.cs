@@ -10,7 +10,7 @@ namespace Analytics.Worker;
 /// republish every show, its episodes, and people's careers.
 /// Shows imported before then reach it like new ones. Our users' earlier ratings aren't replayed; they accumulate.
 /// </summary>
-public sealed class CatalogReplayRequester(
+public sealed partial class CatalogReplayRequester(
     IServiceScopeFactory scopeFactory, HttpClient http, ILogger<CatalogReplayRequester> logger) : BackgroundService
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(15);
@@ -38,9 +38,14 @@ public sealed class CatalogReplayRequester(
                 using var response = await http.PostAsync("api/v1/imports/replay", null, stoppingToken);
                 response.EnsureSuccessStatusCode();
                 // Accepted: the replay is under way whatever the body says, so it's never asked for again.
-                logger.LogInformation(await AlreadyRunningAsync(response, stoppingToken)
-                    ? "Catalog replay already running"
-                    : "Catalog replay started; shows and episodes arrive as catalog events");
+                if (await AlreadyRunningAsync(response, stoppingToken))
+                {
+                    ReplayAlreadyRunning(logger);
+                }
+                else
+                {
+                    ReplayStarted(logger);
+                }
                 return;
             }
             // Nothing but being stopped ends this early: a fault here must not take the worker, and its event handlers,
@@ -51,17 +56,17 @@ public sealed class CatalogReplayRequester(
             {
                 if (ex is HttpRequestException or ExecutionRejectedException or OperationCanceledException)
                 {
-                    logger.LogDebug(ex, "Catalog sync worker not reachable yet (attempt {Attempt})", attempt);
+                    SyncWorkerNotReachableYet(logger, ex, attempt);
                 }
                 else
                 {
-                    logger.LogWarning(ex, "Asking the catalog sync worker for a replay failed (attempt {Attempt}); trying again", attempt);
+                    ReplayRequestFailed(logger, ex, attempt);
                 }
                 await Task.Delay(RetryDelay, stoppingToken);
             }
         }
 
-        logger.LogWarning("Couldn't reach the catalog sync worker to replay the catalog; Analytics fills only from new catalog events");
+        SyncWorkerUnreachable(logger);
     }
 
     /// <summary>
@@ -81,4 +86,19 @@ public sealed class CatalogReplayRequester(
     }
 
     private sealed record ReplayResult(bool? Started);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Catalog replay already running")]
+    private static partial void ReplayAlreadyRunning(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Catalog replay started; shows and episodes arrive as catalog events")]
+    private static partial void ReplayStarted(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Catalog sync worker not reachable yet (attempt {Attempt})")]
+    private static partial void SyncWorkerNotReachableYet(ILogger logger, Exception exception, int attempt);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Asking the catalog sync worker for a replay failed (attempt {Attempt}); trying again")]
+    private static partial void ReplayRequestFailed(ILogger logger, Exception exception, int attempt);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't reach the catalog sync worker to replay the catalog; Analytics fills only from new catalog events")]
+    private static partial void SyncWorkerUnreachable(ILogger logger);
 }

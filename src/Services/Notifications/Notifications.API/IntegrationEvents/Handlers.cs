@@ -283,7 +283,7 @@ public sealed class TasteMatchNotificationHandler(NotificationsContext db) : IIn
 /// and an email when Notifications has their address. Emailed whatever their alert settings say and outside quiet
 /// hours' rules: it is about money they pay, not an alert about a show.
 /// </summary>
-public sealed class BillingNoticeHandler(NotificationsContext db, TimeProvider time, ILogger<BillingNoticeHandler> logger)
+public sealed partial class BillingNoticeHandler(NotificationsContext db, TimeProvider time, ILogger<BillingNoticeHandler> logger)
     : IIntegrationEventHandler<BillingNoticeIntegrationEvent>
 {
     public Task HandleAsync(BillingNoticeIntegrationEvent e, CancellationToken ct) =>
@@ -292,7 +292,7 @@ public sealed class BillingNoticeHandler(NotificationsContext db, TimeProvider t
             if (Text(e) is not var (title, body))
             {
                 // From a newer Financials than this: said, so it isn't lost without a trace.
-                logger.LogWarning("A billing notice of a kind this version doesn't know ({Kind}) was passed over", e.Kind);
+                UnknownKindPassedOver(logger, e.Kind);
                 return;
             }
             var item = new InboxItem
@@ -332,4 +332,7 @@ public sealed class BillingNoticeHandler(NotificationsContext db, TimeProvider t
             _ => null
         };
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A billing notice of a kind this version doesn't know ({Kind}) was passed over")]
+    private static partial void UnknownKindPassedOver(ILogger logger, string kind);
 }

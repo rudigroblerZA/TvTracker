@@ -324,7 +324,7 @@ public sealed class RecommendationEngine(RecommendationsContext db)
     /// Labels of the traits both shows have and that set both apart from the typical show ("Drops all at once"), most
     /// distinctive first.
     /// </summary>
-    private static List<string> SharedTraits(IReadOnlyDictionary<string, double> a, IReadOnlyDictionary<string, double> b) =>
+    private static List<string> SharedTraits(Dictionary<string, double> a, Dictionary<string, double> b) =>
         DnaTraits.All
             .Where(t => a.ContainsKey(t.Key) && b.ContainsKey(t.Key))
             .Select(t => (Label: DnaTraits.LabelFor(t.Key, a[t.Key]), Other: DnaTraits.LabelFor(t.Key, b[t.Key]),

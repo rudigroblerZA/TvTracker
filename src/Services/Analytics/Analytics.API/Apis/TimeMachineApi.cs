@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Analytics.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -35,7 +36,7 @@ public static class TimeMachineApi
         }
 
         var machine = await cache.GetOrCreateAsync(
-            $"analytics:time-machine:{date?.ToString("yyyy-MM-dd") ?? $"every-year:{today:yyyy-MM-dd}"}:{zone.Id}",
+            $"analytics:time-machine:{date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? $"every-year:{today:yyyy-MM-dd}"}:{zone.Id}",
             token => new ValueTask<TimeMachineDto>(ComputeAsync(db, zone, today, date, token)),
             CacheFor, cancellationToken: ct);
 

@@ -37,7 +37,7 @@ namespace Research.API.Services;
 /// 2 episodes and 10%: specials and double episodes are counted differently.</item>
 /// </list>
 /// </summary>
-public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactory httpClients, TimeProvider time, [FromKeyedServices(CatalogChecks.JobName)] JobRun run,
+public sealed partial class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactory httpClients, TimeProvider time, [FromKeyedServices(CatalogChecks.JobName)] JobRun run,
     ILogger<CatalogChecks> logger) : BackgroundService
 {
     /// <summary>
@@ -118,7 +118,7 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             // one escaping here would stop the whole service.
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Catalog checks against Wikidata failed; trying again in an hour");
+                ChecksFailed(logger, ex);
                 run.RoundEnded(0, null, time.GetUtcNow().UtcDateTime, ex.Message);
                 next = RetryRun;
             }
@@ -181,7 +181,7 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Awards from Wikidata failed; keeping the previous awards until the next check");
+                AwardsFailed(logger, ex);
                 awardsComplete = false;
             }
         }
@@ -212,11 +212,11 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             }
             if (w.Started is { } started && !SameStart(started, show.FirstAirDate))
             {
-                Differs("premiered", show.FirstAirDate?.ToString("yyyy-MM-dd"), started.Precision switch
+                Differs("premiered", show.FirstAirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), started.Precision switch
                 {
-                    >= 11 => started.Date.ToString("yyyy-MM-dd"),
-                    10 => started.Date.ToString("yyyy-MM"),
-                    _ => started.Date.ToString("yyyy")
+                    >= 11 => started.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    10 => started.Date.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                    _ => started.Date.ToString("yyyy", CultureInfo.InvariantCulture)
                 });
             }
             if (show.Status is ShowStatus.Ended or ShowStatus.Cancelled && w.Episodes is { } count && !SameEpisodes(count, show.AiredEpisodes))
@@ -255,7 +255,7 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         });
-        logger.LogInformation("Checked {Shows} popular shows against Wikidata ({Found} found there): {Differences} differences, {Awarded} with awards",
+        ShowsChecked(logger,
             shows.Count, wikidata.Count, checks.Count, shelf.Count);
         return shows.Count;
     }
@@ -274,7 +274,7 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             catch (WikidataBusyException busy) when (attempt < Attempts)
             {
                 var wait = busy.RetryAfter is { } after && after < MaxWait ? after : MaxWait;
-                logger.LogInformation("Wikidata is busy; checking the next {Count} shows in {Minutes:0} minutes", shows, wait.TotalMinutes);
+                WikidataBusy(logger, shows, wait.TotalMinutes);
                 await Task.Delay(wait, time, ct);
             }
         }
@@ -394,6 +394,18 @@ public sealed class CatalogChecks(IServiceScopeFactory scopes, IHttpClientFactor
             return true;
         }
         var (ia, ib) = (Initials(Plain(wikidata)), Initials(Plain(catalog!)));
-        return ia.Length >= 2 && b.StartsWith(ia) || ib.Length >= 2 && a.StartsWith(ib);
+        return ia.Length >= 2 && b.StartsWith(ia, StringComparison.Ordinal) || ib.Length >= 2 && a.StartsWith(ib, StringComparison.Ordinal);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Catalog checks against Wikidata failed; trying again in an hour")]
+    private static partial void ChecksFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Awards from Wikidata failed; keeping the previous awards until the next check")]
+    private static partial void AwardsFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Checked {Shows} popular shows against Wikidata ({Found} found there): {Differences} differences, {Awarded} with awards")]
+    private static partial void ShowsChecked(ILogger logger, int shows, int found, int differences, int awarded);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Wikidata is busy; checking the next {Count} shows in {Minutes:0} minutes")]
+    private static partial void WikidataBusy(ILogger logger, int count, double minutes);
 }

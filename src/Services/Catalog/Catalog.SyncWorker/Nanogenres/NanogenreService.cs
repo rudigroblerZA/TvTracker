@@ -12,7 +12,7 @@ namespace Catalog.SyncWorker.Nanogenres;
 /// tells other services (Recommendations) which shows changed; every show on the first run after starting and once a
 /// day after, so lost events heal (RabbitMQ has no dead-letter queue).
 /// </summary>
-public sealed class NanogenreService(
+public sealed partial class NanogenreService(
     IServiceScopeFactory scopeFactory, EmbeddingModel model, TimeProvider time, ILogger<NanogenreService> logger) : BackgroundService
 {
     private static readonly TimeSpan StartupDelay = TimeSpan.FromMinutes(3);
@@ -51,7 +51,7 @@ public sealed class NanogenreService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Discovering nanogenres failed; retrying in {Interval}", Interval);
+                DiscoveryFailed(logger, ex, Interval);
             }
 
             await Task.Delay(delay, time, stoppingToken);
@@ -71,7 +71,7 @@ public sealed class NanogenreService(
             .ToDictionaryAsync(e => e.ShowId, e => e.Embedding.ToArray(), ct);
         if (embeddings.Count < shows.Count * MinEmbeddedShare)
         {
-            logger.LogInformation("Nanogenres: only {Embedded} of {Shows} shows embedded with {Model}; keeping the current ones for now",
+            TooFewEmbedded(logger,
                 embeddings.Count, shows.Count, model.Id);
             return false;
         }
@@ -137,9 +137,21 @@ public sealed class NanogenreService(
         });
         await outbox.PublishAddedAsync(ct);
 
-        logger.LogInformation("Nanogenres: {Count} found ({Clusters} clusters, {Pairings} genre pairings), {Shows} shows in at least one, {Changed} shows sent",
-            found.Count, found.Count(n => n.Source == "cluster"), found.Count(n => n.Source == "genres"),
-            shows.Count(s => byShow[s.Id].Any()), changed.Count);
+        var clusters = found.Count(n => n.Source == "cluster");
+        var pairings = found.Count(n => n.Source == "genres");
+        var showsInOne = shows.Count(s => byShow[s.Id].Any());
+        Discovered(logger,
+            found.Count, clusters, pairings,
+            showsInOne, changed.Count);
         return true;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Discovering nanogenres failed; retrying in {Interval}")]
+    private static partial void DiscoveryFailed(ILogger logger, Exception exception, TimeSpan interval);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Nanogenres: only {Embedded} of {Shows} shows embedded with {Model}; keeping the current ones for now")]
+    private static partial void TooFewEmbedded(ILogger logger, int embedded, int shows, string model);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Nanogenres: {Count} found ({Clusters} clusters, {Pairings} genre pairings), {Shows} shows in at least one, {Changed} shows sent")]
+    private static partial void Discovered(ILogger logger, int count, int clusters, int pairings, int shows, int changed);
 }

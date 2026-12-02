@@ -238,7 +238,7 @@ public sealed partial class LocalEmbeddingGenerator(
             }
         }
 
-        public List<float[]> Embed(IReadOnlyList<string> texts)
+        public List<float[]> Embed(List<string> texts)
         {
             var tokens = texts
                 .Select(text => _tokenizer.EncodeToIds(text, _spec.MaxTokens, out _, out _))

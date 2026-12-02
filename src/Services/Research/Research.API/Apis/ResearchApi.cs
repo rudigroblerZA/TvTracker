@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -298,7 +299,7 @@ public static partial class ResearchApi
         {
             errors["insight"] = ["The insight is 1 to 4000 characters."];
         }
-        else if (Citations().Matches(insight).Select(m => int.Parse(m.Groups[1].Value)).FirstOrDefault(n => n < 1 || n > sources.Count) is > 0 and var bad)
+        else if (Citations().Matches(insight).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).FirstOrDefault(n => n < 1 || n > sources.Count) is > 0 and var bad)
         {
             errors["insight"] = [$"The insight cites [{bad}], but {sources.Count} sources are included."];
         }

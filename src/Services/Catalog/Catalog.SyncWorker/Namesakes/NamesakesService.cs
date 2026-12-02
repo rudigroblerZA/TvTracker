@@ -18,7 +18,7 @@ namespace Catalog.SyncWorker.Namesakes;
 /// a network's country, and "another country" is what tells a remake abroad.</item>
 /// </list>
 /// </summary>
-public sealed class NamesakesService(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<NamesakesService> logger) : BackgroundService
+public sealed partial class NamesakesService(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<NamesakesService> logger) : BackgroundService
 {
     private const int ShowsPerRound = 20;
     private static readonly TimeSpan FirstDelay = TimeSpan.FromMinutes(3);
@@ -41,7 +41,7 @@ public sealed class NamesakesService(IServiceScopeFactory scopeFactory, TimeProv
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Same name: looking up namesakes failed; trying again in {Round}", Round);
+                RoundFailed(logger, ex, Round);
                 next = Round;
             }
             await Task.Delay(next, time, stoppingToken);
@@ -84,7 +84,7 @@ public sealed class NamesakesService(IServiceScopeFactory scopeFactory, TimeProv
             catch (HttpRequestException ex)
             {
                 // One search failing shouldn't stop the round; the show stays due.
-                logger.LogDebug(ex, "Same name: searching for {Title} failed", show.Title);
+                SearchFailed(logger, ex, show.Title);
             }
         }
 
@@ -117,9 +117,19 @@ public sealed class NamesakesService(IServiceScopeFactory scopeFactory, TimeProv
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         });
-        logger.LogInformation("Same name: looked up {Shows} shows, {WithNamesakes} with a namesake", found.Count, found.Count(f => f.Namesakes.Count > 0));
+        var withNamesakes = found.Count(f => f.Namesakes.Count > 0);
+        NamesakesLookedUp(logger, found.Count, withNamesakes);
         return due.Count;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Same name: looking up namesakes failed; trying again in {Round}")]
+    private static partial void RoundFailed(ILogger logger, Exception exception, TimeSpan round);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Same name: searching for {Title} failed")]
+    private static partial void SearchFailed(ILogger logger, Exception exception, string title);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Same name: looked up {Shows} shows, {WithNamesakes} with a namesake")]
+    private static partial void NamesakesLookedUp(ILogger logger, int shows, int withNamesakes);
 }
 
 /// <summary>

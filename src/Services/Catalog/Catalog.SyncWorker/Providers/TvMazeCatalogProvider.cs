@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Globalization;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Catalog.Data;
@@ -40,7 +41,7 @@ public sealed partial class TvMazeCatalogProvider(
             .DistinctBy(s => s.Id)
             .OrderByDescending(s => s.Weight)
             .Take(_options.FeaturedCount)
-            .Select(s => s.Id.ToString())
+            .Select(s => s.Id.ToString(CultureInfo.InvariantCulture))
             .ToList();
     }
 
@@ -74,7 +75,7 @@ public sealed partial class TvMazeCatalogProvider(
             .OrderByDescending(s => s.Weight)
             .ThenByDescending(s => s.Rating?.Average ?? 0)
             .Take(count)
-            .Select(s => s.Id.ToString())
+            .Select(s => s.Id.ToString(CultureInfo.InvariantCulture))
             .ToList();
     }
 
@@ -88,7 +89,7 @@ public sealed partial class TvMazeCatalogProvider(
             .Select(r => r.Show)
             .OfType<TvMazeShow>()
             .Take(limit)
-            .Select(s => s.Id.ToString())
+            .Select(s => s.Id.ToString(CultureInfo.InvariantCulture))
             .ToList();
     }
 
@@ -134,7 +135,7 @@ public sealed partial class TvMazeCatalogProvider(
         }
         response.EnsureSuccessStatusCode();
         var show = await response.Content.ReadFromJsonAsync<TvMazeShow>(cancellationToken);
-        return show is { Id: > 0 } ? show.Id.ToString() : null;
+        return show is { Id: > 0 } ? show.Id.ToString(CultureInfo.InvariantCulture) : null;
     }
 
     public async Task<IReadOnlyList<ProviderShowSummary>> SearchShowsAsync(string query, CancellationToken cancellationToken = default)
@@ -149,7 +150,7 @@ public sealed partial class TvMazeCatalogProvider(
             {
                 var channel = show.Network ?? show.WebChannel;
                 return new ProviderShowSummary(
-                    show.Id.ToString(),
+                    show.Id.ToString(CultureInfo.InvariantCulture),
                     Truncate(show.Name ?? $"Show {show.Id}", 256),
                     show.Image?.Medium ?? show.Image?.Original,
                     show.Premiered,
@@ -194,7 +195,7 @@ public sealed partial class TvMazeCatalogProvider(
         catch (HttpRequestException ex) when ((int?)ex.StatusCode >= 500)
         {
             embedOutage.Report();
-            logger.LogWarning(ex, "TVmaze failed show {ExternalId} with its embeds ({Status}); using separate requests until {Until}",
+            EmbedsFailed(logger, ex,
                 externalId, (int?)ex.StatusCode, embedOutage.Until);
             return await GetShowInPartsAsync(externalId, cancellationToken);
         }
@@ -247,7 +248,7 @@ public sealed partial class TvMazeCatalogProvider(
         }
         catch (HttpRequestException ex) when ((int?)ex.StatusCode >= 500)
         {
-            logger.LogWarning("TVmaze failed the {Part} of show {ExternalId} ({Status}); importing without it", name, externalId, (int?)ex.StatusCode);
+            PartFailed(logger, name, externalId, (int?)ex.StatusCode);
             return null;
         }
     }
@@ -267,7 +268,7 @@ public sealed partial class TvMazeCatalogProvider(
         var show = await response.Content.ReadFromJsonAsync<TvMazeShow>(cancellationToken);
         if (show is null)
         {
-            logger.LogWarning("TVmaze returned an empty body for show {ExternalId}", externalId);
+            EmptyBody(logger, externalId);
         }
         return show;
     }
@@ -289,7 +290,7 @@ public sealed partial class TvMazeCatalogProvider(
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Couldn't get the crew of TVmaze show {ExternalId}; its creatives are filled in later", externalId);
+            CrewFailed(logger, ex, externalId);
             return null;
         }
     }
@@ -336,7 +337,7 @@ public sealed partial class TvMazeCatalogProvider(
                 .Select(g =>
                 {
                     var show = g.First().Embedded!.Show!;
-                    return new ProviderMadeShow(show.Id.ToString(), Truncate(show.Name ?? $"Show {show.Id}", 256),
+                    return new ProviderMadeShow(show.Id.ToString(CultureInfo.InvariantCulture), Truncate(show.Name ?? $"Show {show.Id}", 256),
                         show.Image?.Medium ?? show.Image?.Original, show.Premiered, show.Ended, MapStatus(show), show.Rating?.Average,
                         show.Weight, show.Type?.ToLowerInvariant(), g.Select(c => c.Type!).Distinct().Order().ToList());
                 })
@@ -365,7 +366,7 @@ public sealed partial class TvMazeCatalogProvider(
                 var show = g.First().Embedded!.Show!;
                 var characters = g.Select(c => c.Links?.Character?.Name).OfType<string>().Distinct().ToList();
                 return new ProviderActingRole(
-                    show.Id.ToString(),
+                    show.Id.ToString(CultureInfo.InvariantCulture),
                     Truncate(show.Name ?? $"Show {show.Id}", 256),
                     show.Image?.Medium ?? show.Image?.Original,
                     MapStatus(show),
@@ -377,4 +378,16 @@ public sealed partial class TvMazeCatalogProvider(
             })
             .ToList();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TVmaze failed show {ExternalId} with its embeds ({Status}); using separate requests until {Until}")]
+    private static partial void EmbedsFailed(ILogger logger, Exception exception, string externalId, int? status, DateTimeOffset until);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TVmaze failed the {Part} of show {ExternalId} ({Status}); importing without it")]
+    private static partial void PartFailed(ILogger logger, string part, string externalId, int? status);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TVmaze returned an empty body for show {ExternalId}")]
+    private static partial void EmptyBody(ILogger logger, string externalId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't get the crew of TVmaze show {ExternalId}; its creatives are filled in later")]
+    private static partial void CrewFailed(ILogger logger, Exception exception, string externalId);
 }

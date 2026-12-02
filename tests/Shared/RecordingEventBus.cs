@@ -30,11 +30,11 @@ public sealed class RecordingEventBus : IEventBus
         }
     }
 
-    public Task PublishAsync(IntegrationEvent @event, CancellationToken cancellationToken = default)
+    public Task PublishAsync(IntegrationEvent e, CancellationToken cancellationToken = default)
     {
         lock (published)
         {
-            published.Add(@event);
+            published.Add(e);
         }
         return Task.CompletedTask;
     }
