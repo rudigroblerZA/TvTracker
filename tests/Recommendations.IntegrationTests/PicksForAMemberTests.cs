@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Recommendations.API.Services;
 using Recommendations.Data;

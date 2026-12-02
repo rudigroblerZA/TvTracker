@@ -1,17 +1,4 @@
-﻿using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text.Json;
-using Analytics.API.Services;
-using Analytics.Data;
-using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Hybrid;
-using TvTracker;
-using TvTracker.IntegrationEvents;
-using TvTracker.Persistence;
-
-namespace Analytics.API.Apis;
+﻿namespace Analytics.API.Apis;
 
 /// <param name="State">"open" (waiting for the friend) or "done".</param>
 /// <param name="You">"inviter" or "friend" when the caller is signed in as one of the two; null otherwise.</param>

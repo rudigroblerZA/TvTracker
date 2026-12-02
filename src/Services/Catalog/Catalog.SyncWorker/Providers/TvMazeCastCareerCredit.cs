@@ -1,9 +1,4 @@
-﻿using System.Net;
-using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
-using Catalog.Data;
-using Microsoft.Extensions.Options;
-using TvTracker.IntegrationEvents;
+﻿using System.Text.Json.Serialization;
 
 namespace Catalog.SyncWorker.Providers;
 

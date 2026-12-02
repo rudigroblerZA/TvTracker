@@ -1,10 +1,9 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Notifications.API.Services;
 using Notifications.Data;
 using OpenFeature;
-using OpenFeature.Model;
 using OpenFeature.Providers.Memory;
 using TvTracker;
 using TvTracker.EventBus;

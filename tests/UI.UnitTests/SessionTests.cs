@@ -1,7 +1,6 @@
-using System.Net;
+﻿using System.Net;
 using TvTracker;
 using TvTracker.Tests;
-using TvTracker.UI.Models;
 using TvTracker.UI.Services;
 
 namespace UI.UnitTests;

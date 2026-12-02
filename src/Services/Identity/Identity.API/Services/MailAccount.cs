@@ -1,9 +1,4 @@
-﻿using System.Net;
-using System.Net.Http.Headers;
-using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
-
-namespace Identity.API.Services;
+﻿namespace Identity.API.Services;
 
 /// <summary>
 /// The mail (SMTP) account Keycloak sends through (<c>Keycloak:Smtp</c>).

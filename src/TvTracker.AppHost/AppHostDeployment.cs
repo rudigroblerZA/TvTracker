@@ -1,5 +1,5 @@
-﻿using Aspire.Hosting.Dotnet;
-using Aspire.Hosting.Docker;
+﻿using Aspire.Hosting.Docker;
+using Aspire.Hosting.Dotnet;
 
 internal static class AppHostDeployment
 {

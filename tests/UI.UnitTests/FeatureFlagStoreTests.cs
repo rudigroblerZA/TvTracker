@@ -1,8 +1,7 @@
-using System.Net;
-using TvTracker.IntegrationEvents;
+﻿using System.Net;
 using TvTracker;
+using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
-using TvTracker.UI.Services;
 
 namespace UI.UnitTests;
 

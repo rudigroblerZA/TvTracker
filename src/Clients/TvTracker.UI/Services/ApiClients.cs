@@ -1,7 +1,4 @@
-﻿using TvTracker.IntegrationEvents;
-using TvTracker.UI.Models;
-
-namespace TvTracker.UI.Services;
+﻿namespace TvTracker.UI.Services;
 
 /// <summary>
 /// Names of the HttpClients the shared UI uses. Each host registers them with its own base address:

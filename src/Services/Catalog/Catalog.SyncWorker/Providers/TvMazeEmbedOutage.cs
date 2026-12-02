@@ -1,11 +1,4 @@
-﻿using System.Net;
-using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
-using Catalog.Data;
-using Microsoft.Extensions.Options;
-using TvTracker.IntegrationEvents;
-
-namespace Catalog.SyncWorker.Providers;
+﻿namespace Catalog.SyncWorker.Providers;
 
 /// <summary>
 /// Remembers that TVmaze's embedded show requests are failing, so imports use the separate requests for
