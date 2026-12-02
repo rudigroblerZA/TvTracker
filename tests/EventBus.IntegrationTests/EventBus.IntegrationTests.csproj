@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests of the RabbitMQ event bus through what a service sees of it (publish, subscribe, the dead letters), against
+       a real RabbitMQ in a container: who gets an event, the delayed retries and the dead letters are made of queues,
+       TTLs and publisher confirms, which only a broker runs. Each test has a virtual host of its own. Needs Docker. -->
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.RabbitMq" />
+    <PackageReference Include="System.Formats.Cbor" />
+    <ProjectReference Include="..\..\src\TvTracker.EventBus.RabbitMQ\TvTracker.EventBus.RabbitMQ.csproj" />
+  </ItemGroup>
+
+</Project>

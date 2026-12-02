@@ -883,6 +883,7 @@ dotnet test tests/Privacy.IntegrationTests    # every service forgets a deleted 
 dotnet test tests/Identity.IntegrationTests   # a member's plan as subscription events move it
 dotnet test tests/Catalog.IntegrationTests    # show sync: a scripted provider in; catalog rows and published events out
 dotnet test tests/Ratings.IntegrationTests    # favourite-character votes: the upsert, the counts, and a vote going with its watch
+dotnet test tests/EventBus.IntegrationTests   # the event bus against a real RabbitMQ: who hears an event, the retries, the dead letters and their replay
 ```
 
 - **The subscription ledger** (`SubscriptionLedger.ApplyAsync`): a first payment, the same event again, a checkout
