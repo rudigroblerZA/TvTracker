@@ -89,7 +89,7 @@ public sealed record StoredPaymentSettings(string? Provider, string? StripeSecre
 /// signed with the key they set.</item>
 /// </list>
 /// </summary>
-public sealed class EffectivePaymentOptions(IOptionsMonitor<PaymentOptions> configured, SettingsCipher cipher, ILogger<EffectivePaymentOptions> logger)
+public sealed partial class EffectivePaymentOptions(IOptionsMonitor<PaymentOptions> configured, SettingsCipher cipher, ILogger<EffectivePaymentOptions> logger)
     : IOptions<PaymentOptions>, IDisposable
 {
     public static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(1);
@@ -132,8 +132,7 @@ public sealed class EffectivePaymentOptions(IOptionsMonitor<PaymentOptions> conf
             // Said once, when it starts being so: otherwise the only sign is a key that "isn't set".
             if (now is { KeysUnreadable: true } && was is not { KeysUnreadable: true })
             {
-                logger.LogWarning("Stripe keys saved on the Financials page can't be decrypted: Payments:SettingsKey isn't the one they were saved "
-                    + "under. They count as not set until they are entered again.");
+                KeysUnreadable(logger);
             }
         }
         finally
@@ -173,6 +172,10 @@ public sealed class EffectivePaymentOptions(IOptionsMonitor<PaymentOptions> conf
         // Polar's settings come from configuration alone: the Financials page chooses it, and doesn't hold its keys.
         Polar = options.Polar
     };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Stripe keys saved on the Financials page can't be decrypted: Payments:SettingsKey isn't the one they were saved "
+                    + "under. They count as not set until they are entered again.")]
+    private static partial void KeysUnreadable(ILogger logger);
 }
 
 /// <summary>
@@ -180,7 +183,7 @@ public sealed class EffectivePaymentOptions(IOptionsMonitor<PaymentOptions> conf
 /// still lacks: plans aren't sold until an admin, or configuration, supplies it. The first read is part of starting
 /// (the database is up by then: its initializer starts before this), so no request is answered on configuration alone.
 /// </summary>
-public sealed class PaymentSettingsRefresher(IServiceScopeFactory scopes, EffectivePaymentOptions options, TimeProvider time,
+public sealed partial class PaymentSettingsRefresher(IServiceScopeFactory scopes, EffectivePaymentOptions options, TimeProvider time,
     ILogger<PaymentSettingsRefresher> logger) : BackgroundService
 {
     /// <summary>
@@ -203,7 +206,7 @@ public sealed class PaymentSettingsRefresher(IServiceScopeFactory scopes, Effect
         }
         if (PaymentOptionsValidator.Missing(options.Value) is { Count: > 0 } missing)
         {
-            logger.LogWarning("Plans can't be bought yet: {Missing} Set it in configuration or on the Financials page.", string.Join(" ", missing));
+            PlansNotForSale(logger, string.Join(" ", missing));
         }
         await base.StartAsync(cancellationToken);
     }
@@ -234,13 +237,22 @@ public sealed class PaymentSettingsRefresher(IServiceScopeFactory scopes, Effect
             failures++;
             if (failures == QuietFailures + 1 || (failures > QuietFailures && failures % 20 == 0))
             {
-                logger.LogWarning(ex, "The payment settings can't be read ({Failures} tries); what an admin set on the Financials page isn't in force", failures);
+                SettingsUnreadable(logger, ex, failures);
             }
             else
             {
-                logger.LogDebug(ex, "Couldn't read the payment settings; trying again shortly");
+                SettingsReadFailed(logger, ex);
             }
             return false;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Plans can't be bought yet: {Missing} Set it in configuration or on the Financials page.")]
+    private static partial void PlansNotForSale(ILogger logger, string missing);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The payment settings can't be read ({Failures} tries); what an admin set on the Financials page isn't in force")]
+    private static partial void SettingsUnreadable(ILogger logger, Exception exception, int failures);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Couldn't read the payment settings; trying again shortly")]
+    private static partial void SettingsReadFailed(ILogger logger, Exception exception);
 }

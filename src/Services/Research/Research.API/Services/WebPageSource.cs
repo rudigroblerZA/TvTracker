@@ -21,7 +21,7 @@ namespace Research.API.Services;
 /// the proxy, which is allowed as configured infrastructure, and the proxy does its own lookups.
 /// </para>
 /// </summary>
-public sealed class WebPageSource(ILogger<WebPageSource> logger)
+public sealed partial class WebPageSource(ILogger<WebPageSource> logger)
 {
     private const int MaxBytes = 2 * 1024 * 1024;
 
@@ -92,7 +92,7 @@ public sealed class WebPageSource(ILogger<WebPageSource> logger)
                 return (null, "The page has no readable text (it may need JavaScript to show anything).");
             }
 
-            logger.LogInformation("Read {Url} for research ({Length} characters)", uri, text.Length);
+            PageRead(logger, uri, text.Length);
             return (new FoundSource(SourceKinds.Url, uri.ToString(), Text.Clip(title is { Length: > 0 } ? title : uri.Host, 500),
                 Text.Clip(text, ResearchSource.MaxExcerpt), []), null);
         }
@@ -233,6 +233,9 @@ public sealed class WebPageSource(ILogger<WebPageSource> logger)
         try { return Encoding.GetEncoding(charset.Trim('"')); }
         catch (ArgumentException) { return null; }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Read {Url} for research ({Length} characters)")]
+    private static partial void PageRead(ILogger logger, Uri url, int length);
 }
 
 /// <summary>

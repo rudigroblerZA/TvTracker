@@ -43,7 +43,7 @@ public record SavePaymentSettingsRequest(string? Provider, string? StripeSecretK
 /// isn't selling yet can be set up a field at a time, and "none" stops sales on purpose.</item>
 /// </list>
 /// </summary>
-public static class PaymentSettingsApi
+public static partial class PaymentSettingsApi
 {
     /// <summary>
     /// A provider's webhook as the outside world reaches it in a deployment: the site's address, the gateway under
@@ -117,8 +117,8 @@ public static class PaymentSettingsApi
 
         await options.ReloadAsync(db, ct);
         // Who and what, never the values.
-        loggers.CreateLogger(typeof(PaymentSettingsApi)).LogInformation(
-            "Payment settings saved by {Admin}: provider {Provider}, secret key {SecretKey}, webhook secret {WebhookSecret}",
+        var logger = loggers.CreateLogger(typeof(PaymentSettingsApi));
+        SettingsSaved(logger,
             admin, provider ?? "(unchanged)", secretKey is null ? "unchanged" : "replaced", webhookSecret is null ? "unchanged" : "replaced");
         return TypedResults.Ok(Describe(options, providers, cipher));
     }
@@ -146,7 +146,9 @@ public static class PaymentSettingsApi
         }
 
         await options.ReloadAsync(db, ct);
-        loggers.CreateLogger(typeof(PaymentSettingsApi)).LogInformation("Payment settings cleared by {Admin}; configuration is in force", Admin(user));
+        var logger = loggers.CreateLogger(typeof(PaymentSettingsApi));
+        var admin = Admin(user);
+        SettingsCleared(logger, admin);
         return TypedResults.Ok(Describe(options, providers, cipher));
     }
 
@@ -270,4 +272,10 @@ public static class PaymentSettingsApi
         public const string Settings = "settings";
         public const string Configuration = "configuration";
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Payment settings saved by {Admin}: provider {Provider}, secret key {SecretKey}, webhook secret {WebhookSecret}")]
+    private static partial void SettingsSaved(ILogger logger, string? admin, string provider, string secretKey, string webhookSecret);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Payment settings cleared by {Admin}; configuration is in force")]
+    private static partial void SettingsCleared(ILogger logger, string? admin);
 }

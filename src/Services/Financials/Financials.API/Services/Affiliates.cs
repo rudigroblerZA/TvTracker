@@ -168,7 +168,7 @@ public static class StarterPrograms
 /// Keeps Catalog.API's copy of the programs fresh: once shortly after starting (a new deployment, or a Catalog whose copy
 /// was lost), then hourly. An admin's change is published as it's saved (<see cref="AffiliatePrograms.ChangedAsync"/>).
 /// </summary>
-public sealed class AffiliateProgramsPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<AffiliateProgramsPublisher> logger) : BackgroundService
+public sealed partial class AffiliateProgramsPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<AffiliateProgramsPublisher> logger) : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromHours(1);
 
@@ -185,9 +185,12 @@ public sealed class AffiliateProgramsPublisher(IServiceScopeFactory scopes, Time
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Publishing the affiliate programs failed; trying again in an hour");
+                PublishFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing the affiliate programs failed; trying again in an hour")]
+    private static partial void PublishFailed(ILogger logger, Exception exception);
 }

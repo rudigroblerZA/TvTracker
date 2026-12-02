@@ -14,7 +14,7 @@ namespace Financials.API.IntegrationEvents;
 /// person asked. The provider's
 /// confirmation then finds no subscription here (<see cref="LedgerResult.NotHere"/>).
 /// </summary>
-public sealed class UserDeletedHandler(FinancialsContext db, PaymentProviders providers, TimeProvider time, ILogger<UserDeletedHandler> logger)
+public sealed partial class UserDeletedHandler(FinancialsContext db, PaymentProviders providers, TimeProvider time, ILogger<UserDeletedHandler> logger)
     : IIntegrationEventHandler<UserDeletedIntegrationEvent>
 {
     public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
@@ -42,7 +42,7 @@ public sealed class UserDeletedHandler(FinancialsContext db, PaymentProviders pr
             if (providers.Named(subscription.Provider) is not { } provider)
             {
                 // Not set up at the moment (a key unset): it still renews there, so it is left to be tried again too.
-                logger.LogWarning("Subscription {Subscription} couldn't be stopped: no provider named {Provider} is set up here; it will be tried again",
+                ProviderNotSetUp(logger,
                     subscription.ProviderSubscriptionId, subscription.Provider);
                 unstopped.Add(subscription);
                 continue;
@@ -53,7 +53,7 @@ public sealed class UserDeletedHandler(FinancialsContext db, PaymentProviders pr
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Subscription {Subscription} couldn't be stopped at {Provider}; it will be tried again", subscription.ProviderSubscriptionId, subscription.Provider);
+                StopFailed(logger, ex, subscription.ProviderSubscriptionId, subscription.Provider);
                 unstopped.Add(subscription);
             }
         }
@@ -76,4 +76,10 @@ public sealed class UserDeletedHandler(FinancialsContext db, PaymentProviders pr
             (settings.UpdatedBy, settings.UpdatedById) = (null, null);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Subscription {Subscription} couldn't be stopped: no provider named {Provider} is set up here; it will be tried again")]
+    private static partial void ProviderNotSetUp(ILogger logger, string subscription, string provider);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Subscription {Subscription} couldn't be stopped at {Provider}; it will be tried again")]
+    private static partial void StopFailed(ILogger logger, Exception exception, string subscription, string provider);
 }

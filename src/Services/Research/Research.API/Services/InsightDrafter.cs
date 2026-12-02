@@ -53,18 +53,18 @@ public sealed partial class InsightDrafter(IConfiguration config, ILogger<Insigh
             }
         }
 
-        logger.LogInformation("Pulling chat model {Model} into Docker Model Runner for the first draft", Model);
+        PullingModel(logger, Model);
         using var pull = await Http.PostAsJsonAsync(new Uri(root, "models/create"), new { from = Model }, ct);
         // Progress streams one JSON object a line, ending with "success" or "error"; Model Runner HTML-escapes the quotes.
         var body = System.Net.WebUtility.HtmlDecode(await pull.Content.ReadAsStringAsync(ct));
         if (!pull.IsSuccessStatusCode || !body.Contains("\"type\":\"success\"", StringComparison.Ordinal))
         {
             var last = body.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
-            logger.LogWarning("Model Runner couldn't pull {Model} ({Status}): {Last}", Model, (int)pull.StatusCode, Text.Clip(last, 300));
+            PullFailed(logger, Model, (int)pull.StatusCode, Text.Clip(last, 300));
             return $"The model server couldn't fetch {Model}. Check the machine can reach Docker Hub, or write the insight by hand.";
         }
 
-        logger.LogInformation("Pulled chat model {Model}", Model);
+        ModelPulled(logger, Model);
         pulled = Model;
         return null;
     }
@@ -122,7 +122,7 @@ public sealed partial class InsightDrafter(IConfiguration config, ILogger<Insigh
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("Model Runner refused a draft ({Status}): {Body}", (int)response.StatusCode, Text.Clip(body, 300));
+                DraftRefused(logger, (int)response.StatusCode, Text.Clip(body, 300));
                 return (null, $"The model server answered {(int)response.StatusCode}. Write the insight by hand, or try again.");
             }
 
@@ -133,11 +133,26 @@ public sealed partial class InsightDrafter(IConfiguration config, ILogger<Insigh
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Drafting an insight for {Show} failed", showTitle);
+            DraftFailed(logger, ex, showTitle);
             return (null, $"The model server didn't answer ({ex.Message}).");
         }
     }
 
     [GeneratedRegex(@"(?s)<think>.*?(</think>|$)")]
     private static partial Regex Think();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Pulling chat model {Model} into Docker Model Runner for the first draft")]
+    private static partial void PullingModel(ILogger logger, string model);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Model Runner couldn't pull {Model} ({Status}): {Last}")]
+    private static partial void PullFailed(ILogger logger, string model, int status, string last);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Pulled chat model {Model}")]
+    private static partial void ModelPulled(ILogger logger, string model);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Model Runner refused a draft ({Status}): {Body}")]
+    private static partial void DraftRefused(ILogger logger, int status, string body);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Drafting an insight for {Show} failed")]
+    private static partial void DraftFailed(ILogger logger, Exception exception, string show);
 }

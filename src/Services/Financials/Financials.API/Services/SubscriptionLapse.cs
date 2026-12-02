@@ -19,7 +19,7 @@ namespace Financials.API.Services;
 /// <item><b>One at a time:</b> a subscription that fails is logged and left for the next run, and doesn't hold up the rest.</item>
 /// </list>
 /// </summary>
-public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider time, IOptions<PaymentOptions> options, ILogger<SubscriptionLapse> logger)
+public sealed partial class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider time, IOptions<PaymentOptions> options, ILogger<SubscriptionLapse> logger)
     : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
@@ -44,7 +44,7 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Ending lapsed subscriptions failed; trying again in an hour");
+                RunFailed(logger, ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -86,7 +86,7 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
         {
             await db.SaveChangesAsync(ct);
             await outbox.PublishAddedAsync(ct);
-            logger.LogInformation("Reminded {Count} members that their yearly plan renews within {Days} days", soon.Count, days);
+            MembersReminded(logger, soon.Count, days);
         }
     }
 
@@ -112,11 +112,11 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
                 await ledger.EndAsync(subscription, now, ct);
                 await db.SaveChangesAsync(ct);
                 await outbox.PublishAddedAsync(ct);
-                logger.LogInformation("Subscription {Subscription} of {UserId} lapsed on {PeriodEnd:d}", subscription.Id, subscription.UserId, subscription.CurrentPeriodEndUtc);
+                SubscriptionLapsed(logger, subscription.Id, subscription.UserId, subscription.CurrentPeriodEndUtc);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Ending lapsed subscription {Subscription} failed; trying again next run", id);
+                EndingFailed(logger, ex, id);
             }
             finally
             {
@@ -125,4 +125,16 @@ public sealed class SubscriptionLapse(IServiceScopeFactory scopes, TimeProvider 
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Ending lapsed subscriptions failed; trying again in an hour")]
+    private static partial void RunFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Reminded {Count} members that their yearly plan renews within {Days} days")]
+    private static partial void MembersReminded(ILogger logger, int count, int days);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Subscription {Subscription} of {UserId} lapsed on {PeriodEnd:d}")]
+    private static partial void SubscriptionLapsed(ILogger logger, Guid subscription, string userId, DateTime periodEnd);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Ending lapsed subscription {Subscription} failed; trying again next run")]
+    private static partial void EndingFailed(ILogger logger, Exception exception, Guid subscription);
 }

@@ -60,7 +60,7 @@ public enum OverrideOutcome { Applied, Removed, NotInCatalog, Invalid, Unavailab
 /// Sends saved research's catalog fields to the sync worker's overrides (internal, as for Ratings' accepted
 /// corrections). Each (show, field) has one override id, so saving again replaces the value rather than stacking.
 /// </summary>
-public sealed class CatalogOverrides(HttpClient http, ILogger<CatalogOverrides> logger)
+public sealed partial class CatalogOverrides(HttpClient http, ILogger<CatalogOverrides> logger)
 {
     public static Guid OverrideId(Guid showId, string field)
     {
@@ -88,7 +88,7 @@ public sealed class CatalogOverrides(HttpClient http, ILogger<CatalogOverrides> 
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Couldn't reach the catalog sync worker to apply {Field} for {Show}", field, showId);
+            ApplyUnreachable(logger, ex, field, showId);
             return (OverrideOutcome.Unavailable, null);
         }
     }
@@ -105,8 +105,14 @@ public sealed class CatalogOverrides(HttpClient http, ILogger<CatalogOverrides> 
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Couldn't reach the catalog sync worker to remove {Field} for {Show}", field, showId);
+            RemoveUnreachable(logger, ex, field, showId);
             return OverrideOutcome.Unavailable;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't reach the catalog sync worker to apply {Field} for {Show}")]
+    private static partial void ApplyUnreachable(ILogger logger, Exception exception, string field, Guid show);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't reach the catalog sync worker to remove {Field} for {Show}")]
+    private static partial void RemoveUnreachable(ILogger logger, Exception exception, string field, Guid show);
 }

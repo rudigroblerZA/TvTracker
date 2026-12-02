@@ -79,7 +79,7 @@ public record RefreshShowDto(Guid ShowId, string Title, int Rank, int Version, D
 /// <summary>
 /// Saved research among the catalog's most popular shows that's due for a refresh, for the queue and the assistant.
 /// </summary>
-public static class RefreshQueue
+public static partial class RefreshQueue
 {
     /// <summary>
     /// Shows looked up at once for their current seasons.
@@ -164,10 +164,13 @@ public static class RefreshQueue
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Couldn't read {ShowId}'s seasons for the research queue", showId);
+            SeasonsUnreadable(logger, ex, showId);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't read {ShowId}'s seasons for the research queue")]
+    private static partial void SeasonsUnreadable(ILogger logger, Exception exception, Guid showId);
 }
 
 /// <summary>
@@ -191,7 +194,7 @@ public static class RefreshQueue
 /// (<c>POST /api/v1/research/assistant/run</c>).</item>
 /// </list>
 /// </summary>
-public sealed class ResearchAssistant(IServiceScopeFactory scopes, DraftQueue drafts, TimeProvider time, ILogger<ResearchAssistant> logger)
+public sealed partial class ResearchAssistant(IServiceScopeFactory scopes, DraftQueue drafts, TimeProvider time, ILogger<ResearchAssistant> logger)
     : BackgroundService
 {
     public const int PerRun = 3;
@@ -241,7 +244,7 @@ public sealed class ResearchAssistant(IServiceScopeFactory scopes, DraftQueue dr
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "The research assistant's run failed; it tries again in {Hours} hours", Interval.TotalHours);
+                RunFailed(logger, ex, Interval.TotalHours);
             }
             await wake.WaitAsync(Interval, stoppingToken);
         }
@@ -299,12 +302,12 @@ public sealed class ResearchAssistant(IServiceScopeFactory scopes, DraftQueue dr
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "The research assistant couldn't prepare {ShowId}; it's tried again next run", showId);
+                PrepareFailed(logger, ex, showId);
             }
         }
         if (picks.Count > 0)
         {
-            logger.LogInformation("The research assistant prepared {Prepared} of {Picked} shows for moderators", prepared, picks.Count);
+            ShowsPrepared(logger, prepared, picks.Count);
         }
     }
 
@@ -344,4 +347,13 @@ public sealed class ResearchAssistant(IServiceScopeFactory scopes, DraftQueue dr
         drafts.Enqueue(showId, dossier.ShowTitle, numbered);
         return true;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The research assistant's run failed; it tries again in {Hours} hours")]
+    private static partial void RunFailed(ILogger logger, Exception exception, double hours);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The research assistant couldn't prepare {ShowId}; it's tried again next run")]
+    private static partial void PrepareFailed(ILogger logger, Exception exception, Guid showId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The research assistant prepared {Prepared} of {Picked} shows for moderators")]
+    private static partial void ShowsPrepared(ILogger logger, int prepared, int picked);
 }
