@@ -130,6 +130,14 @@ public class InsightDrafterTests
         Assert.Equal("Friends is a comedy [1]. It won everything. Ten seasons [ 4 ], see and. Loved [4].", draft);
     }
 
+    [Theory]
+    [InlineData("It ran ten seasons (https://spam.example/x).", "It ran ten seasons.")]
+    [InlineData("Read [the review](https://spam.example/x) first.", "Read the review first.")]
+    [InlineData("See https://en.wikipedia.org/wiki/Friends_(TV_series), a comedy.", "See, a comedy.")]
+    [InlineData("A comedy (1994, ten seasons) [1].", "A comedy (1994, ten seasons) [1].")]
+    public void A_link_goes_with_what_it_was_wrapped_in_and_nothing_else_does(string draft, string expected) =>
+        Assert.Equal(expected, InsightDrafter.Checked(draft, new HashSet<int> { 1 }));
+
     [Fact]
     public async Task A_draft_that_was_nothing_but_what_is_taken_out_is_no_draft()
     {

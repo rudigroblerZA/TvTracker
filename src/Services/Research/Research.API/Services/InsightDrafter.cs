@@ -163,7 +163,8 @@ public sealed partial class InsightDrafter(IConfiguration config, IHttpClientFac
     internal static string Checked(string draft, IReadOnlySet<int> given)
     {
         draft = Citation().Replace(draft, cited => int.TryParse(cited.Groups[1].ValueSpan, CultureInfo.InvariantCulture, out var number) && given.Contains(number) ? cited.Value : "");
-        draft = Link().Replace(draft, "");
+        // With what it was wrapped in, so no "()" or "[site]()" is left: a Markdown link keeps its words.
+        draft = Link().Replace(draft, link => link.Groups["words"].Value);
         // What a removal leaves behind: a space before a full stop, two spaces in a row.
         return Gap().Replace(draft, cut => cut.Groups[1].Success ? cut.Groups[1].Value : " ").Trim();
     }
@@ -174,7 +175,10 @@ public sealed partial class InsightDrafter(IConfiguration config, IHttpClientFac
     [GeneratedRegex(@"\[\s*(\d+)\s*\]")]
     private static partial Regex Citation();
 
-    [GeneratedRegex(@"(?:https?://|www\.)[^\s)\]>]*[^\s)\]>.,;:!?]", RegexOptions.IgnoreCase)]
+    // An address may hold brackets in pairs (Wikipedia's "Friends_(TV_series)") and doesn't end in punctuation.
+    private const string Address = @"(?:https?://|www\.)(?:\([^\s()]*\)|[^\s()\]>])*(?<![.,;:!?])";
+
+    [GeneratedRegex(@"\[(?<words>[^\]\n]*)\]\(\s*" + Address + @"\s*\)|\(\s*" + Address + @"\s*\)|" + Address, RegexOptions.IgnoreCase)]
     private static partial Regex Link();
 
     [GeneratedRegex(@"[ \t]+([.,;:!?])|[ \t]{2,}")]
