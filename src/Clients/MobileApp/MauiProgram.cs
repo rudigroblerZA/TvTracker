@@ -42,6 +42,8 @@ public static class MauiProgram
 
         // Every API call goes through the Mobile BFF, e.g. {bff}/catalog/api/v1/shows.
         var bff = MobileSettings.BffAddress;
+        // One for the whole app, ahead of the UI's own per-scope one: the background sync reports through it.
+        builder.Services.AddSingleton<ConnectionState>();
         builder.Services.AddTvTrackerUi(name => new Uri(bff, $"{name}/"), MobileSettings.AppName, catalogSource: MobileSettings.CatalogSource);
 
         // Feature flags: flagd's OFREP API, proxied by the BFF ({bff}/features/ofrep/v1/...).
@@ -79,6 +81,7 @@ public static class MauiProgram
             if ((await auth.GetUserAsync()).Identity?.IsAuthenticated != true)
             {
                 await store.ClearAsync();
+                app.Services.GetRequiredService<ConnectionState>().SetPending(0);
             }
         };
 

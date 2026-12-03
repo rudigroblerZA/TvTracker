@@ -27,7 +27,9 @@ public sealed class PhoneStorage : IOfflineStore
 
     public Dictionary<string, string> Responses { get; } = [];
 
-    public List<PendingRequest> Queue { get; } = [];
+    private readonly List<QueuedChange> changes = [];
+
+    public IReadOnlyList<PendingRequest> Queue => [.. changes.Select(c => c.Request)];
 
     public Task StoreResponseAsync(string key, string json)
     {
@@ -39,7 +41,15 @@ public sealed class PhoneStorage : IOfflineStore
 
     public Task EnqueueAsync(PendingRequest request)
     {
-        Queue.Add(request);
+        changes.Add(new QueuedChange(changes.Count == 0 ? 1 : changes[^1].Id + 1, request));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<QueuedChange>> GetQueueAsync() => Task.FromResult<IReadOnlyList<QueuedChange>>([.. changes]);
+
+    public Task RemoveAsync(QueuedChange change)
+    {
+        changes.Remove(change);
         return Task.CompletedTask;
     }
 }

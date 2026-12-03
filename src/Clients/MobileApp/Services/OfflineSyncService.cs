@@ -6,6 +6,7 @@ namespace TvTracker.Mobile.Services;
 /// <summary>
 /// Replays changes queued while offline, oldest first, when the connection comes back
 /// (and at start-up). Watched marks carry their original time, so the most recent change wins on the server.
+/// The sending itself is the shared UI's <see cref="OfflineChanges"/>; this decides when.
 /// </summary>
 public sealed class OfflineSyncService(
     SqliteOfflineStore store,
@@ -33,41 +34,30 @@ public sealed class OfflineSyncService(
 
     public async Task SyncAsync()
     {
-        if (Connectivity.Current.NetworkAccess != NetworkAccess.Internet || !await _gate.WaitAsync(0))
+        if (Connectivity.Current.NetworkAccess != NetworkAccess.Internet)
+        {
+            // Nothing to send on, but the banner can say how many wait (at start-up, with changes from last time).
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<OfflineChanges>().CountAsync();
+            return;
+        }
+        if (!await _gate.WaitAsync(0))
         {
             return;
         }
 
         try
         {
-            var queue = await store.GetQueueAsync();
-            if (queue.Count == 0)
+            await using var scope = scopeFactory.CreateAsyncScope();
+            // Sends them, and tells the banner what is left and what the service wouldn't take.
+            if (await scope.ServiceProvider.GetRequiredService<OfflineChanges>().SendAsync() == 0)
             {
                 StopRetrying();
-                return;
             }
-
-            await using var scope = scopeFactory.CreateAsyncScope();
-            // Any API client can replay a request; it targets the queued request's own named client.
-            var client = scope.ServiceProvider.GetRequiredService<TrackingClient>();
-
-            foreach (var item in queue)
-            {
-                var pending = new PendingRequest(item.Client, item.Method, item.Url, item.Body, item.CreatedAtUtc);
-                if (!await client.ReplayAsync(pending, CancellationToken.None))
-                {
-                    // Server error: keep the rest in order and try again later.
-                    return;
-                }
-                await store.RemoveAsync(item);
-            }
-
-            logger.LogInformation("Replayed {Count} offline changes", queue.Count);
-            StopRetrying();
         }
         catch (HttpRequestException)
         {
-            // Still offline; the next connectivity change or retry tick will try again.
+            // Still offline (the token couldn't be renewed, say); the next connectivity change or retry tick will try again.
         }
         catch (SignInRequiredException)
         {

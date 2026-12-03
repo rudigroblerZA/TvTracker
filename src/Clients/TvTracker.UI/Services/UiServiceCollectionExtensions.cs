@@ -24,7 +24,9 @@ public static class UiServiceCollectionExtensions
         }
 
         services.TryAddScoped<IOfflineStore, OnlineOnly>();
-        services.AddScoped<ConnectionState>();
+        // The phone registers one for the whole app first; the web has one per visitor.
+        services.TryAddScoped<ConnectionState>();
+        services.AddScoped<OfflineChanges>();
         services.TryAddScoped<ClientInfo>();
         services.AddScoped<UserSession>();
         services.AddScoped<BrandingLoader>();

@@ -5,7 +5,9 @@ namespace TvTracker.Mobile.Services;
 
 /// <summary>
 /// Offline support in SQLite: the last response of each cached GET (Up Next, my shows, lists, show pages...)
-/// and a queue of changes made while offline, replayed in order by <see cref="OfflineSyncService"/>.
+/// and a queue of changes made while offline, replayed in order by <see cref="OfflineSyncService"/>. A saved
+/// response not refreshed for <see cref="KeepFor"/> is dropped when the app starts: a page not opened in that long
+/// would show a stale answer, and nothing else ever takes one out.
 /// </summary>
 public sealed class SqliteOfflineStore(TimeProvider time) : IOfflineStore
 {
@@ -14,8 +16,12 @@ public sealed class SqliteOfflineStore(TimeProvider time) : IOfflineStore
         var connection = new SQLiteAsyncConnection(Path.Combine(FileSystem.AppDataDirectory, "tvtracker-offline.db3"));
         await connection.CreateTableAsync<CachedResponse>();
         await connection.CreateTableAsync<QueuedRequest>();
+        var cutoff = time.GetUtcNow().UtcDateTime - KeepFor;
+        await connection.Table<CachedResponse>().DeleteAsync(r => r.StoredAtUtc < cutoff);
         return connection;
     });
+
+    private static readonly TimeSpan KeepFor = TimeSpan.FromDays(60);
 
     public event Action? RequestQueued;
 
@@ -48,16 +54,18 @@ public sealed class SqliteOfflineStore(TimeProvider time) : IOfflineStore
         RequestQueued?.Invoke();
     }
 
-    public async Task<List<QueuedRequest>> GetQueueAsync()
+    public async Task<IReadOnlyList<QueuedChange>> GetQueueAsync()
     {
         var db = await _db.Value;
-        return await db.Table<QueuedRequest>().OrderBy(r => r.Id).ToListAsync();
+        var rows = await db.Table<QueuedRequest>().OrderBy(r => r.Id).ToListAsync();
+        return [.. rows.Select(r => new QueuedChange(r.Id,
+            new PendingRequest(r.Client, r.Method, r.Url, r.Body, DateTime.SpecifyKind(r.CreatedAtUtc, DateTimeKind.Utc))))];
     }
 
-    public async Task RemoveAsync(QueuedRequest request)
+    public async Task RemoveAsync(QueuedChange change)
     {
         var db = await _db.Value;
-        await db.DeleteAsync(request);
+        await db.DeleteAsync<QueuedRequest>((int)change.Id);
     }
 
     /// <summary>
