@@ -1,4 +1,4 @@
-using Analytics.API.Services;
+﻿using Analytics.API.Services;
 using SkiaSharp;
 
 namespace Analytics.UnitTests;

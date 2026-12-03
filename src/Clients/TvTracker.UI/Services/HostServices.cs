@@ -1,4 +1,4 @@
-namespace TvTracker.UI.Services;
+﻿namespace TvTracker.UI.Services;
 
 // Services the shared UI needs from its host. The web app and the mobile app each implement them.
 

@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.RegularExpressions;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;

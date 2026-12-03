@@ -1,4 +1,4 @@
-namespace Recommendations.Data;
+﻿namespace Recommendations.Data;
 
 /// <summary>
 /// An episode a member watched, from Tracking's events and daily snapshot. Kept so that <see cref="UserShowSignal.EpisodesWatched"/>

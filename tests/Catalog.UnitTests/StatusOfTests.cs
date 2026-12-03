@@ -1,4 +1,4 @@
-using Catalog.SyncWorker;
+﻿using Catalog.SyncWorker;
 using Catalog.SyncWorker.Providers;
 using TvTracker.IntegrationEvents;
 using static Catalog.UnitTests.CatalogOverridesTests;

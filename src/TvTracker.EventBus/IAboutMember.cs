@@ -1,4 +1,4 @@
-namespace TvTracker.EventBus;
+﻿namespace TvTracker.EventBus;
 
 /// <summary>
 /// An event about one member: something they did, or something of theirs. A service that has recorded the member's

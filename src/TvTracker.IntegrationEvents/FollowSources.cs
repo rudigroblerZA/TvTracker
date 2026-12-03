@@ -1,4 +1,4 @@
-namespace TvTracker.IntegrationEvents;
+﻿namespace TvTracker.IntegrationEvents;
 
 // Shared by the UI (which links this file and says where a show page was opened from) and Tracking (which counts
 // follows by it), so both use the same names.

@@ -1,4 +1,4 @@
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 /// <summary>
 /// What a where-to-watch link opens: the service's site, its search for the show, or the show's own page.

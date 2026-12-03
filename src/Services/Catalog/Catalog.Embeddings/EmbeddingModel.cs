@@ -1,4 +1,4 @@
-namespace Catalog.Embeddings;
+﻿namespace Catalog.Embeddings;
 
 /// <summary>
 /// How a model's per-token vectors become one vector for the text.

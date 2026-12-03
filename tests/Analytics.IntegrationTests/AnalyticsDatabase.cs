@@ -1,4 +1,4 @@
-using Analytics.Data;
+﻿using Analytics.Data;
 using Microsoft.EntityFrameworkCore;
 using TvTracker.Tests;
 

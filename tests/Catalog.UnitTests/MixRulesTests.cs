@@ -1,4 +1,4 @@
-using Catalog.Mixes;
+﻿using Catalog.Mixes;
 
 namespace Catalog.UnitTests;
 

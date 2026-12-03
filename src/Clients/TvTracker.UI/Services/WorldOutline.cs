@@ -1,4 +1,4 @@
-namespace TvTracker.UI.Services;
+﻿namespace TvTracker.UI.Services;
 
 /// <summary>
 /// The world's land for the TV atlas, as one SVG path: Natural Earth's 1:110m land polygons (public domain,

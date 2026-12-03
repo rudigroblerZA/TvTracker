@@ -1,4 +1,4 @@
-using TvTracker.UI.Models;
+﻿using TvTracker.UI.Models;
 using TvTracker.UI.Services;
 
 namespace UI.UnitTests;

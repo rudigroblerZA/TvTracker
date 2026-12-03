@@ -1,4 +1,4 @@
-namespace TvTracker.IntegrationEvents;
+﻿namespace TvTracker.IntegrationEvents;
 
 // Shared by Analytics (which gives the verdicts), Notifications (which words them) and the UI (which shows them;
 // TvTracker.UI links this file), so a new verdict can't be silently read as another.

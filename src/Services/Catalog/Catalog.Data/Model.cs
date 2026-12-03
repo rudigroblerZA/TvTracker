@@ -1,4 +1,4 @@
-using Pgvector;
+﻿using Pgvector;
 using TvTracker.IntegrationEvents;
 
 namespace Catalog.Data;

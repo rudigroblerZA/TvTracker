@@ -1,4 +1,4 @@
-namespace Identity.API.Services;
+﻿namespace Identity.API.Services;
 
 /// <summary>
 /// Makes sure the app's admin account (<c>Admin:Account</c>: username and password, the AppHost's <c>app-admin-password</c>)

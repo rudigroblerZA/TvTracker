@@ -1,4 +1,4 @@
-namespace TvTracker.UI.Services;
+﻿namespace TvTracker.UI.Services;
 
 /// <summary>
 /// Marks a page as part of a flagged feature: while the flag is off, the router shows "not available" instead, and

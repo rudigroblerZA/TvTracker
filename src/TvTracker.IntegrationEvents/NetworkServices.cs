@@ -1,4 +1,4 @@
-namespace TvTracker.IntegrationEvents;
+﻿namespace TvTracker.IntegrationEvents;
 
 // Shared by Analytics (logos, the "your services" report) and the UI (which links this file), so a network maps to the
 // same service and price everywhere. Hand-kept: TVmaze gives a show's network name and nothing about what it costs.

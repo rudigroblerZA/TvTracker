@@ -1,4 +1,4 @@
-namespace TvTracker.IntegrationEvents;
+﻿namespace TvTracker.IntegrationEvents;
 
 /// <summary>
 /// How a service repairs its copy of something a member did (their watched episodes, their follows) from the owning

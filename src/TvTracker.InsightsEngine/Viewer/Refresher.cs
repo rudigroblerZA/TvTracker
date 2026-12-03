@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="Due">The break is at least <see cref="Refresher.GapDays"/> days and there's something to go back to.</param>
 /// <param name="LeftOff">The furthest episode watched, in air order.</param>

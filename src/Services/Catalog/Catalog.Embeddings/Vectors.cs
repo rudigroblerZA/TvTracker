@@ -1,4 +1,4 @@
-namespace Catalog.Embeddings;
+﻿namespace Catalog.Embeddings;
 
 /// <summary>
 /// The arithmetic on embedding vectors that more than one part of the catalog needs (mixes, taste matches, nanogenres),

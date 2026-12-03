@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="Minutes">Everything on the list: shows not started, and what's left of dropped ones.</param>
 /// <param name="YourMinutesPerWeek">The user's pace, as the catch-up planner measures it.</param>

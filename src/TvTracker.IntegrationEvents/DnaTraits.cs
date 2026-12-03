@@ -1,4 +1,4 @@
-namespace TvTracker.IntegrationEvents;
+﻿namespace TvTracker.IntegrationEvents;
 
 // Shared by Analytics (which computes DNA), Recommendations (which compares it) and the UI (which shows it; TvTracker.UI
 // links this file), so all three use the same traits, weights and labels.

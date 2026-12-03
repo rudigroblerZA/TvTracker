@@ -1,4 +1,4 @@
-using Identity.Data;
+﻿using Identity.Data;
 
 namespace Identity.UnitTests;
 

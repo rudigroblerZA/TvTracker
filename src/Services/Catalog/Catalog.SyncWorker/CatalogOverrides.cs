@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Catalog.Data;
 using Catalog.SyncWorker.Providers;
 

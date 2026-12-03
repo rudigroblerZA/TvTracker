@@ -1,4 +1,4 @@
-using static TvTracker.InsightsEngine.InsightMath;
+﻿using static TvTracker.InsightsEngine.InsightMath;
 
 namespace TvTracker.InsightsEngine;
 

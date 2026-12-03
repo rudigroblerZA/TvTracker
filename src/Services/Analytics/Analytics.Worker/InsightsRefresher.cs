@@ -1,4 +1,4 @@
-using Analytics.Worker.Insights;
+﻿using Analytics.Worker.Insights;
 
 namespace Analytics.Worker;
 

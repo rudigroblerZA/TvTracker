@@ -1,4 +1,4 @@
-namespace TvTracker.UI.Services;
+﻿namespace TvTracker.UI.Services;
 
 /// <summary>
 /// The spoiler shield: when on, titles, summaries and stills of episodes the user hasn't watched are hidden until

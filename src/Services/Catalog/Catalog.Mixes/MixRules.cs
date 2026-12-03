@@ -1,4 +1,4 @@
-using Catalog.Embeddings;
+﻿using Catalog.Embeddings;
 
 namespace Catalog.Mixes;
 

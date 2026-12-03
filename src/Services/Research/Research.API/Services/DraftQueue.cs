@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+﻿using System.Threading.Channels;
 using Research.Data;
 
 namespace Research.API.Services;

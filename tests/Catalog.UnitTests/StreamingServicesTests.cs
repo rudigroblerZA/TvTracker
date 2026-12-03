@@ -1,4 +1,4 @@
-using Catalog.Data;
+﻿using Catalog.Data;
 
 namespace Catalog.UnitTests;
 

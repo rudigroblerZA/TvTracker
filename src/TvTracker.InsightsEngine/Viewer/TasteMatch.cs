@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="Score">How well the two tastes match, <see cref="TasteMatch.MinScore"/> to <see cref="TasteMatch.MaxScore"/>.</param>
 /// <param name="Line">One sentence for the score's band; the same every time for the same match.</param>

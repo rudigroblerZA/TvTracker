@@ -1,4 +1,4 @@
-using Catalog.SyncWorker.Quotes;
+﻿using Catalog.SyncWorker.Quotes;
 
 namespace Catalog.UnitTests;
 

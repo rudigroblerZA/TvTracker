@@ -1,4 +1,4 @@
-namespace Catalog.SyncWorker.Providers;
+﻿namespace Catalog.SyncWorker.Providers;
 
 /// <summary>
 /// Who a call to the catalog's provider is for: people waiting on it, or the background jobs that keep the catalog

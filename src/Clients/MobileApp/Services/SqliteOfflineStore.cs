@@ -1,4 +1,4 @@
-using SQLite;
+﻿using SQLite;
 using TvTracker.UI.Services;
 
 namespace TvTracker.Mobile.Services;

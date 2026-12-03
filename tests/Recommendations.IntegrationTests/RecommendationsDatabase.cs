@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Recommendations.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;

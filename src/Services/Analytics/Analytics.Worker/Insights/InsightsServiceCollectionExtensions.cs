@@ -1,4 +1,4 @@
-using TvTracker;
+﻿using TvTracker;
 
 namespace Analytics.Worker.Insights;
 

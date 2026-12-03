@@ -1,4 +1,4 @@
-
+﻿
 namespace TvTracker.InsightsEngine;
 
 internal static class InsightMath

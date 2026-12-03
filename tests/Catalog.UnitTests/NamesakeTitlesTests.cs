@@ -1,4 +1,4 @@
-using Catalog.SyncWorker.Namesakes;
+﻿using Catalog.SyncWorker.Namesakes;
 
 namespace Catalog.UnitTests;
 

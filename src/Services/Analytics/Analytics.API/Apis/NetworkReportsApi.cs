@@ -1,4 +1,4 @@
-using Analytics.Data;
+﻿using Analytics.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using TvTracker;

@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="Status">"on-track" (watched in the last <see cref="FinishOutlook.OnTrackDays"/> days), "slowing", or
 /// "stalled" (nothing for <see cref="InsightRules.StoppedAfterDays"/> days, the "dropped" of your taste).</param>

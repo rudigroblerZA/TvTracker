@@ -1,4 +1,4 @@
-
+﻿
 namespace TvTracker.InsightsEngine;
 
 /// <summary>

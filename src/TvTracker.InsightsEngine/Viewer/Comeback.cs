@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="StoppedAt">The furthest episode watched (seen, so its title is safe).</param>
 /// <param name="Verdict">

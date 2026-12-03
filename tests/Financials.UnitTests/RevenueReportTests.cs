@@ -1,4 +1,4 @@
-using Financials.API.Apis;
+﻿using Financials.API.Apis;
 using Financials.API.Services;
 
 namespace Financials.UnitTests;

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using TvTracker.UI.Models;
 
 namespace TvTracker.UI.Components;

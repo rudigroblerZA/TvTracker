@@ -1,4 +1,4 @@
-using Catalog.API.Apis;
+﻿using Catalog.API.Apis;
 
 namespace Catalog.UnitTests;
 

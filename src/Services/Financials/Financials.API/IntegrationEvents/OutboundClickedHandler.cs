@@ -1,4 +1,4 @@
-using Financials.Data;
+﻿using Financials.Data;
 using Microsoft.EntityFrameworkCore;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;

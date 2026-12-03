@@ -1,4 +1,4 @@
-namespace Catalog.API.Services;
+﻿namespace Catalog.API.Services;
 
 /// <summary>
 /// Readings of the catalog that several features share, so they agree on which shows they mean.

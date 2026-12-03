@@ -1,4 +1,4 @@
-namespace TvTracker.IntegrationEvents;
+﻿namespace TvTracker.IntegrationEvents;
 
 // Shared by the catalog (Mixtape, nanogenres) and Recommendations, which compare shows by kind, so all of them read
 // the same keywords as a kind.

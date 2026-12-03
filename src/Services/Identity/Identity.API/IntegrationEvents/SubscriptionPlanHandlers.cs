@@ -1,4 +1,4 @@
-using Identity.API.Services;
+﻿using Identity.API.Services;
 using Identity.Data;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;

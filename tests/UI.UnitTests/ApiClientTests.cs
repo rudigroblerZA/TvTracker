@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using TvTracker.Tests;
 using TvTracker.UI.Services;
 

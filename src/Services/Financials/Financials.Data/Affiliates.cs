@@ -1,4 +1,4 @@
-namespace Financials.Data;
+﻿namespace Financials.Data;
 
 /// <summary>
 /// One click on a where-to-watch link, recorded by Catalog.API before it redirects (affiliate links). Nothing about who

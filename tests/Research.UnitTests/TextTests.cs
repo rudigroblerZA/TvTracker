@@ -1,4 +1,4 @@
-using Research.API.Services;
+﻿using Research.API.Services;
 
 namespace Research.UnitTests;
 

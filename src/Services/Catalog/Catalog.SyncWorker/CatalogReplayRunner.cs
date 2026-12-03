@@ -1,4 +1,4 @@
-namespace Catalog.SyncWorker;
+﻿namespace Catalog.SyncWorker;
 
 /// <summary>
 /// Runs a catalog replay in the background, one at a time. The replay endpoint answers straight away, so a caller's

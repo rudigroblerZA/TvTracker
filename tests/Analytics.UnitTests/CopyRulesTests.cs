@@ -1,4 +1,4 @@
-using Analytics.Data;
+﻿using Analytics.Data;
 using TvTracker.IntegrationEvents;
 
 namespace Analytics.UnitTests;
