@@ -198,6 +198,19 @@ public class ApiClientTests
     }
 
     [Fact]
+    public async Task On_the_phone_an_answer_of_nothing_is_kept_too_and_served_offline_as_nothing()
+    {
+        var offline = false;
+        var (client, _) = With(_ => offline ? NoNetwork() : new HttpResponseMessage(HttpStatusCode.NotFound), onThePhone: true);
+        Assert.Null(await client.GetShowAsync(cacheForOffline: true));
+
+        offline = true;
+
+        Assert.Null(await client.GetShowAsync(cacheForOffline: true));
+        Assert.True(connection.IsOffline);
+    }
+
+    [Fact]
     public async Task A_service_that_answers_with_an_error_is_not_taken_for_being_offline()
     {
         var down = false;
