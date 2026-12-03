@@ -23,7 +23,10 @@ public abstract class ApiClientBase(
     /// <summary>
     /// GET; returns null on 404. With <paramref name="cacheForOffline"/>, the last response is served when offline.
     /// </summary>
-    protected async Task<T?> GetAsync<T>(string client, string url, CancellationToken ct, bool cacheForOffline = false)
+    /// <param name="withPending">Brings a saved answer up to date with the changes still queued, so that what was
+    /// done offline shows as done: given the saved answer (null when there is none) and the queue, oldest first.</param>
+    protected async Task<T?> GetAsync<T>(string client, string url, CancellationToken ct, bool cacheForOffline = false,
+        Func<T?, IReadOnlyList<PendingRequest>, T?>? withPending = null)
     {
         var cacheKey = $"{client}:{url}";
         try
@@ -46,15 +49,24 @@ public abstract class ApiClientBase(
 
             return JsonSerializer.Deserialize<T>(json, JsonOptions);
         }
-        catch (HttpRequestException ex) when (ex.StatusCode is null && cacheForOffline && offline.IsEnabled)
+        catch (HttpRequestException ex) when (ex.StatusCode is null && offline.IsEnabled)
         {
+            // Whatever was asked for: a page that keeps nothing still says why it is empty.
             connection.ReportOffline();
-            var cached = await offline.GetResponseAsync(cacheKey);
-            if (cached is null)
+            if (!cacheForOffline)
             {
                 throw;
             }
-            return JsonSerializer.Deserialize<T>(cached, JsonOptions);
+            var saved = await offline.GetResponseAsync(cacheKey) is { } json ? JsonSerializer.Deserialize<T>(json, JsonOptions) : default;
+            if (withPending is not null)
+            {
+                saved = withPending(saved, [.. (await offline.GetQueueAsync()).Select(c => c.Request)]);
+            }
+            if (saved is null)
+            {
+                throw;
+            }
+            return saved;
         }
     }
 
@@ -87,6 +99,7 @@ public abstract class ApiClientBase(
         {
             connection.ReportOffline();
             await offline.EnqueueAsync(new PendingRequest(client, method.Method, url, json, DateTimeOffset.UtcNow));
+            connection.SetPending((await offline.GetQueueAsync()).Count);
             return default;
         }
     }
@@ -97,18 +110,26 @@ public abstract class ApiClientBase(
     /// <summary>
     /// Replays a queued offline change. Used by the mobile app's sync service.
     /// </summary>
-    public async Task<bool> ReplayAsync(PendingRequest pending, CancellationToken ct)
+    public async Task<Replayed> ReplayAsync(PendingRequest pending, CancellationToken ct)
     {
         using var request = await CreateRequestAsync(new HttpMethod(pending.Method), pending.Url, pending.Body, ct);
         using var response = await httpClientFactory.CreateClient(pending.Client).SendAsync(request, ct);
 
-        // 4xx other than auth and rate limits means the change no longer applies (e.g. the list was deleted); drop it. A
-        // 429 (a long queue replayed at once) keeps it, and the rest after it, for the next try.
         if (response.StatusCode is HttpStatusCode.Unauthorized)
         {
             throw new SignInRequiredException();
         }
-        return response.StatusCode != HttpStatusCode.TooManyRequests && (int)response.StatusCode < 500;
+        // A 429 (a long queue replayed at once), a timeout or a service in trouble keeps it, and the rest after it, for
+        // the next try.
+        if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500)
+        {
+            return Replayed.Later;
+        }
+        // Taking away what is already gone is done. Any other 4xx means the change no longer applies (the list was
+        // deleted, the plan has no room): it leaves the queue, and the person is told.
+        return response.IsSuccessStatusCode || (response.StatusCode == HttpStatusCode.NotFound && pending.Method == "DELETE")
+            ? Replayed.Done
+            : Replayed.Refused;
     }
 
     /// <summary>
@@ -184,17 +205,66 @@ public abstract class ApiClientBase(
 }
 
 /// <summary>
-/// Whether the last API call reached the server; the layout shows an offline banner from it.
+/// What became of a queued change sent again: done, refused by the service for good, or to be tried later.
+/// </summary>
+public enum Replayed
+{
+    Done,
+    Refused,
+    Later
+}
+
+/// <summary>
+/// Whether the last API call reached the server, and what is still to be told about changes made offline; the
+/// layout's banner shows it (<c>ConnectionBanner</c>). The phone keeps one for the whole app, so that what its
+/// background sync finds is seen on the page.
 /// </summary>
 public sealed class ConnectionState
 {
     public bool IsOffline { get; private set; }
+
+    /// <summary>
+    /// Changes made offline that are still waiting to be sent.
+    /// </summary>
+    public int Pending { get; private set; }
+
+    /// <summary>
+    /// Changes made offline that the service wouldn't take when they were sent, until the person has seen so.
+    /// </summary>
+    public int Refused { get; private set; }
 
     public event Action? Changed;
 
     public void ReportOnline() => Set(false);
 
     public void ReportOffline() => Set(true);
+
+    public void SetPending(int count)
+    {
+        if (Pending != count)
+        {
+            Pending = count;
+            Changed?.Invoke();
+        }
+    }
+
+    public void ReportRefused(int count)
+    {
+        if (count > 0)
+        {
+            Refused += count;
+            Changed?.Invoke();
+        }
+    }
+
+    public void DismissRefused()
+    {
+        if (Refused != 0)
+        {
+            Refused = 0;
+            Changed?.Invoke();
+        }
+    }
 
     private void Set(bool offline)
     {

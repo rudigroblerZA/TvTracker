@@ -6,10 +6,12 @@ namespace TvTracker.UI.Services;
 public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t, IOfflineStore o, ConnectionState c, ClientInfo i) : ApiClientBase(f, t, o, c, i)
 {
     public Task<List<Follow>?> GetFollowsAsync(WatchStatus? status = null, CancellationToken ct = default) =>
-        GetAsync<List<Follow>>(ApiClients.Tracking, status is null ? "api/v1/follows" : $"api/v1/follows?status={status}", ct, cacheForOffline: true);
+        GetAsync<List<Follow>>(ApiClients.Tracking, status is null ? "api/v1/follows" : $"api/v1/follows?status={status}", ct, cacheForOffline: true,
+            withPending: (saved, queue) => PendingTracking.FollowsNow(saved, queue, status));
 
     public Task<Follow?> GetFollowAsync(Guid showId, CancellationToken ct = default) =>
-        GetAsync<Follow>(ApiClients.Tracking, $"api/v1/follows/{showId}", ct, cacheForOffline: true);
+        GetAsync<Follow>(ApiClients.Tracking, $"api/v1/follows/{showId}", ct, cacheForOffline: true,
+            withPending: (saved, queue) => PendingTracking.FollowNow(saved, queue, showId));
 
     /// <param name="from">Where the follow started (<see cref="FollowSources"/>), when the show was opened from a tool's results.</param>
     public Task<Follow?> FollowAsync(Guid showId, WatchStatus status = WatchStatus.Watching, string? from = null, CancellationToken ct = default) =>
@@ -23,14 +25,14 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
         SendAsync<Follow>(ApiClients.Tracking, HttpMethod.Put, $"api/v1/follows/{showId}/status", new { status }, ct, queueIfOffline: true);
 
     /// <summary>
-    /// Marks episodes watched. The current time is sent so offline replays keep it.
-    /// </summary>
-    /// <summary>
     /// Bring your history: up to 500 watches with their own times; null with the flag off.
     /// </summary>
     public Task<ImportWatchesResult?> ImportWatchesAsync(IReadOnlyList<ImportedWatch> watches, CancellationToken ct = default) =>
         SendAsync<ImportWatchesResult>(ApiClients.Tracking, HttpMethod.Post, "api/v1/watched/import", new { watches }, ct);
 
+    /// <summary>
+    /// Marks episodes watched. The current time is sent so offline replays keep it.
+    /// </summary>
     public Task MarkWatchedAsync(MarkWatched request, CancellationToken ct = default) =>
         SendAsync(ApiClients.Tracking, HttpMethod.Post, "api/v1/watched",
             request with { WatchedAtUtc = request.WatchedAtUtc ?? DateTimeOffset.UtcNow }, ct, queueIfOffline: true);
@@ -46,7 +48,7 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
         GetAsync<List<TonightShow>>(ApiClients.Tracking, $"api/v1/tonight/queue?perShow={perShow}", ct);
 
     public Task<List<UpNextItem>?> GetUpNextAsync(CancellationToken ct = default) =>
-        GetAsync<List<UpNextItem>>(ApiClients.Tracking, "api/v1/up-next", ct, cacheForOffline: true);
+        GetAsync<List<UpNextItem>>(ApiClients.Tracking, "api/v1/up-next", ct, cacheForOffline: true, withPending: PendingTracking.UpNext);
 
     public Task<List<CalendarItem>?> GetCalendarAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default) =>
         GetAsync<List<CalendarItem>>(ApiClients.Tracking,
@@ -54,7 +56,7 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
             ct, cacheForOffline: true);
 
     public Task<ShowProgress?> GetProgressAsync(Guid showId, CancellationToken ct = default) =>
-        GetAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{showId}", ct, cacheForOffline: true);
+        GetAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{showId}", ct, cacheForOffline: true, withPending: PendingTracking.Progress);
 
     public Task<Stats?> GetStatsAsync(CancellationToken ct = default) =>
         GetAsync<Stats>(ApiClients.Tracking, "api/v1/stats", ct, cacheForOffline: true);

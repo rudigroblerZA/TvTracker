@@ -8,6 +8,7 @@
 @inject FeatureFlagStore Flags
 @inject IPlatformServices Platform
 @inject TimeProvider Time
+@inject ConnectionState Connection
 
 <PageTitle>@(show?.Title ?? "Show") · @Brand.AppName</PageTitle>
 
@@ -531,7 +532,13 @@ else
     private async Task RefreshProgressAsync()
     {
         progress = await Tracking.GetProgressAsync(Id);
-        if (progress is not null)
+        if (progress is not null && Connection.IsOffline)
+        {
+            // A saved answer, brought up to date with the episodes queued by name. A season marked at once names
+            // none, so what was ticked here is kept as well.
+            watched.UnionWith(progress.WatchedEpisodeIds);
+        }
+        else if (progress is not null)
         {
             watched = progress.WatchedEpisodeIds.ToHashSet();
         }

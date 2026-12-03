@@ -1,0 +1,65 @@
+@using Bunit
+@using Microsoft.Extensions.DependencyInjection
+@using TvTracker.UI.Components
+@using TvTracker.UI.Services
+@inherits BunitContext
+
+@* What the app says about its connection: nothing while all is well, that it is offline and how many changes wait,
+   that they are being sent, and any the service then wouldn't take, until the person has seen so. *@
+
+@code {
+    private readonly ConnectionState connection = new();
+
+    public ConnectionBannerTests()
+    {
+        // Every component is given the brand (_Imports.razor).
+        Services.AddSingleton(new Branding("Couch Club"));
+        Services.AddSingleton(connection);
+    }
+
+    [Fact]
+    public void Nothing_shows_while_all_is_well()
+    {
+        var cut = Render(@<ConnectionBanner />);
+
+        Assert.Equal("", cut.Markup.Trim());
+    }
+
+    [Fact]
+    public void Offline_it_says_so_and_how_many_changes_are_waiting()
+    {
+        var cut = Render(@<ConnectionBanner />);
+
+        connection.ReportOffline();
+        cut.WaitForAssertion(() => Assert.Contains("changes will sync", cut.Find("[role=status]").TextContent));
+
+        connection.SetPending(1);
+        cut.WaitForAssertion(() => Assert.Contains("1 change will sync", cut.Find("[role=status]").TextContent));
+    }
+
+    [Fact]
+    public void Back_online_it_says_the_changes_are_being_sent_until_none_are_left()
+    {
+        connection.SetPending(2);
+        var cut = Render(@<ConnectionBanner />);
+
+        Assert.Contains("Sending 2 changes", cut.Find("[role=status]").TextContent);
+
+        connection.SetPending(0);
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role=status]")));
+    }
+
+    [Fact]
+    public void Changes_the_service_wouldnt_take_are_said_until_the_person_has_seen_so()
+    {
+        connection.ReportRefused(2);
+        var cut = Render(@<ConnectionBanner />);
+
+        Assert.Contains("2 changes you made offline couldn't be saved", cut.Find("[role=alert]").TextContent);
+
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role=alert]")));
+        Assert.Equal(0, connection.Refused);
+    }
+}

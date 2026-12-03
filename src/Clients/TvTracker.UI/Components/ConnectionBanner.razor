@@ -1,0 +1,31 @@
+@implements IDisposable
+@inject ConnectionState Connection
+
+@* What the app says about the connection and the changes made without one: offline (and how many changes are
+   waiting), sending them once back, and any the service then wouldn't take. Nothing while all is well. *@
+@if (Connection.IsOffline)
+{
+    <div class="offline-banner" role="status">
+        You're offline. Showing saved data; @(Connection.Pending == 0 ? "changes" : Format.Count(Connection.Pending, "change")) will sync when you're back online.
+    </div>
+}
+else if (Connection.Pending > 0)
+{
+    <div class="offline-banner" role="status">Sending @Format.Count(Connection.Pending, "change") you made offline…</div>
+}
+@if (Connection.Refused > 0)
+{
+    <div class="offline-banner" role="alert">
+        @(Connection.Refused == 1 ? "A change you made offline couldn't be saved" : $"{Connection.Refused} changes you made offline couldn't be saved"):
+        what it was about has since changed or gone.
+        <button class="btn btn-quiet" @onclick="Connection.DismissRefused">OK</button>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Connection.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Connection.Changed -= OnChanged;
+}

@@ -96,7 +96,22 @@ public interface IOfflineStore
     /// Queues a change made while offline, to be sent when the connection is back.
     /// </summary>
     Task EnqueueAsync(PendingRequest request);
+
+    /// <summary>
+    /// The changes still waiting to be sent, oldest first.
+    /// </summary>
+    Task<IReadOnlyList<QueuedChange>> GetQueueAsync() => Task.FromResult<IReadOnlyList<QueuedChange>>([]);
+
+    /// <summary>
+    /// Takes a change out of the queue: it was sent, or the service wouldn't have it.
+    /// </summary>
+    Task RemoveAsync(QueuedChange change) => Task.CompletedTask;
 }
+
+/// <summary>
+/// A change in the queue, under the number the store keeps it by.
+/// </summary>
+public record QueuedChange(long Id, PendingRequest Request);
 
 public record PendingRequest(string Client, string Method, string Url, string? Body, DateTimeOffset CreatedAtUtc);
 

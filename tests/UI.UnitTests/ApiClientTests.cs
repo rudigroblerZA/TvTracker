@@ -228,20 +228,43 @@ public class ApiClientTests
     }
 
     [Theory]
-    // Done, or no longer applies (the list was deleted): either way it leaves the queue.
-    [InlineData(HttpStatusCode.OK, true)]
-    [InlineData(HttpStatusCode.NotFound, true)]
-    [InlineData(HttpStatusCode.Conflict, true)]
+    [InlineData(HttpStatusCode.OK, "PUT", Replayed.Done)]
+    // Taking away what is already gone is done; a change to what is gone was refused.
+    [InlineData(HttpStatusCode.NotFound, "DELETE", Replayed.Done)]
+    [InlineData(HttpStatusCode.NotFound, "PUT", Replayed.Refused)]
+    [InlineData(HttpStatusCode.Conflict, "PUT", Replayed.Refused)]
     // Kept for the next try.
-    [InlineData(HttpStatusCode.TooManyRequests, false)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
-    public async Task A_queued_change_replayed_is_done_with_unless_the_service_may_yet_take_it(HttpStatusCode status, bool done)
+    [InlineData(HttpStatusCode.TooManyRequests, "PUT", Replayed.Later)]
+    [InlineData(HttpStatusCode.RequestTimeout, "PUT", Replayed.Later)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "PUT", Replayed.Later)]
+    public async Task A_queued_change_replayed_is_done_refused_or_kept_for_later(HttpStatusCode status, string method, Replayed outcome)
     {
         var (client, http) = With(_ => new HttpResponseMessage(status));
-        var pending = new PendingRequest("catalog", "PUT", "api/v1/shows/1", """{"title":"Friends"}""", DateTimeOffset.UtcNow);
+        var pending = new PendingRequest("catalog", method, "api/v1/shows/1", """{"title":"Friends"}""", DateTimeOffset.UtcNow);
 
-        Assert.Equal(done, await client.ReplayAsync(pending, Ct));
-        Assert.Equal((HttpMethod.Put, """{"title":"Friends"}""", "catalog"), (http.Requests[0].Method, http.Requests[0].Body, http.Names[0]));
+        Assert.Equal(outcome, await client.ReplayAsync(pending, Ct));
+        Assert.Equal((new HttpMethod(method), """{"title":"Friends"}""", "catalog"), (http.Requests[0].Method, http.Requests[0].Body, http.Names[0]));
+    }
+
+    [Fact]
+    public async Task On_the_phone_a_read_that_keeps_nothing_still_says_the_app_is_offline()
+    {
+        var (client, _) = With(_ => NoNetwork(), onThePhone: true);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetShowAsync());
+
+        Assert.True(connection.IsOffline);
+    }
+
+    [Fact]
+    public async Task Each_change_queued_adds_to_the_count_of_those_waiting()
+    {
+        var (client, _) = With(_ => NoNetwork(), onThePhone: true);
+
+        await client.RenameAsync("Friends", queueIfOffline: true);
+        await client.RenameAsync("Frasier", queueIfOffline: true);
+
+        Assert.Equal(2, connection.Pending);
     }
 
     [Fact]

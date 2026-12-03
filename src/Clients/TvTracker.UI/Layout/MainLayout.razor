@@ -1,6 +1,5 @@
 @inherits LayoutComponentBase
 @implements IDisposable
-@inject ConnectionState Connection
 @inject UserSession Session
 @inject ThemeStore Theme
 @inject BrandingLoader BrandLoader
@@ -30,10 +29,7 @@
         </div>
     </header>
 
-    @if (Connection.IsOffline)
-    {
-        <div class="offline-banner" role="status">You're offline. Showing saved data; changes will sync when you're back online.</div>
-    }
+    <ConnectionBanner />
 
     <main class="app-main">
         @Body
@@ -62,7 +58,6 @@
 @code {
     protected override async Task OnInitializedAsync()
     {
-        Connection.Changed += OnChanged;
         Session.Changed += OnChanged;
         Brand.Changed += OnChanged;
         await BrandLoader.EnsureFreshAsync();
@@ -81,7 +76,6 @@
 
     public void Dispose()
     {
-        Connection.Changed -= OnChanged;
         Session.Changed -= OnChanged;
         Brand.Changed -= OnChanged;
     }
