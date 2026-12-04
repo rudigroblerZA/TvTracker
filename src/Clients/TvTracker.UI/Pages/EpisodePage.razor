@@ -346,7 +346,8 @@ else
     private async Task LoadCommentsAsync(bool reveal = false, bool includeSpoilers = false)
     {
         (revealed, spoilersShown) = (revealed || reveal, spoilersShown || includeSpoilers);
-        comments = await Ratings.GetCommentsAsync(Id, revealed || watched, spoilersShown);
+        // An episode the service has nothing about has no comments yet, and one can be written.
+        comments = await Ratings.GetCommentsAsync(Id, revealed || watched, spoilersShown) ?? new CommentsPage(false, 0, []);
         await ShowGifsAsync();
         KeepFresh();
     }
