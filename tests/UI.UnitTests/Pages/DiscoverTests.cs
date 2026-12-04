@@ -15,6 +15,8 @@ public class DiscoverTests : PageTests
 {
     private static readonly Guid Severance = Guid.NewGuid(), Finale = Guid.NewGuid();
 
+    private static readonly string[] Genres = ["Comedy", "Drama"];
+
     private const string Lists = "analytics/api/v1/insights/discover";
 
     private static DiscoveryItem Show(double value, double? rated = 8.7) => new(Severance, "Severance", null, rated, value, null, null, null, null);
@@ -76,7 +78,7 @@ public class DiscoverTests : PageTests
     [Fact]
     public void The_address_chooses_the_list_and_the_genre()
     {
-        Service.Get("catalog/api/v1/genres", new[] { "Comedy", "Drama" });
+        Service.Get("catalog/api/v1/genres", Genres);
         Service.Get($"{Lists}/bingeable", new[] { Show(540) });
 
         var cut = Open("discover?list=bingeable&genre=Drama");
@@ -99,7 +101,7 @@ public class DiscoverTests : PageTests
     [Fact]
     public void Choosing_a_tab_or_a_genre_goes_to_its_address_and_the_first_list_and_all_genres_have_none()
     {
-        Service.Get("catalog/api/v1/genres", new[] { "Comedy" });
+        Service.Get("catalog/api/v1/genres", Genres);
         var cut = Open();
 
         cut.FindAll("[role=tab]").Single(t => t.TextContent == "Best finales").Click();
