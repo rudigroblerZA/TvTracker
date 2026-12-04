@@ -29,9 +29,9 @@ public abstract class ApiClientBase(
     /// GET; returns null on 404. With <paramref name="cacheForOffline"/>, the last response is served when offline.
     /// </summary>
     /// <param name="withPending">Brings a saved answer up to date with the changes still queued, so that what was
-    /// done offline shows as done: given the saved answer (null when there is none) and the queue, oldest first.</param>
+    /// done offline shows as done: given the saved answer (null when there is none) and what is waiting.</param>
     protected async Task<T?> GetAsync<T>(string client, string url, CancellationToken ct, bool cacheForOffline = false,
-        Func<T?, IReadOnlyList<PendingRequest>, T?>? withPending = null)
+        Func<T?, Waiting, Task<T?>>? withPending = null)
     {
         var cacheKey = $"{client}:{url}";
         try
@@ -73,7 +73,7 @@ public abstract class ApiClientBase(
             var saved = json is null ? default : JsonSerializer.Deserialize<T>(json, JsonOptions);
             if (withPending is not null)
             {
-                saved = withPending(saved, [.. (await offline.GetQueueAsync()).Select(c => c.Request)]);
+                saved = await withPending(saved, new Waiting([.. (await offline.GetQueueAsync()).Select(c => c.Request)], offline));
             }
             // Never asked while there was a connection, and nothing queued says what it would be: there is no answer.
             if (json is null && saved is null)
@@ -216,6 +216,26 @@ public abstract class ApiClientBase(
     }
 
     private static string Truncate(string s) => s.Length > 1000 ? s[..1000] : s;
+}
+
+/// <summary>
+/// What a saved answer is brought up to date from while offline: the changes still queued, oldest first, and the
+/// other answers the phone has saved (a show's title for one followed offline, a season's episodes for what is next).
+/// </summary>
+public sealed class Waiting(IReadOnlyList<PendingRequest> queue, IOfflineStore saved)
+{
+    public IReadOnlyList<PendingRequest> Queue => queue;
+
+    /// <summary>
+    /// When the last change was made: the nearest thing to "now" that needs no clock.
+    /// </summary>
+    public DateTimeOffset AsOf => queue.Count > 0 ? queue[^1].CreatedAtUtc : DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// The answer saved for a read, as its client asked for it; null when it was never read, or answered nothing.
+    /// </summary>
+    public async Task<T?> SavedAsync<T>(string client, string url) where T : class =>
+        await saved.GetResponseAsync($"{client}:{url}") is { } json ? JsonSerializer.Deserialize<T>(json, ApiClientBase.JsonOptions) : null;
 }
 
 /// <summary>

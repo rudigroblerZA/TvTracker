@@ -7,11 +7,11 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
 {
     public Task<List<Follow>?> GetFollowsAsync(WatchStatus? status = null, CancellationToken ct = default) =>
         GetAsync<List<Follow>>(ApiClients.Tracking, status is null ? "api/v1/follows" : $"api/v1/follows?status={status}", ct, cacheForOffline: true,
-            withPending: (saved, queue) => PendingTracking.FollowsNow(saved, queue, status));
+            withPending: (saved, waiting) => PendingTracking.FollowsAsync(saved, waiting, status));
 
     public Task<Follow?> GetFollowAsync(Guid showId, CancellationToken ct = default) =>
         GetAsync<Follow>(ApiClients.Tracking, $"api/v1/follows/{showId}", ct, cacheForOffline: true,
-            withPending: (saved, queue) => PendingTracking.FollowNow(saved, queue, showId));
+            withPending: (saved, waiting) => PendingTracking.FollowAsync(saved, waiting, showId));
 
     /// <param name="from">Where the follow started (<see cref="FollowSources"/>), when the show was opened from a tool's results.</param>
     public Task<Follow?> FollowAsync(Guid showId, WatchStatus status = WatchStatus.Watching, string? from = null, CancellationToken ct = default) =>
@@ -48,7 +48,7 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
         GetAsync<List<TonightShow>>(ApiClients.Tracking, $"api/v1/tonight/queue?perShow={perShow}", ct);
 
     public Task<List<UpNextItem>?> GetUpNextAsync(CancellationToken ct = default) =>
-        GetAsync<List<UpNextItem>>(ApiClients.Tracking, "api/v1/up-next", ct, cacheForOffline: true, withPending: PendingTracking.UpNext);
+        GetAsync<List<UpNextItem>>(ApiClients.Tracking, "api/v1/up-next", ct, cacheForOffline: true, withPending: PendingTracking.UpNextAsync);
 
     public Task<List<CalendarItem>?> GetCalendarAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default) =>
         GetAsync<List<CalendarItem>>(ApiClients.Tracking,
@@ -56,16 +56,17 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
             ct, cacheForOffline: true);
 
     public Task<ShowProgress?> GetProgressAsync(Guid showId, CancellationToken ct = default) =>
-        GetAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{showId}", ct, cacheForOffline: true, withPending: PendingTracking.Progress);
+        GetAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{showId}", ct, cacheForOffline: true, withPending: PendingTracking.ProgressAsync);
 
     public Task<Stats?> GetStatsAsync(CancellationToken ct = default) =>
         GetAsync<Stats>(ApiClients.Tracking, "api/v1/stats", ct, cacheForOffline: true);
 
     public Task<List<ListSummary>?> GetListsAsync(CancellationToken ct = default) =>
-        GetAsync<List<ListSummary>>(ApiClients.Tracking, "api/v1/lists", ct, cacheForOffline: true);
+        GetAsync<List<ListSummary>>(ApiClients.Tracking, "api/v1/lists", ct, cacheForOffline: true, withPending: PendingTracking.ListsAsync);
 
     public Task<ListDetail?> GetListAsync(Guid id, CancellationToken ct = default) =>
-        GetAsync<ListDetail>(ApiClients.Tracking, $"api/v1/lists/{id}", ct, cacheForOffline: true);
+        GetAsync<ListDetail>(ApiClients.Tracking, $"api/v1/lists/{id}", ct, cacheForOffline: true,
+            withPending: (saved, waiting) => PendingTracking.ListAsync(saved, waiting, id));
 
     /// <summary>
     /// The caller's plan limits for lists, and how many they have.
