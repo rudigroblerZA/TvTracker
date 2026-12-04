@@ -25,6 +25,11 @@ public sealed class NotConfiguredPushTokenProvider : IPushTokenProvider
 
 public sealed class MobilePlatformServices(IPushTokenProvider pushTokens, NotificationsClient notifications) : IPlatformServices
 {
+    /// <summary>
+    /// Android has its main sections in a bar at the foot of the screen; the other platforms keep the header's links.
+    /// </summary>
+    public bool BottomBar => DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android;
+
     public Task<string?> GetDeviceTimeZoneAsync()
     {
         var local = TimeZoneInfo.Local;

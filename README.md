@@ -1576,6 +1576,7 @@ VS Code (C# Dev Kit + .NET MAUI extension) or Rider on an Android emulator, iOS 
     -p:AndroidSdkDirectory=$HOME/android-sdk -p:AcceptAndroidSDKLicenses=True
   dotnet build src/Clients/MobileApp -f net10.0-android -p:AndroidSdkDirectory=$HOME/android-sdk
   ```
+- On Android the main sections (Up Next, My shows, Discover, Insights, Search) are a bar floating at the foot of the screen instead of links in the header (`IPlatformServices.BottomBar`, `Layout/BottomBar.razor`); the other platforms and the web keep the header.
 - Offline: show pages, Up Next, lists and progress are cached in SQLite; follows, watched marks, ratings and list changes made offline are queued and sent when the connection is back. While they wait, the saved Up Next, progress and followed shows are shown as changed (an episode marked watched leaves Up Next), and the banner says how many are waiting, when they are being sent, and if the service wouldn't take one. A season marked at once shows only on the show page it was marked on until it is sent. Saved pages not refreshed for 60 days are dropped.
 
 #### Releasing the Android app

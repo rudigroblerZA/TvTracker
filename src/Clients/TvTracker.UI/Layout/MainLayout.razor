@@ -3,6 +3,7 @@
 @inject UserSession Session
 @inject ThemeStore Theme
 @inject BrandingLoader BrandLoader
+@inject IPlatformServices Platform
 
 @* An accent colour set in Settings replaces the stylesheet's: as given on a light background, lightened on a dark one
    so it stays readable, and the second colour of the gradients follows it. The filled things take the same colour
@@ -19,10 +20,13 @@
     </style>
 }
 
-<div class="app">
+<div class="app @(Platform.BottomBar ? "has-bottom-bar" : null)">
     <header class="app-header">
         <a class="brand" href="" aria-label="@Brand.AppName"><span class="brand-name">@Brand.AppName</span></a>
-        <NavMenu />
+        @if (!Platform.BottomBar)
+        {
+            <NavMenu />
+        }
         <div class="header-account">
             <ThemeToggle />
             <AccountMenu />
@@ -53,6 +57,11 @@
                 break;
         }
     </footer>
+
+    @if (Platform.BottomBar)
+    {
+        <BottomBar />
+    }
 </div>
 
 @code {
