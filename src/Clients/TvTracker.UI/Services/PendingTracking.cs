@@ -5,30 +5,35 @@ namespace TvTracker.UI.Services;
 
 /// <summary>
 /// Brings Tracking's saved answers up to date with the changes still queued, so that offline an episode marked watched
-/// stays marked and leaves Up Next, and a show unfollowed stays gone, instead of the saved answer from before putting
-/// things back as they were.
+/// stays marked and Up Next moves on, a show followed is among the followed, and a list changed shows the change,
+/// instead of the saved answer from before putting things back as they were.
 /// <list type="bullet">
 /// <item><b>What it reads:</b> the queued requests themselves (<see cref="TrackingClient"/> made them, so their
-/// paths and bodies are its own), in order: the last change to an episode or a show is the one that shows.</item>
+/// paths and bodies are its own), in order: the last change to an episode, a show or a list is the one that shows.
+/// For what a request doesn't say (a show's title, the episode after the one marked) it reads the other answers
+/// the phone has saved, and does without where there is none.</item>
 /// <item><b>What it can't know:</b> a whole season, or everything up to an episode, marked at once names no
 /// episodes, so the saved answer isn't changed for it; the show page keeps what it ticked while it is open.
-/// Counts and the next episode aren't worked out either: they arrive with the next answer from the service.</item>
+/// Progress counts aren't worked out either: they arrive with the next answer from the service.</item>
 /// </list>
 /// </summary>
 internal static class PendingTracking
 {
     private const string WatchedPath = "api/v1/watched";
     private const string FollowsPath = "api/v1/follows/";
+    private const string ListsPath = "api/v1/lists/";
+
+    private static IEnumerable<(PendingRequest Change, string Path)> Ours(Waiting waiting) =>
+        waiting.Queue.Where(c => c.Client == ApiClients.Tracking).Select(c => (c, c.Url.Split('?')[0]));
 
     /// <summary>
     /// The episodes queued changes name, and whether the last of them marked each watched.
     /// </summary>
-    internal static Dictionary<Guid, bool> WatchedMarks(IReadOnlyList<PendingRequest> queue)
+    private static Dictionary<Guid, bool> WatchedMarks(Waiting waiting)
     {
         var marks = new Dictionary<Guid, bool>();
-        foreach (var change in queue.Where(c => c.Client == ApiClients.Tracking))
+        foreach (var (change, path) in Ours(waiting))
         {
-            var path = change.Url.Split('?')[0];
             if (change.Method == "POST" && path == WatchedPath && change.Body is { } body
                 && JsonSerializer.Deserialize<MarkWatched>(body, ApiClientBase.JsonOptions)?.EpisodeIds is { } ids)
             {
@@ -45,37 +50,82 @@ internal static class PendingTracking
         return marks;
     }
 
-    internal static ShowProgress? Progress(ShowProgress? saved, IReadOnlyList<PendingRequest> queue)
+    internal static Task<ShowProgress?> ProgressAsync(ShowProgress? saved, Waiting waiting)
     {
-        if (saved is null || WatchedMarks(queue) is not { Count: > 0 } marks)
+        if (saved is null || WatchedMarks(waiting) is not { Count: > 0 } marks)
         {
-            return saved;
+            return Task.FromResult(saved);
         }
         // An episode of another show marked meanwhile lands here too; nothing on this show's page asks about it.
         var watched = saved.WatchedEpisodeIds.Where(id => marks.GetValueOrDefault(id, true))
             .Union(marks.Where(m => m.Value).Select(m => m.Key)).ToList();
-        return saved with { WatchedEpisodeIds = watched };
+        return Task.FromResult<ShowProgress?>(saved with { WatchedEpisodeIds = watched });
     }
 
-    internal static List<UpNextItem>? UpNext(List<UpNextItem>? saved, IReadOnlyList<PendingRequest> queue)
+    internal static async Task<List<UpNextItem>?> UpNextAsync(List<UpNextItem>? saved, Waiting waiting)
     {
-        if (saved is null || WatchedMarks(queue) is not { Count: > 0 } marks)
+        if (saved is null || WatchedMarks(waiting) is not { Count: > 0 } marks)
         {
             return saved;
         }
-        // The episode after it isn't known here, so the show leaves the list until the service says what is next.
-        return [.. saved.Where(item => !marks.GetValueOrDefault(item.Episode.EpisodeId))];
+        var list = new List<UpNextItem>();
+        foreach (var item in saved)
+        {
+            if (!marks.GetValueOrDefault(item.Episode.EpisodeId))
+            {
+                list.Add(item);
+            }
+            else if (await AfterAsync(item, marks, waiting) is { } next)
+            {
+                list.Add(next);
+            }
+        }
+        return list;
     }
 
     /// <summary>
-    /// What queued changes did to each show's follow: null for unfollowed, else the status it was last given.
+    /// The show's place on Up Next once its episode is marked: the first episode after it, in its season or the next,
+    /// that isn't watched. Null, and the show leaves the list until the service says what is next, when the season
+    /// was never opened (so its episodes aren't saved) or nothing is left.
     /// </summary>
-    private static Dictionary<Guid, WatchStatus?> FollowChanges(IReadOnlyList<PendingRequest> queue)
+    private static async Task<UpNextItem?> AfterAsync(UpNextItem item, Dictionary<Guid, bool> marks, Waiting waiting)
     {
-        var changes = new Dictionary<Guid, WatchStatus?>();
-        foreach (var change in queue.Where(c => c.Client == ApiClients.Tracking))
+        var watched = (await waiting.SavedAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{item.ShowId}"))?.WatchedEpisodeIds.ToHashSet() ?? [];
+        var passed = 1;
+        foreach (var season in new[] { item.Episode.SeasonNumber, item.Episode.SeasonNumber + 1 })
         {
-            var path = change.Url.Split('?')[0];
+            if (await waiting.SavedAsync<SeasonDetail>(ApiClients.Catalog, $"api/v1/shows/{item.ShowId}/seasons/{season}") is not { } detail)
+            {
+                return null;
+            }
+            foreach (var e in detail.Episodes.OrderBy(e => e.EpisodeNumber).Where(e => season > item.Episode.SeasonNumber || e.EpisodeNumber > item.Episode.EpisodeNumber))
+            {
+                if (marks.GetValueOrDefault(e.Id, watched.Contains(e.Id)))
+                {
+                    passed += marks.GetValueOrDefault(e.Id) && !watched.Contains(e.Id) ? 1 : 0;
+                    continue;
+                }
+                var aired = e.AirsAtUtc <= waiting.AsOf;
+                return item with
+                {
+                    Episode = new EpisodeRef(e.Id, item.ShowId, e.SeasonNumber, e.EpisodeNumber, e.Title, e.AirsAtUtc, e.RuntimeMinutes),
+                    HasAired = aired,
+                    RemainingAired = Math.Max(aired ? 1 : 0, item.RemainingAired - passed),
+                    WatchedCount = Math.Min(item.AiredCount, item.WatchedCount + passed)
+                };
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What queued changes did to each show's follow: null for unfollowed, else the status it was last given and when.
+    /// </summary>
+    private static Dictionary<Guid, (WatchStatus Status, DateTimeOffset At)?> FollowChanges(Waiting waiting)
+    {
+        var changes = new Dictionary<Guid, (WatchStatus, DateTimeOffset)?>();
+        foreach (var (change, path) in Ours(waiting))
+        {
             if (!path.StartsWith(FollowsPath, StringComparison.Ordinal) || !Guid.TryParse(path[FollowsPath.Length..].Split('/')[0], out var showId))
             {
                 continue;
@@ -86,7 +136,7 @@ internal static class PendingTracking
             }
             else if (change.Body is { } body && JsonSerializer.Deserialize<StatusBody>(body, ApiClientBase.JsonOptions) is { } given)
             {
-                changes[showId] = given.Status;
+                changes[showId] = (given.Status, change.CreatedAtUtc);
             }
         }
         return changes;
@@ -94,21 +144,146 @@ internal static class PendingTracking
 
     private sealed record StatusBody(WatchStatus Status);
 
-    internal static Follow? FollowNow(Follow? saved, IReadOnlyList<PendingRequest> queue, Guid showId) =>
-        !FollowChanges(queue).TryGetValue(showId, out var status) ? saved
-        : status is not { } now ? null
-        // Followed offline and never seen followed: its title isn't known here, and the show page has its own.
-        : saved is null ? new Follow(showId, null, null, null, now, 0, 0, queue[^1].CreatedAtUtc.UtcDateTime)
-        : saved with { Status = now };
+    private sealed record ShowBody(Guid ShowId);
 
-    internal static List<Follow>? FollowsNow(List<Follow>? saved, IReadOnlyList<PendingRequest> queue, WatchStatus? only)
+    private sealed record ListBody(string? Name, string? Description, bool? Shared);
+
+    /// <summary>
+    /// The show as its page was last saved, for the title and poster of one followed or listed offline; null when its
+    /// page was never opened. The page is saved under the member's region, so that is read first.
+    /// </summary>
+    private static async Task<ShowDetail?> ShowAsync(Waiting waiting, Guid showId)
     {
-        if (saved is null || FollowChanges(queue) is not { Count: > 0 } changes)
+        var region = (await waiting.SavedAsync<Profile>(ApiClients.Identity, "api/v1/profile"))?.Region ?? "US";
+        return await waiting.SavedAsync<ShowDetail>(ApiClients.Catalog, $"api/v1/shows/{showId}?region={Uri.EscapeDataString(region)}");
+    }
+
+    private static async Task<Follow> NewFollowAsync(Waiting waiting, Guid showId, WatchStatus status, DateTimeOffset at)
+    {
+        var show = await ShowAsync(waiting, showId);
+        return new Follow(showId, show?.Title, show?.PosterUrl, show?.Status, status, 0, 0, at.UtcDateTime);
+    }
+
+    internal static async Task<Follow?> FollowAsync(Follow? saved, Waiting waiting, Guid showId) =>
+        !FollowChanges(waiting).TryGetValue(showId, out var change) ? saved
+        : change is not { } now ? null
+        : saved is null ? await NewFollowAsync(waiting, showId, now.Status, now.At)
+        : saved with { Status = now.Status };
+
+    internal static async Task<List<Follow>?> FollowsAsync(List<Follow>? saved, Waiting waiting, WatchStatus? only)
+    {
+        if (saved is null || FollowChanges(waiting) is not { Count: > 0 } changes)
         {
             return saved;
         }
-        // A show followed offline isn't added: the list shows titles and posters this doesn't have.
-        return [.. saved.Select(f => changes.TryGetValue(f.ShowId, out var status) ? status is { } now ? f with { Status = now } : null : f)
-            .OfType<Follow>().Where(f => only is null || f.Status == only)];
+        var list = saved.Select(f => changes.TryGetValue(f.ShowId, out var change) ? change is { } now ? f with { Status = now.Status } : null : f)
+            .OfType<Follow>().ToList();
+        // Followed offline: newest first, as the service lists them, with what its saved page says of it.
+        foreach (var (showId, change) in changes.Where(c => c.Value is not null && saved.All(f => f.ShowId != c.Key)).OrderBy(c => c.Value!.Value.At))
+        {
+            list.Insert(0, await NewFollowAsync(waiting, showId, change!.Value.Status, change.Value.At));
+        }
+        return [.. list.Where(f => only is null || f.Status == only)];
+    }
+
+    /// <summary>
+    /// The queued changes to lists, in order: the list, what was done to it, and the show for an item put in or taken out.
+    /// </summary>
+    private static IEnumerable<(Guid ListId, PendingRequest Change, Guid? ShowId)> ListChanges(Waiting waiting)
+    {
+        foreach (var (change, path) in Ours(waiting))
+        {
+            if (!path.StartsWith(ListsPath, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var parts = path[ListsPath.Length..].Split('/');
+            if (!Guid.TryParse(parts[0], out var listId))
+            {
+                continue;
+            }
+            if (parts.Length == 1 && change.Method is "PUT" or "DELETE")
+            {
+                yield return (listId, change, null);
+            }
+            else if (parts.Length >= 2 && parts[1] == "items")
+            {
+                var showId = change.Method == "DELETE" && parts.Length == 3 && Guid.TryParse(parts[2], out var taken) ? taken
+                    : change.Method == "POST" && change.Body is { } body ? JsonSerializer.Deserialize<ShowBody>(body, ApiClientBase.JsonOptions)?.ShowId
+                    : null;
+                if (showId is { } id && id != Guid.Empty)
+                {
+                    yield return (listId, change, id);
+                }
+            }
+        }
+    }
+
+    private static ListBody? Renamed(PendingRequest change) =>
+        change.Body is { } body ? JsonSerializer.Deserialize<ListBody>(body, ApiClientBase.JsonOptions) : null;
+
+    internal static Task<List<ListSummary>?> ListsAsync(List<ListSummary>? saved, Waiting waiting)
+    {
+        if (saved is null)
+        {
+            return Task.FromResult(saved);
+        }
+        var lists = saved.ToDictionary(l => l.Id);
+        foreach (var (listId, change, showId) in ListChanges(waiting))
+        {
+            if (!lists.TryGetValue(listId, out var list))
+            {
+                continue;
+            }
+            if (showId is not null)
+            {
+                // The count only: whether the show was already in it isn't known from here.
+                lists[listId] = list with { ItemCount = Math.Max(0, list.ItemCount + (change.Method == "POST" ? 1 : -1)) };
+            }
+            else if (change.Method == "DELETE")
+            {
+                lists.Remove(listId);
+            }
+            else if (Renamed(change) is { Name: { } name } given)
+            {
+                lists[listId] = list with { Name = name, Description = given.Description, Shared = given.Shared ?? list.Shared };
+            }
+        }
+        return Task.FromResult<List<ListSummary>?>([.. saved.Where(l => lists.ContainsKey(l.Id)).Select(l => lists[l.Id])]);
+    }
+
+    internal static async Task<ListDetail?> ListAsync(ListDetail? saved, Waiting waiting, Guid id)
+    {
+        foreach (var (_, change, showId) in ListChanges(waiting).Where(c => c.ListId == id))
+        {
+            if (saved is null)
+            {
+                return null;
+            }
+            if (showId is not { } show)
+            {
+                if (change.Method == "DELETE")
+                {
+                    saved = null;
+                }
+                else if (Renamed(change) is { Name: { } name } given)
+                {
+                    saved = saved with { Name = name, Description = given.Description, Shared = given.Shared ?? saved.Shared };
+                }
+            }
+            else if (change.Method == "DELETE")
+            {
+                saved = saved with { Items = [.. saved.Items.Where(i => i.ShowId != show)] };
+            }
+            else if (saved.Items.All(i => i.ShowId != show))
+            {
+                var known = await ShowAsync(waiting, show);
+                saved = saved with
+                {
+                    Items = [.. saved.Items, new ListItem(show, known?.Title, known?.PosterUrl, saved.Items.Count == 0 ? 1 : saved.Items.Max(i => i.Position) + 1, change.CreatedAtUtc.UtcDateTime)]
+                };
+            }
+        }
+        return saved;
     }
 }

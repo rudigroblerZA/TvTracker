@@ -31,7 +31,7 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
         Services.AddSingleton<IHttpClientFactory>(Service.Http);
         Services.AddSingleton<IAccessTokenProvider>(new Tokens { Token = "a-token" });
         Services.AddSingleton<IPlatformServices>(Device);
-        Services.AddSingleton<IAuthActions>(new NoSignIn());
+        Services.AddSingleton<IAuthActions>(Account);
         auth = AddAuthorization();
         // The theme, local times and the like ask the browser; none of it is what these tests read.
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -48,6 +48,8 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
 
     protected Device Device { get; } = new();
 
+    protected NoSignIn Account { get; } = new();
+
     protected PhoneStorage Phone { get; } = new();
 
     protected HashSet<string> FlagsOn { get; } = [];
@@ -63,13 +65,20 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
 }
 
 /// <summary>
-/// The host's sign-in, which no page test goes through: who is signed in is set by <c>SignIn</c>.
+/// The host's sign-in, which no page test goes through: who is signed in is set by <c>SignIn</c>. It counts the
+/// times a page signed the member out.
 /// </summary>
 public sealed class NoSignIn : IAuthActions
 {
     public Task SignInAsync(string? returnUrl = null) => Task.CompletedTask;
 
-    public Task SignOutAsync() => Task.CompletedTask;
+    public int SignedOut { get; private set; }
+
+    public Task SignOutAsync()
+    {
+        SignedOut++;
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -118,6 +127,12 @@ public sealed class Service
     /// </summary>
     public IReadOnlyList<string> Sent(HttpMethod method, string path) =>
         [.. Http.Requests.Where(r => r.Method == method && PathOf(r, withQuery: false) == path).Select(r => r.Body)];
+
+    /// <summary>
+    /// The queries the reads of <paramref name="path"/> came with, in order, each without its "?".
+    /// </summary>
+    public IReadOnlyList<string> Queries(string path) =>
+        [.. Http.Requests.Where(r => r.Method == HttpMethod.Get && PathOf(r, withQuery: false) == path).Select(r => r.Url.Query.TrimStart('?'))];
 
     private static string PathOf(StandInHttp.Asked asked, bool withQuery) =>
         $"{asked.Url.Host.Split('.')[0]}{(withQuery ? asked.Url.PathAndQuery : asked.Url.AbsolutePath)}";

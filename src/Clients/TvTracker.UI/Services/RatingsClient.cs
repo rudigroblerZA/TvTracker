@@ -1,4 +1,6 @@
-﻿using TvTracker.UI.Models;
+﻿using System.Text.Json;
+using System.Text.Json.Serialization;
+using TvTracker.UI.Models;
 
 namespace TvTracker.UI.Services;
 
@@ -8,7 +10,8 @@ public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, 
         GetAsync<RatingSummary>(ApiClients.Ratings, $"api/v1/shows/{showId}/ratings/summary", ct, cacheForOffline: true);
 
     public Task<MyRating?> GetMyShowRatingAsync(Guid showId, CancellationToken ct = default) =>
-        GetAsync<MyRating>(ApiClients.Ratings, $"api/v1/shows/{showId}/rating", ct, cacheForOffline: true);
+        GetAsync<MyRating>(ApiClients.Ratings, $"api/v1/shows/{showId}/rating", ct, cacheForOffline: true,
+            withPending: (saved, waiting) => Rated(saved, waiting, $"api/v1/shows/{showId}/rating"));
 
     public Task RateShowAsync(Guid showId, int stars, CancellationToken ct = default) =>
         SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/shows/{showId}/rating", new { stars }, ct, queueIfOffline: true);
@@ -17,7 +20,19 @@ public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, 
         GetAsync<RatingSummary>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/ratings/summary", ct);
 
     public Task<MyRating?> GetMyEpisodeRatingAsync(Guid episodeId, CancellationToken ct = default) =>
-        GetAsync<MyRating>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/rating", ct);
+        GetAsync<MyRating>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/rating", ct, cacheForOffline: true,
+            withPending: (saved, waiting) => Rated(saved, waiting, $"api/v1/episodes/{episodeId}/rating"));
+
+    /// <summary>
+    /// A saved rating as the last rating still queued for it gives it: stars given offline show as given.
+    /// </summary>
+    private static Task<MyRating?> Rated(MyRating? saved, Waiting waiting, string url) => Task.FromResult(
+        waiting.Queue.LastOrDefault(c => c.Client == ApiClients.Ratings && c.Method == "PUT" && c.Url == url) is { Body: { } body } change
+            && JsonSerializer.Deserialize<Stars>(body, JsonOptions) is { } given
+            ? new MyRating(given.Value, change.CreatedAtUtc.UtcDateTime)
+            : saved);
+
+    private sealed record Stars([property: JsonPropertyName("stars")] int Value);
 
     /// <summary>
     /// The user's episode duels for a show: the next pair and their ranking so far.
