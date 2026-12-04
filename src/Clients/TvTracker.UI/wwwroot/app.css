@@ -1471,6 +1471,10 @@ h1:focus, h2:focus { outline: none; }
 .legal h2 { margin-top: 1.75rem; }
 .legal li { margin-bottom: 0.35rem; }
 .footer-links a { margin: 0 6px; }
+.legal-links { list-style: none; margin: 0; padding: 0; }
+.legal-links li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
+.legal-links li + li { border-top: 1px solid var(--border); }
+.legal-links a { font-weight: 600; }
 
 /* Favourite character votes (episode page) and fan favourites (show page): a row per cast member, its share as a bar behind it. */
 .character-votes { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; max-width: 560px; }
