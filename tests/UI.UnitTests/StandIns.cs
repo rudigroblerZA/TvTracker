@@ -144,6 +144,7 @@ public sealed class Device : IPlatformServices
         return Task.CompletedTask;
     }
 
+    public bool BottomBar { get; set; }
     public bool SupportsPush => false;
     public string PublicWebAddress => "https://tv.example/";
     public Task<string?> GetDeviceTimeZoneAsync() => Task.FromResult<string?>(null);

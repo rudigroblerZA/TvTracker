@@ -1,0 +1,43 @@
+@* The main sections as a bar floating at the foot of the screen, for the Android app (IPlatformServices.BottomBar):
+   the same sections as the header's NavMenu, which it replaces there, less Home (the name in the header goes there)
+   and For you (the home page has it), since five is what fits a thumb's reach. Signed out, the public ones. *@
+<nav class="bottom-bar" aria-label="Main">
+    <AuthorizeView>
+        <Authorized>
+            <NavLink href="up-next">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M10 8.5v7l6-3.5z" /></svg>
+                <span>Up Next</span>
+            </NavLink>
+            <NavLink href="shows" Match="NavLinkMatch.All">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
+                <span>My shows</span>
+            </NavLink>
+            <NavLink href="discover">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>
+                <span>Discover</span>
+            </NavLink>
+            <NavLink href="insights">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9M12 20V4M19 20v-6" /></svg>
+                <span>Insights</span>
+            </NavLink>
+            <NavLink href="search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+                <span>Search</span>
+            </NavLink>
+        </Authorized>
+        <NotAuthorized>
+            <NavLink href="" Match="NavLinkMatch.All">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10" /></svg>
+                <span>Home</span>
+            </NavLink>
+            <NavLink href="discover">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>
+                <span>Discover</span>
+            </NavLink>
+            <NavLink href="search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+                <span>Search</span>
+            </NavLink>
+        </NotAuthorized>
+    </AuthorizeView>
+</nav>

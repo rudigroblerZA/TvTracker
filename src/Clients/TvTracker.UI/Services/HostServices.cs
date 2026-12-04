@@ -76,6 +76,12 @@ public interface IPlatformServices
     string AvatarBase => "";
 
     /// <summary>
+    /// Whether the main sections are a bar floating at the foot of the screen, where a thumb reaches, as Android apps
+    /// have them, instead of links in the header. Only the Android app says so.
+    /// </summary>
+    bool BottomBar => false;
+
+    /// <summary>
     /// Shares a link: the share sheet on a phone, else copies it. True when it was shared or copied.
     /// </summary>
     Task<bool> ShareLinkAsync(string title, string url);
