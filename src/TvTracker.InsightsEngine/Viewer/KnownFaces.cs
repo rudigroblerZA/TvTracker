@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="CastCount">The show's cast members with a person, known or not.</param>
 public record KnownFacesDto(Guid ShowId, int CastCount, IReadOnlyList<KnownFaceDto> People);

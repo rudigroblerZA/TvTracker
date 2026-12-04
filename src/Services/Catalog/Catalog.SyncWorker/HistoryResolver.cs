@@ -1,4 +1,4 @@
-using Catalog.Data;
+﻿using Catalog.Data;
 using Catalog.SyncWorker.Namesakes;
 using Catalog.SyncWorker.Providers;
 using Microsoft.Extensions.Caching.Hybrid;

@@ -1,4 +1,4 @@
-using TvTracker.IntegrationEvents;
+﻿using TvTracker.IntegrationEvents;
 using static TvTracker.InsightsEngine.InsightMath;
 
 namespace TvTracker.InsightsEngine;

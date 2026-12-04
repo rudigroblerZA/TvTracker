@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Tracking.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.UserPlans;

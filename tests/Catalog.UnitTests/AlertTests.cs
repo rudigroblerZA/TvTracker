@@ -1,4 +1,4 @@
-using System.Diagnostics.Metrics;
+﻿using System.Diagnostics.Metrics;
 using Catalog.API.Alerts;
 using Catalog.SyncWorker.Alerts;
 using Microsoft.Extensions.Configuration;

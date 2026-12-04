@@ -1,4 +1,4 @@
-using Identity.API.Services;
+﻿using Identity.API.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Identity.UnitTests;

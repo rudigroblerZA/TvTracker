@@ -1,4 +1,4 @@
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 /// <summary>
 /// The contract between Catalog.API and the sync worker for Bring your history: the shows of someone's export to find

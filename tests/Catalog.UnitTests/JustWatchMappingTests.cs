@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Catalog.API.Apis;
 using Catalog.Data;
 using Catalog.SyncWorker.JustWatch;

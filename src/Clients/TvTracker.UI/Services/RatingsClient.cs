@@ -5,10 +5,10 @@ namespace TvTracker.UI.Services;
 public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, IOfflineStore o, ConnectionState c, ClientInfo i) : ApiClientBase(f, t, o, c, i)
 {
     public Task<RatingSummary?> GetShowSummaryAsync(Guid showId, CancellationToken ct = default) =>
-        GetAsync<RatingSummary>(ApiClients.Ratings, $"api/v1/shows/{showId}/ratings/summary", ct);
+        GetAsync<RatingSummary>(ApiClients.Ratings, $"api/v1/shows/{showId}/ratings/summary", ct, cacheForOffline: true);
 
     public Task<MyRating?> GetMyShowRatingAsync(Guid showId, CancellationToken ct = default) =>
-        GetAsync<MyRating>(ApiClients.Ratings, $"api/v1/shows/{showId}/rating", ct);
+        GetAsync<MyRating>(ApiClients.Ratings, $"api/v1/shows/{showId}/rating", ct, cacheForOffline: true);
 
     public Task RateShowAsync(Guid showId, int stars, CancellationToken ct = default) =>
         SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/shows/{showId}/rating", new { stars }, ct, queueIfOffline: true);

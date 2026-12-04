@@ -1,0 +1,139 @@
+﻿using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
+using Bunit;
+using Bunit.TestDoubles;
+using Microsoft.Extensions.DependencyInjection;
+using OpenFeature;
+using TvTracker.Tests;
+using TvTracker.UI.Services;
+
+namespace UI.UnitTests.Pages;
+
+/// <summary>
+/// A page rendered as a host renders it: the UI's own services (<see cref="UiServiceCollectionExtensions.AddTvTrackerUi"/>),
+/// with the network, the sign-in, the flags and the device stood in for. A test says what the services answer
+/// (<see cref="Service"/>), who is signed in and which flags are on, then renders the page and reads it.
+/// <list type="bullet">
+/// <item><b>Flags</b> are all off unless named in <see cref="FlagsOn"/>, so a page shows only what the test is
+/// about, not every panel a flag adds to it.</item>
+/// <item><b>What isn't answered</b> is a 404 for a read (the clients read that as "nothing") and a 204 for a
+/// change.</item>
+/// </list>
+/// </summary>
+public abstract class PageTests : BunitContext, IAsyncLifetime
+{
+    private readonly BunitAuthorizationContext auth;
+
+    protected PageTests()
+    {
+        Services.AddTvTrackerUi(name => new Uri($"https://{name}.test/"), "Couch Club");
+        Services.AddSingleton<IHttpClientFactory>(Service.Http);
+        Services.AddSingleton<IAccessTokenProvider>(new Tokens { Token = "a-token" });
+        Services.AddSingleton<IPlatformServices>(Device);
+        Services.AddSingleton<IAuthActions>(new NoSignIn());
+        auth = AddAuthorization();
+        // The theme, local times and the like ask the browser; none of it is what these tests read.
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    /// <summary>
+    /// The flag client is made here, ahead of the test: making it waits on OpenFeature, which a service factory
+    /// run by the renderer can't do.
+    /// </summary>
+    public async ValueTask InitializeAsync() =>
+        Services.AddSingleton(await new Flagd { IsOn = (flag, _) => FlagsOn.Contains(flag) }.ClientAsync());
+
+    protected Service Service { get; } = new();
+
+    protected Device Device { get; } = new();
+
+    protected PhoneStorage Phone { get; } = new();
+
+    protected HashSet<string> FlagsOn { get; } = [];
+
+    protected ConnectionState Connection => Services.GetRequiredService<ConnectionState>();
+
+    protected void SignIn(string userId = "ann") => auth.SetAuthorized(userId).SetClaims(new Claim("sub", userId));
+
+    /// <summary>
+    /// Renders as the phone app does, with its offline store; called before the page is rendered.
+    /// </summary>
+    protected void OnThePhone() => Services.AddSingleton<IOfflineStore>(Phone);
+}
+
+/// <summary>
+/// The host's sign-in, which no page test goes through: who is signed in is set by <c>SignIn</c>.
+/// </summary>
+public sealed class NoSignIn : IAuthActions
+{
+    public Task SignInAsync(string? returnUrl = null) => Task.CompletedTask;
+
+    public Task SignOutAsync() => Task.CompletedTask;
+}
+
+/// <summary>
+/// The services behind the gateway, as one stand-in: what each path answers, whether there is a connection, and
+/// what was asked. A path is its client and its route, "tracking/api/v1/up-next"; given without a query it answers
+/// whatever the query.
+/// </summary>
+public sealed class Service
+{
+    private readonly List<(HttpMethod Method, string Path, Func<StandInHttp.Asked, HttpResponseMessage> Answer)> routes = [];
+
+    public Service() => Http = new StandInHttp(Answer);
+
+    public StandInHttp Http { get; }
+
+    /// <summary>
+    /// No connection: every call fails as one does without a network.
+    /// </summary>
+    public bool Unreachable { get; set; }
+
+    public static HttpResponseMessage Json(object answer) => StandInHttp.Json(JsonSerializer.Serialize(answer, ApiClientBase.JsonOptions));
+
+    /// <summary>
+    /// What a read of <paramref name="path"/> answers from now on, replacing an earlier answer.
+    /// </summary>
+    public void Get(string path, object answer) => On(HttpMethod.Get, path, _ => Json(answer));
+
+    public void On(HttpMethod method, string path, Func<StandInHttp.Asked, HttpResponseMessage> answer)
+    {
+        lock (routes)
+        {
+            routes.Insert(0, (method, path, answer));
+        }
+    }
+
+    public void Fails(HttpMethod method, string path, HttpStatusCode status = HttpStatusCode.InternalServerError) =>
+        On(method, path, _ => new HttpResponseMessage(status));
+
+    /// <summary>
+    /// Every call so far as "METHOD client/route", in order.
+    /// </summary>
+    public IReadOnlyList<string> Calls => [.. Http.Requests.Select(r => $"{r.Method} {PathOf(r, withQuery: false)}")];
+
+    /// <summary>
+    /// The bodies sent to <paramref name="path"/> with <paramref name="method"/>, in order.
+    /// </summary>
+    public IReadOnlyList<string> Sent(HttpMethod method, string path) =>
+        [.. Http.Requests.Where(r => r.Method == method && PathOf(r, withQuery: false) == path).Select(r => r.Body)];
+
+    private static string PathOf(StandInHttp.Asked asked, bool withQuery) =>
+        $"{asked.Url.Host.Split('.')[0]}{(withQuery ? asked.Url.PathAndQuery : asked.Url.AbsolutePath)}";
+
+    private HttpResponseMessage Answer(StandInHttp.Asked asked)
+    {
+        if (Unreachable)
+        {
+            throw new HttpRequestException("No route to host.");
+        }
+        Func<StandInHttp.Asked, HttpResponseMessage>? answer;
+        lock (routes)
+        {
+            answer = routes.FirstOrDefault(r => r.Method == asked.Method
+                && r.Path == PathOf(asked, withQuery: r.Path.Contains('?', StringComparison.Ordinal))).Answer;
+        }
+        return answer?.Invoke(asked) ?? new HttpResponseMessage(asked.Method == HttpMethod.Get ? HttpStatusCode.NotFound : HttpStatusCode.NoContent);
+    }
+}

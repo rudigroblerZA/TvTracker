@@ -2,7 +2,8 @@
 
   <!-- Unit tests of the shared UI: its pure parts (the history import parser on the files in samples/history-import,
        Tonight's planner, formatting), the services every page goes through (the API plumbing, feature flags, the
-       session) against stand-ins, and components rendered by bUnit. No browser, network or services. -->
+       session) against stand-ins, and components and whole pages rendered by bUnit (Pages/PageTests.cs is what a page
+       test starts from). No browser, network or services. -->
 
   <ItemGroup>
     <Compile Include="..\Shared\Http\*.cs" LinkBase="Shared" />

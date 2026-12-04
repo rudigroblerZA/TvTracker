@@ -1,4 +1,4 @@
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 /// <summary>
 /// Cache keys shared by Catalog.API (reads) and Catalog.SyncWorker (invalidates on change).

@@ -1,4 +1,4 @@
-using TvTracker.IntegrationEvents;
+﻿using TvTracker.IntegrationEvents;
 
 namespace Financials.API.Payments;
 

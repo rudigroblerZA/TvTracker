@@ -1,4 +1,4 @@
-using Analytics.Worker;
+﻿using Analytics.Worker;
 
 namespace Analytics.UnitTests;
 

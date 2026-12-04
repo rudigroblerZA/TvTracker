@@ -1,4 +1,4 @@
-using Analytics.Data;
+﻿using Analytics.Data;
 
 namespace Analytics.Worker.Insights;
 

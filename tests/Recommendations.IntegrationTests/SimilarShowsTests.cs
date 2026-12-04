@@ -1,4 +1,4 @@
-using Recommendations.API.Services;
+﻿using Recommendations.API.Services;
 using Recommendations.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;

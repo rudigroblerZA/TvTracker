@@ -1,4 +1,4 @@
-using TvTracker.Mobile.Services;
+﻿using TvTracker.Mobile.Services;
 
 namespace TvTracker.Mobile;
 

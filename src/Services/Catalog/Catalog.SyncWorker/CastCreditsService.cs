@@ -1,4 +1,4 @@
-using Catalog.Data;
+﻿using Catalog.Data;
 using Catalog.SyncWorker.Providers;
 using Microsoft.EntityFrameworkCore;
 using TvTracker.Persistence;

@@ -1,4 +1,4 @@
-namespace Analytics.UnitTests;
+﻿namespace Analytics.UnitTests;
 
 /// <summary>
 /// Taste Match's rules: the score and its bounds, that order doesn't matter, and what a result may name.

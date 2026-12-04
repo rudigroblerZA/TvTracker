@@ -1,4 +1,4 @@
-namespace TvTracker.UI.Services;
+﻿namespace TvTracker.UI.Services;
 
 /// <summary>
 /// The browser's IP address as the web app saw it, set once per circuit (see <c>Routes</c>). API calls send it as

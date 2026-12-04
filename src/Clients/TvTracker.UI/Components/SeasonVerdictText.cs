@@ -1,4 +1,4 @@
-using TvTracker.IntegrationEvents;
+﻿using TvTracker.IntegrationEvents;
 using TvTracker.UI.Models;
 
 namespace TvTracker.UI.Components;

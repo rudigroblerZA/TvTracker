@@ -1,4 +1,4 @@
-using Catalog.Data;
+﻿using Catalog.Data;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;

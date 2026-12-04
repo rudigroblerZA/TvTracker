@@ -1,4 +1,4 @@
-using Testcontainers.RabbitMq;
+﻿using Testcontainers.RabbitMq;
 
 [assembly: AssemblyFixture(typeof(EventBus.IntegrationTests.RabbitMqServer))]
 

@@ -1,4 +1,4 @@
-namespace TvTracker.Mobile.WinUI;
+﻿namespace TvTracker.Mobile.WinUI;
 
 /// <summary>
 /// Windows entry point, used for desktop testing of the mobile UI.

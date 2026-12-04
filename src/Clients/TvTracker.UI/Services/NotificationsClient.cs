@@ -17,7 +17,7 @@ public sealed class NotificationsClient(IHttpClientFactory f, IAccessTokenProvid
         SendAsync<NotificationPreferences>(ApiClients.Notifications, HttpMethod.Put, "api/v1/preferences", update, ct);
 
     public Task<ShowNotificationPreference?> GetShowPreferenceAsync(Guid showId, CancellationToken ct = default) =>
-        GetAsync<ShowNotificationPreference>(ApiClients.Notifications, $"api/v1/shows/{showId}/preferences", ct);
+        GetAsync<ShowNotificationPreference>(ApiClients.Notifications, $"api/v1/shows/{showId}/preferences", ct, cacheForOffline: true);
 
     public Task SetShowMutedAsync(Guid showId, bool muted, CancellationToken ct = default) =>
         SendAsync(ApiClients.Notifications, HttpMethod.Put, $"api/v1/shows/{showId}/preferences", new { muted }, ct);

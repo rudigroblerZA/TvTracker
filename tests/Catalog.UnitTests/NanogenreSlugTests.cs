@@ -1,4 +1,4 @@
-using Catalog.SyncWorker.Nanogenres;
+﻿using Catalog.SyncWorker.Nanogenres;
 
 namespace Catalog.UnitTests;
 

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Catalog.SyncWorker.Providers;
 using Catalog.SyncWorker.Providers.Tvdb;
 using TvTracker.IntegrationEvents;

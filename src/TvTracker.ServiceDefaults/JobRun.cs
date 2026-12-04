@@ -1,4 +1,4 @@
-namespace TvTracker;
+﻿namespace TvTracker;
 
 /// <summary>
 /// How a background job is doing, as its service reports it to the import CLI (<c>tvtracker-import wikidata</c>).

@@ -1,4 +1,4 @@
-namespace Identity.API.Services;
+﻿namespace Identity.API.Services;
 
 /// <summary>
 /// The start-up seeders' retry, on any failure (Keycloak still starting, a timeout, an error page, a refused value):

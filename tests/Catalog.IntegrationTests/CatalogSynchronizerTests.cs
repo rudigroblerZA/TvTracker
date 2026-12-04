@@ -1,4 +1,4 @@
-using Catalog.Data;
+﻿using Catalog.Data;
 using Catalog.SyncWorker;
 using Catalog.SyncWorker.JustWatch;
 using Catalog.SyncWorker.Providers;

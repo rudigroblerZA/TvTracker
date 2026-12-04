@@ -1,4 +1,4 @@
-using TvTracker.EventBus;
+﻿using TvTracker.EventBus;
 
 namespace TvTracker.IntegrationEvents;
 

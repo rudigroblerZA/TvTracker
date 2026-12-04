@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="KeptUpDays">The window for keeping up, so the page states the rule the figures follow.</param>
 /// <param name="BulkLeftOut">Marks of a back catalog left out (<see cref="ShowFactRules.BulkMark"/>+ at once).</param>

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using TvTracker.Tests;
 using TvTracker.UI.Models;

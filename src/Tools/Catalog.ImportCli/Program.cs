@@ -1,4 +1,4 @@
-using System.CommandLine;
+﻿using System.CommandLine;
 using Catalog.ImportCli;
 
 // tvtracker-import: bulk imports shows into the catalog, and (wikidata) runs the jobs that add Wikidata's data to it. The sync worker does the work (one job at a time, under

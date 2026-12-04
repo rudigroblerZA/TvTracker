@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 
 /// <summary>
 /// The log messages of <c>Program.cs</c>, whose top-level statements can't hold them.

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Research.API.Apis;
 using Research.Data;
 using TvTracker.IntegrationEvents;

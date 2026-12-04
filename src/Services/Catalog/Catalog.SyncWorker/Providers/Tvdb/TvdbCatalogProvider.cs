@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Catalog.Data;
 using Microsoft.Extensions.Options;
 using static Catalog.SyncWorker.Providers.Tvdb.TvdbMapping;

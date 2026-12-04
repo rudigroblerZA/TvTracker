@@ -1,4 +1,4 @@
-namespace Catalog.ImportCli;
+﻿namespace Catalog.ImportCli;
 
 /// <summary>
 /// The jobs `tvtracker-import wikidata` runs, and where each lives: "atlas" and "fill" in the sync worker, "research"

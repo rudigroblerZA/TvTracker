@@ -1,4 +1,4 @@
-namespace TvTracker.IntegrationEvents;
+﻿namespace TvTracker.IntegrationEvents;
 
 // Shared by Identity (which owns each user's plan), the services that enforce a plan's limits (Tracking, Analytics) and
 // the UI (which links this file), so a limit is defined once and every side says the same.

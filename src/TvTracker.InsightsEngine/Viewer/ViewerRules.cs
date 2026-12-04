@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <summary>
 /// What the viewer insights share: the viewer's calendar, and where they are in a show.

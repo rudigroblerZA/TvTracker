@@ -1,4 +1,4 @@
-namespace TvTracker.EventBus;
+﻿namespace TvTracker.EventBus;
 
 public interface IEventBus
 {

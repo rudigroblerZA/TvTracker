@@ -1,4 +1,4 @@
-namespace TvTracker.UI.Components;
+﻿namespace TvTracker.UI.Components;
 
 /// <summary>
 /// The show tags search can filter by (Analytics' keys and their labels), in the order the filter lists them.

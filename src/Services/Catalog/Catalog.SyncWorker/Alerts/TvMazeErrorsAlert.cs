@@ -1,4 +1,4 @@
-using Catalog.SyncWorker.Providers;
+﻿using Catalog.SyncWorker.Providers;
 using TvTracker;
 
 namespace Catalog.SyncWorker.Alerts;

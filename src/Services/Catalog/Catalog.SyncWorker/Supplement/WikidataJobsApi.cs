@@ -1,4 +1,4 @@
-using TvTracker;
+﻿using TvTracker;
 namespace Catalog.SyncWorker.Supplement;
 
 /// <summary>

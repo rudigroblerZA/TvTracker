@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 
 namespace TvTracker.Tests;
@@ -15,7 +15,19 @@ public sealed class StandInHttp(Func<StandInHttp.Asked, HttpResponseMessage> ans
     private readonly Func<Asked, HttpResponseMessage> answer = answer;
     private readonly List<Asked> asked = [];
 
-    public IReadOnlyList<Asked> Requests => asked;
+    /// <summary>
+    /// Every request so far, in order. A page asks for several things at once, so the list is copied under a lock.
+    /// </summary>
+    public IReadOnlyList<Asked> Requests
+    {
+        get
+        {
+            lock (asked)
+            {
+                return [.. asked];
+            }
+        }
+    }
 
     /// <summary>
     /// The names clients were asked for, in order.
@@ -24,7 +36,10 @@ public sealed class StandInHttp(Func<StandInHttp.Asked, HttpResponseMessage> ans
 
     public HttpClient CreateClient(string name)
     {
-        Names.Add(name);
+        lock (Names)
+        {
+            Names.Add(name);
+        }
         // An address to put a relative path on, as a host gives its named clients; a full URL is asked as it is.
         return new HttpClient(new Handler(this)) { BaseAddress = new Uri($"https://{(name.Length > 0 ? name : "stand-in")}.test/") };
     }
@@ -41,7 +56,10 @@ public sealed class StandInHttp(Func<StandInHttp.Asked, HttpResponseMessage> ans
         {
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             var asked = new Asked(request.Method, request.RequestUri!, body, request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null);
-            owner.asked.Add(asked);
+            lock (owner.asked)
+            {
+                owner.asked.Add(asked);
+            }
             return owner.answer(asked);
         }
     }

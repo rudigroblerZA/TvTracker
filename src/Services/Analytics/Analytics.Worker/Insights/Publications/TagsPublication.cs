@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Analytics.Data;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;

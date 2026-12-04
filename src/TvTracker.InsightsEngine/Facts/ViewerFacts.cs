@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <summary>
 /// A show's next season premiere: a scheduled first episode or an announced season, whichever is sooner.

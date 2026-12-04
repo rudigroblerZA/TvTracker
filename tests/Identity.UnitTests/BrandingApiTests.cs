@@ -1,4 +1,4 @@
-using Identity.API.Apis;
+﻿using Identity.API.Apis;
 
 namespace Identity.UnitTests;
 

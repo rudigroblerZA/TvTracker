@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection.Extensions;
+﻿using Microsoft.Extensions.DependencyInjection.Extensions;
 using TvTracker.EventBus;
 
 namespace Microsoft.Extensions.DependencyInjection;

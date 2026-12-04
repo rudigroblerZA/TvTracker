@@ -1,4 +1,4 @@
-using Ratings.API.Apis;
+﻿using Ratings.API.Apis;
 
 namespace Ratings.UnitTests;
 

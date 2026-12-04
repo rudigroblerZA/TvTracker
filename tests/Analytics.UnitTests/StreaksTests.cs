@@ -1,4 +1,4 @@
-using static TvTracker.InsightsEngine.Streaks;
+﻿using static TvTracker.InsightsEngine.Streaks;
 
 namespace Analytics.UnitTests;
 

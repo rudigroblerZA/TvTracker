@@ -1,4 +1,4 @@
-using Catalog.SyncWorker.Providers;
+﻿using Catalog.SyncWorker.Providers;
 namespace Catalog.SyncWorker;
 
 /// <summary>

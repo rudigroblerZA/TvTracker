@@ -39,6 +39,12 @@ jobs:
       - name: Restore tools
         run: dotnet tool restore
 
+      # Layout and encoding as .editorconfig gives them (indentation, braces, spacing, the byte-order mark), over
+      # every source file as text, so it needs no restore and covers the MAUI app too. Style rules that need the
+      # compiler are the build's (EnforceCodeStyleInBuild). To fix: the same command without --verify-no-changes.
+      - name: Format
+        run: dotnet format whitespace . --folder --verify-no-changes
+
       # The AppHost references every service and the web app.
       - name: Build services and web app
         run: dotnet build src/TvTracker.AppHost -c Release

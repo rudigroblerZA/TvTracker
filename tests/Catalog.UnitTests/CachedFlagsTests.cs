@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Caching.Memory;
+﻿using Microsoft.Extensions.Caching.Memory;
 using OpenFeature;
 using OpenFeature.Model;
 using OpenFeature.Providers.Memory;

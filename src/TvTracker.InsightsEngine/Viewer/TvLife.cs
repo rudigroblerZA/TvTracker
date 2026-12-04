@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="Years">Every year of the viewer's life with something in it, oldest first.</param>
 public record TvLifeDto(int Born, IReadOnlyList<TvLifeYearDto> Years, TvLifeFactsDto Facts);

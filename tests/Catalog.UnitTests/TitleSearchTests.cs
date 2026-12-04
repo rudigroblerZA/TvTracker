@@ -1,4 +1,4 @@
-using Catalog.Search;
+﻿using Catalog.Search;
 
 namespace Catalog.UnitTests;
 

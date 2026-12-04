@@ -1,4 +1,4 @@
-namespace Financials.Data;
+﻿namespace Financials.Data;
 
 // What the payment providers sold and were paid: checkouts, subscriptions, receipts, the provider events already
 // applied, and what an admin set for payments.

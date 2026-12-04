@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components.Authorization;
+﻿using Microsoft.AspNetCore.Components.Authorization;
 using TvTracker.UI.Models;
 
 namespace TvTracker.UI.Services;

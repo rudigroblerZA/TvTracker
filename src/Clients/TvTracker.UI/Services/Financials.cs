@@ -1,4 +1,4 @@
-namespace TvTracker.UI.Services;
+﻿namespace TvTracker.UI.Services;
 
 /// <summary>
 /// How the financials page words what Financials.API works out.

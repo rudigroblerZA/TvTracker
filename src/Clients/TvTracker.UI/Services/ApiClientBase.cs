@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
@@ -21,6 +21,11 @@ public abstract class ApiClientBase(
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>
+    /// What is saved for a read the service answered with nothing.
+    /// </summary>
+    private const string Nothing = "null";
+
+    /// <summary>
     /// GET; returns null on 404. With <paramref name="cacheForOffline"/>, the last response is served when offline.
     /// </summary>
     /// <param name="withPending">Brings a saved answer up to date with the changes still queued, so that what was
@@ -35,6 +40,13 @@ public abstract class ApiClientBase(
 
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NoContent)
             {
+                // "Nothing" is an answer too (not followed, not rated), and is kept as one: without it a page that
+                // asks would fail offline for want of a saved answer, though it knew there was nothing to show.
+                connection.ReportOnline();
+                if (cacheForOffline && offline.IsEnabled)
+                {
+                    await offline.StoreResponseAsync(cacheKey, Nothing);
+                }
                 return default;
             }
             await EnsureSuccessAsync(response);
@@ -57,12 +69,14 @@ public abstract class ApiClientBase(
             {
                 throw;
             }
-            var saved = await offline.GetResponseAsync(cacheKey) is { } json ? JsonSerializer.Deserialize<T>(json, JsonOptions) : default;
+            var json = await offline.GetResponseAsync(cacheKey);
+            var saved = json is null ? default : JsonSerializer.Deserialize<T>(json, JsonOptions);
             if (withPending is not null)
             {
                 saved = withPending(saved, [.. (await offline.GetQueueAsync()).Select(c => c.Request)]);
             }
-            if (saved is null)
+            // Never asked while there was a connection, and nothing queued says what it would be: there is no answer.
+            if (json is null && saved is null)
             {
                 throw;
             }

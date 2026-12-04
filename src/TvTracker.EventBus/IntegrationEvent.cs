@@ -1,4 +1,4 @@
-namespace TvTracker.EventBus;
+﻿namespace TvTracker.EventBus;
 
 /// <summary>
 /// Base type for every event that crosses a service boundary.

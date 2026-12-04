@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="Premiere">The new season the user is catching up for.</param>
 /// <param name="Full">Everything aired after the furthest episode watched (from the start for a show not begun).</param>

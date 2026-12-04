@@ -1,4 +1,4 @@
-namespace TvTracker.InsightsEngine;
+﻿namespace TvTracker.InsightsEngine;
 
 /// <param name="Shows">Shows with any risk, highest first.</param>
 public record SpoilerWatchDto(IReadOnlyList<SpoilerRiskDto> Shows);

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using TvTracker.Tests;
 using TvTracker.UI.Services;
 
@@ -195,6 +195,19 @@ public class ApiClientTests
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetShowAsync(cacheForOffline: true));
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetShowAsync());
         Assert.Empty(phone.Responses);
+    }
+
+    [Fact]
+    public async Task On_the_phone_an_answer_of_nothing_is_kept_too_and_served_offline_as_nothing()
+    {
+        var offline = false;
+        var (client, _) = With(_ => offline ? NoNetwork() : new HttpResponseMessage(HttpStatusCode.NotFound), onThePhone: true);
+        Assert.Null(await client.GetShowAsync(cacheForOffline: true));
+
+        offline = true;
+
+        Assert.Null(await client.GetShowAsync(cacheForOffline: true));
+        Assert.True(connection.IsOffline);
     }
 
     [Fact]

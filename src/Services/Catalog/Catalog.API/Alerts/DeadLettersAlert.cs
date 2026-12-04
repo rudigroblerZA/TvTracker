@@ -1,4 +1,4 @@
-using TvTracker;
+﻿using TvTracker;
 using TvTracker.EventBus.RabbitMQ;
 
 namespace Catalog.API.Alerts;
