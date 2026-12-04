@@ -211,6 +211,121 @@ public class OfflineChangesTests
         Assert.Equal(1, (await ratings.GetMyShowRatingAsync(Frasier, Ct))!.Stars);
     }
 
+    private static SeasonDetail Season(int number, params Episode[] episodes) => new(Friends, number, $"Season {number}", null, null, episodes);
+
+    private void SavedSeason(SeasonDetail season) => Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}/seasons/{season.Number}", season);
+
+    [Fact]
+    public async Task A_season_marked_whole_offline_ticks_what_of_its_saved_season_had_aired()
+    {
+        var unaired = Aired(Guid.NewGuid(), 3) with { AirsAtUtc = DateTimeOffset.UtcNow.AddDays(30) };
+        SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2), unaired));
+        await SeenThenOfflineAsync(Progress(), () => tracking.GetProgressAsync(Friends, Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched(null, Friends, 1, null, null), Ct);
+
+        Assert.Equal([Pilot, Second], (await tracking.GetProgressAsync(Friends, Ct))!.WatchedEpisodeIds);
+    }
+
+    [Fact]
+    public async Task A_season_marked_whole_offline_changes_nothing_when_the_season_was_never_opened()
+    {
+        await SeenThenOfflineAsync(Progress(Pilot), () => tracking.GetProgressAsync(Friends, Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched(null, Friends, 2, null, null), Ct);
+
+        Assert.Equal([Pilot], (await tracking.GetProgressAsync(Friends, Ct))!.WatchedEpisodeIds);
+    }
+
+    [Fact]
+    public async Task A_season_marked_whole_offline_moves_up_next_to_the_next_seasons_first_episode()
+    {
+        var opener = Aired(Guid.NewGuid(), 1) with { SeasonNumber = 2 };
+        SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2)));
+        SavedSeason(Season(2, opener));
+        await SeenThenOfflineAsync(new[] { Next(Friends, Pilot) }, () => tracking.GetUpNextAsync(Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched(null, Friends, 1, null, null), Ct);
+
+        var item = Assert.Single((await tracking.GetUpNextAsync(Ct))!);
+        Assert.Equal((opener.Id, 2, 1), (item.Episode.EpisodeId, item.Episode.SeasonNumber, item.Episode.EpisodeNumber));
+    }
+
+    [Fact]
+    public async Task Everything_up_to_an_episode_marked_offline_ticks_the_seasons_before_and_the_episodes_up_to_it()
+    {
+        var opener = Aired(Guid.NewGuid(), 1) with { SeasonNumber = 2 };
+        var after = Aired(Guid.NewGuid(), 2) with { SeasonNumber = 2 };
+        var special = Aired(Guid.NewGuid(), 1) with { SeasonNumber = 0 };
+        Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}?region=US", new ShowDetail(Friends, "Friends", null, null, null, null, ShowStatus.Ended,
+            null, [], [new SeasonSummary(0, "Specials", 1, null), new SeasonSummary(1, "Season 1", 2, null), new SeasonSummary(2, "Season 2", 2, null)], [], "US", [], null, null, null));
+        SavedSeason(Season(0, special));
+        SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2)));
+        SavedSeason(Season(2, opener, after));
+        await SeenThenOfflineAsync(Progress(), () => tracking.GetProgressAsync(Friends, Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched(null, Friends, null, opener.Id, null), Ct);
+
+        Assert.Equal([Pilot, Second, opener.Id], (await tracking.GetProgressAsync(Friends, Ct))!.WatchedEpisodeIds);
+    }
+
+    [Fact]
+    public async Task A_reaction_chosen_offline_shows_as_chosen_and_counted_and_taken_back_as_gone()
+    {
+        var ratings = new RatingsClient(http, new Tokens(), phone, connection, new ClientInfo());
+        await SeenThenOfflineAsync(new Reactions([new ReactionCount("😂", 1), new ReactionCount("🔥", 2)], "😂"), () => ratings.GetReactionsAsync(Pilot, Ct));
+
+        await ratings.ReactAsync(Pilot, "🔥", Ct);
+
+        var reactions = (await ratings.GetReactionsAsync(Pilot, Ct))!;
+        Assert.Equal("🔥", reactions.Mine);
+        Assert.Equal([new ReactionCount("🔥", 3)], reactions.Counts);
+
+        await ratings.RemoveReactionAsync(Pilot, Ct);
+
+        reactions = (await ratings.GetReactionsAsync(Pilot, Ct))!;
+        Assert.Null(reactions.Mine);
+        Assert.Equal([new ReactionCount("🔥", 2)], reactions.Counts);
+    }
+
+    private static InboxItem Told(Guid id, bool read = false) => new(id, default, "A new episode", "It airs tonight.", null, Friends, null, DateTime.UnixEpoch, read);
+
+    [Fact]
+    public async Task A_notification_read_offline_shows_as_read_and_leaves_the_unread_and_their_count()
+    {
+        var notifications = new NotificationsClient(http, new Tokens(), phone, connection, new ClientInfo());
+        var (first, second, old) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var inbox = new InboxPage([Told(first), Told(second), Told(old, read: true)], 2);
+        await SeenThenOfflineAsync(inbox, () => notifications.GetInboxAsync(ct: Ct));
+        await SeenThenOfflineAsync(inbox with { Items = [Told(first), Told(second)] }, () => notifications.GetInboxAsync(unreadOnly: true, Ct));
+        await SeenThenOfflineAsync(inbox with { Items = [Told(first)] }, () => notifications.GetUnreadCountAsync(Ct));
+
+        await notifications.MarkReadAsync(first, Ct);
+
+        var all = (await notifications.GetInboxAsync(ct: Ct))!;
+        Assert.Equal([true, false, true], all.Items.Select(i => i.IsRead));
+        Assert.Equal(1, all.UnreadCount);
+        Assert.Equal([second], (await notifications.GetInboxAsync(unreadOnly: true, Ct))!.Items.Select(i => i.Id));
+        Assert.Equal(1, await notifications.GetUnreadCountAsync(Ct));
+
+        await notifications.MarkAllReadAsync(Ct);
+
+        Assert.All((await notifications.GetInboxAsync(ct: Ct))!.Items, i => Assert.True(i.IsRead));
+        Assert.Equal(0, await notifications.GetUnreadCountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_recommendation_dismissed_offline_leaves_the_saved_recommendations()
+    {
+        var recommendations = new RecommendationsClient(http, new Tokens(), phone, connection, new ClientInfo());
+        await SeenThenOfflineAsync(new[] { new RecommendedShow(Friends, "Friends", null, 0.9, "Because"), new RecommendedShow(Frasier, "Frasier", null, 0.8, "Because") },
+            () => recommendations.GetForYouAsync(ct: Ct));
+
+        await recommendations.DismissAsync(Friends, Ct);
+
+        Assert.Equal([Frasier], (await recommendations.GetForYouAsync(ct: Ct))!.Select(r => r.ShowId));
+    }
+
     [Fact]
     public async Task With_a_connection_the_changes_are_sent_oldest_first_and_none_are_left_waiting()
     {

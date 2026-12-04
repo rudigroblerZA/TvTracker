@@ -120,7 +120,42 @@ public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, 
             action == "accept" ? new { Value = value } : null, ct);
 
     public Task<Reactions?> GetReactionsAsync(Guid episodeId, CancellationToken ct = default) =>
-        GetAsync<Reactions>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/reactions", ct);
+        GetAsync<Reactions>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/reactions", ct, cacheForOffline: true,
+            withPending: (saved, waiting) => Task.FromResult(Reacted(saved, waiting, $"api/v1/episodes/{episodeId}/reaction")));
+
+    /// <summary>
+    /// The saved reactions with the member's last queued one in place of theirs: the counts move with it, so the
+    /// emoji they chose offline shows as chosen and counted.
+    /// </summary>
+    private static Reactions? Reacted(Reactions? saved, Waiting waiting, string url)
+    {
+        if (waiting.Queue.LastOrDefault(c => c.Client == ApiClients.Ratings && c.Url == url && c.Method is "PUT" or "DELETE") is not { } change)
+        {
+            return saved;
+        }
+        var mine = change.Method == "PUT" && change.Body is { } body ? JsonSerializer.Deserialize<Chosen>(body, JsonOptions)?.Emoji : null;
+        var was = saved?.Mine;
+        if (mine == was)
+        {
+            return saved;
+        }
+        var counts = (saved?.Counts ?? []).Select(c => c.Emoji == was ? c with { Count = c.Count - 1 } : c).Where(c => c.Count > 0).ToList();
+        if (mine is not null)
+        {
+            var at = counts.FindIndex(c => c.Emoji == mine);
+            if (at < 0)
+            {
+                counts.Add(new ReactionCount(mine, 1));
+            }
+            else
+            {
+                counts[at] = counts[at] with { Count = counts[at].Count + 1 };
+            }
+        }
+        return new Reactions(counts, mine);
+    }
+
+    private sealed record Chosen(string? Emoji);
 
     public Task ReactAsync(Guid episodeId, string emoji, CancellationToken ct = default) =>
         SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/episodes/{episodeId}/reaction", new { emoji }, ct, queueIfOffline: true);
