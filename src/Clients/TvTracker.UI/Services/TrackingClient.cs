@@ -16,13 +16,23 @@ public sealed class TrackingClient(IHttpClientFactory f, IAccessTokenProvider t,
     /// <param name="from">Where the follow started (<see cref="FollowSources"/>), when the show was opened from a tool's results.</param>
     public Task<Follow?> FollowAsync(Guid showId, WatchStatus status = WatchStatus.Watching, string? from = null, CancellationToken ct = default) =>
         SendAsync<Follow>(ApiClients.Tracking, HttpMethod.Post,
-            from is null ? $"api/v1/follows/{showId}" : $"api/v1/follows/{showId}?{FollowSources.Parameter}={Uri.EscapeDataString(from)}", new { status }, ct, queueIfOffline: true);
+            from is null ? $"api/v1/follows/{showId}" : $"api/v1/follows/{showId}?{FollowSources.Parameter}={Uri.EscapeDataString(from)}", new { status }, ct, queueIfOffline: true,
+            onSent: follow => FollowIsNowAsync(showId, follow));
 
     public Task UnfollowAsync(Guid showId, CancellationToken ct = default) =>
-        SendAsync(ApiClients.Tracking, HttpMethod.Delete, $"api/v1/follows/{showId}", null, ct, queueIfOffline: true);
+        SendAsync(ApiClients.Tracking, HttpMethod.Delete, $"api/v1/follows/{showId}", null, ct, queueIfOffline: true,
+            onSent: () => ResaveAsync<Follow>(ApiClients.Tracking, $"api/v1/follows/{showId}", _ => null));
 
     public Task<Follow?> SetStatusAsync(Guid showId, WatchStatus status, CancellationToken ct = default) =>
-        SendAsync<Follow>(ApiClients.Tracking, HttpMethod.Put, $"api/v1/follows/{showId}/status", new { status }, ct, queueIfOffline: true);
+        SendAsync<Follow>(ApiClients.Tracking, HttpMethod.Put, $"api/v1/follows/{showId}/status", new { status }, ct, queueIfOffline: true,
+            onSent: follow => FollowIsNowAsync(showId, follow));
+
+    /// <summary>
+    /// Keeps the follow the service answered a change with as the saved answer for the show's follow: the show page
+    /// doesn't ask again after following, and offline would otherwise show the answer from before.
+    /// </summary>
+    private Task FollowIsNowAsync(Guid showId, Follow? follow) =>
+        follow is null ? Task.CompletedTask : ResaveAsync<Follow>(ApiClients.Tracking, $"api/v1/follows/{showId}", _ => follow);
 
     /// <summary>
     /// Bring your history: up to 500 watches with their own times; null with the flag off.

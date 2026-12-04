@@ -4,6 +4,7 @@
 @inject NavigationManager Navigation
 @inject FeatureFlagStore Flags
 @inject UserSession Session
+@implements IDisposable
 
 <PageTitle>@(Selected.Label) · Discover · @Brand.AppName</PageTitle>
 
@@ -132,6 +133,10 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Who is signed in is known before the first list is asked for, and a sign-in while the page is open is heard.
+        await Session.EnsureLoadedAsync();
+        Session.Changed += OnSessionChanged;
+
         // Every flag at once, rather than one round trip after another.
         var flags = Lists.Select(l => l.Flag).OfType<string>().Distinct().ToList();
         var enabled = await Task.WhenAll(flags.Select(Flags.IsEnabledAsync));
@@ -152,14 +157,35 @@
     {
         list = visible.Any(t => t.Key == List) ? List! : Lists[0].Key;
         genre = Genre ?? "";
+        await LoadOnceAsync();
+    }
+
+    /// <summary>
+    /// Asks for the chosen list unless it was already asked for. The lists are for members: a visitor sees the
+    /// invitation to sign in, and nothing is asked for until they have.
+    /// </summary>
+    private async Task LoadOnceAsync()
+    {
         var key = $"{list}|{genre}";
-        // The lists are for members: a visitor sees the invitation to sign in, and nothing is asked for.
-        if (key != loadedFor && await Session.IsSignedInAsync())
+        if (key != loadedFor && Session.IsSignedIn)
         {
+            // Kept before the list is awaited, so the same choice set twice in a row asks once.
             loadedFor = key;
             await LoadAsync();
         }
     }
+
+    private void OnSessionChanged() => InvokeAsync(async () =>
+    {
+        if (!Session.IsSignedIn)
+        {
+            (items, loadedFor) = (null, null);
+        }
+        await LoadOnceAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
 
     private async Task LoadAsync()
     {

@@ -14,10 +14,11 @@ public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, 
             withPending: (saved, waiting) => Rated(saved, waiting, $"api/v1/shows/{showId}/rating"));
 
     public Task RateShowAsync(Guid showId, int stars, CancellationToken ct = default) =>
-        SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/shows/{showId}/rating", new { stars }, ct, queueIfOffline: true);
+        SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/shows/{showId}/rating", new { stars }, ct, queueIfOffline: true,
+            onSent: () => RatedNowAsync($"api/v1/shows/{showId}/rating", stars));
 
     public Task<RatingSummary?> GetEpisodeSummaryAsync(Guid episodeId, CancellationToken ct = default) =>
-        GetAsync<RatingSummary>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/ratings/summary", ct);
+        GetAsync<RatingSummary>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/ratings/summary", ct, cacheForOffline: true);
 
     public Task<MyRating?> GetMyEpisodeRatingAsync(Guid episodeId, CancellationToken ct = default) =>
         GetAsync<MyRating>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/rating", ct, cacheForOffline: true,
@@ -53,7 +54,15 @@ public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, 
         SendAsync(ApiClients.Ratings, HttpMethod.Delete, $"api/v1/shows/{showId}/duels", null, ct);
 
     public Task RateEpisodeAsync(Guid episodeId, Guid showId, int stars, CancellationToken ct = default) =>
-        SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/episodes/{episodeId}/rating", new { showId, stars }, ct, queueIfOffline: true);
+        SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/episodes/{episodeId}/rating", new { showId, stars }, ct, queueIfOffline: true,
+            onSent: () => RatedNowAsync($"api/v1/episodes/{episodeId}/rating", stars));
+
+    /// <summary>
+    /// Keeps the stars the service just took as the saved answer for the member's rating, which may have been saved
+    /// as "not rated" when the page was opened.
+    /// </summary>
+    private Task RatedNowAsync(string url, int stars) =>
+        ResaveAsync<MyRating>(ApiClients.Ratings, url, _ => new MyRating(stars, DateTimeOffset.UtcNow.UtcDateTime));
 
     public Task<CommentsPage?> GetCommentsAsync(Guid episodeId, bool reveal, bool includeSpoilers, CancellationToken ct = default) =>
         GetAsync<CommentsPage>(ApiClients.Ratings,
@@ -133,7 +142,14 @@ public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, 
         {
             return saved;
         }
-        var mine = change.Method == "PUT" && change.Body is { } body ? JsonSerializer.Deserialize<Chosen>(body, JsonOptions)?.Emoji : null;
+        return With(saved, change.Method == "PUT" && change.Body is { } body ? JsonSerializer.Deserialize<Chosen>(body, JsonOptions)?.Emoji : null);
+    }
+
+    /// <summary>
+    /// The reactions with the member's own changed to <paramref name="mine"/> (null for none), counts with it.
+    /// </summary>
+    private static Reactions? With(Reactions? saved, string? mine)
+    {
         var was = saved?.Mine;
         if (mine == was)
         {
@@ -158,10 +174,12 @@ public sealed class RatingsClient(IHttpClientFactory f, IAccessTokenProvider t, 
     private sealed record Chosen(string? Emoji);
 
     public Task ReactAsync(Guid episodeId, string emoji, CancellationToken ct = default) =>
-        SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/episodes/{episodeId}/reaction", new { emoji }, ct, queueIfOffline: true);
+        SendAsync(ApiClients.Ratings, HttpMethod.Put, $"api/v1/episodes/{episodeId}/reaction", new { emoji }, ct, queueIfOffline: true,
+            onSent: () => ResaveAsync<Reactions>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/reactions", saved => With(saved, emoji)));
 
     public Task RemoveReactionAsync(Guid episodeId, CancellationToken ct = default) =>
-        SendAsync(ApiClients.Ratings, HttpMethod.Delete, $"api/v1/episodes/{episodeId}/reaction", null, ct, queueIfOffline: true);
+        SendAsync(ApiClients.Ratings, HttpMethod.Delete, $"api/v1/episodes/{episodeId}/reaction", null, ct, queueIfOffline: true,
+            onSent: () => ResaveAsync<Reactions>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/reactions", saved => With(saved, null)));
 
     public Task<EpisodeCharacterVotes?> GetCharacterVotesAsync(Guid episodeId, CancellationToken ct = default) =>
         GetAsync<EpisodeCharacterVotes>(ApiClients.Ratings, $"api/v1/episodes/{episodeId}/character-votes", ct);

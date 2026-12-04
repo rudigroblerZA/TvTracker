@@ -54,8 +54,8 @@ internal static class PendingTracking
 
     /// <summary>
     /// The episodes a mark names without listing them: a season's, everything up to an episode, or the whole show's.
-    /// Only what saved seasons hold: a season never opened adds nothing, and neither does an "up to" whose episode
-    /// is in none of them.
+    /// Only what saved seasons hold: a season never opened adds nothing, and an "up to" whose episode is in none of
+    /// them marks that episode alone.
     /// </summary>
     private static async Task<IReadOnlyList<Guid>> NamedAsync(Waiting waiting, MarkWatched mark, DateTimeOffset at)
     {
@@ -63,26 +63,27 @@ internal static class PendingTracking
         {
             return [];
         }
+        var upTo = mark.SeasonNumber is null ? mark.UpToEpisodeId : null;
         var numbers = mark.SeasonNumber is { } one ? [one]
-            : (await ShowAsync(waiting, showId))?.Seasons.Select(s => s.Number).Where(n => n > 0).Order().ToList() ?? [];
+            : (await ShowAsync(waiting, showId))?.Seasons.Select(s => s.Number).Order().ToList() ?? [];
         var episodes = new List<Episode>();
-        foreach (var number in numbers.Where(n => n > 0))
+        // Specials (season 0) are read only to place an "up to" that is one of them: no mark takes them in otherwise.
+        foreach (var number in numbers.Where(n => n > 0 || (n == 0 && upTo is not null)))
         {
             if (await waiting.SavedAsync<SeasonDetail>(ApiClients.Catalog, $"api/v1/shows/{showId}/seasons/{number}") is { } season)
             {
                 episodes.AddRange(season.Episodes);
             }
         }
-        var aired = episodes.Where(e => e.AirsAtUtc <= at);
-        if (mark.SeasonNumber is null && mark.UpToEpisodeId is { } upTo)
+        var aired = episodes.Where(e => e.SeasonNumber > 0 && e.AirsAtUtc <= at);
+        if (upTo is { } last)
         {
-            if (episodes.FirstOrDefault(e => e.Id == upTo) is not { } target)
-            {
-                return [];
-            }
-            // The episode itself counts even when it hasn't aired: it was watched early.
-            aired = aired.Where(e => e.SeasonNumber < target.SeasonNumber || (e.SeasonNumber == target.SeasonNumber && e.EpisodeNumber <= target.EpisodeNumber))
-                .Append(target);
+            // The episode itself counts whatever is known of it: unaired it was watched early, and in no saved
+            // season the service will still mark it.
+            aired = episodes.FirstOrDefault(e => e.Id == last) is { } target
+                ? aired.Where(e => e.SeasonNumber < target.SeasonNumber || (e.SeasonNumber == target.SeasonNumber && e.EpisodeNumber <= target.EpisodeNumber))
+                : [];
+            return [.. aired.Select(e => e.Id).Append(last).Distinct()];
         }
         return [.. aired.Select(e => e.Id).Distinct()];
     }
@@ -101,13 +102,20 @@ internal static class PendingTracking
 
     internal static async Task<List<UpNextItem>?> UpNextAsync(List<UpNextItem>? saved, Waiting waiting)
     {
-        if (saved is null || await WatchedMarksAsync(waiting) is not { Count: > 0 } marks)
+        if (saved is null)
         {
             return saved;
         }
+        var marks = await WatchedMarksAsync(waiting);
+        var follows = FollowChanges(waiting);
         var list = new List<UpNextItem>();
         foreach (var item in saved)
         {
+            // Up Next is the shows being watched: one unfollowed, or moved to another status, has left it.
+            if (follows.TryGetValue(item.ShowId, out var follow) && follow?.Status != WatchStatus.Watching)
+            {
+                continue;
+            }
             if (!marks.GetValueOrDefault(item.Episode.EpisodeId))
             {
                 list.Add(item);
@@ -121,38 +129,54 @@ internal static class PendingTracking
     }
 
     /// <summary>
-    /// The show's place on Up Next once its episode is marked: the first episode after it, in its season or the next,
-    /// that isn't watched. Null, and the show leaves the list until the service says what is next, when the season
-    /// was never opened (so its episodes aren't saved) or nothing is left.
+    /// The show's place on Up Next once its episode is marked, as the service picks it: of the episodes after it, in
+    /// its season or the next, that aren't watched and have an air date, the first that has aired, else the first
+    /// still to air. Null, and the show leaves the list until the service says what is next, when what is watched
+    /// isn't saved (the show's page was never opened), a season wasn't opened, or nothing is left.
     /// </summary>
     private static async Task<UpNextItem?> AfterAsync(UpNextItem item, Dictionary<Guid, bool> marks, Waiting waiting)
     {
-        var watched = (await waiting.SavedAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{item.ShowId}"))?.WatchedEpisodeIds.ToHashSet() ?? [];
+        if (await waiting.SavedAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{item.ShowId}") is not { } progress)
+        {
+            return null;
+        }
+        var watched = progress.WatchedEpisodeIds.ToHashSet();
         var passed = 1;
+        var left = new List<Episode>();
         foreach (var season in new[] { item.Episode.SeasonNumber, item.Episode.SeasonNumber + 1 })
         {
             if (await waiting.SavedAsync<SeasonDetail>(ApiClients.Catalog, $"api/v1/shows/{item.ShowId}/seasons/{season}") is not { } detail)
             {
-                return null;
+                break;
             }
             foreach (var e in detail.Episodes.OrderBy(e => e.EpisodeNumber).Where(e => season > item.Episode.SeasonNumber || e.EpisodeNumber > item.Episode.EpisodeNumber))
             {
                 if (marks.GetValueOrDefault(e.Id, watched.Contains(e.Id)))
                 {
-                    passed += marks.GetValueOrDefault(e.Id) && !watched.Contains(e.Id) ? 1 : 0;
-                    continue;
+                    passed += left.Count == 0 && marks.GetValueOrDefault(e.Id) && !watched.Contains(e.Id) ? 1 : 0;
                 }
-                var aired = e.AirsAtUtc <= waiting.AsOf;
-                return item with
+                else if (e.AirsAtUtc is not null)
                 {
-                    Episode = new EpisodeRef(e.Id, item.ShowId, e.SeasonNumber, e.EpisodeNumber, e.Title, e.AirsAtUtc, e.RuntimeMinutes),
-                    HasAired = aired,
-                    RemainingAired = Math.Max(aired ? 1 : 0, item.RemainingAired - passed),
-                    WatchedCount = Math.Min(item.AiredCount, item.WatchedCount + passed)
-                };
+                    left.Add(e);
+                }
+            }
+            if (left.Count > 0)
+            {
+                break;
             }
         }
-        return null;
+        if ((left.FirstOrDefault(e => e.AirsAtUtc <= waiting.Now) ?? left.FirstOrDefault()) is not { } next)
+        {
+            return null;
+        }
+        var aired = next.AirsAtUtc <= waiting.Now;
+        return item with
+        {
+            Episode = new EpisodeRef(next.Id, item.ShowId, next.SeasonNumber, next.EpisodeNumber, next.Title, next.AirsAtUtc, next.RuntimeMinutes),
+            HasAired = aired,
+            RemainingAired = Math.Max(aired ? 1 : 0, item.RemainingAired - passed),
+            WatchedCount = Math.Min(item.AiredCount, item.WatchedCount + passed)
+        };
     }
 
     /// <summary>
@@ -187,13 +211,21 @@ internal static class PendingTracking
 
     /// <summary>
     /// The show as its page was last saved, for the title and poster of one followed or listed offline; null when its
-    /// page was never opened. The page is saved under the member's region, so that is read first.
+    /// page was never opened. The page is saved under the member's region, so that is read first, and then the region
+    /// a page gets before the profile is known.
     /// </summary>
     private static async Task<ShowDetail?> ShowAsync(Waiting waiting, Guid showId)
     {
-        var region = (await waiting.SavedAsync<Profile>(ApiClients.Identity, "api/v1/profile"))?.Region ?? "US";
-        return await waiting.SavedAsync<ShowDetail>(ApiClients.Catalog, $"api/v1/shows/{showId}?region={Uri.EscapeDataString(region)}");
+        var region = (await waiting.SavedAsync<Profile>(ApiClients.Identity, "api/v1/profile"))?.Region ?? DefaultRegion;
+        return await SavedShowAsync(waiting, showId, region)
+            ?? (region == DefaultRegion ? null : await SavedShowAsync(waiting, showId, DefaultRegion));
     }
+
+    // What a page is saved under when it was opened before the profile was known.
+    private const string DefaultRegion = "US";
+
+    private static Task<ShowDetail?> SavedShowAsync(Waiting waiting, Guid showId, string region) =>
+        waiting.SavedAsync<ShowDetail>(ApiClients.Catalog, $"api/v1/shows/{showId}?region={Uri.EscapeDataString(region)}");
 
     private static async Task<Follow> NewFollowAsync(Waiting waiting, Guid showId, WatchStatus status, DateTimeOffset at)
     {

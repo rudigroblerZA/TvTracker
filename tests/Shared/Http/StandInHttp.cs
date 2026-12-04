@@ -32,13 +32,24 @@ public sealed class StandInHttp(Func<StandInHttp.Asked, HttpResponseMessage> ans
     /// <summary>
     /// The names clients were asked for, in order.
     /// </summary>
-    public List<string> Names { get; } = [];
+    public IReadOnlyList<string> Names
+    {
+        get
+        {
+            lock (names)
+            {
+                return [.. names];
+            }
+        }
+    }
+
+    private readonly List<string> names = [];
 
     public HttpClient CreateClient(string name)
     {
-        lock (Names)
+        lock (names)
         {
-            Names.Add(name);
+            names.Add(name);
         }
         // An address to put a relative path on, as a host gives its named clients; a full URL is asked as it is.
         return new HttpClient(new Handler(this)) { BaseAddress = new Uri($"https://{(name.Length > 0 ? name : "stand-in")}.test/") };
