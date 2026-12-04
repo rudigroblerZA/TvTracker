@@ -3,6 +3,7 @@
 @inject CatalogClient Catalog
 @inject NavigationManager Navigation
 @inject FeatureFlagStore Flags
+@inject UserSession Session
 
 <PageTitle>@(Selected.Label) · Discover · @Brand.AppName</PageTitle>
 
@@ -205,7 +206,8 @@
         list = visible.Any(t => t.Key == List) ? List! : Lists[0].Key;
         genre = Genre ?? "";
         var key = $"{list}|{genre}";
-        if (key != loadedFor)
+        // The lists are for members: a visitor sees the invitation to sign in, and nothing is asked for.
+        if (key != loadedFor && await Session.IsSignedInAsync())
         {
             loadedFor = key;
             await LoadAsync();

@@ -38,15 +38,13 @@ public class DiscoverTests : PageTests
     private static string[] Tabs(IRenderedComponent<Discover> cut) => [.. cut.FindAll("[role=tab]").Select(t => t.TextContent)];
 
     [Fact]
-    public void Signed_out_it_asks_to_sign_in_and_shows_no_list()
+    public void Signed_out_it_asks_to_sign_in_and_asks_for_no_list()
     {
-        Service.Get($"{Lists}/hidden-gems", new[] { Show(8.7) });
-
         var cut = Render<Discover>();
 
         cut.WaitForAssertion(() => Assert.Contains("Sign in to discover hidden gems", cut.Markup));
         Assert.Empty(cut.FindAll("[role=tab]"));
-        Assert.Empty(cut.FindAll("ol.discovery"));
+        Assert.DoesNotContain(Service.Calls, c => c.StartsWith($"GET {Lists}", StringComparison.Ordinal));
     }
 
     [Fact]

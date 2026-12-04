@@ -153,6 +153,17 @@ public class EpisodePageTests : PageTests
     }
 
     [Fact]
+    public void Comments_the_service_has_nothing_of_are_none_and_one_can_still_be_written()
+    {
+        Service.Fails(HttpMethod.Get, CommentsPath, HttpStatusCode.NotFound);
+
+        var cut = OpenAsMember();
+
+        Assert.NotEmpty(cut.FindAll("form.comment-form"));
+        Assert.Empty(cut.FindAll("ul.comments > li"));
+    }
+
+    [Fact]
     public void Marking_it_watched_sends_the_episode_and_then_asks_for_its_comments_unhidden()
     {
         Service.Get(CommentsPath, new CommentsPage(true, 2, []));
