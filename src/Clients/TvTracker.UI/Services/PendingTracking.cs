@@ -14,7 +14,7 @@ namespace TvTracker.UI.Services;
 /// the phone has saved, and does without where there is none.</item>
 /// <item><b>What it can't know:</b> a season, or everything up to an episode, marked at once names no episodes;
 /// they are worked out from the seasons the phone has saved, so a season never opened stays as it was until the
-/// service answers. Progress counts aren't worked out either: they arrive with the next answer from the service.</item>
+/// service answers. A show followed offline joins Up Next from its saved page and seasons the same way. Progress counts aren't worked out either: they arrive with the next answer from the service.</item>
 /// </list>
 /// </summary>
 internal static class PendingTracking
@@ -125,7 +125,56 @@ internal static class PendingTracking
                 list.Add(next);
             }
         }
+        // Followed, or moved to Watching, offline: the show joins the list where the service would put it.
+        foreach (var (showId, _) in follows.Where(f => f.Value?.Status == WatchStatus.Watching && saved.All(i => i.ShowId != f.Key)).OrderBy(f => f.Value!.Value.At))
+        {
+            if (await StartedAsync(showId, marks, waiting) is { } started)
+            {
+                var before = list.FindIndex(i => started.HasAired
+                    ? !i.HasAired || i.Episode.AirsAtUtc < started.Episode.AirsAtUtc
+                    : !i.HasAired && i.Episode.AirsAtUtc > started.Episode.AirsAtUtc);
+                list.Insert(before < 0 ? list.Count : before, started);
+            }
+        }
         return list;
+    }
+
+    /// <summary>
+    /// The place on Up Next of a show that wasn't there when the list was saved, as the service picks it: of its
+    /// episodes that aren't watched and have an air date, the first that has aired, else the first still to air.
+    /// Read from the show's saved page and its saved seasons in order, as far as they go without a gap: null when
+    /// the page was never opened, or when no aired episode is left in the seasons read and a later one wasn't opened,
+    /// so what is next can't be told. The counts are of the seasons read; the service's replace them when it answers.
+    /// </summary>
+    private static async Task<UpNextItem?> StartedAsync(Guid showId, Dictionary<Guid, bool> marks, Waiting waiting)
+    {
+        if (await ShowAsync(waiting, showId) is not { } show)
+        {
+            return null;
+        }
+        var watched = (await waiting.SavedAsync<ShowProgress>(ApiClients.Tracking, $"api/v1/progress/{showId}"))?.WatchedEpisodeIds.ToHashSet() ?? [];
+        var episodes = new List<Episode>();
+        var all = true;
+        foreach (var number in show.Seasons.Select(s => s.Number).Where(n => n > 0).Order())
+        {
+            if (await waiting.SavedAsync<SeasonDetail>(ApiClients.Catalog, $"api/v1/shows/{showId}/seasons/{number}") is not { } season)
+            {
+                all = false;
+                break;
+            }
+            episodes.AddRange(season.Episodes.Where(e => e.AirsAtUtc is not null).OrderBy(e => e.EpisodeNumber));
+        }
+        var aired = episodes.Where(e => e.AirsAtUtc <= waiting.Now).ToList();
+        var left = episodes.Where(e => !marks.GetValueOrDefault(e.Id, watched.Contains(e.Id))).ToList();
+        var nextAired = left.FirstOrDefault(e => e.AirsAtUtc <= waiting.Now);
+        if ((nextAired ?? (all ? left.FirstOrDefault() : null)) is not { } next)
+        {
+            return null;
+        }
+        var watchedCount = aired.Count - left.Count(e => e.AirsAtUtc <= waiting.Now);
+        return new UpNextItem(showId, show.Title, show.PosterUrl,
+            new EpisodeRef(next.Id, showId, next.SeasonNumber, next.EpisodeNumber, next.Title, next.AirsAtUtc, next.RuntimeMinutes),
+            nextAired is not null, aired.Count - watchedCount, watchedCount, aired.Count);
     }
 
     /// <summary>
