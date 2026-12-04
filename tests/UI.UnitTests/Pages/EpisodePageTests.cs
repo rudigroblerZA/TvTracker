@@ -294,6 +294,49 @@ public class EpisodePageTests : PageTests
     }
 
     [Fact]
+    public void On_the_phone_without_a_connection_an_episode_opened_before_shows_what_was_saved_and_what_was_done_since()
+    {
+        OnThePhone();
+        Service.Get(SummaryPath, new RatingSummary(4.25, 12, [0, 0, 2, 5, 5]));
+        Service.Get(RatingPath, new MyRating(3, DateTime.UnixEpoch));
+        Service.Get(ReactionsPath, new Reactions([new ReactionCount("🔥", 2)], null));
+        OpenAsMember().Dispose();
+
+        Service.Unreachable = true;
+        var cut = Render<EpisodePage>(p => p.Add(page => page.Id, Pilot));
+        cut.WaitForAssertion(() => Assert.Contains("The comments couldn't be read just now.", cut.Markup));
+
+        Assert.Empty(cut.FindAll("[role=alert]"));
+        Assert.True(cut.Find(".actions input[type=checkbox]").HasAttribute("checked"));
+        Assert.Equal(3, cut.FindAll(".actions .star.on").Count);
+        Assert.Contains("★ 4.3 (12)", cut.Find(".rating-line").TextContent);
+
+        cut.FindAll(".actions .star")[4].Click();
+        cut.FindAll(".reactions button").Single(b => b.TextContent.Contains("🔥", StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("3", cut.Find(".reaction.mine span").TextContent));
+        Assert.Equal(5, cut.FindAll(".actions .star.on").Count);
+        Assert.Empty(cut.FindAll("[role=alert]"));
+        Assert.Equal(2, Connection.Pending);
+    }
+
+    [Fact]
+    public void Comments_that_cant_be_read_say_so_where_they_would_be_and_can_be_tried_again()
+    {
+        Service.Fails(HttpMethod.Get, CommentsPath);
+        InTheCatalog();
+        SignIn();
+        Watched(true);
+        var cut = Render<EpisodePage>(p => p.Add(page => page.Id, Pilot));
+        cut.WaitForAssertion(() => Assert.Contains("The comments couldn't be read just now.", cut.Markup));
+
+        Comments(Said(Theirs, "Bo", "What a start."));
+        cut.FindAll("button").Single(b => b.TextContent == "Try again").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("What a start.", cut.Markup));
+    }
+
+    [Fact]
     public void A_change_the_service_refuses_is_said()
     {
         var cut = OpenAsMember();

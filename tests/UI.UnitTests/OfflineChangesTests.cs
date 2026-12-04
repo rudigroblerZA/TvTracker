@@ -127,6 +127,7 @@ public class OfflineChangesTests
     public async Task Up_next_moves_on_to_the_episode_after_when_the_season_was_opened_before()
     {
         Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}/seasons/1", new SeasonDetail(Friends, 1, "Season 1", null, null, [Aired(Pilot, 1), Aired(Second, 2), Aired(Third, 3)]));
+        SavedProgress();
         await SeenThenOfflineAsync(new[] { Next(Friends, Pilot) }, () => tracking.GetUpNextAsync(Ct));
 
         await tracking.MarkWatchedAsync(new MarkWatched([Pilot, Second], null, null, null, null), Ct);
@@ -140,6 +141,7 @@ public class OfflineChangesTests
     {
         Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}/seasons/1", new SeasonDetail(Friends, 1, "Season 1", null, null, [Aired(Pilot, 1)]));
         Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}/seasons/2", new SeasonDetail(Friends, 2, "Season 2", null, null, []));
+        SavedProgress();
         await SeenThenOfflineAsync(new[] { Next(Friends, Pilot) }, () => tracking.GetUpNextAsync(Ct));
 
         await tracking.MarkWatchedAsync(new MarkWatched([Pilot], null, null, null, null), Ct);
@@ -243,6 +245,7 @@ public class OfflineChangesTests
         var opener = Aired(Guid.NewGuid(), 1) with { SeasonNumber = 2 };
         SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2)));
         SavedSeason(Season(2, opener));
+        SavedProgress();
         await SeenThenOfflineAsync(new[] { Next(Friends, Pilot) }, () => tracking.GetUpNextAsync(Ct));
 
         await tracking.MarkWatchedAsync(new MarkWatched(null, Friends, 1, null, null), Ct);
@@ -324,6 +327,158 @@ public class OfflineChangesTests
         await recommendations.DismissAsync(Friends, Ct);
 
         Assert.Equal([Frasier], (await recommendations.GetForYouAsync(ct: Ct))!.Select(r => r.ShowId));
+    }
+
+    /// <summary>
+    /// What Friends' page saved of what is watched, without which Up Next can't say what comes next.
+    /// </summary>
+    private void SavedProgress(params Guid[] watched) => Saved(ApiClients.Tracking, $"api/v1/progress/{Friends}", Progress(watched));
+
+    [Fact]
+    public async Task Up_next_drops_a_show_whose_watched_episodes_were_never_saved_rather_than_guess_what_is_next()
+    {
+        SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2), Aired(Third, 3)));
+        await SeenThenOfflineAsync(new[] { Next(Friends, Pilot) }, () => tracking.GetUpNextAsync(Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched([Pilot], null, null, null, null), Ct);
+
+        Assert.Empty((await tracking.GetUpNextAsync(Ct))!);
+    }
+
+    [Fact]
+    public async Task Up_next_passes_over_what_was_watched_out_of_order_and_what_has_no_air_date()
+    {
+        var undated = Aired(Guid.NewGuid(), 3) with { AirsAtUtc = null };
+        var fourth = Aired(Guid.NewGuid(), 4);
+        SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2), undated, fourth));
+        SavedProgress(Second);
+        await SeenThenOfflineAsync(new[] { Next(Friends, Pilot) }, () => tracking.GetUpNextAsync(Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched([Pilot], null, null, null, null), Ct);
+
+        Assert.Equal(fourth.Id, Assert.Single((await tracking.GetUpNextAsync(Ct))!).Episode.EpisodeId);
+    }
+
+    [Fact]
+    public async Task Up_next_takes_an_aired_episode_before_one_still_to_air_and_says_which_it_is_by_the_time_now()
+    {
+        var soon = Aired(Guid.NewGuid(), 2) with { AirsAtUtc = DateTimeOffset.UtcNow.AddDays(7) };
+        SavedSeason(Season(1, Aired(Pilot, 1), soon, Aired(Third, 3)));
+        SavedProgress();
+        await SeenThenOfflineAsync(new[] { Next(Friends, Pilot) }, () => tracking.GetUpNextAsync(Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched([Pilot], null, null, null, null), Ct);
+        var item = Assert.Single((await tracking.GetUpNextAsync(Ct))!);
+        Assert.Equal((Third, true), (item.Episode.EpisodeId, item.HasAired));
+
+        await tracking.MarkWatchedAsync(new MarkWatched([Third], null, null, null, null), Ct);
+        item = Assert.Single((await tracking.GetUpNextAsync(Ct))!);
+        Assert.Equal((soon.Id, false), (item.Episode.EpisodeId, item.HasAired));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(WatchStatus.Paused)]
+    public async Task A_show_unfollowed_or_no_longer_being_watched_offline_leaves_up_next(WatchStatus? movedTo)
+    {
+        await SeenThenOfflineAsync(new[] { Next(Friends, Pilot), Next(Frasier, Second) }, () => tracking.GetUpNextAsync(Ct));
+
+        if (movedTo is { } status)
+        {
+            await tracking.SetStatusAsync(Friends, status, Ct);
+        }
+        else
+        {
+            await tracking.UnfollowAsync(Friends, Ct);
+        }
+
+        Assert.Equal([Frasier], (await tracking.GetUpNextAsync(Ct))!.Select(i => i.ShowId));
+    }
+
+    [Fact]
+    public async Task Everything_up_to_a_special_marked_offline_ticks_the_special_alone()
+    {
+        var special = Aired(Guid.NewGuid(), 1) with { SeasonNumber = 0 };
+        Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}?region=US", new ShowDetail(Friends, "Friends", null, null, null, null, ShowStatus.Ended,
+            null, [], [new SeasonSummary(0, "Specials", 1, null), new SeasonSummary(1, "Season 1", 1, null)], [], "US", [], null, null, null));
+        SavedSeason(Season(0, special));
+        SavedSeason(Season(1, Aired(Pilot, 1)));
+        await SeenThenOfflineAsync(Progress(), () => tracking.GetProgressAsync(Friends, Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched(null, Friends, null, special.Id, null), Ct);
+
+        Assert.Equal([special.Id], (await tracking.GetProgressAsync(Friends, Ct))!.WatchedEpisodeIds);
+    }
+
+    [Fact]
+    public async Task Everything_up_to_an_episode_of_a_season_never_opened_ticks_that_episode_alone()
+    {
+        await SeenThenOfflineAsync(Progress(), () => tracking.GetProgressAsync(Friends, Ct));
+
+        await tracking.MarkWatchedAsync(new MarkWatched(null, Friends, null, Third, null), Ct);
+
+        Assert.Equal([Third], (await tracking.GetProgressAsync(Friends, Ct))!.WatchedEpisodeIds);
+    }
+
+    [Fact]
+    public async Task A_show_followed_with_a_connection_after_its_page_said_it_wasnt_reads_as_followed_offline()
+    {
+        service = asked => asked.Method == HttpMethod.Get ? new HttpResponseMessage(HttpStatusCode.NotFound) : Json(Following(Friends, WatchStatus.Watching));
+        Assert.Null(await tracking.GetFollowAsync(Friends, Ct));
+        await tracking.FollowAsync(Friends, ct: Ct);
+        service = null;
+
+        Assert.Equal(WatchStatus.Watching, (await tracking.GetFollowAsync(Friends, Ct))!.Status);
+        Assert.Empty(phone.Queue);
+    }
+
+    [Fact]
+    public async Task A_show_unfollowed_with_a_connection_reads_as_not_followed_offline()
+    {
+        service = asked => asked.Method == HttpMethod.Get ? Json(Following(Friends, WatchStatus.Watching)) : new HttpResponseMessage(HttpStatusCode.NoContent);
+        Assert.NotNull(await tracking.GetFollowAsync(Friends, Ct));
+        await tracking.UnfollowAsync(Friends, Ct);
+        service = null;
+
+        Assert.Null(await tracking.GetFollowAsync(Friends, Ct));
+    }
+
+    [Fact]
+    public async Task Stars_and_a_reaction_given_with_a_connection_after_the_page_said_there_were_none_show_offline()
+    {
+        var ratings = new RatingsClient(http, new Tokens(), phone, connection, new ClientInfo());
+        service = asked => new HttpResponseMessage(asked.Method == HttpMethod.Get ? HttpStatusCode.NotFound : HttpStatusCode.NoContent);
+        Assert.Null(await ratings.GetMyShowRatingAsync(Friends, Ct));
+        Assert.Null(await ratings.GetMyEpisodeRatingAsync(Pilot, Ct));
+        Assert.Null(await ratings.GetReactionsAsync(Pilot, Ct));
+        await ratings.RateShowAsync(Friends, 4, Ct);
+        await ratings.RateEpisodeAsync(Pilot, Friends, 5, Ct);
+        await ratings.ReactAsync(Pilot, "🔥", Ct);
+        service = null;
+
+        Assert.Equal(4, (await ratings.GetMyShowRatingAsync(Friends, Ct))!.Stars);
+        Assert.Equal(5, (await ratings.GetMyEpisodeRatingAsync(Pilot, Ct))!.Stars);
+        Assert.Equal("🔥", (await ratings.GetReactionsAsync(Pilot, Ct))!.Mine);
+        Assert.Equal([new ReactionCount("🔥", 1)], (await ratings.GetReactionsAsync(Pilot, Ct))!.Counts);
+    }
+
+    [Fact]
+    public async Task A_show_followed_offline_has_its_title_though_its_page_was_saved_before_the_region_was_known_or_changed()
+    {
+        var identity = new IdentityClient(http, new Tokens(), phone, connection, new ClientInfo());
+        var moved = new Profile("ann", "Ann", null, null, "Africa/Johannesburg", "ZA", "en");
+        service = _ => Json(moved);
+        await identity.UpdateProfileAsync(new UpdateProfile("Ann", null, "Africa/Johannesburg", "ZA", "en"), Ct);
+        ShowDetail Page(Guid id, string title, string region) => new(id, title, null, null, null, null, ShowStatus.Ended, null, [], [], [], region, [], null, null, null);
+        Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}?region=ZA", Page(Friends, "Friends", "ZA"));
+        Saved(ApiClients.Catalog, $"api/v1/shows/{Frasier}?region=US", Page(Frasier, "Frasier", "US"));
+        service = null;
+
+        await tracking.FollowAsync(Friends, ct: Ct);
+        await tracking.FollowAsync(Frasier, ct: Ct);
+
+        Assert.Equal("Friends", (await tracking.GetFollowAsync(Friends, Ct))!.Title);
+        Assert.Equal("Frasier", (await tracking.GetFollowAsync(Frasier, Ct))!.Title);
     }
 
     [Fact]

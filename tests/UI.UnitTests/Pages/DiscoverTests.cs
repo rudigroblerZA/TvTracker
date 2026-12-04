@@ -48,6 +48,19 @@ public class DiscoverTests : PageTests
     }
 
     [Fact]
+    public void Signing_in_while_the_page_is_open_brings_the_list()
+    {
+        Service.Get($"{Lists}/hidden-gems", new[] { Show(8.7) });
+        var cut = Render<Discover>();
+        cut.WaitForAssertion(() => Assert.Contains("Sign in to discover hidden gems", cut.Markup));
+
+        SignIn();
+
+        cut.WaitForElement("ol.discovery a");
+        Assert.Single(Service.Queries($"{Lists}/hidden-gems"));
+    }
+
+    [Fact]
     public void A_member_gets_the_first_list_thirty_long_with_each_show_linked()
     {
         Service.Get($"{Lists}/hidden-gems", new[] { Show(8.7) });

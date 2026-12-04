@@ -73,7 +73,7 @@ public abstract class ApiClientBase(
             var saved = json is null ? default : JsonSerializer.Deserialize<T>(json, JsonOptions);
             if (withPending is not null)
             {
-                saved = await withPending(saved, new Waiting([.. (await offline.GetQueueAsync()).Select(c => c.Request)], offline));
+                saved = await withPending(saved, new Waiting([.. (await offline.GetQueueAsync()).Select(c => c.Request)], offline, DateTimeOffset.UtcNow));
             }
             // Never asked while there was a connection, and nothing queued says what it would be: there is no answer.
             if (json is null && saved is null)
@@ -88,7 +88,36 @@ public abstract class ApiClientBase(
     /// Sends a change and returns the response body (or null). With <paramref name="queueIfOffline"/>, a change made
     /// while offline is queued and replayed later; the method then returns null.
     /// </summary>
-    protected async Task<TResult?> SendAsync<TResult>(string client, HttpMethod method, string url, object? body, CancellationToken ct, bool queueIfOffline = false)
+    /// <param name="onSent">Run once the service has taken the change, with its answer, and not for one queued: where
+    /// a client brings the answer saved for the matching read up to date (<see cref="ResaveAsync"/>).</param>
+    protected async Task<TResult?> SendAsync<TResult>(string client, HttpMethod method, string url, object? body, CancellationToken ct, bool queueIfOffline = false,
+        Func<TResult?, Task>? onSent = null)
+    {
+        var (result, sent) = await SendOrQueueAsync<TResult>(client, method, url, body, queueIfOffline, ct);
+        if (sent && onSent is not null)
+        {
+            await onSent(result);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Rewrites the answer saved for a read after a change the service took, so that a page opened offline later
+    /// shows the change and not the answer from before it (a show as not followed, though it was followed since).
+    /// Given what is saved, null for nothing or never read.
+    /// </summary>
+    protected async Task ResaveAsync<T>(string client, string url, Func<T?, T?> changed)
+    {
+        if (!offline.IsEnabled)
+        {
+            return;
+        }
+        var key = $"{client}:{url}";
+        var was = await offline.GetResponseAsync(key) is { } json ? JsonSerializer.Deserialize<T>(json, JsonOptions) : default;
+        await offline.StoreResponseAsync(key, JsonSerializer.Serialize(changed(was), JsonOptions));
+    }
+
+    private async Task<(TResult? Result, bool Sent)> SendOrQueueAsync<TResult>(string client, HttpMethod method, string url, object? body, bool queueIfOffline, CancellationToken ct)
     {
         var json = body is null ? null : JsonSerializer.Serialize(body, body.GetType(), JsonOptions);
         try
@@ -97,29 +126,29 @@ public abstract class ApiClientBase(
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                return default;
+                return (default, false);
             }
             await EnsureSuccessAsync(response);
             connection.ReportOnline();
 
             if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
             {
-                return default;
+                return (default, true);
             }
 
-            return await response.Content.ReadFromJsonAsync<TResult>(JsonOptions, ct);
+            return (await response.Content.ReadFromJsonAsync<TResult>(JsonOptions, ct), true);
         }
         catch (HttpRequestException ex) when (ex.StatusCode is null && queueIfOffline && offline.IsEnabled)
         {
             connection.ReportOffline();
             await offline.EnqueueAsync(new PendingRequest(client, method.Method, url, json, DateTimeOffset.UtcNow));
             connection.SetPending((await offline.GetQueueAsync()).Count);
-            return default;
+            return (default, false);
         }
     }
 
-    protected Task SendAsync(string client, HttpMethod method, string url, object? body, CancellationToken ct, bool queueIfOffline = false) =>
-        SendAsync<JsonElement?>(client, method, url, body, ct, queueIfOffline);
+    protected Task SendAsync(string client, HttpMethod method, string url, object? body, CancellationToken ct, bool queueIfOffline = false, Func<Task>? onSent = null) =>
+        SendAsync<JsonElement?>(client, method, url, body, ct, queueIfOffline, onSent is null ? null : _ => onSent());
 
     /// <summary>
     /// Replays a queued offline change. Used by the mobile app's sync service.
@@ -222,14 +251,14 @@ public abstract class ApiClientBase(
 /// What a saved answer is brought up to date from while offline: the changes still queued, oldest first, and the
 /// other answers the phone has saved (a show's title for one followed offline, a season's episodes for what is next).
 /// </summary>
-public sealed class Waiting(IReadOnlyList<PendingRequest> queue, IOfflineStore saved)
+public sealed class Waiting(IReadOnlyList<PendingRequest> queue, IOfflineStore saved, DateTimeOffset now)
 {
     public IReadOnlyList<PendingRequest> Queue => queue;
 
     /// <summary>
-    /// When the last change was made: the nearest thing to "now" that needs no clock.
+    /// When the saved answer is being read: what has aired is judged by it, as the service judges by its own clock.
     /// </summary>
-    public DateTimeOffset AsOf => queue.Count > 0 ? queue[^1].CreatedAtUtc : DateTimeOffset.MinValue;
+    public DateTimeOffset Now => now;
 
     /// <summary>
     /// The answer saved for a read, as its client asked for it; null when it was never read, or answered nothing.

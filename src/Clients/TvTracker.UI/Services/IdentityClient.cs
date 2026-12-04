@@ -10,16 +10,22 @@ public sealed class IdentityClient(IHttpClientFactory f, IAccessTokenProvider t,
         GetAsync<Profile>(ApiClients.Identity, "api/v1/profile", ct, cacheForOffline: true);
 
     public Task<Profile?> UpdateProfileAsync(UpdateProfile update, CancellationToken ct = default) =>
-        SendAsync<Profile>(ApiClients.Identity, HttpMethod.Put, "api/v1/profile", update, ct);
+        SendAsync<Profile>(ApiClients.Identity, HttpMethod.Put, "api/v1/profile", update, ct, onSent: ProfileIsNowAsync);
+
+    /// <summary>
+    /// Keeps a changed profile as the saved one: its region is how the phone finds the show pages it saved.
+    /// </summary>
+    private Task ProfileIsNowAsync(Profile? profile) =>
+        profile is null ? Task.CompletedTask : ResaveAsync<Profile>(ApiClients.Identity, "api/v1/profile", _ => profile);
 
     /// <summary>
     /// Makes <paramref name="image"/> (a JPEG, PNG or WebP, already shrunk) the user's picture; returns their profile with it.
     /// </summary>
     public Task<Profile?> UploadAvatarAsync(byte[] image, CancellationToken ct = default) =>
-        SendAsync<Profile>(ApiClients.Identity, HttpMethod.Put, "api/v1/me/avatar", new { image }, ct);
+        SendAsync<Profile>(ApiClients.Identity, HttpMethod.Put, "api/v1/me/avatar", new { image }, ct, onSent: ProfileIsNowAsync);
 
     public Task<Profile?> RemoveAvatarAsync(CancellationToken ct = default) =>
-        SendAsync<Profile>(ApiClients.Identity, HttpMethod.Delete, "api/v1/me/avatar", null, ct);
+        SendAsync<Profile>(ApiClients.Identity, HttpMethod.Delete, "api/v1/me/avatar", null, ct, onSent: ProfileIsNowAsync);
 
     public Task DeleteAccountAsync(CancellationToken ct = default) =>
         SendAsync(ApiClients.Identity, HttpMethod.Delete, "api/v1/account", null, ct);

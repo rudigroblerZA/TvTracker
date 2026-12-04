@@ -9,7 +9,14 @@
     <h2>Comments</h2>
     @if (comments is null)
     {
-        <p class="muted">Loading…</p>
+        @if (unread)
+        {
+            <p class="muted">The comments couldn't be read just now. <button class="link" type="button" @onclick="RetryAsync">Try again</button></p>
+        }
+        else
+        {
+            <p class="muted">Loading…</p>
+        }
     }
     else if (comments.HiddenUntilWatched)
     {
@@ -164,16 +171,31 @@
         if (Watched is not null && Watched != loadedFor)
         {
             loadedFor = Watched;
-            try
-            {
-                await LoadCommentsAsync();
-            }
-            catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+            await RetryAsync();
+        }
+    }
+
+    // The comments couldn't be read (no connection, on the phone): said here, where they would be, and not as a
+    // failure of the page, whose episode, rating and reactions are all shown.
+    private bool unread;
+
+    private async Task RetryAsync()
+    {
+        unread = false;
+        try
+        {
+            await LoadCommentsAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        {
+            unread = comments is null;
+            if (!unread)
             {
                 await OnError.InvokeAsync(ErrorNotice.Describe(ex));
             }
         }
     }
+
     private async Task LoadCommentsAsync(bool reveal = false, bool includeSpoilers = false)
     {
         (revealed, spoilersShown) = (revealed || reveal, spoilersShown || includeSpoilers);
