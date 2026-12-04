@@ -1502,7 +1502,7 @@ and (already confirmed) email address Google gives.
 - **Landing page:** signed out, Home (`/`) opens with what the app does, "Get started free" (Keycloak's sign-in page,
   where Register creates the account), the four things that set it apart, and what Free, Pro and Family include, with
   Trending below. Signed in, Home is unchanged.
-- **Privacy** (`/privacy`) and **Terms** (`/terms`), linked from every page's footer and readable signed out. They
+- **Privacy** (`/privacy`) and **Terms** (`/terms`), linked from Settings (its last section) and, while signed out, from every page's footer; readable signed out. They
   describe what the app actually does:
   - **Privacy:** who runs it; what's stored (network addresses in rate limits and logs included); what stays on the
     device; what each use rests on (the agreement, a legal duty, a legitimate interest, the user's choice); what

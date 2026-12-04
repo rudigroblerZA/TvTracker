@@ -36,6 +36,7 @@
             <a href="settings#data">Your data</a>
         </Authorized>
     </AuthorizeView>
+    <a href="settings#legal">Privacy and terms</a>
 </nav>
 
 <section id="theme" class="panel">
@@ -312,6 +313,15 @@
         <SignInPrompt />
     </NotAuthorized>
 </AuthorizeView>
+
+@* For anyone, signed in or not: the page's footer has these only while signed out. *@
+<section id="legal" class="panel">
+    <h2>Privacy and terms</h2>
+    <ul class="legal-links">
+        <li><a href="privacy">Privacy policy</a><span class="muted small">What @Brand.AppName stores about you, why, and your rights over it.</span></li>
+        <li><a href="terms">Terms of service</a><span class="muted small">The agreement for using @Brand.AppName.</span></li>
+    </ul>
+</section>
 
 </div>
 

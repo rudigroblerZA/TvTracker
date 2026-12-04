@@ -42,7 +42,13 @@
     @* The credit the catalog's source asks for: TVmaze's data is CC BY-SA, as are the Wikipedia overviews that come with
        Wikidata's (itself CC0), and TheTVDB's licence words its own. *@
     <footer class="app-footer muted small">
-        <p class="footer-links"><a href="privacy">Privacy</a><a href="terms">Terms</a></p>
+        @* The privacy policy and the terms are in Settings. Signed out there is no way to Settings (the account menu
+           is the way), and both must be readable before signing up, so the links stay here until someone signs in. *@
+        <AuthorizeView>
+            <NotAuthorized>
+                <p class="footer-links"><a href="privacy">Privacy</a><a href="terms">Terms</a></p>
+            </NotAuthorized>
+        </AuthorizeView>
         @switch (Brand.Catalog.Licence)
         {
             case CatalogLicence.Invented:
