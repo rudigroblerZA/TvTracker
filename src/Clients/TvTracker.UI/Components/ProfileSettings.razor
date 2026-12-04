@@ -1,0 +1,180 @@
+@using Microsoft.JSInterop
+@inject IdentityClient Identity
+@inject UserSession Session
+@inject IPlatformServices Platform
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* Settings' profile: the member's name, picture, timezone, region and language, as Identity holds them. *@
+<section id="profile" class="panel">
+    <h2>Profile</h2>
+    @if (profile is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else
+    {
+        <form class="stack" @onsubmit="SaveProfileAsync">
+            <label>Display name <input @bind="displayName" maxlength="100" required /></label>
+            <div class="avatar-edit">
+                <Avatar Name="@profile.DisplayName" Src="@profile.Avatar" Large />
+                <div class="stack">
+                    <div class="avatar-actions">
+                        @* The real file input is hidden; this label is its button. *@
+                        <label class="btn btn-quiet small" aria-disabled="@uploading">
+                            @(uploading ? "Uploading…" : profile.AvatarUploaded ? "Change picture" : "Upload a picture")
+                            <input type="file" accept="image/jpeg,image/png,image/webp" @ref="avatarFile" @onchange="UploadAvatarAsync" disabled="@uploading" />
+                        </label>
+                        @if (profile.AvatarUploaded)
+                        {
+                            <button type="button" class="btn btn-quiet small" @onclick="RemoveAvatarAsync" disabled="@uploading">Remove</button>
+                        }
+                    </div>
+                    <span class="muted small">Shown beside your name on your profile, in people lists and in the feed. It's cropped to a square.</span>
+                </div>
+            </div>
+            <label>
+                Or a picture's address
+                <input @bind="avatarUrl" type="url" placeholder="https://…" maxlength="1024" />
+                <span class="muted small">Used when you haven't uploaded one. It's loaded from that site by everyone who sees it.</span>
+            </label>
+            <label>
+                Timezone
+                <span class="inline">
+                    <input @bind="timeZone" placeholder="Africa/Johannesburg" />
+                    <button type="button" class="btn btn-quiet small" @onclick="UseDeviceTimeZoneAsync">Use this device's</button>
+                </span>
+                <span class="muted small">Air times are shown in this timezone.</span>
+            </label>
+            <label>
+                Region
+                <input @bind="region" maxlength="2" placeholder="ZA" />
+                <span class="muted small">Two-letter country code; decides which streaming services are listed.</span>
+            </label>
+            <label>Language <input @bind="language" maxlength="10" placeholder="en" /></label>
+            <div><button class="btn" type="submit">Save profile</button></div>
+        </form>
+    }
+</section>
+
+@code {
+    [CascadingParameter] public SettingsStatus Status { get; set; } = null!;
+
+    private Profile? profile;
+    private string displayName = "";
+    private string? avatarUrl;
+    private ElementReference avatarFile;
+    private bool uploading;
+    private IJSObjectReference? avatarScript;
+
+    /// <summary>
+    /// The side of the square an uploaded picture is shrunk to, in pixels: enough for the large avatar on a sharp screen.
+    /// </summary>
+    private const int AvatarSize = 256;
+    private string timeZone = "UTC";
+    private string region = "US";
+    private string language = "en";
+
+    private async Task UseDeviceTimeZoneAsync()
+    {
+        if (await Platform.GetDeviceTimeZoneAsync() is { } tz)
+        {
+            timeZone = tz;
+        }
+    }
+
+    private async Task UploadAvatarAsync()
+    {
+        uploading = true;
+        try
+        {
+            await Status.RunAsync(async () =>
+            {
+                if (await PickedPictureAsync() is { } picture)
+                {
+                    Use(await Identity.UploadAvatarAsync(picture));
+                    Status.Say("Picture saved.");
+                }
+            }, "That picture couldn't be used. Try a JPEG or PNG.");
+        }
+        finally
+        {
+            uploading = false;
+        }
+    }
+
+    /// <summary>
+    /// The picture just chosen, cropped and shrunk by avatar.js; null when nothing was chosen or it isn't a picture
+    /// the browser can read (the page then says so).
+    /// </summary>
+    private async Task<byte[]?> PickedPictureAsync()
+    {
+        avatarScript ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/avatar.js");
+        try
+        {
+            await using var picture = await avatarScript.InvokeAsync<IJSStreamReference?>("squared", avatarFile, AvatarSize);
+            if (picture is null)
+            {
+                return null;
+            }
+            await using var stream = await picture.OpenReadStreamAsync(maxAllowedSize: 1024 * 1024);
+            using var bytes = new MemoryStream();
+            await stream.CopyToAsync(bytes);
+            return bytes.ToArray();
+        }
+        catch (JSException)
+        {
+            Status.Fail("That file isn't a picture this can read. Try a JPEG or PNG.");
+            return null;
+        }
+    }
+
+    private Task RemoveAvatarAsync() => Status.RunAsync(async () =>
+    {
+        Use(await Identity.RemoveAvatarAsync());
+        Status.Say("Picture removed.");
+    });
+
+    private void Use(Profile? updated)
+    {
+        if (updated is not null)
+        {
+            profile = updated;
+            Session.SetProfile(updated);
+        }
+    }
+
+    private Task SaveProfileAsync() => Status.RunAsync(async () =>
+    {
+        Use(await Identity.UpdateProfileAsync(new UpdateProfile(displayName, avatarUrl, timeZone, region, language)));
+        Status.Say("Profile saved.");
+    }, "Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https://.");
+
+    protected override Task OnInitializedAsync() => Status.LoadAsync(async () =>
+    {
+        profile = await Identity.GetProfileAsync();
+        if (profile is not null)
+        {
+            displayName = profile.DisplayName;
+            avatarUrl = profile.AvatarUrl;
+            timeZone = profile.TimeZone;
+            region = profile.Region;
+            language = profile.Language;
+        }
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        if (avatarScript is not null)
+        {
+            try
+            {
+                await avatarScript.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The page is closing; its script objects go with it.
+            }
+        }
+    }
+}

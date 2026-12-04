@@ -1,0 +1,90 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* Finds a GIF on GIPHY for a comment: it opens on what is trending, and a search narrows it. *@
+<div class="gif-picker panel">
+    <div class="gif-picker-head">
+        <input type="search" value="@gifQuery" @oninput="e => gifQuery = e.Value?.ToString()" @onkeydown="OnGifKeyAsync" @onkeydown:preventDefault="gifEnter"
+               placeholder="Search GIPHY" maxlength="50" aria-label="Search for a GIF" />
+        <button class="btn btn-quiet small" type="button" @onclick="SearchGifsAsync">Search</button>
+    </div>
+    @if (gifError is not null)
+    {
+        <p class="muted small">@gifError</p>
+    }
+    else if (gifResults is null)
+    {
+        <p class="muted small">Loading…</p>
+    }
+    else if (gifResults.Count == 0)
+    {
+        <p class="muted small">No GIFs for that. Try other words.</p>
+    }
+    else
+    {
+        <div class="gif-grid">
+            @foreach (var gif in gifResults)
+            {
+                <button @key="gif.Id" type="button" title="@GifAlt(gif)" @onclick="() => OnPicked.InvokeAsync(gif)">
+                    <img src="@gif.Url" alt="@GifAlt(gif)" loading="lazy" />
+                </button>
+            }
+        </div>
+    }
+    <p class="gif-credit small muted">Powered by <a href="https://giphy.com" target="_blank" rel="noopener noreferrer">GIPHY</a></p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GifSettings Settings { get; set; } = null!;
+
+    [Parameter] public EventCallback<GifPicture> OnPicked { get; set; }
+
+    private IJSObjectReference? giphy;
+    private bool gifEnter;
+    private string? gifQuery;
+    private string? gifError;
+    private List<GifPicture>? gifResults;
+
+    protected override Task OnInitializedAsync() => SearchGifsAsync();
+
+    private async Task OnGifKeyAsync(KeyboardEventArgs e)
+    {
+        // Enter searches; it mustn't post the comment the picker sits in.
+        gifEnter = e.Key == "Enter";
+        if (gifEnter)
+        {
+            await SearchGifsAsync();
+        }
+    }
+
+    private async Task SearchGifsAsync()
+    {
+        (gifError, gifResults) = (null, null);
+        try
+        {
+            giphy ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/gifs.js");
+            gifResults = await giphy.InvokeAsync<List<GifPicture>>("search", Settings.ApiKey, Settings.Rating, gifQuery?.Trim() ?? "");
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException)
+        {
+            gifError = "GIPHY isn't answering right now. Try again in a moment.";
+        }
+    }
+
+    private static string GifAlt(GifPicture gif) => string.IsNullOrWhiteSpace(gif.Title) ? "GIF" : gif.Title;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (giphy is not null)
+        {
+            try
+            {
+                await giphy.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

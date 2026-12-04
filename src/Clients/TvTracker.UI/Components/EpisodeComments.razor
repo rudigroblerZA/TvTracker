@@ -1,0 +1,329 @@
+@using Microsoft.JSInterop
+@inject RatingsClient Ratings
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* An episode's comments for a member: kept back until they have watched it or ask, with spoilers hidden until asked
+   for, a box to write one (words, emoji or a GIF), and their own to edit or delete. *@
+<section>
+    <h2>Comments</h2>
+    @if (comments is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (comments.HiddenUntilWatched)
+    {
+        <div class="panel">
+            <p>@comments.TotalCount comment(s) hidden to avoid spoilers until you've watched this episode.</p>
+            <button class="btn btn-quiet" @onclick="() => LoadCommentsAsync(reveal: true)">Show anyway</button>
+        </div>
+    }
+    else
+    {
+        <form class="comment-form" @onsubmit="PostCommentAsync">
+            <textarea @bind="newComment" @bind:event="oninput" maxlength="2000" placeholder="What did you think? Words, emoji or a GIF." aria-label="Comment"></textarea>
+            @if (pickedGif is { } picked)
+            {
+                <div class="comment-gif-picked">
+                    <img class="comment-gif" src="@picked.Url" alt="@GifAlt(picked)" />
+                    <button class="link small" type="button" @onclick="() => pickedGif = null">Remove GIF</button>
+                </div>
+            }
+            <div class="comment-tools">
+                <div class="comment-emoji" role="group" aria-label="Add an emoji">
+                    @foreach (var emoji in CommentEmoji)
+                    {
+                        <button type="button" title="@($"Add {emoji}")" @onclick="() => newComment += emoji">@emoji</button>
+                    }
+                </div>
+                @if (comments.Gifs is not null)
+                {
+                    <button class="btn btn-quiet small" type="button" aria-expanded="@gifPickerOpen" @onclick="ToggleGifPicker">GIF</button>
+                }
+            </div>
+            @if (gifPickerOpen && comments.Gifs is { } gifSettings)
+            {
+                <GifPicker Settings="gifSettings" OnPicked="PickGif" />
+            }
+            <label class="inline checkbox"><input type="checkbox" @bind="newCommentIsSpoiler" /> Contains spoilers</label>
+            <button class="btn" type="submit" disabled="@(string.IsNullOrWhiteSpace(newComment) && pickedGif is null)">Post</button>
+        </form>
+
+        @if (comments.Comments.Any(c => c.IsSpoiler && c.Text is null))
+        {
+            <button class="btn btn-quiet small" @onclick="() => LoadCommentsAsync(reveal: true, includeSpoilers: true)">Show spoilers</button>
+        }
+
+        <ul class="comments">
+            @foreach (var comment in comments.Comments)
+            {
+                <li>
+                    <div class="muted small">@comment.DisplayName · @Format.Relative(comment.CreatedAtUtc)@if (comment.EditedAtUtc is { } edited) { <span title="@($"Edited {Format.Relative(edited)}")"> · edited</span> }</div>
+                    @if (editing == comment.Id)
+                    {
+                        <form class="comment-form comment-edit" @onsubmit="SaveEditAsync">
+                            <textarea @bind="editText" @bind:event="oninput" maxlength="2000" aria-label="Edit your comment"></textarea>
+                            <label class="inline checkbox"><input type="checkbox" @bind="editIsSpoiler" /> Contains spoilers</label>
+                            <div class="actions">
+                                @* Never disabled for empty words: a comment may be a GIF alone, which isn't sent while GIFs are off, so the service decides. *@
+                                <button class="btn" type="submit">Save</button>
+                                <button class="btn btn-quiet" type="button" @onclick="() => editing = null">Cancel</button>
+                            </div>
+                        </form>
+                    }
+                    else if (comment.Text is null)
+                    {
+                        <em class="muted">Spoiler hidden</em>
+                    }
+                    else
+                    {
+                        @if (comment.IsSpoiler || !string.IsNullOrEmpty(comment.Text))
+                        {
+                            <p class="comment-text">@if (comment.IsSpoiler) { <span class="tag">Spoiler</span> }@(" " + comment.Text)</p>
+                        }
+                        @if (comment.GifId is { } gifId && gifs.TryGetValue(gifId, out var gif))
+                        {
+                            <img class="comment-gif" src="@gif.Url" alt="@GifAlt(gif)" loading="lazy" />
+                        }
+                    }
+                    <div class="insight-meta small">
+                        @if (comment.HiddenReason is { } hidden)
+                        {
+                            <span class="tag">@CommunityInsightsSection.HiddenLabel(hidden)</span>
+                        }
+                        @if (comment.IsMine)
+                        {
+                            @if (comment.HiddenReason != "moderator" && editing != comment.Id)
+                            {
+                                <button class="link small" @onclick="() => StartEdit(comment)">Edit</button>
+                            }
+                            <button class="link small" @onclick="() => DeleteCommentAsync(comment.Id)">Delete</button>
+                        }
+                        else
+                        {
+                            <FlagButton Kind="comment" Id="comment.Id" Flagged="comment.FlaggedByMe" />
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid EpisodeId { get; set; }
+
+    [Parameter, EditorRequired] public Guid ShowId { get; set; }
+
+    /// <summary>
+    /// Whether the member has watched the episode; null until the page knows, and nothing is asked for until then.
+    /// </summary>
+    [Parameter] public bool? Watched { get; set; }
+
+    /// <summary>
+    /// What went wrong with the last thing done here, for the page to say; null when it went well.
+    /// </summary>
+    [Parameter] public EventCallback<string?> OnError { get; set; }
+
+    private CommentsPage? comments;
+    private bool? loadedFor;
+
+    /// <summary>
+    /// The reader's own comment being edited, with its draft: kept apart from the list, which refreshes underneath.
+    /// </summary>
+    private Guid? editing;
+    private string? editText;
+    private bool editIsSpoiler;
+    private string? newComment;
+    private bool newCommentIsSpoiler;
+
+    private static readonly string[] CommentEmoji = ["😂", "😮", "😢", "😡", "😍", "🔥", "👏", "🤯", "❤️", "👍", "💀", "🍿"];
+
+    /// <summary>
+    /// How often the open page asks for new comments.
+    /// </summary>
+    private static readonly TimeSpan Refresh = TimeSpan.FromSeconds(20);
+
+    // What the reader last chose to see, so a refresh shows the same.
+    private bool revealed;
+    private bool spoilersShown;
+    private CancellationTokenSource? refreshing;
+
+    // GIFs: the browser's GIPHY module, the pictures of the GIFs in view (by id), and the one picked for the new comment.
+    private IJSObjectReference? giphy;
+    private readonly Dictionary<string, GifPicture> gifs = [];
+    private readonly HashSet<string> gifsAsked = [];
+    private bool gifPickerOpen;
+    private GifPicture? pickedGif;
+
+    private bool WatchedNow => Watched == true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Asked for once the page knows whether it was watched, and again when that changes.
+        if (Watched is not null && Watched != loadedFor)
+        {
+            loadedFor = Watched;
+            try
+            {
+                await LoadCommentsAsync();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+            {
+                await OnError.InvokeAsync(ErrorNotice.Describe(ex));
+            }
+        }
+    }
+    private async Task LoadCommentsAsync(bool reveal = false, bool includeSpoilers = false)
+    {
+        (revealed, spoilersShown) = (revealed || reveal, spoilersShown || includeSpoilers);
+        // An episode the service has nothing about has no comments yet, and one can be written.
+        comments = await Ratings.GetCommentsAsync(EpisodeId, revealed || WatchedNow, spoilersShown) ?? new CommentsPage(false, 0, []);
+        await ShowGifsAsync();
+        KeepFresh();
+    }
+
+    /// <summary>
+    /// While the page is open, asks for the comments again every <see cref="Refresh"/>, so other people's appear
+    /// without a reload. A failed round is skipped: the next one tries again.
+    /// </summary>
+    private void KeepFresh()
+    {
+        if (refreshing is not null)
+        {
+            return;
+        }
+        refreshing = new CancellationTokenSource();
+        var stop = refreshing.Token;
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(Refresh);
+                while (await timer.WaitForNextTickAsync(stop))
+                {
+                    try
+                    {
+                        var latest = await Ratings.GetCommentsAsync(EpisodeId, revealed || WatchedNow, spoilersShown, stop);
+                        if (latest is not null)
+                        {
+                            comments = latest;
+                            await ShowGifsAsync();
+                            StateHasChanged();
+                        }
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+                    {
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+    }
+
+    private async Task<IJSObjectReference> GiphyAsync() =>
+        giphy ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/gifs.js");
+
+    /// <summary>
+    /// Has the browser ask GIPHY for the GIFs in the comments it hasn't asked about yet. One that GIPHY no longer has,
+    /// or a GIPHY that isn't answering, leaves the comment without its picture.
+    /// </summary>
+    private async Task ShowGifsAsync()
+    {
+        if (comments?.Gifs is not { } settings)
+        {
+            return;
+        }
+        var wanted = comments.Comments.Select(c => c.GifId).OfType<string>().Where(gifsAsked.Add).ToArray();
+        if (wanted.Length == 0)
+        {
+            return;
+        }
+        try
+        {
+            foreach (var gif in await (await GiphyAsync()).InvokeAsync<List<GifPicture>>("resolve", settings.ApiKey, wanted))
+            {
+                gifs[gif.Id] = gif;
+            }
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException)
+        {
+            // Not rendered in a browser yet, or GIPHY didn't answer: ask again next time.
+            gifsAsked.ExceptWith(wanted);
+        }
+    }
+
+    private void ToggleGifPicker() => gifPickerOpen = !gifPickerOpen;
+
+    private void PickGif(GifPicture gif)
+    {
+        (pickedGif, gifPickerOpen) = (gif, false);
+        gifs[gif.Id] = gif;
+        gifsAsked.Add(gif.Id);
+    }
+
+    private static string GifAlt(GifPicture gif) => string.IsNullOrWhiteSpace(gif.Title) ? "GIF" : gif.Title;
+
+    public async ValueTask DisposeAsync()
+    {
+        refreshing?.Cancel();
+        refreshing?.Dispose();
+        if (giphy is not null)
+        {
+            try
+            {
+                await giphy.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private Task PostCommentAsync() => RunAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(newComment) && pickedGif is null)
+        {
+            return;
+        }
+        await Ratings.PostCommentAsync(EpisodeId, ShowId, newComment, newCommentIsSpoiler, pickedGif?.Id);
+        newComment = null;
+        newCommentIsSpoiler = false;
+        (pickedGif, gifPickerOpen) = (null, false);
+        await LoadCommentsAsync(reveal: true);
+    });
+
+    private void StartEdit(Comment comment) => (editing, editText, editIsSpoiler) = (comment.Id, comment.Text, comment.IsSpoiler);
+
+    private Task SaveEditAsync() => RunAsync(async () =>
+    {
+        if (editing is not { } id)
+        {
+            return;
+        }
+        await Ratings.EditCommentAsync(id, editText, editIsSpoiler);
+        editing = null;
+        await LoadCommentsAsync(reveal: true);
+    });
+
+    private Task DeleteCommentAsync(Guid commentId) => RunAsync(async () =>
+    {
+        await Ratings.DeleteCommentAsync(commentId);
+        await LoadCommentsAsync(reveal: true);
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        await OnError.InvokeAsync(null);
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        {
+            await OnError.InvokeAsync(ErrorNotice.Describe(ex));
+        }
+    }
+}

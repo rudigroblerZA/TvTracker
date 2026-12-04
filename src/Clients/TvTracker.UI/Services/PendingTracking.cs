@@ -12,9 +12,9 @@ namespace TvTracker.UI.Services;
 /// paths and bodies are its own), in order: the last change to an episode, a show or a list is the one that shows.
 /// For what a request doesn't say (a show's title, the episode after the one marked) it reads the other answers
 /// the phone has saved, and does without where there is none.</item>
-/// <item><b>What it can't know:</b> a whole season, or everything up to an episode, marked at once names no
-/// episodes, so the saved answer isn't changed for it; the show page keeps what it ticked while it is open.
-/// Progress counts aren't worked out either: they arrive with the next answer from the service.</item>
+/// <item><b>What it can't know:</b> a season, or everything up to an episode, marked at once names no episodes;
+/// they are worked out from the seasons the phone has saved, so a season never opened stays as it was until the
+/// service answers. Progress counts aren't worked out either: they arrive with the next answer from the service.</item>
 /// </list>
 /// </summary>
 internal static class PendingTracking
@@ -27,17 +27,19 @@ internal static class PendingTracking
         waiting.Queue.Where(c => c.Client == ApiClients.Tracking).Select(c => (c, c.Url.Split('?')[0]));
 
     /// <summary>
-    /// The episodes queued changes name, and whether the last of them marked each watched.
+    /// The episodes queued changes mark, and whether the last of them marked each watched. A change that names a
+    /// season, or everything up to an episode, is read as the service will read it, from the seasons the phone has
+    /// saved: the episodes with a season number above 0 that had aired when the change was made.
     /// </summary>
-    private static Dictionary<Guid, bool> WatchedMarks(Waiting waiting)
+    private static async Task<Dictionary<Guid, bool>> WatchedMarksAsync(Waiting waiting)
     {
         var marks = new Dictionary<Guid, bool>();
         foreach (var (change, path) in Ours(waiting))
         {
             if (change.Method == "POST" && path == WatchedPath && change.Body is { } body
-                && JsonSerializer.Deserialize<MarkWatched>(body, ApiClientBase.JsonOptions)?.EpisodeIds is { } ids)
+                && JsonSerializer.Deserialize<MarkWatched>(body, ApiClientBase.JsonOptions) is { } mark)
             {
-                foreach (var id in ids)
+                foreach (var id in mark.EpisodeIds is { Count: > 0 } ids ? ids : await NamedAsync(waiting, mark, change.CreatedAtUtc))
                 {
                     marks[id] = true;
                 }
@@ -50,21 +52,56 @@ internal static class PendingTracking
         return marks;
     }
 
-    internal static Task<ShowProgress?> ProgressAsync(ShowProgress? saved, Waiting waiting)
+    /// <summary>
+    /// The episodes a mark names without listing them: a season's, everything up to an episode, or the whole show's.
+    /// Only what saved seasons hold: a season never opened adds nothing, and neither does an "up to" whose episode
+    /// is in none of them.
+    /// </summary>
+    private static async Task<IReadOnlyList<Guid>> NamedAsync(Waiting waiting, MarkWatched mark, DateTimeOffset at)
     {
-        if (saved is null || WatchedMarks(waiting) is not { Count: > 0 } marks)
+        if (mark.ShowId is not { } showId)
         {
-            return Task.FromResult(saved);
+            return [];
+        }
+        var numbers = mark.SeasonNumber is { } one ? [one]
+            : (await ShowAsync(waiting, showId))?.Seasons.Select(s => s.Number).Where(n => n > 0).Order().ToList() ?? [];
+        var episodes = new List<Episode>();
+        foreach (var number in numbers.Where(n => n > 0))
+        {
+            if (await waiting.SavedAsync<SeasonDetail>(ApiClients.Catalog, $"api/v1/shows/{showId}/seasons/{number}") is { } season)
+            {
+                episodes.AddRange(season.Episodes);
+            }
+        }
+        var aired = episodes.Where(e => e.AirsAtUtc <= at);
+        if (mark.SeasonNumber is null && mark.UpToEpisodeId is { } upTo)
+        {
+            if (episodes.FirstOrDefault(e => e.Id == upTo) is not { } target)
+            {
+                return [];
+            }
+            // The episode itself counts even when it hasn't aired: it was watched early.
+            aired = aired.Where(e => e.SeasonNumber < target.SeasonNumber || (e.SeasonNumber == target.SeasonNumber && e.EpisodeNumber <= target.EpisodeNumber))
+                .Append(target);
+        }
+        return [.. aired.Select(e => e.Id).Distinct()];
+    }
+
+    internal static async Task<ShowProgress?> ProgressAsync(ShowProgress? saved, Waiting waiting)
+    {
+        if (saved is null || await WatchedMarksAsync(waiting) is not { Count: > 0 } marks)
+        {
+            return saved;
         }
         // An episode of another show marked meanwhile lands here too; nothing on this show's page asks about it.
         var watched = saved.WatchedEpisodeIds.Where(id => marks.GetValueOrDefault(id, true))
             .Union(marks.Where(m => m.Value).Select(m => m.Key)).ToList();
-        return Task.FromResult<ShowProgress?>(saved with { WatchedEpisodeIds = watched });
+        return saved with { WatchedEpisodeIds = watched };
     }
 
     internal static async Task<List<UpNextItem>?> UpNextAsync(List<UpNextItem>? saved, Waiting waiting)
     {
-        if (saved is null || WatchedMarks(waiting) is not { Count: > 0 } marks)
+        if (saved is null || await WatchedMarksAsync(waiting) is not { Count: > 0 } marks)
         {
             return saved;
         }
