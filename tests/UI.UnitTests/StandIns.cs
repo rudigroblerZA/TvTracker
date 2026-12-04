@@ -145,11 +145,22 @@ public sealed class Device : IPlatformServices
     }
 
     public bool BottomBar { get; set; }
-    public bool SupportsPush => false;
+    public bool SupportsPush { get; set; }
+
+    /// <summary>
+    /// The files the page handed over to be saved, by name.
+    /// </summary>
+    public Dictionary<string, string> SavedFiles { get; } = [];
+
     public string PublicWebAddress => "https://tv.example/";
     public Task<string?> GetDeviceTimeZoneAsync() => Task.FromResult<string?>(null);
     public Task<bool> EnablePushAsync() => Task.FromResult(false);
-    public Task SaveTextFileAsync(string fileName, string content) => Task.CompletedTask;
+    public Task SaveTextFileAsync(string fileName, string content)
+    {
+        SavedFiles[fileName] = content;
+        return Task.CompletedTask;
+    }
+
     public Task<bool> ShareLinkAsync(string title, string url) => Task.FromResult(false);
 }
 
