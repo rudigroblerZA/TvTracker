@@ -69,7 +69,7 @@ jobs:
           exit $status
 
       # The projects' coverage merged into one report: its summary on the run's page, the whole of it as an artifact.
-      # Migrations and generated code are left out. It reports and fails nothing: there is no threshold yet. An
+      # Migrations and generated code are left out. It reports and fails nothing: the floor is the step after. An
       # assembly no test loads is missing from it, not counted as uncovered.
       - name: Coverage report
         if: ${{ !cancelled() }}
@@ -77,6 +77,19 @@ jobs:
           dotnet reportgenerator -reports:"coverage/*.cobertura.xml" -targetdir:coverage/report \
             -reporttypes:"MarkdownSummaryGithub;Cobertura;Html" -filefilters:"-*/Migrations/*;-*/obj/*"
           cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The share of lines the tests reach may not fall under the floor: what it was, rounded down, when the floor
+      # was set (30.5% in December 2026). Raise it as the figure rises; a change that lowers it needs tests, not a
+      # lower floor. Only when the tests passed: a failed run reaches fewer lines and already fails.
+      - name: Coverage floor
+        env:
+          FLOOR: 30
+        run: |
+          rate=$(grep -o -m1 'line-rate="[0-9.]*"' coverage/report/Cobertura.xml | head -1 | cut -d'"' -f2)
+          awk -v rate="$rate" -v floor="$FLOOR" 'BEGIN {
+            printf "Line coverage %.1f%%, floor %d%%\n", rate * 100, floor
+            if (rate == "" || rate * 100 < floor) { print "::error::Line coverage is under the floor of " floor "%"; exit 1 }
+          }'
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
