@@ -20,7 +20,7 @@ public sealed record MixCase(string[] Shows, string[]? Expect = null, string[]? 
 public sealed record MixResult(string Name, string[] Titles, bool Loose, string[] Failures, string? Skipped = null);
 
 /// <summary>
-/// Checks Blend and Mixtape against a fixed list of mixes (docs/design/mix-pairs.json), so a change to how they rank
+/// Checks Blend and Mixtape against a fixed list of mixes (the --cases file), so a change to how they rank
 /// is a comparison and not an opinion: what each mix must and must not return, and, against a saved earlier run, how
 /// much of each answer changed. Read-only, through the public endpoints.
 /// </summary>

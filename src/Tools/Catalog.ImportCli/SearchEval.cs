@@ -24,7 +24,7 @@ public sealed record SearchResult(string Query, string? Expect, int? Rank, int B
 public sealed record SearchScore(int Searches, int Top1, int Top3, int Found, double Mrr, int Unrelated, int UnrelatedQuiet);
 
 /// <summary>
-/// Measures search by meaning against a fixed list of searches (docs/design/search-queries.json): for each
+/// Measures search by meaning against a fixed list of searches (the --cases file): for each
 /// description, where the show it describes comes in the results; for each unrelated search, whether it found
 /// anything. The same list run before and after a change to the model, its cutoff or the text that is embedded says
 /// whether the change helped. Read-only: it searches the catalog as it is and asks the provider for nothing.
