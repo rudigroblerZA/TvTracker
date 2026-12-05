@@ -1,0 +1,89 @@
+@* A show's research sources: gathered, added by address, used or left out, removed. The page makes the changes. *@
+<section class="research-step" aria-labelledby="sources-title">
+    <div class="section-head">
+        <h2 id="sources-title">Sources</h2>
+        <button type="button" class="btn" disabled="@Busy" @onclick="OnGather">@(Gathering ? "Gathering…" : Workspace.GatheredAtUtc is null ? "Gather sources" : "Gather again")</button>
+    </div>
+    <p class="muted small">
+        <span>@($"Wikidata (found by the TVmaze id), Wikipedia{(Workspace.TmdbConfigured ? " and TMDB" : "")}. ")</span>
+        @if (Workspace.GatheredAtUtc is { } at)
+        {
+            <span>@($"Last gathered {Format.Relative(at)}; gathering again replaces those, and keeps pages you added.")</span>
+        }
+    </p>
+    @foreach (var note in Workspace.Notes)
+    {
+        <p class="small research-note">@note</p>
+    }
+
+    <form class="research-add" @onsubmit="OnAdd" @onsubmit:preventDefault>
+        <label for="source-url" class="small">Add a page (a review, an interview, an article)</label>
+        <div class="research-add-row">
+            <input id="source-url" type="url" placeholder="https://…" value="@NewUrl" @oninput="e => NewUrlChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+            <button type="submit" class="btn btn-quiet" disabled="@(Busy || string.IsNullOrWhiteSpace(NewUrl))">@(Adding ? "Reading…" : "Add")</button>
+        </div>
+    </form>
+
+    @if (Workspace.Sources.Count == 0)
+    {
+        <p class="muted">No sources yet.</p>
+    }
+    <ol class="research-sources">
+        @foreach (var source in Workspace.Sources)
+        {
+            <li @key="source.Id" class="@(source.Included ? "" : "excluded")">
+                <span class="research-number" aria-label="@(source.Number is { } n ? $"Source {n}" : "Left out")">@(source.Number is { } num ? $"[{num}]" : "–")</span>
+                <div class="research-source-body">
+                    <div>
+                        <a href="@source.Url" target="_blank" rel="noopener"><strong>@source.Title</strong></a>
+                        <span class="tag">@KindLabel(source.Kind)</span>
+                    </div>
+                    <details>
+                        <summary class="small muted">@($"What it says ({source.Excerpt.Length:N0} characters)")</summary>
+                        <p class="small research-excerpt">@source.Excerpt</p>
+                    </details>
+                </div>
+                <div class="research-source-actions">
+                    <label class="small"><input type="checkbox" checked="@source.Included" @onchange="e => OnInclude.InvokeAsync((source, (bool)e.Value!))" /> Use</label>
+                    <button type="button" class="btn btn-quiet small" @onclick="() => OnRemove.InvokeAsync(source)" aria-label="@($"Remove {source.Title}")">Remove</button>
+                </div>
+            </li>
+        }
+    </ol>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ResearchWorkspace Workspace { get; set; } = default!;
+
+    /// <summary>
+    /// A change is under way, so the buttons wait.
+    /// </summary>
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public bool Gathering { get; set; }
+
+    [Parameter] public bool Adding { get; set; }
+
+    /// <summary>
+    /// The address typed for a page to add; the page empties it once the page is added.
+    /// </summary>
+    [Parameter] public string NewUrl { get; set; } = "";
+
+    [Parameter] public EventCallback<string> NewUrlChanged { get; set; }
+
+    [Parameter] public EventCallback OnGather { get; set; }
+
+    [Parameter] public EventCallback OnAdd { get; set; }
+
+    [Parameter] public EventCallback<(ResearchSourceItem Source, bool Included)> OnInclude { get; set; }
+
+    [Parameter] public EventCallback<ResearchSourceItem> OnRemove { get; set; }
+
+    private static string KindLabel(string kind) => kind switch
+    {
+        "wikidata" => "Wikidata",
+        "wikipedia" => "Wikipedia",
+        "tmdb" => "TMDB",
+        _ => "Page"
+    };
+}

@@ -99,15 +99,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             streaks = await Analytics.GetStreaksAsync(Session.Profile?.TimeZone);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     /// <summary>

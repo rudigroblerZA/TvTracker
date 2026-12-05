@@ -134,15 +134,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             clock = await Analytics.GetTvClockAsync(Session.Profile?.TimeZone);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private string CellStyle(int minutes)

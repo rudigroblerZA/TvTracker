@@ -172,14 +172,10 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             programs = await Books.GetAffiliateProgramsAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private void Add()

@@ -99,15 +99,11 @@
     private async Task TakeBackAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Analytics.DeleteShowCallAsync(ShowId);
             call = await Analytics.GetShowCallAsync(ShowId);
             draft = 8.0;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }

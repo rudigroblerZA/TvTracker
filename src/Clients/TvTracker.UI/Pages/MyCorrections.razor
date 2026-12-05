@@ -51,14 +51,10 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             corrections = await Ratings.GetMyCorrectionsAsync() ?? [];
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     internal static string FieldLabel(string field) => field switch

@@ -89,15 +89,11 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             person = await Catalog.GetPersonAsync(Id);
             notFound = person is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private string CareerText(Career career)

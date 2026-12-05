@@ -124,16 +124,12 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             var directoryTask = LoadDirectoryAsync();
             cards = await Analytics.GetNetworkReportsAsync();
             await directoryTask;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     // Logos, prices and the user's own services are extras: the cards stand without them.

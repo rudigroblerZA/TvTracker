@@ -67,7 +67,7 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             // Range boundaries are local midnights in the user's timezone, converted to UTC.
             var fromLocal = start.ToDateTime(TimeOnly.MinValue);
@@ -76,10 +76,6 @@ else
             var to = new DateTimeOffset(toLocal, Session.TimeZone.GetUtcOffset(toLocal)).ToUniversalTime();
 
             items = (await Tracking.GetCalendarAsync(from, to) ?? []).Where(i => i.Episode.AirsAtUtc is not null).ToList();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }

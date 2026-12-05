@@ -1,0 +1,82 @@
+@* What tonight's plan is made for: who with, how long, what mood, one show or several. A change goes to the page,
+   which holds the settings in its address. *@
+<div class="tonight-controls">
+    @if (People is { Count: > 0 })
+    {
+        <div class="tonight-field">
+            <label class="small strong" for="tonight-with">Watching</label>
+            <select id="tonight-with" value="@(With ?? "")" @onchange="e => Go(Minutes, Mood, OneShow, e.Value?.ToString())">
+                <option value="">On my own</option>
+                @foreach (var person in People)
+                {
+                    <option value="@person.UserId">With @person.DisplayName</option>
+                }
+            </select>
+        </div>
+    }
+
+    <div class="tonight-field">
+        <span class="small strong">Time</span>
+        <div class="chips">
+            @foreach (var (value, label) in Times)
+            {
+                <button type="button" class="chip @(Minutes == value ? "active" : null)" @onclick="() => Go(value, Mood, OneShow, With)">@label</button>
+            }
+            <label class="inline small">
+                <input type="number" min="15" max="600" step="15" value="@Minutes" aria-label="Minutes"
+                       @onchange="e => Go(int.TryParse(e.Value?.ToString(), out var m) ? m : Minutes, Mood, OneShow, With)" />
+                min
+            </label>
+        </div>
+    </div>
+
+    <div class="tonight-field">
+        <span class="small strong">Mood</span>
+        <div class="chips">
+            <button type="button" class="chip @(string.IsNullOrEmpty(Mood) ? "active" : null)" @onclick="() => Go(Minutes, null, OneShow, With)">Anything</button>
+            @foreach (var (label, text) in TonightMoods.All)
+            {
+                <button type="button" class="chip @(Mood == text ? "active" : null)" @onclick="() => Go(Minutes, text, OneShow, With)">@label</button>
+            }
+        </div>
+        <form class="inline" @onsubmit="() => Go(Minutes, customMood, OneShow, With)">
+            <input type="text" placeholder="Or describe it: “something cosy with a mystery”" @bind="customMood" aria-label="Describe the mood" maxlength="200" />
+            <button class="btn btn-quiet small" type="submit">Use</button>
+        </form>
+    </div>
+
+    <div class="tonight-field">
+        <span class="small strong">Shows</span>
+        <div class="chips">
+            <button type="button" class="chip @(!OneShow ? "active" : null)" @onclick="() => Go(Minutes, Mood, false, With)">Mix it up</button>
+            <button type="button" class="chip @(OneShow ? "active" : null)" @onclick="() => Go(Minutes, Mood, true, With)">One show</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// The people the member follows, to plan with; none leaves the choice out.
+    /// </summary>
+    [Parameter] public IReadOnlyList<SocialPerson>? People { get; set; }
+
+    [Parameter] public string? With { get; set; }
+
+    [Parameter] public int Minutes { get; set; }
+
+    [Parameter] public string? Mood { get; set; }
+
+    [Parameter] public bool OneShow { get; set; }
+
+    [Parameter] public EventCallback<(int Minutes, string? Mood, bool OneShow, string? With)> OnChange { get; set; }
+
+    private static readonly (int Value, string Label)[] Times = [(30, "30 min"), (60, "1 h"), (90, "1½ h"), (120, "2 h"), (180, "3 h")];
+
+    private string? customMood;
+
+    // A mood that isn't one of the chips is the member's own words, shown back in the box.
+    protected override void OnParametersSet() =>
+        customMood = Mood is not null && TonightMoods.All.All(m => m.Text != Mood) ? Mood : customMood;
+
+    private Task Go(int minutes, string? mood, bool oneShow, string? with) => OnChange.InvokeAsync((minutes, mood, oneShow, with));
+}

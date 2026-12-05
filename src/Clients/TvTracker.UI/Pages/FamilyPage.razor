@@ -83,14 +83,10 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             family = await Identity.GetFamilyAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private RenderFragment Members(bool owner) => __builder =>
@@ -137,14 +133,10 @@
     private async Task RunAsync(Func<Task> action)
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await action();
             await LoadAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }

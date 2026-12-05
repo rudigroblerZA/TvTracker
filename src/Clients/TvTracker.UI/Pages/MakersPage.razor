@@ -106,16 +106,12 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             // The catalog knows who made what, Analytics what you love; the page joins them, and neither stores the other's data.
             var loved = await Analytics.GetLovedShowsAsync() ?? new LovedShows([], []);
             result = loved.Loved.Count == 0 ? new MakersForYou(0, 0, [], [], []) : await Catalog.GetMakersForYouAsync(loved);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private static RenderFragment By(MakerPick pick) => __builder =>

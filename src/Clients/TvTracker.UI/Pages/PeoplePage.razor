@@ -125,7 +125,7 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             if (await Social.GetMeAsync() is { } me)
             {
@@ -134,11 +134,7 @@
                 requests = me.Requests > 0 ? await Social.GetFollowRequestsAsync() ?? [] : [];
                 blocked = await Social.GetBlocksAsync() ?? [];
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private async Task ApproveAsync(SocialPerson person)

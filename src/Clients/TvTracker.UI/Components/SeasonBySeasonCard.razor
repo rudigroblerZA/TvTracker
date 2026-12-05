@@ -1,0 +1,63 @@
+@* A show's seasons by rating, with its best and weakest marked and where it peaked. *@
+@{ var ratedSeasons = Insights.Seasons.Where(s => s.Rating.External is not null).ToList(); }
+@if (ratedSeasons.Count > 1)
+{
+    // Scaled across this show's range (not 0-10), so a one-point difference between seasons is visible.
+    var low = ratedSeasons.Min(s => s.Rating.External!.Value) - 0.5;
+    var high = ratedSeasons.Max(s => s.Rating.External!.Value);
+    // Long runs fit the card: values on the best and weakest only, labels every fifth season.
+    var dense = ratedSeasons.Count > DenseSeasons;
+    <div class="insight-card">
+        <h3>Season by season</h3>
+        @if (Insights.Trend is { } trend)
+        {
+            <p class="muted small">@Format.Trend(trend)</p>
+        }
+        <div class="season-chart @(dense ? "dense" : "")" role="img" aria-label="@SeasonChartLabel(ratedSeasons)">
+            @foreach (var season in ratedSeasons)
+            {
+                var rating = season.Rating.External!.Value;
+                // Best and weakest only mean something among three or more seasons.
+                var mark = ratedSeasons.Count < 3 ? ""
+                    : season.Number == Insights.BestSeason?.Number ? "best" : season.Number == Insights.WorstSeason?.Number ? "worst" : "";
+                <div class="season-col @mark" title="@SeasonTitle(season)">
+                    <span class="season-value">@(dense && mark == "" ? "" : Format.Rating(rating))</span>
+                    <span class="season-bar" style="height:@BarWidth(rating, low, high)%"></span>
+                    <span class="season-label">@(dense && season.Number != 1 && season.Number % 5 != 0 ? "" : $"S{season.Number}")</span>
+                </div>
+            }
+        </div>
+        @if (ratedSeasons.Count >= 3)
+        {
+            <p class="chart-legend small muted"><span class="swatch best"></span><span> best season </span><span class="swatch worst"></span><span> weakest</span></p>
+        }
+        @if (Insights.Patterns?.Arc is { } arc)
+        {
+            <p class="small">@ArcText(arc)</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ShowInsights Insights { get; set; } = default!;
+
+    /// <summary>
+    /// More seasons than this, and the chart squeezes to fit rather than labelling every column.
+    /// </summary>
+    private const int DenseSeasons = 12;
+
+    private string SeasonTitle(SeasonStats season) =>
+        $"Season {season.Number}: {Format.Rating(season.Rating.External!.Value)} on TVmaze" +
+        (season.Rating.Ours is { } ours ? $", {Format.Stars(ours, season.Rating.OurCount)} from {Brand.AppName} users" : "");
+
+    private static string SeasonChartLabel(List<SeasonStats> seasons) =>
+        "Season ratings on TVmaze: " + string.Join(", ", seasons.Select(s => $"season {s.Number} {Format.Rating(s.Rating.External!.Value)}"));
+
+    private static int BarWidth(double rating, double low, double high) =>
+        high <= low ? 100 : (int)Math.Round(10 + 90 * (rating - low) / (high - low));
+
+    private static string ArcText(Arc arc) =>
+        arc.PeakIsLatest ? $"Still peaking: season {arc.PeakSeason} is its best yet ({Format.Rating(arc.PeakRating)})."
+        : arc.DeclineFromSeason is { } from ? $"Peaked in season {arc.PeakSeason} ({Format.Rating(arc.PeakRating)}); from season {from} on, it never got back there."
+        : $"Peaked in season {arc.PeakSeason} ({Format.Rating(arc.PeakRating)}) and held up afterwards.";
+}

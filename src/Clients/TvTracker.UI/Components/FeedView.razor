@@ -60,17 +60,13 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             me = await Social.GetMeAsync();
             var feed = await Social.GetFeedAsync();
             items = feed?.Items.ToList() ?? [];
             nextBefore = feed?.NextBefore;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private async Task LoadMoreAsync(DateTime before)
