@@ -96,15 +96,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             flags = await Identity.GetFeatureFlagsAsync();
             notAdmin = flags is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     /// <summary>

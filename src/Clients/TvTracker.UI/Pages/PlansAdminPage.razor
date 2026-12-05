@@ -71,16 +71,12 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             // Admins only: anyone else gets 404, which arrives as null.
             users = await Identity.SearchPlanUsersAsync(term?.Trim());
             notAdmin = users is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private async Task SetAsync(PlanUser user, string? plan)

@@ -147,7 +147,7 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             // The device's date, so the puzzle turns over at its midnight.
             var zone = await Platform.GetDeviceTimeZoneAsync() is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var tz) ? tz : TimeZoneInfo.Utc;
@@ -156,11 +156,7 @@ else
             missing = puzzle is null;
             state = Read<PuzzleState>(await Platform.GetPreferenceAsync(StateKey)) ?? new();
             stats = Read<PuzzleStats>(await Platform.GetPreferenceAsync(StatsKey)) ?? new();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private async Task GuessAsync(ShowSummary? show)

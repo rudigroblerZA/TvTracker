@@ -243,15 +243,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             Apply(await Research.GetWorkspaceAsync(ShowId), resetChoices: true);
             notModerator = ws is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     /// <summary>
@@ -392,14 +388,7 @@
     private async Task RunAsync(Func<Task> action)
     {
         error = null;
-        try
-        {
-            await action();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        error = await ApiCall.TryAsync(action);
     }
 
     /// <summary>

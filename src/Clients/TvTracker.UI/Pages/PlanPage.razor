@@ -159,7 +159,7 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             // Two rounds: the plan, the flag and the plans' insights together, then prices and subscription together.
             var planTask = Identity.GetMyPlanAsync();
@@ -175,11 +175,7 @@
             }
             plan = await planTask;
             features = await featuresTask;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private Task BuyAsync(string key, string interval) => RunAsync(async () =>

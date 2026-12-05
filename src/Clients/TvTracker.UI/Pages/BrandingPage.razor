@@ -120,7 +120,7 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             var saved = await Identity.GetBrandingAsync() ?? BrandingSettings.None;
             form = new Form
@@ -128,11 +128,7 @@
                 AppName = saved.AppName, AccentColor = saved.AccentColor, Operator = saved.Operator, ContactEmail = saved.ContactEmail,
                 OperatorAddress = saved.OperatorAddress, CompanyNumber = saved.CompanyNumber, GoverningLaw = saved.GoverningLaw
             };
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private async Task SaveAsync()

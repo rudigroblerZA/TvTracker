@@ -135,7 +135,7 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             // All three at once; the report answers 403 when the plan doesn't allow it, which only matters then.
             var directoryTask = Analytics.GetServiceDirectoryAsync();
@@ -153,11 +153,7 @@
                 report = null;
                 _ = reportTask.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private void Toggle(string key, bool on)

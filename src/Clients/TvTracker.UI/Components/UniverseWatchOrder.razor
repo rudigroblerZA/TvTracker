@@ -169,7 +169,7 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             order = await Catalog.GetWatchOrderAsync(ShowId);
             await Session.EnsureLoadedAsync();
@@ -179,11 +179,7 @@ else
                 watched = progress.Where(p => p is not null).SelectMany(p => p!.WatchedEpisodeIds).ToHashSet();
             }
             OpenWhereYouAre();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     /// <summary>

@@ -110,17 +110,13 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             title ??= (await Catalog.GetShowAsync(ShowId, Session.Region))?.Title;
             state = await Ratings.GetDuelsAsync(ShowId);
             await LoadEpisodesAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private async Task DecideAsync(Guid winner, Guid loser) =>

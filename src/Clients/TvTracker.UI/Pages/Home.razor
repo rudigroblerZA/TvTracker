@@ -107,7 +107,7 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             trending = await Catalog.GetTrendingAsync() ?? [];
 
@@ -117,10 +117,6 @@
                 upNext = await Tracking.GetUpNextAsync() ?? [];
                 forYou = await Recommendations.GetForYouAsync(6) ?? [];
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }
