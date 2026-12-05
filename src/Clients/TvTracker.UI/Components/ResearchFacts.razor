@@ -1,0 +1,69 @@
+@* A show's facts, each with the values on offer: keep one, pick a source's, type one, or leave it out. *@
+<section class="research-step" aria-labelledby="facts-title">
+    <h2 id="facts-title">Facts</h2>
+    <p class="muted small">For each fact, keep a value, pick a source's, or type one. Facts marked "overrides TVmaze" replace the catalog's value on save, and keep it through every refresh.</p>
+    <div class="research-facts">
+        @foreach (var fact in Facts)
+        {
+            var choice = Choices[fact.Key];
+            <fieldset class="research-fact" @key="fact.Key">
+                <legend>
+                    <span>@fact.Label</span>
+                    @if (fact.CatalogField is not null)
+                    {
+                        <span class="tag research-override">overrides TVmaze</span>
+                    }
+                </legend>
+                @for (var i = 0; i < fact.Options.Count; i++)
+                {
+                    var index = i;
+                    var option = fact.Options[i];
+                    <label class="research-option">
+                        <input type="radio" name="@($"fact-{fact.Key}")" checked="@(choice.Mode == "option" && choice.Option == index)"
+                               @onchange='() => Choices.Choose(fact, "option", index)' />
+                        <span class="research-value">@Clip(option.Value, 280)</span>
+                        <span class="muted small">@OriginLabel(option)</span>
+                    </label>
+                }
+                <label class="research-option">
+                    <input type="radio" name="@($"fact-{fact.Key}")" checked="@(choice.Mode == "custom")" @onchange='() => Choices.Choose(fact, "custom", 0)' />
+                    <span>Type a value</span>
+                </label>
+                @if (choice.Mode == "custom")
+                {
+                    @if (fact.Key == "summary" || fact.Key == "awards")
+                    {
+                        <textarea id="@($"custom-{fact.Key}")" rows="4" @bind="choice.Custom" @bind:event="oninput" aria-label="@fact.Label"></textarea>
+                    }
+                    else
+                    {
+                        <input id="@($"custom-{fact.Key}")" type="@(fact.Kind == "date" ? "date" : fact.Kind == "number" ? "number" : fact.Kind == "link" ? "url" : "text")"
+                               value="@choice.Custom" @oninput="e => choice.Custom = e.Value?.ToString() ?? string.Empty" aria-label="@fact.Label" />
+                    }
+                }
+                <label class="research-option">
+                    <input type="radio" name="@($"fact-{fact.Key}")" checked="@(choice.Mode == "none")" @onchange='() => Choices.Choose(fact, "none", 0)' />
+                    <span class="muted">@(fact.CatalogField is null ? "Leave out" : "Leave out (follow TVmaze)")</span>
+                </label>
+            </fieldset>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ResearchFact> Facts { get; set; } = default!;
+
+    /// <summary>
+    /// What is chosen for each fact; the page reads it when it saves.
+    /// </summary>
+    [Parameter, EditorRequired] public ResearchChoices Choices { get; set; } = default!;
+
+    private static string Clip(string text, int max) => text.Length <= max ? text : text[..(max - 1)].TrimEnd() + "…";
+
+    private static string OriginLabel(ResearchFactOption option) => option.Origin switch
+    {
+        "saved" => option.SourceTitle is { } from ? $"saved, from {from}" : "saved",
+        "catalog" => "TVmaze (now)",
+        _ => option.SourceTitle ?? "source"
+    };
+}
