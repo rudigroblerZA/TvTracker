@@ -464,15 +464,13 @@ Brooklyn Nine-Nine. A slider leans the blend towards either show. Each match sho
 genres it takes from each. The address holds the blend, so it can be shared, and it works signed out.
 - **How:** the same engine as Mixtape (`ShowMixer`, in `Catalog.Mixes`), for two shows with a lean: it mixes the two shows' search
   vectors, gathers the shows nearest the mix and nearest each of the two, keeps the same kinds of show, and ranks them
-  by their distance to the farther of the two, so a show close to only one of them ranks low. Design:
-  [docs/design/blend.md](docs/design/blend.md).
-- **Checking search by meaning:** `dotnet run --project src/Tools/Catalog.ImportCli -- search-eval` runs the
-  descriptions in `docs/design/search-queries.json` against the running app and reports where the show each
+  by their distance to the farther of the two, so a show close to only one of them ranks low.
+- **Checking search by meaning:** `dotnet run --project src/Tools/Catalog.ImportCli -- search-eval --cases <file>` runs the
+  descriptions in a file of your own against the running app and reports where the show each
   describes comes (first, top three, MRR) and whether unrelated searches find nothing. `--out` and `--baseline`
-  compare runs. It searches with `import=false`, so it adds nothing to the catalog. Write-up:
-  [docs/design/semantic-search.md](docs/design/semantic-search.md).
-- **Checking a change:** `dotnet run --project src/Tools/Catalog.ImportCli -- mix-eval` runs the fixed list of mixes in
-  `docs/design/mix-pairs.json` against the running app (what each must and must not return); `--out` saves the
+  compare runs. It searches with `import=false`, so it adds nothing to the catalog.
+- **Checking a change:** `dotnet run --project src/Tools/Catalog.ImportCli -- mix-eval --cases <file>` runs a list of mixes
+  of your own against the running app (what each must and must not return); `--out` saves the
   answers and `--baseline` compares a later run with them. Mixtapes need `--token` of a member on Pro.
 - **Follows from a blend:** a result links to the show with `?from=blend` (`mixtape` from Mixtape), and Tracking counts
   new follows by that source in the `follows.started` metric. A count only.
@@ -1232,7 +1230,7 @@ the rest off (built and documented below, but hidden, with their endpoints answe
 | `network-reports` | `/networks`, its Discover link, and its endpoint |
 | `year-in-tv` | `/year`, its Stats link, and its endpoint |
 | `mixtape` | `/mixtape`, its Discover card and Blend link, and its endpoint |
-| `taste-match` | Taste Match: the Match view of My shows (`/shows?view=match`: start one, your matches; `/match` sends you there), `/match/{token}` (a friend's answer and the result), its share card (`/match/{token}/card.png`), its Blend link, the inbox item that tells the inviter, and its endpoints. On by default; free. Spec and what is built: `.scratch/taste-match/spec.md` |
+| `taste-match` | Taste Match: the Match view of My shows (`/shows?view=match`: start one, your matches; `/match` sends you there), `/match/{token}` (a friend's answer and the result), its share card (`/match/{token}/card.png`), its Blend link, the inbox item that tells the inviter, and its endpoints. On by default; free. |
 | `your-services` | Logos and prices on network report cards, `/services`, and its endpoints |
 | `family-plan` | The Family plan's invites and members: `/settings/family`, `/family/join/{token}`, and their endpoints |
 | `list-links` | A list's link (`/l/{token}`), its section on the list page, and its endpoints |
@@ -1520,9 +1518,8 @@ and (already confirmed) email address Google gives.
   South Africa, no. 2026/123456/07") and `Branding:GoverningLaw` (whose law the terms are under). The AppHost passes
   them to the web app; in a deployment they're `OPERATOR_NAME`, `CONTACT_EMAIL`, `OPERATOR_ADDRESS`, `COMPANY_NUMBER`
   and `GOVERNING_LAW` in `.env`.
-- **Reviewed, not legal advice:** `docs/legal-review.md` records what the pages were checked against, the promises
-  they make (the 14-day refund, 30 days' notice of changes), what in the code they rely on, and twelve things for a
-  lawyer to confirm for the country the operator is established in.
+- **Reviewed, not legal advice:** the pages were checked against the code, but a lawyer still has to confirm them
+  for the country the operator is established in.
 
 ### White label and theme
 
@@ -2510,8 +2507,8 @@ Deploying works (above). This is what still stands between that and charging the
   network and web-channel fields, not a licensed availability feed. Check TVmaze's terms for commercial use before
   charging for the app, and TMDB's and TheTVDB's before turning those on. JustWatch's data comes under its partner
   contract: follow its terms on attribution, linking and caching before turning the token on.
-- **A lawyer's reading.** The privacy policy and terms were reviewed against the code and rewritten
-  (`docs/legal-review.md`), which leaves twelve things for someone qualified, starting with where the operator is
+- **A lawyer's reading.** The privacy policy and terms were reviewed against the code and rewritten,
+  which leaves things for someone qualified to confirm, starting with where the operator is
   established.
 
 ## Package versions

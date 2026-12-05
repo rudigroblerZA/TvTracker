@@ -120,7 +120,7 @@ internal static class AppHostDeployment
                 .WithEnvironment("Branding__Operator", builder.AddParameter("operator-name"))
                 .WithEnvironment("Branding__ContactEmail", contactEmail)
                 // Optional, and wanted before selling to the public: the operator's postal address, its company number and
-                // where it's registered, and whose law the terms are under (docs/legal-review.md).
+                // where it's registered, and whose law the terms are under.
                 .WithEnvironment("Branding__OperatorAddress", builder.AddParameter("operator-address", ""))
                 .WithEnvironment("Branding__CompanyNumber", builder.AddParameter("company-number", ""))
                 .WithEnvironment("Branding__GoverningLaw", builder.AddParameter("governing-law", ""));

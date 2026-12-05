@@ -115,7 +115,7 @@ var catalogUrlOption = new Option<string>("--catalog-url")
     Description = "Catalog.API's address as clients reach it: the Mobile BFF's /catalog (or set TVTRACKER_CATALOG_URL)",
     DefaultValueFactory = _ => Environment.GetEnvironmentVariable("TVTRACKER_CATALOG_URL") ?? "http://localhost:5110/catalog"
 };
-var casesOption = new Option<string>("--cases") { Description = "The mixes to check", DefaultValueFactory = _ => "docs/design/mix-pairs.json" };
+var casesOption = new Option<string>("--cases") { Description = "The file of mixes to check", Required = true };
 var outOption = new Option<string?>("--out") { Description = "Save this run's answers here, to compare a later run against" };
 var baselineOption = new Option<string?>("--baseline") { Description = "An earlier run's saved answers: says what changed since" };
 var tokenOption = new Option<string?>("--token")
@@ -131,7 +131,7 @@ mixEval.SetAction((parse, ct) => MixEval.RunAsync(parse.GetValue(catalogUrlOptio
     parse.GetValue(baselineOption), parse.GetValue(tokenOption), ct));
 
 // search-eval: measures search by meaning against the fixed list of searches, through the public endpoint.
-var queriesOption = new Option<string>("--cases") { Description = "The searches to run", DefaultValueFactory = _ => "docs/design/search-queries.json" };
+var queriesOption = new Option<string>("--cases") { Description = "The file of searches to run", Required = true };
 var failUnderOption = new Option<double?>("--fail-under") { Description = "Exit code 1 when the mean reciprocal rank is under this (0 to 1)" };
 var searchEval = new Command("search-eval", "Measure search by meaning against a fixed list of searches: where the show each describes comes, and whether unrelated searches find nothing")
 {
