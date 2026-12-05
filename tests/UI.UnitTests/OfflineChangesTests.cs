@@ -395,6 +395,64 @@ public class OfflineChangesTests
         Assert.Equal([Frasier], (await tracking.GetUpNextAsync(Ct))!.Select(i => i.ShowId));
     }
 
+    private void SavedPage(params int[] seasons) => Saved(ApiClients.Catalog, $"api/v1/shows/{Friends}?region=US", new ShowDetail(Friends, "Friends", null, "friends.jpg",
+        null, null, ShowStatus.Ended, null, [], [.. seasons.Select(n => new SeasonSummary(n, $"Season {n}", 3, null))], [], "US", [], null, null, null));
+
+    [Fact]
+    public async Task A_show_followed_offline_to_watch_joins_up_next_at_its_first_episode_not_watched()
+    {
+        SavedPage(0, 1);
+        SavedSeason(Season(0, Aired(Guid.NewGuid(), 1) with { SeasonNumber = 0 }));
+        SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2), Aired(Third, 3)));
+        var recent = Next(Frasier, Guid.NewGuid());
+        recent = recent with { Episode = recent.Episode with { AirsAtUtc = DateTimeOffset.UtcNow.AddDays(-1) } };
+        var soon = Next(Guid.NewGuid(), Guid.NewGuid());
+        soon = soon with { HasAired = false, Episode = soon.Episode with { AirsAtUtc = DateTimeOffset.UtcNow.AddDays(7) } };
+        await SeenThenOfflineAsync(new[] { recent, soon }, () => tracking.GetUpNextAsync(Ct));
+
+        await tracking.FollowAsync(Friends, WatchStatus.Watching, ct: Ct);
+        await tracking.MarkWatchedAsync(new MarkWatched([Pilot], null, null, null, null), Ct);
+
+        // Something to watch now, most recently aired first, comes before what is still to air.
+        var list = (await tracking.GetUpNextAsync(Ct))!;
+        Assert.Equal([Frasier, Friends, soon.ShowId], list.Select(i => i.ShowId));
+        Assert.Equal(("Friends", "friends.jpg", Second, true, 2, 1, 3),
+            (list[1].ShowTitle, list[1].PosterUrl, list[1].Episode.EpisodeId, list[1].HasAired, list[1].RemainingAired, list[1].WatchedCount, list[1].AiredCount));
+    }
+
+    [Theory]
+    [InlineData(WatchStatus.Watching, false)]
+    [InlineData(WatchStatus.PlanToWatch, true)]
+    public async Task A_show_followed_offline_stays_off_up_next_when_its_page_was_never_opened_or_it_isnt_being_watched(WatchStatus status, bool page)
+    {
+        if (page)
+        {
+            SavedPage(1);
+        }
+        SavedSeason(Season(1, Aired(Pilot, 1)));
+        await SeenThenOfflineAsync(new[] { Next(Frasier, Second) }, () => tracking.GetUpNextAsync(Ct));
+
+        await tracking.FollowAsync(Friends, status, ct: Ct);
+
+        Assert.Equal([Frasier], (await tracking.GetUpNextAsync(Ct))!.Select(i => i.ShowId));
+    }
+
+    [Fact]
+    public async Task A_show_moved_to_watching_offline_joins_up_next_only_when_what_is_next_is_in_a_season_that_was_opened()
+    {
+        SavedPage(1, 2);
+        SavedSeason(Season(1, Aired(Pilot, 1), Aired(Second, 2)));
+        SavedProgress(Pilot);
+        await SeenThenOfflineAsync(Array.Empty<UpNextItem>(), () => tracking.GetUpNextAsync(Ct));
+
+        await tracking.SetStatusAsync(Friends, WatchStatus.Watching, Ct);
+        Assert.Equal(Second, Assert.Single((await tracking.GetUpNextAsync(Ct))!).Episode.EpisodeId);
+
+        // The first season is finished and the second was never opened: what is next can't be told.
+        await tracking.MarkWatchedAsync(new MarkWatched([Second], null, null, null, null), Ct);
+        Assert.Empty((await tracking.GetUpNextAsync(Ct))!);
+    }
+
     [Fact]
     public async Task Everything_up_to_a_special_marked_offline_ticks_the_special_alone()
     {
