@@ -1,0 +1,80 @@
+@* The landing page's universes: the catalog's biggest, drawn as a galaxy. *@
+<section class="lp-feature lp-feature-flip lp-reveal">
+    <div class="lp-feature-copy">
+        <p class="lp-eyebrow">Universes</p>
+        <h2>Explore how every story connects</h2>
+        <p>
+            Spin-offs, crossovers and the characters who walk from one show into another, drawn as one map, with a
+            watch order that keeps the crossovers in sequence. @if (Plus) { <span class="lp-chip lp-chip-plus">@Plans.Name(Plans.Plus)</span> }
+        </p>
+        <p class="lp-metric">
+            <strong>@Universes.Count.ToString("N0")</strong> universes linking <strong>@Universes.Sum(u => u.ShowCount).ToString("N0")</strong> shows.
+        </p>
+        <a class="lp-more" href="universes">Explore universes</a>
+    </div>
+    <div class="lp-visual lp-glass lp-galaxy">
+        <div class="lp-tile-head"><span>The biggest universes</span></div>
+        <svg viewBox="0 0 400 280" role="img" aria-label="@($"The biggest universes: {string.Join(", ", Universes.Take(Hubs.Length).Select(u => $"{u.Name} with {u.ShowCount} shows"))}")">
+            <g class="lp-links">
+                @for (var i = 0; i < Math.Min(Hubs.Length, Universes.Count); i++)
+                {
+                    var hub = Hubs[i];
+                    @if (i > 0)
+                    {
+                        <line class="lp-link-far" x1="@Hubs[0].X" y1="@Hubs[0].Y" x2="@hub.X" y2="@hub.Y" />
+                    }
+                    @foreach (var (x, y) in Satellites(hub, Universes[i].ShowCount))
+                    {
+                        <line x1="@hub.X" y1="@hub.Y" x2="@x" y2="@y" />
+                    }
+                }
+            </g>
+            @for (var i = 0; i < Math.Min(Hubs.Length, Universes.Count); i++)
+            {
+                var (hub, universe) = (Hubs[i], Universes[i]);
+                @foreach (var (x, y) in Satellites(hub, universe.ShowCount))
+                {
+                    <circle class="lp-node @(i % 2 == 1 ? "lp-node-b" : "")" cx="@x" cy="@y" r="4" />
+                }
+                <a href="@($"universes/{universe.Id}")">
+                    <title>@($"{universe.Name}: {universe.ShowCount} shows")</title>
+                    <circle class="lp-node lp-node-hub @(i % 2 == 1 ? "lp-node-b" : "")" cx="@hub.X" cy="@hub.Y" r="@(9 + Math.Min(7, universe.ShowCount))" />
+                    <text class="lp-node-label" x="@hub.X" y="@(hub.Y + (hub.LabelBelow ? 34 : -24))" text-anchor="middle">@Short(universe.Name)</text>
+                </a>
+            }
+        </svg>
+    </div>
+</section>
+
+@code {
+    /// <summary>
+    /// The catalog's universes, biggest first.
+    /// </summary>
+    [Parameter, EditorRequired] public List<UniverseSummary> Universes { get; set; } = default!;
+
+    /// <summary>
+    /// Whether universes need a paid plan, which the copy then says.
+    /// </summary>
+    [Parameter] public bool Plus { get; set; }
+
+    /// <summary>
+    /// Where the galaxy's biggest universes sit, the largest in the middle.
+    /// </summary>
+    private static readonly (int X, int Y, bool LabelBelow)[] Hubs = [(200, 140, true), (86, 78, false), (318, 84, false), (96, 214, true), (312, 208, true)];
+
+    /// <summary>
+    /// A universe's shows around its hub: one point each, up to eight.
+    /// </summary>
+    private static IEnumerable<(int X, int Y)> Satellites((int X, int Y, bool LabelBelow) hub, int shows)
+    {
+        var count = Math.Clamp(shows, 2, 8);
+        for (var i = 0; i < count; i++)
+        {
+            var angle = 2 * Math.PI * i / count + hub.X / 50.0;
+            var distance = 34 + 9 * (i % 2);
+            yield return ((int)Math.Round(hub.X + distance * Math.Cos(angle)), (int)Math.Round(hub.Y + distance * 0.8 * Math.Sin(angle)));
+        }
+    }
+
+    private static string Short(string name) => name.Length <= 22 ? name : name[..21].TrimEnd() + "…";
+}
