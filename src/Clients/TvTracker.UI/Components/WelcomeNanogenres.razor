@@ -1,0 +1,45 @@
+@* The landing page's nanogenres: the catalog's biggest, as a cloud. *@
+<section class="lp-feature lp-reveal">
+    <div class="lp-feature-copy">
+        <p class="lp-eyebrow">Nanogenres</p>
+        <h2>Discover through hyper-specific tastes</h2>
+        <p>
+            "Drama" says little. The catalog is clustered by what shows are actually about, so you can browse the
+            exact corner you're in the mood for. @if (Plus) { <span class="lp-chip lp-chip-plus">@Plans.Name(Plans.Plus)</span> }
+        </p>
+        <p class="lp-metric"><strong>@Nanogenres.Count.ToString("N0")</strong> nanogenres found in the catalog, not picked by hand.</p>
+        <a class="lp-more" href="nanogenres">Browse nanogenres</a>
+    </div>
+    <div class="lp-visual lp-glass">
+        <div class="lp-tile-head"><span>From the catalog</span></div>
+        <div class="lp-cloud">
+            @foreach (var genre in Cloud(Nanogenres))
+            {
+                <a class="lp-cloud-tag" style="--s:@genre.Size" href="@($"nanogenres/{genre.Slug}")" title="@($"{genre.ShowCount} shows")">@genre.Name</a>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>
+    /// The catalog's nanogenres, biggest first.
+    /// </summary>
+    [Parameter, EditorRequired] public List<NanogenreSummary> Nanogenres { get; set; } = default!;
+
+    /// <summary>
+    /// Whether nanogenres need a paid plan, which the copy then says.
+    /// </summary>
+    [Parameter] public bool Plus { get; set; }
+
+    /// <summary>
+    /// The biggest nanogenres, sized by how many shows each holds (1 to 4), in the catalog's own order.
+    /// </summary>
+    private static IEnumerable<(string Slug, string Name, int ShowCount, int Size)> Cloud(List<NanogenreSummary> all)
+    {
+        var top = all.Take(18).ToList();
+        var (min, max) = (top.Min(n => n.ShowCount), top.Max(n => n.ShowCount));
+        return top.OrderBy(n => n.Name.Length % 5).ThenBy(n => n.Name, StringComparer.Ordinal)
+            .Select(n => (n.Slug, n.Name, n.ShowCount, 1 + (max == min ? 1 : 3 * (n.ShowCount - min) / (max - min))));
+    }
+}

@@ -6,8 +6,6 @@
 @inject NotificationsClient Notifications
 @inject UserSession Session
 @inject FeatureFlagStore Flags
-@inject IPlatformServices Platform
-@inject TimeProvider Time
 @inject ConnectionState Connection
 
 <PageTitle>@(show?.Title ?? "Show") · @Brand.AppName</PageTitle>
@@ -72,18 +70,7 @@ else
 
             <Feature Flag="@FeatureFlags.AwardsShelf"><AwardsLine ShowId="show.Id" /></Feature>
 
-            @if (WatchNow is { } now)
-            {
-                <Feature Flag="@FeatureFlags.WatchNow">
-                    <p class="watch-now">
-                        <a class="btn" href="@WatchHref(now, "watch-now")" target="_blank" rel="@WatchRel">@WatchLabel(now)</a>
-                        @if (tracked)
-                        {
-                            <a class="muted small affiliate-note" href="shows/@show.Id#where-to-watch">We may earn a commission</a>
-                        }
-                    </p>
-                </Feature>
-            }
+            <Feature Flag="@FeatureFlags.WatchNow"><WatchNowButton Show="show" Tracked="tracked" /></Feature>
 
             <div class="rating-line">
                 @if (summary is { Count: > 0 })
@@ -100,45 +87,7 @@ else
 
             <AuthorizeView>
                 <Authorized>
-                    <div class="actions">
-                        @if (follow is null)
-                        {
-                            <button class="btn" @onclick="() => FollowAsync(WatchStatus.Watching)">Follow</button>
-                            <button class="btn btn-quiet" @onclick="() => FollowAsync(WatchStatus.PlanToWatch)">Plan to watch</button>
-                        }
-                        else
-                        {
-                            <label class="inline">
-                                <span class="sr-only">Status</span>
-                                <select value="@follow.Status" @onchange="ChangeStatusAsync">
-                                    @foreach (var status in Enum.GetValues<WatchStatus>())
-                                    {
-                                        <option value="@status">@Format.WatchStatusLabel(status)</option>
-                                    }
-                                </select>
-                            </label>
-                            <button class="btn btn-quiet" @onclick="UnfollowAsync">Unfollow</button>
-                            <label class="inline checkbox">
-                                <input type="checkbox" checked="@muted" @onchange="ToggleMuteAsync" />
-                                Mute notifications
-                            </label>
-                        }
-
-                        @if (lists is { Count: > 0 })
-                        {
-                            <select @onchange="AddToListAsync" aria-label="Add to list">
-                                <option value="">Add to list…</option>
-                                @foreach (var list in lists)
-                                {
-                                    <option value="@list.Id">@list.Name</option>
-                                }
-                            </select>
-                        }
-                        @if (!string.IsNullOrEmpty(notice))
-                        {
-                            <span class="muted small">@notice</span>
-                        }
-                    </div>
+                    <ShowFollowActions Show="show" @bind-Follow="follow" @bind-Muted="muted" Lists="lists" From="@From" Run="RunAsync" />
                 </Authorized>
                 <NotAuthorized>
                     <SignInPrompt Message="Sign in to follow this show and track what you've watched." />
@@ -158,139 +107,14 @@ else
         </Authorized>
     </AuthorizeView>
 
-    <section class="episodes-at-a-glance">
-        @if (show.NextEpisode is { } next)
-        {
-            <div class="panel">
-                <div class="muted small">Next episode @(Format.Label(next.Label) is { } nl ? $"· {nl}" : "")</div>
-                <a href="episodes/@next.Id">@Format.EpisodeCode(next.SeasonNumber, next.EpisodeNumber)</a><Spoiler Hidden="!IsWatched(next.Id)">@(" · " + next.Title)</Spoiler>
-                <div><LocalTime Utc="next.AirsAtUtc" /> @if (next.AirsAtUtc is { } a) { <span class="muted">(@Format.Relative(a))</span> }</div>
-            </div>
-        }
-        @if (show.LastEpisode is { } last)
-        {
-            <div class="panel">
-                <div class="muted small">Latest episode</div>
-                <a href="episodes/@last.Id">@Format.EpisodeCode(last.SeasonNumber, last.EpisodeNumber)</a><Spoiler Hidden="!IsWatched(last.Id)">@(" · " + last.Title)</Spoiler>
-                <div><LocalTime Utc="last.AirsAtUtc" /></div>
-            </div>
-        }
-        @if (progress is { AiredCount: > 0 })
-        {
-            <div class="panel">
-                <div class="muted small">Your progress</div>
-                <div>@progress.WatchedCount of @progress.AiredCount aired episodes · @progress.PercentComplete.ToString("0")%</div>
-                <progress max="100" value="@progress.PercentComplete"></progress>
-            </div>
-        }
-    </section>
+    <ShowAtAGlance Show="show" Progress="progress" Watched="watched" />
 
-    <section>
-        <h2>Seasons</h2>
-        @foreach (var season in show.Seasons)
-        {
-            var seasonProgress = progress?.Seasons.FirstOrDefault(s => s.SeasonNumber == season.Number);
-            <details class="season" open="@(openSeason == season.Number)">
-                <summary @onclick="() => ToggleSeasonAsync(season.Number)" @onclick:preventDefault>
-                    <span>@season.Name</span>
-                    <span class="muted small">
-                        @(season.EpisodeCount == 0 ? (season.PremieresAtUtc is { } p ? $"Premieres {Session.ToLocal(p):d MMM yyyy}" : "Announced") : $"{season.EpisodeCount} episodes")
-                        @if (seasonProgress is { WatchedCount: > 0 })
-                        {
-                            <text> · @seasonProgress.WatchedCount watched</text>
-                        }
-                    </span>
-                </summary>
-
-                @if (seasons.TryGetValue(season.Number, out var detail))
-                {
-                    <AuthorizeView>
-                        <Authorized>
-                            @if (detail.Episodes.Any(e => e.AirsAtUtc <= DateTimeOffset.UtcNow && !IsWatched(e.Id)))
-                            {
-                                <button class="btn btn-quiet small" @onclick="() => MarkSeasonAsync(season.Number)">Mark season watched</button>
-                            }
-                        </Authorized>
-                    </AuthorizeView>
-                    <ul class="episode-list">
-                        @foreach (var episode in detail.Episodes)
-                        {
-                            var aired = episode.AirsAtUtc <= DateTimeOffset.UtcNow;
-                            <li class="@(IsWatched(episode.Id) ? "watched" : "")">
-                                <AuthorizeView>
-                                    <Authorized>
-                                        <input type="checkbox" aria-label="Watched"
-                                               checked="@IsWatched(episode.Id)"
-                                               @onchange="e => ToggleWatchedAsync(episode, (bool)e.Value!)" />
-                                    </Authorized>
-                                </AuthorizeView>
-                                <span class="code">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)</span>
-                                <Spoiler Hidden="!IsWatched(episode.Id)"><a href="episodes/@episode.Id">@episode.Title</a></Spoiler>
-                                @if (Format.Label(episode.Label) is { } label)
-                                {
-                                    <span class="tag">@label</span>
-                                }
-                                <span class="muted small"><LocalTime Utc="episode.AirsAtUtc" Format="d MMM yyyy, HH:mm" /></span>
-                                <AuthorizeView>
-                                    <Authorized>
-                                        @if (aired && !IsWatched(episode.Id) && episode.EpisodeNumber > 1)
-                                        {
-                                            <button class="link small" @onclick="() => MarkUpToAsync(episode)">Watched up to here</button>
-                                        }
-                                    </Authorized>
-                                </AuthorizeView>
-                            </li>
-                        }
-                    </ul>
-                }
-                else if (season.EpisodeCount > 0)
-                {
-                    <p class="muted">Loading…</p>
-                }
-            </details>
-        }
-    </section>
+    <SeasonList Show="show" Progress="progress" Watched="watched" Open="openSeason" OnError="e => error = e"
+                OnToggleWatched="t => ToggleWatchedAsync(t.Episode, t.Watched)" OnMarkSeason="m => MarkSeasonAsync(m.Season, m.Aired)" OnMarkUpTo="MarkUpToAsync" />
 
     <ShowInsightsPanel ShowId="Id" Creatives="show.Creatives" Watched="watched" />
 
-    @if (show.WatchProviders.Count > 0 || show.JustWatchUrl is not null)
-    {
-        <section>
-            <h2 id="where-to-watch">Where to watch <span class="muted small">(@show.Region)</span></h2>
-            @if (show.WatchProviders.Count == 0)
-            {
-                <p class="muted">Not on any service here at the moment.</p>
-            }
-            <ul class="providers">
-                @foreach (var provider in show.WatchProviders)
-                {
-                    <li>
-                        @if (!string.IsNullOrEmpty(provider.Url))
-                        {
-                            <a href="@WatchHref(provider, "where-to-watch")" target="_blank" rel="@WatchRel">@WatchLabel(provider)</a>
-                        }
-                        else
-                        {
-                            <span>@provider.ProviderName</span>
-                        }
-                        <span class="tag">@Format.ProviderType(provider.Type)</span>
-                    </li>
-                }
-            </ul>
-            @if (tracked && show.WatchProviders.Any(p => !string.IsNullOrEmpty(p.Url)))
-            {
-                <p class="muted small affiliate-disclosure">
-                    @($"Some of these are affiliate links: if you sign up or buy through one, {Brand.AppName} may earn a commission, at no extra cost to you. It doesn't change which services are listed or their order. ")<a href="terms">Terms</a>
-                </p>
-            }
-            @if (show.JustWatchUrl is { } justWatch)
-            {
-                <p class="muted small">
-                    Streaming data and links by <a href="@justWatch" target="_blank" rel="noopener noreferrer">JustWatch</a>.
-                </p>
-            }
-        </section>
-    }
+    <WhereToWatchSection Show="show" Tracked="tracked" />
 
     @if (show.Cast.Count > 0)
     {
@@ -330,33 +154,6 @@ else
 }
 
 @code {
-    /// <summary>
-    /// The first streaming service with a link to the show's page or a search for it, for the button up top.
-    /// </summary>
-    private WatchProvider? WatchNow => show?.WatchProviders.FirstOrDefault(p => p.Type is WatchProviderType.Stream or WatchProviderType.Free
-        && p.Link is WatchLink.Title or WatchLink.Search);
-
-    /// <summary>
-    /// With affiliate links on, the web app's <c>/go</c> redirect, which counts the click and sends the viewer on (through an
-    /// affiliate program when one covers the service); the provider's own link otherwise. The web app's address on the phone
-    /// too, so the click opens in the browser and is counted there.
-    /// </summary>
-    private string? WatchHref(WatchProvider provider, string surface) =>
-        !tracked || show is null ? provider.Url
-        : $"{Platform.PublicWebAddress}go/{show.Id}?provider={Uri.EscapeDataString(provider.ProviderName)}&type={(int)provider.Type}&region={Uri.EscapeDataString(show.Region)}&surface={surface}";
-
-    /// <summary>
-    /// How a where-to-watch link is marked for search engines: "sponsored" while clicks can go through an affiliate program.
-    /// </summary>
-    private string WatchRel => tracked ? "noopener noreferrer nofollow sponsored" : "noopener noreferrer nofollow";
-
-    private static string WatchLabel(WatchProvider provider) => provider.Link switch
-    {
-        WatchLink.Title => $"▶ Watch on {provider.ProviderName}",
-        WatchLink.Search => $"Find it on {provider.ProviderName}",
-        _ => provider.ProviderName
-    };
-
     [Parameter] public Guid Id { get; set; }
 
     /// <summary>
@@ -374,10 +171,8 @@ else
     private bool muted;
     private List<ListSummary>? lists;
     private List<RecommendedShow>? similar;
-    private readonly Dictionary<int, SeasonDetail> seasons = [];
     private int? openSeason;
     private string? error;
-    private string? notice;
     private bool tracked;
 
     protected override Task OnParametersSetAsync() => LoadAsync();
@@ -385,8 +180,7 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        notice = null;
-        seasons.Clear();
+        openSeason = null;
         try
         {
             await Session.EnsureLoadedAsync();
@@ -426,10 +220,6 @@ else
 
             // Open the season the user is in, or the latest season.
             openSeason = progress?.NextEpisode?.SeasonNumber ?? show.Seasons.LastOrDefault(s => s.EpisodeCount > 0)?.Number;
-            if (openSeason is { } n)
-            {
-                await LoadSeasonAsync(n);
-            }
         }
         catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
@@ -437,65 +227,11 @@ else
         }
     }
 
-    private bool IsWatched(Guid episodeId) => watched.Contains(episodeId);
-
-    private async Task ToggleSeasonAsync(int number)
-    {
-        // One season open at a time; the open attribute is driven from here, not by the browser.
-        openSeason = openSeason == number ? null : number;
-        if (openSeason is not null)
-        {
-            await LoadSeasonAsync(number);
-        }
-    }
-
-    private async Task LoadSeasonAsync(int number)
-    {
-        if (!seasons.ContainsKey(number) && await Catalog.GetSeasonAsync(Id, number) is { } detail)
-        {
-            seasons[number] = detail;
-        }
-    }
-
-    private Task FollowAsync(WatchStatus status) => RunAsync(async () =>
-    {
-        follow = await Tracking.FollowAsync(Id, status, from: From) ?? new Follow(Id, show?.Title, show?.PosterUrl, show?.Status, status, 0, 0, Time.GetUtcNow().UtcDateTime);
-    });
-
-    private Task UnfollowAsync() => RunAsync(async () =>
-    {
-        await Tracking.UnfollowAsync(Id);
-        follow = null;
-    });
-
-    private Task ChangeStatusAsync(ChangeEventArgs e) => RunAsync(async () =>
-    {
-        if (Enum.TryParse<WatchStatus>(e.Value?.ToString(), out var status) && follow is not null)
-        {
-            follow = await Tracking.SetStatusAsync(Id, status) ?? follow with { Status = status };
-        }
-    });
-
-    private Task ToggleMuteAsync(ChangeEventArgs e) => RunAsync(async () =>
-    {
-        muted = e.Value is true;
-        await Notifications.SetShowMutedAsync(Id, muted);
-    });
-
     private Task RateAsync(int stars) => RunAsync(async () =>
     {
         myRating = stars;
         await Ratings.RateShowAsync(Id, stars);
         summary = await Ratings.GetShowSummaryAsync(Id);
-    });
-
-    private Task AddToListAsync(ChangeEventArgs e) => RunAsync(async () =>
-    {
-        if (Guid.TryParse(e.Value?.ToString(), out var listId))
-        {
-            await Tracking.AddToListAsync(listId, Id);
-            notice = $"Added to {lists?.FirstOrDefault(l => l.Id == listId)?.Name}.";
-        }
     });
 
     private Task ToggleWatchedAsync(Episode episode, bool isWatched) => RunAsync(async () =>
@@ -513,13 +249,10 @@ else
         await RefreshProgressAsync();
     });
 
-    private Task MarkSeasonAsync(int seasonNumber) => RunAsync(async () =>
+    private Task MarkSeasonAsync(int seasonNumber, IReadOnlyList<Guid> aired) => RunAsync(async () =>
     {
         await Tracking.MarkWatchedAsync(new MarkWatched(null, Id, seasonNumber, null, null));
-        foreach (var e in seasons.GetValueOrDefault(seasonNumber)?.Episodes.Where(e => e.AirsAtUtc <= DateTimeOffset.UtcNow) ?? [])
-        {
-            watched.Add(e.Id);
-        }
+        watched.UnionWith(aired);
         await RefreshProgressAsync();
     });
 

@@ -1,0 +1,35 @@
+@* A show's next and latest episodes and, for a follower, how far they are. *@
+<section class="episodes-at-a-glance">
+    @if (Show.NextEpisode is { } next)
+    {
+        <div class="panel">
+            <div class="muted small">Next episode @(Format.Label(next.Label) is { } nl ? $"· {nl}" : "")</div>
+            <a href="episodes/@next.Id">@Format.EpisodeCode(next.SeasonNumber, next.EpisodeNumber)</a><Spoiler Hidden="!Watched.Contains(next.Id)">@(" · " + next.Title)</Spoiler>
+            <div><LocalTime Utc="next.AirsAtUtc" /> @if (next.AirsAtUtc is { } a) { <span class="muted">(@Format.Relative(a))</span> }</div>
+        </div>
+    }
+    @if (Show.LastEpisode is { } last)
+    {
+        <div class="panel">
+            <div class="muted small">Latest episode</div>
+            <a href="episodes/@last.Id">@Format.EpisodeCode(last.SeasonNumber, last.EpisodeNumber)</a><Spoiler Hidden="!Watched.Contains(last.Id)">@(" · " + last.Title)</Spoiler>
+            <div><LocalTime Utc="last.AirsAtUtc" /></div>
+        </div>
+    }
+    @if (Progress is { AiredCount: > 0 })
+    {
+        <div class="panel">
+            <div class="muted small">Your progress</div>
+            <div>@Progress.WatchedCount of @Progress.AiredCount aired episodes · @Progress.PercentComplete.ToString("0")%</div>
+            <progress max="100" value="@Progress.PercentComplete"></progress>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ShowDetail Show { get; set; } = default!;
+
+    [Parameter] public ShowProgress? Progress { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlySet<Guid> Watched { get; set; } = default!;
+}

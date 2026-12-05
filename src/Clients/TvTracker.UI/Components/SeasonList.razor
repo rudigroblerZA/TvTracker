@@ -1,0 +1,156 @@
+@inject CatalogClient Catalog
+@inject UserSession Session
+
+@* A show's seasons, one open at a time, each with its episodes and, for a member, the ticks. The page it is on
+   makes the changes; this reads the seasons and says what was ticked. *@
+<section>
+    <h2>Seasons</h2>
+    @foreach (var season in Show.Seasons)
+    {
+        var seasonProgress = Progress?.Seasons.FirstOrDefault(s => s.SeasonNumber == season.Number);
+        <details class="season" open="@(openSeason == season.Number)">
+            <summary @onclick="() => ToggleSeasonAsync(season.Number)" @onclick:preventDefault>
+                <span>@season.Name</span>
+                <span class="muted small">
+                    @(season.EpisodeCount == 0 ? (season.PremieresAtUtc is { } p ? $"Premieres {Session.ToLocal(p):d MMM yyyy}" : "Announced") : $"{season.EpisodeCount} episodes")
+                    @if (seasonProgress is { WatchedCount: > 0 })
+                    {
+                        <text> · @seasonProgress.WatchedCount watched</text>
+                    }
+                </span>
+            </summary>
+
+            @if (seasons.TryGetValue(season.Number, out var detail))
+            {
+                <AuthorizeView>
+                    <Authorized>
+                        @if (detail.Episodes.Any(e => e.AirsAtUtc <= DateTimeOffset.UtcNow && !Watched.Contains(e.Id)))
+                        {
+                            <button class="btn btn-quiet small" @onclick="() => MarkSeasonAsync(detail)">Mark season watched</button>
+                        }
+                    </Authorized>
+                </AuthorizeView>
+                <ul class="episode-list">
+                    @foreach (var episode in detail.Episodes)
+                    {
+                        var aired = episode.AirsAtUtc <= DateTimeOffset.UtcNow;
+                        <li class="@(Watched.Contains(episode.Id) ? "watched" : "")">
+                            <AuthorizeView>
+                                <Authorized>
+                                    <input type="checkbox" aria-label="Watched"
+                                           checked="@Watched.Contains(episode.Id)"
+                                           @onchange="e => OnToggleWatched.InvokeAsync((episode, (bool)e.Value!))" />
+                                </Authorized>
+                            </AuthorizeView>
+                            <span class="code">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)</span>
+                            <Spoiler Hidden="!Watched.Contains(episode.Id)"><a href="episodes/@episode.Id">@episode.Title</a></Spoiler>
+                            @if (Format.Label(episode.Label) is { } label)
+                            {
+                                <span class="tag">@label</span>
+                            }
+                            <span class="muted small"><LocalTime Utc="episode.AirsAtUtc" Format="d MMM yyyy, HH:mm" /></span>
+                            <AuthorizeView>
+                                <Authorized>
+                                    @if (aired && !Watched.Contains(episode.Id) && episode.EpisodeNumber > 1)
+                                    {
+                                        <button class="link small" @onclick="() => OnMarkUpTo.InvokeAsync(episode)">Watched up to here</button>
+                                    }
+                                </Authorized>
+                            </AuthorizeView>
+                        </li>
+                    }
+                </ul>
+            }
+            else if (season.EpisodeCount > 0)
+            {
+                <p class="muted">Loading…</p>
+            }
+        </details>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ShowDetail Show { get; set; } = default!;
+
+    [Parameter] public ShowProgress? Progress { get; set; }
+
+    /// <summary>
+    /// The episodes ticked, as the page has them now.
+    /// </summary>
+    [Parameter, EditorRequired] public IReadOnlySet<Guid> Watched { get; set; } = default!;
+
+    /// <summary>
+    /// The season to open once the page knows it: the one the member is in, or the latest. A change of it opens
+    /// that season; what the viewer opens and closes after is theirs.
+    /// </summary>
+    [Parameter] public int? Open { get; set; }
+
+    [Parameter] public EventCallback<(Episode Episode, bool Watched)> OnToggleWatched { get; set; }
+
+    /// <summary>
+    /// A season marked whole: its number, and the episodes of it that have aired.
+    /// </summary>
+    [Parameter] public EventCallback<(int Season, IReadOnlyList<Guid> Aired)> OnMarkSeason { get; set; }
+
+    [Parameter] public EventCallback<Episode> OnMarkUpTo { get; set; }
+
+    /// <summary>
+    /// A season that couldn't be read, in words for the page to show; null when one is read after all.
+    /// </summary>
+    [Parameter] public EventCallback<string?> OnError { get; set; }
+
+    private readonly Dictionary<int, SeasonDetail> seasons = [];
+    private Guid showId;
+    private int? opened;
+    private int? openSeason;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (showId != Show.Id)
+        {
+            showId = Show.Id;
+            seasons.Clear();
+            opened = openSeason = null;
+        }
+        if (Open != opened)
+        {
+            opened = openSeason = Open;
+            if (Open is { } number)
+            {
+                await LoadSeasonAsync(number);
+            }
+        }
+    }
+
+    private async Task ToggleSeasonAsync(int number)
+    {
+        // One season open at a time; the open attribute is driven from here, not by the browser.
+        openSeason = openSeason == number ? null : number;
+        if (openSeason is not null)
+        {
+            await LoadSeasonAsync(number);
+        }
+    }
+
+    private async Task LoadSeasonAsync(int number)
+    {
+        if (seasons.ContainsKey(number))
+        {
+            return;
+        }
+        try
+        {
+            if (await Catalog.GetSeasonAsync(Show.Id, number) is { } detail)
+            {
+                seasons[number] = detail;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        {
+            await OnError.InvokeAsync(ErrorNotice.Describe(ex));
+        }
+    }
+
+    private Task MarkSeasonAsync(SeasonDetail season) =>
+        OnMarkSeason.InvokeAsync((season.Number, [.. season.Episodes.Where(e => e.AirsAtUtc <= DateTimeOffset.UtcNow).Select(e => e.Id)]));
+}

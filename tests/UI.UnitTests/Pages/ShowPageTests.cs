@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using Bunit;
+using TvTracker;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 
@@ -233,5 +234,103 @@ public class ShowPageTests : PageTests
         Assert.Equal("Friends", cut.Find("h1").TextContent);
         Assert.Equal([1], Ticked(cut));
         Assert.True(Connection.IsOffline);
+    }
+
+    private static readonly Guid Comedies = Guid.NewGuid();
+
+    /// <summary>
+    /// Friends with two seasons, the second the latest, and on two services: one that streams it and one that rents it.
+    /// </summary>
+    private void InTheCatalogOnServices()
+    {
+        Service.Get(ShowPath, new ShowDetail(Friends, "Friends", null, null, null, null, ShowStatus.Ended, null, [],
+            [new SeasonSummary(1, "Season 1", 1, null), new SeasonSummary(2, "Season 2", 1, null)], [], "GB",
+            [new WatchProvider("Rentals", WatchProviderType.Rent, "https://rentals.example/friends", WatchLink.Site),
+             new WatchProvider("Streamly", WatchProviderType.Stream, "https://streamly.example/friends", WatchLink.Title)], null, null, null));
+        Service.Get($"{ShowPath}/seasons/1", new SeasonDetail(Friends, 1, "Season 1", null, null, [Episode(Pilot, 1)]));
+        Service.Get($"{ShowPath}/seasons/2", new SeasonDetail(Friends, 2, "Season 2", null, null, [Episode(Second, 1) with { SeasonNumber = 2, Title = "The second season's first" }]));
+    }
+
+    [Fact]
+    public void Where_to_watch_lists_the_services_with_their_own_links_and_the_first_that_streams_it_is_the_button_up_top()
+    {
+        FlagsOn.Add(FeatureFlags.WatchNow);
+        InTheCatalogOnServices();
+
+        var cut = Open();
+
+        var button = cut.Find(".watch-now a.btn");
+        Assert.Equal(("▶ Watch on Streamly", "https://streamly.example/friends"), (button.TextContent, button.GetAttribute("href")));
+        Assert.Equal(["Rentals", "▶ Watch on Streamly"], cut.FindAll("ul.providers a").Select(a => a.TextContent));
+        Assert.DoesNotContain("sponsored", button.GetAttribute("rel"));
+        Assert.Empty(cut.FindAll(".affiliate-disclosure, .affiliate-note"));
+    }
+
+    [Fact]
+    public void With_affiliate_links_on_the_links_go_through_the_web_app_and_say_that_they_may_earn()
+    {
+        FlagsOn.Add(FeatureFlags.WatchNow);
+        FlagsOn.Add(FeatureFlags.Affiliates);
+        InTheCatalogOnServices();
+
+        var cut = Open();
+
+        var button = cut.Find(".watch-now a.btn");
+        Assert.Equal($"https://tv.example/go/{Friends}?provider=Streamly&type={(int)WatchProviderType.Stream}&region=GB&surface=watch-now", button.GetAttribute("href"));
+        Assert.Contains("sponsored", button.GetAttribute("rel"));
+        Assert.All(cut.FindAll("ul.providers a"), a => Assert.Contains("surface=where-to-watch", a.GetAttribute("href")));
+        Assert.Single(cut.FindAll(".affiliate-note"));
+        Assert.Single(cut.FindAll(".affiliate-disclosure"));
+    }
+
+    [Fact]
+    public void The_latest_season_is_open_and_opening_another_reads_it_and_closes_the_first()
+    {
+        InTheCatalogOnServices();
+        var cut = Open();
+        Assert.Contains("The second season's first", cut.Find("ul.episode-list").TextContent);
+        Assert.DoesNotContain(Service.Calls, c => c.EndsWith("/seasons/1", StringComparison.Ordinal));
+
+        cut.FindAll("details.season > summary")[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("ul.episode-list").Count));
+        Assert.Equal([true, false], cut.FindAll("details.season").Select(d => d.HasAttribute("open")));
+    }
+
+    [Fact]
+    public void A_season_that_cant_be_read_when_opened_is_said_and_the_page_stays()
+    {
+        InTheCatalogOnServices();
+        var cut = Open();
+        Service.Fails(HttpMethod.Get, $"{ShowPath}/seasons/1");
+
+        cut.FindAll("details.season > summary")[0].Click();
+
+        cut.WaitForElement("[role=alert]");
+        Assert.Equal("Friends", cut.Find("h1").TextContent);
+    }
+
+    [Fact]
+    public void A_follower_changes_the_status_mutes_it_puts_it_in_a_list_and_unfollows()
+    {
+        InTheCatalog();
+        Following();
+        Service.Get("tracking/api/v1/lists", new[] { new ListSummary(Comedies, "Comedies", null, 0, DateTime.UnixEpoch) });
+        var cut = Open();
+
+        cut.Find(".actions select").Change(WatchStatus.Paused.ToString());
+        cut.WaitForAssertion(() => Assert.Contains($"\"status\":{(int)WatchStatus.Paused}", Assert.Single(Service.Sent(HttpMethod.Put, $"{FollowPath}/status"))));
+        Assert.Equal(WatchStatus.Paused.ToString(), cut.Find(".actions select").GetAttribute("value"));
+
+        cut.Find(".actions input[type=checkbox]").Change(true);
+        cut.WaitForAssertion(() => Assert.Contains("\"muted\":true", Assert.Single(Service.Sent(HttpMethod.Put, $"notifications/api/v1/shows/{Friends}/preferences"))));
+
+        cut.Find(".actions select[aria-label='Add to list']").Change(Comedies.ToString());
+        cut.WaitForAssertion(() => Assert.Contains("Added to Comedies.", cut.Find(".actions").TextContent));
+        Assert.Contains(Friends.ToString(), Assert.Single(Service.Sent(HttpMethod.Post, $"tracking/api/v1/lists/{Comedies}/items")));
+
+        cut.FindAll(".actions button").Single(b => b.TextContent == "Unfollow").Click();
+        cut.WaitForAssertion(() => Assert.Contains(cut.FindAll(".actions button"), b => b.TextContent == "Follow"));
+        Assert.Contains($"DELETE {FollowPath}", Service.Calls);
     }
 }

@@ -1,0 +1,115 @@
+@inject TrackingClient Tracking
+@inject NotificationsClient Notifications
+@inject TimeProvider Time
+
+@* What a member does with a show from its page: follow it or plan to, change its status, unfollow, mute its
+   notifications, and put it in one of their lists. *@
+<div class="actions">
+    @if (Follow is null)
+    {
+        <button class="btn" @onclick="() => FollowAsync(WatchStatus.Watching)">Follow</button>
+        <button class="btn btn-quiet" @onclick="() => FollowAsync(WatchStatus.PlanToWatch)">Plan to watch</button>
+    }
+    else
+    {
+        <label class="inline">
+            <span class="sr-only">Status</span>
+            <select value="@Follow.Status" @onchange="ChangeStatusAsync">
+                @foreach (var status in Enum.GetValues<WatchStatus>())
+                {
+                    <option value="@status">@Format.WatchStatusLabel(status)</option>
+                }
+            </select>
+        </label>
+        <button class="btn btn-quiet" @onclick="UnfollowAsync">Unfollow</button>
+        <label class="inline checkbox">
+            <input type="checkbox" checked="@Muted" @onchange="ToggleMuteAsync" />
+            Mute notifications
+        </label>
+    }
+
+    @if (Lists is { Count: > 0 })
+    {
+        <select @onchange="AddToListAsync" aria-label="Add to list">
+            <option value="">Add to list…</option>
+            @foreach (var list in Lists)
+            {
+                <option value="@list.Id">@list.Name</option>
+            }
+        </select>
+    }
+    @if (!string.IsNullOrEmpty(notice))
+    {
+        <span class="muted small">@notice</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ShowDetail Show { get; set; } = default!;
+
+    [Parameter] public Follow? Follow { get; set; }
+
+    [Parameter] public EventCallback<Follow?> FollowChanged { get; set; }
+
+    [Parameter] public bool Muted { get; set; }
+
+    [Parameter] public EventCallback<bool> MutedChanged { get; set; }
+
+    [Parameter] public IReadOnlyList<ListSummary>? Lists { get; set; }
+
+    /// <summary>
+    /// The tool the show was opened from (<see cref="FollowSources"/>), passed on with a follow.
+    /// </summary>
+    [Parameter] public string? From { get; set; }
+
+    /// <summary>
+    /// Runs a change as the page runs its own, so a refusal is said where the page says them.
+    /// </summary>
+    [Parameter, EditorRequired] public Func<Func<Task>, Task> Run { get; set; } = default!;
+
+    private Guid showId;
+    private string? notice;
+
+    protected override void OnParametersSet()
+    {
+        if (showId != Show.Id)
+        {
+            showId = Show.Id;
+            notice = null;
+        }
+    }
+
+    private Task FollowAsync(WatchStatus status) => Run(async () =>
+        await FollowChanged.InvokeAsync(await Tracking.FollowAsync(Show.Id, status, from: From)
+            ?? new Follow(Show.Id, Show.Title, Show.PosterUrl, Show.Status, status, 0, 0, Time.GetUtcNow().UtcDateTime)));
+
+    private Task UnfollowAsync() => Run(async () =>
+    {
+        await Tracking.UnfollowAsync(Show.Id);
+        await FollowChanged.InvokeAsync(null);
+    });
+
+    private Task ChangeStatusAsync(ChangeEventArgs e) => Run(async () =>
+    {
+        if (Enum.TryParse<WatchStatus>(e.Value?.ToString(), out var status) && Follow is not null)
+        {
+            await FollowChanged.InvokeAsync(await Tracking.SetStatusAsync(Show.Id, status) ?? Follow with { Status = status });
+        }
+    });
+
+    private Task ToggleMuteAsync(ChangeEventArgs e) => Run(async () =>
+    {
+        var muted = e.Value is true;
+        await MutedChanged.InvokeAsync(muted);
+        await Notifications.SetShowMutedAsync(Show.Id, muted);
+    });
+
+    private Task AddToListAsync(ChangeEventArgs e) => Run(async () =>
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var listId))
+        {
+            await Tracking.AddToListAsync(listId, Show.Id);
+            notice = $"Added to {Lists?.FirstOrDefault(l => l.Id == listId)?.Name}.";
+        }
+    });
+}

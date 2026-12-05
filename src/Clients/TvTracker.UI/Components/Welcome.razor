@@ -110,54 +110,7 @@
         </section>
     }
 
-    @* Search by meaning, live: the catalog's own search answering, starting with an example. *@
-    <section class="lp-search lp-reveal">
-        <div class="lp-search-copy">
-            <p class="lp-eyebrow">Search by meaning</p>
-            <h2>Say what you're in the mood for</h2>
-            <p>No title needed. Describe the kind of show and the catalog finds the ones that fit. Try it:</p>
-        </div>
-        <div class="lp-search-box lp-glass">
-            <form class="lp-search-form" role="search" @onsubmit="() => SearchAsync(query)">
-                <input type="search" @bind="query" @bind:event="oninput" placeholder="buddy cop" maxlength="80" aria-label="Describe a kind of show" />
-                <button class="btn lp-btn" type="submit" disabled="@searching">Search</button>
-            </form>
-            <div class="lp-search-examples">
-                <span class="lp-fine">Or try</span>
-                @foreach (var example in SearchExamples)
-                {
-                    <button type="button" class="lp-tag lp-example @(example == searched ? "lp-example-on" : "")" @onclick="() => SearchAsync(example)">@example</button>
-                }
-            </div>
-            <div class="lp-search-results" aria-live="polite" aria-busy="@searching">
-                @if (searchFailed)
-                {
-                    <p class="lp-fine">Search isn't answering right now. <a href="@($"search?q={Uri.EscapeDataString(searched ?? "")}")">Try it on the search page</a>.</p>
-                }
-                else if (found is { Count: > 0 })
-                {
-                    <p class="lp-fine">@($"Shows for \u201c{searched}\u201d") · <a href="@($"search?q={Uri.EscapeDataString(searched ?? "")}")">See all</a></p>
-                    <div class="lp-search-grid">
-                        @foreach (var show in found)
-                        {
-                            <a @key="show.Id" class="lp-search-hit" href="@($"shows/{show.Id}")">
-                                <Poster Url="@show.PosterUrl" Title="@show.Title" />
-                                <span>@show.Title</span>
-                            </a>
-                        }
-                    </div>
-                }
-                else if (found is not null)
-                {
-                    <p class="lp-fine">@($"Nothing fits \u201c{searched}\u201d yet. Try other words.")</p>
-                }
-                else
-                {
-                    <p class="lp-fine">Searching…</p>
-                }
-            </div>
-        </div>
-    </section>
+    <WelcomeSearch />
 
     <section class="lp-feature lp-reveal">
         <div class="lp-feature-copy">
@@ -217,77 +170,12 @@
 
     @if (Shown(FeatureFlags.Nanogenres) && nanogenres is { Count: > 0 })
     {
-        <section class="lp-feature lp-reveal">
-            <div class="lp-feature-copy">
-                <p class="lp-eyebrow">Nanogenres</p>
-                <h2>Discover through hyper-specific tastes</h2>
-                <p>
-                    "Drama" says little. The catalog is clustered by what shows are actually about, so you can browse the
-                    exact corner you're in the mood for. @Plus(FeatureFlags.Nanogenres)
-                </p>
-                <p class="lp-metric"><strong>@nanogenres.Count.ToString("N0")</strong> nanogenres found in the catalog, not picked by hand.</p>
-                <a class="lp-more" href="nanogenres">Browse nanogenres</a>
-            </div>
-            <div class="lp-visual lp-glass">
-                <div class="lp-tile-head"><span>From the catalog</span></div>
-                <div class="lp-cloud">
-                    @foreach (var genre in Cloud(nanogenres))
-                    {
-                        <a class="lp-cloud-tag" style="--s:@genre.Size" href="@($"nanogenres/{genre.Slug}")" title="@($"{genre.ShowCount} shows")">@genre.Name</a>
-                    }
-                </div>
-            </div>
-        </section>
+        <WelcomeNanogenres Nanogenres="nanogenres" Plus="plus.Contains(FeatureFlags.Nanogenres)" />
     }
 
     @if (Shown(FeatureFlags.Universes) && universes is { Count: > 0 })
     {
-        <section class="lp-feature lp-feature-flip lp-reveal">
-            <div class="lp-feature-copy">
-                <p class="lp-eyebrow">Universes</p>
-                <h2>Explore how every story connects</h2>
-                <p>
-                    Spin-offs, crossovers and the characters who walk from one show into another, drawn as one map, with a
-                    watch order that keeps the crossovers in sequence. @Plus(FeatureFlags.Universes)
-                </p>
-                <p class="lp-metric">
-                    <strong>@universes.Count.ToString("N0")</strong> universes linking <strong>@universes.Sum(u => u.ShowCount).ToString("N0")</strong> shows.
-                </p>
-                <a class="lp-more" href="universes">Explore universes</a>
-            </div>
-            <div class="lp-visual lp-glass lp-galaxy">
-                <div class="lp-tile-head"><span>The biggest universes</span></div>
-                <svg viewBox="0 0 400 280" role="img" aria-label="@($"The biggest universes: {string.Join(", ", universes.Take(Hubs.Length).Select(u => $"{u.Name} with {u.ShowCount} shows"))}")">
-                    <g class="lp-links">
-                        @for (var i = 0; i < Math.Min(Hubs.Length, universes.Count); i++)
-                        {
-                            var hub = Hubs[i];
-                            @if (i > 0)
-                            {
-                                <line class="lp-link-far" x1="@Hubs[0].X" y1="@Hubs[0].Y" x2="@hub.X" y2="@hub.Y" />
-                            }
-                            @foreach (var (x, y) in Satellites(hub, universes[i].ShowCount))
-                            {
-                                <line x1="@hub.X" y1="@hub.Y" x2="@x" y2="@y" />
-                            }
-                        }
-                    </g>
-                    @for (var i = 0; i < Math.Min(Hubs.Length, universes.Count); i++)
-                    {
-                        var (hub, universe) = (Hubs[i], universes[i]);
-                        @foreach (var (x, y) in Satellites(hub, universe.ShowCount))
-                        {
-                            <circle class="lp-node @(i % 2 == 1 ? "lp-node-b" : "")" cx="@x" cy="@y" r="4" />
-                        }
-                        <a href="@($"universes/{universe.Id}")">
-                            <title>@($"{universe.Name}: {universe.ShowCount} shows")</title>
-                            <circle class="lp-node lp-node-hub @(i % 2 == 1 ? "lp-node-b" : "")" cx="@hub.X" cy="@hub.Y" r="@(9 + Math.Min(7, universe.ShowCount))" />
-                            <text class="lp-node-label" x="@hub.X" y="@(hub.Y + (hub.LabelBelow ? 34 : -24))" text-anchor="middle">@Short(universe.Name)</text>
-                        </a>
-                    }
-                </svg>
-            </div>
-        </section>
+        <WelcomeUniverses Universes="universes" Plus="plus.Contains(FeatureFlags.Universes)" />
     }
 
     <section class="lp-discover lp-reveal">
@@ -351,22 +239,9 @@
     private static readonly string[] SampleNanogenres = ["Slow-burn political thriller", "Cozy supernatural mystery", "Workplace comedy"];
     private static readonly (string Genre, int Share)[] SampleGenres = [("Drama", 38), ("Comedy", 22), ("Crime", 17), ("Sci-fi", 12)];
 
-    /// <summary>
-    /// Where the galaxy's biggest universes sit, the largest in the middle.
-    /// </summary>
-    private static readonly (int X, int Y, bool LabelBelow)[] Hubs = [(200, 140, true), (86, 78, false), (318, 84, false), (96, 214, true), (312, 208, true)];
-
     private List<NanogenreSummary>? nanogenres;
     private List<UniverseSummary>? universes;
 
-    private static readonly string[] SearchExamples = ["buddy cop", "rich family fighting over the company", "stranded on an island", "found family in space"];
-    private const int SearchHits = 6;
-    private string query = "";
-    private string? searched;
-    private List<ShowSummary>? found;
-    private bool searching;
-    private bool searchFailed;
-    private int searches;
     private CatalogNumbers? numbers;
     private HashSet<string> on = [];
     private HashSet<string> plus = [];
@@ -394,48 +269,13 @@
             var numbersTask = Catalog.GetNumbersAsync();
             var nanogenresTask = Shown(FeatureFlags.Nanogenres) ? Catalog.GetNanogenresAsync() : Task.FromResult<List<NanogenreSummary>?>(null);
             var universesTask = Shown(FeatureFlags.Universes) ? Catalog.GetUniversesAsync() : Task.FromResult<List<UniverseSummary>?>(null);
-            var searchTask = SearchAsync(SearchExamples[0]);
             numbers = await numbersTask;
             nanogenres = (await nanogenresTask)?.OrderByDescending(n => n.ShowCount).ToList();
             universes = (await universesTask)?.OrderByDescending(u => u.ShowCount).ToList();
-            await searchTask;
         }
         catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
             // The page stands without the catalog's own figures: those sections are left out.
-        }
-    }
-
-    /// <summary>
-    /// Asks the catalog's search, which matches titles first and then meaning. The latest question wins: an earlier
-    /// answer arriving late is dropped.
-    /// </summary>
-    private async Task SearchAsync(string? text)
-    {
-        text = string.IsNullOrWhiteSpace(text) ? SearchExamples[0] : text.Trim();
-        var search = ++searches;
-        (searched, searching, searchFailed, found) = (text, true, false, null);
-        try
-        {
-            var page = await Catalog.SearchAsync(text);
-            if (search == searches)
-            {
-                found = page?.Items.Take(SearchHits).ToList() ?? [];
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            if (search == searches)
-            {
-                searchFailed = true;
-            }
-        }
-        finally
-        {
-            if (search == searches)
-            {
-                searching = false;
-            }
         }
     }
 
@@ -484,31 +324,4 @@
         var weekend = day >= 5 ? 2 : day == 4 && slot >= 7 ? 1 : 0;
         return Math.Clamp(evening + (evening > 0 || day >= 5 ? weekend : 0) - (day + slot) % 3 % 2, 0, 9);
     }
-
-    /// <summary>
-    /// The biggest nanogenres, sized by how many shows each holds (1 to 4), in the catalog's own order.
-    /// </summary>
-    private static IEnumerable<(string Slug, string Name, int ShowCount, int Size)> Cloud(List<NanogenreSummary> all)
-    {
-        var top = all.Take(18).ToList();
-        var (min, max) = (top.Min(n => n.ShowCount), top.Max(n => n.ShowCount));
-        return top.OrderBy(n => n.Name.Length % 5).ThenBy(n => n.Name, StringComparer.Ordinal)
-            .Select(n => (n.Slug, n.Name, n.ShowCount, 1 + (max == min ? 1 : 3 * (n.ShowCount - min) / (max - min))));
-    }
-
-    /// <summary>
-    /// A universe's shows around its hub: one point each, up to eight.
-    /// </summary>
-    private static IEnumerable<(int X, int Y)> Satellites((int X, int Y, bool LabelBelow) hub, int shows)
-    {
-        var count = Math.Clamp(shows, 2, 8);
-        for (var i = 0; i < count; i++)
-        {
-            var angle = 2 * Math.PI * i / count + hub.X / 50.0;
-            var distance = 34 + 9 * (i % 2);
-            yield return ((int)Math.Round(hub.X + distance * Math.Cos(angle)), (int)Math.Round(hub.Y + distance * 0.8 * Math.Sin(angle)));
-        }
-    }
-
-    private static string Short(string name) => name.Length <= 22 ? name : name[..21].TrimEnd() + "…";
 }
