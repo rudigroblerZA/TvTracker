@@ -1,0 +1,19 @@
+@inject IPlatformServices Platform
+
+@* The button up top of a show's page: the first service streaming it, when there is one. *@
+@if (WatchLinks.Now(Show) is { } now)
+{
+    <p class="watch-now">
+        <a class="btn" href="@WatchLinks.Href(Show, now, "watch-now", Tracked, Platform.PublicWebAddress)" target="_blank" rel="@WatchLinks.Rel(Tracked)">@WatchLinks.Label(now)</a>
+        @if (Tracked)
+        {
+            <a class="muted small affiliate-note" href="shows/@Show.Id#where-to-watch">We may earn a commission</a>
+        }
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public ShowDetail Show { get; set; } = default!;
+
+    [Parameter] public bool Tracked { get; set; }
+}

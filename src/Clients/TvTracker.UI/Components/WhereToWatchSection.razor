@@ -1,0 +1,50 @@
+@inject IPlatformServices Platform
+
+@* Where a show can be watched in the viewer's region, with the affiliate disclosure while clicks are counted. *@
+@if (Show.WatchProviders.Count > 0 || Show.JustWatchUrl is not null)
+{
+    <section>
+        <h2 id="where-to-watch">Where to watch <span class="muted small">(@Show.Region)</span></h2>
+        @if (Show.WatchProviders.Count == 0)
+        {
+            <p class="muted">Not on any service here at the moment.</p>
+        }
+        <ul class="providers">
+            @foreach (var provider in Show.WatchProviders)
+            {
+                <li>
+                    @if (!string.IsNullOrEmpty(provider.Url))
+                    {
+                        <a href="@WatchLinks.Href(Show, provider, "where-to-watch", Tracked, Platform.PublicWebAddress)" target="_blank" rel="@WatchLinks.Rel(Tracked)">@WatchLinks.Label(provider)</a>
+                    }
+                    else
+                    {
+                        <span>@provider.ProviderName</span>
+                    }
+                    <span class="tag">@Format.ProviderType(provider.Type)</span>
+                </li>
+            }
+        </ul>
+        @if (Tracked && Show.WatchProviders.Any(p => !string.IsNullOrEmpty(p.Url)))
+        {
+            <p class="muted small affiliate-disclosure">
+                @($"Some of these are affiliate links: if you sign up or buy through one, {Brand.AppName} may earn a commission, at no extra cost to you. It doesn't change which services are listed or their order. ")<a href="terms">Terms</a>
+            </p>
+        }
+        @if (Show.JustWatchUrl is { } justWatch)
+        {
+            <p class="muted small">
+                Streaming data and links by <a href="@justWatch" target="_blank" rel="noopener noreferrer">JustWatch</a>.
+            </p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public ShowDetail Show { get; set; } = default!;
+
+    /// <summary>
+    /// Whether clicks go through the web app's redirect, which counts them (affiliate links are on).
+    /// </summary>
+    [Parameter] public bool Tracked { get; set; }
+}
