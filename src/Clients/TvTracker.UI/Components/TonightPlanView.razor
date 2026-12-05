@@ -1,0 +1,86 @@
+@* Tonight's plan as made: its length, each show's episodes in order, and what to do with it. *@
+<div class="tonight-result @(Planning ? "stale" : null)" aria-busy="@(Planning ? "true" : "false")">
+    <div class="tonight-summary">
+        <span class="tonight-total">@Format.Duration(Plan.Minutes)</span>
+        <span class="muted">of @Format.Duration(Plan.BudgetMinutes) · @Plan.Blocks.Sum(b => b.Episodes.Count) episode@(Plan.Blocks.Sum(b => b.Episodes.Count) == 1 ? "" : "s")@(Plan.Mood is { } m ? $" · “{m}”" : "")</span>
+        <span class="tonight-actions">
+            <a class="btn" href="episodes/@Plan.Blocks[0].Episodes[0].EpisodeId">Start watching</a>
+            @if (Swapped)
+            {
+                <button class="btn btn-quiet" type="button" @onclick="OnResetSwaps">Undo swaps</button>
+            }
+        </span>
+    </div>
+
+    <ol class="tonight-plan">
+        @foreach (var block in Plan.Blocks)
+        {
+            @* Keyed by show, so a replanned list doesn't reuse another show's poster while the new one loads. *@
+            <li class="panel tonight-block" @key="block.Show.ShowId">
+                <a href="shows/@block.Show.ShowId"><Poster Title="@block.Show.Title" Url="@block.Show.PosterUrl" Size="small" /></a>
+                <div class="tonight-block-body">
+                    <div class="section-head">
+                        <a class="strong" href="shows/@block.Show.ShowId">@block.Show.Title</a>
+                        <span class="muted small">@Format.Duration(block.Minutes)</span>
+                    </div>
+                    <div class="muted small">@block.Reason</div>
+                    <ul class="tonight-episodes">
+                        @foreach (var episode in block.Episodes)
+                        {
+                            <li>
+                                <a href="episodes/@episode.EpisodeId">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)@(string.IsNullOrEmpty(episode.Title) ? "" : " · " + episode.Title)</a>
+                                <span class="muted small"> · @(episode.RuntimeEstimated ? "about " : "")@Format.Duration(episode.RuntimeMinutes)</span>
+                                @if (episode.SeenBy is { } seenBy)
+                                {
+                                    <span class="tag">@(seenBy == "you" ? "Rewatch for you" : $"Rewatch for {Partner?.DisplayName}")</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    <button class="link small" type="button" @onclick="() => OnSwap.InvokeAsync(block.Show.ShowId)">Swap for something else</button>
+                </div>
+            </li>
+        }
+    </ol>
+
+    <p class="small">
+        <button class="btn btn-quiet small" type="button" disabled="@Marking" @onclick="OnMarkWatched">@(Partner is null ? "I watched all of this" : "We watched all of this")</button>
+        <span class="muted">@(Partner is null ? " Marks every episode in the plan watched, and plans again." : $" Marks the plan watched for you, and plans again; {Partner.DisplayName} marks their own.")</span>
+    </p>
+    @if (Partner is not null)
+    {
+        <ApartList Shows="Apart" Name="@Partner.DisplayName" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TonightPlan Plan { get; set; } = default!;
+
+    /// <summary>
+    /// A new plan is being made; this one is shown dimmed meanwhile.
+    /// </summary>
+    [Parameter] public bool Planning { get; set; }
+
+    [Parameter] public bool Marking { get; set; }
+
+    /// <summary>
+    /// The person the plan is with, when it is for two.
+    /// </summary>
+    [Parameter] public SocialPerson? Partner { get; set; }
+
+    /// <summary>
+    /// The shows the two are too far apart in to plan, listed under a plan for two.
+    /// </summary>
+    [Parameter] public IReadOnlyList<ApartShow> Apart { get; set; } = [];
+
+    /// <summary>
+    /// Whether a show was swapped out, so the swaps can be undone.
+    /// </summary>
+    [Parameter] public bool Swapped { get; set; }
+
+    [Parameter] public EventCallback<Guid> OnSwap { get; set; }
+
+    [Parameter] public EventCallback OnResetSwaps { get; set; }
+
+    [Parameter] public EventCallback OnMarkWatched { get; set; }
+}

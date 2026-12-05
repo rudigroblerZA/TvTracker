@@ -24,59 +24,7 @@
             <p class="small"><a href="time-off">More than an evening?</a><span class="muted"> Find finished shows that fit your time off, start to end.</span></p>
         </Feature>
 
-        <div class="tonight-controls">
-            @if (people is { Count: > 0 })
-            {
-                <div class="tonight-field">
-                    <label class="small strong" for="tonight-with">Watching</label>
-                    <select id="tonight-with" value="@(With ?? "")" @onchange="e => Go(minutes, mood, oneShow, e.Value?.ToString())">
-                        <option value="">On my own</option>
-                        @foreach (var person in people)
-                        {
-                            <option value="@person.UserId">With @person.DisplayName</option>
-                        }
-                    </select>
-                </div>
-            }
-
-            <div class="tonight-field">
-                <span class="small strong">Time</span>
-                <div class="chips">
-                    @foreach (var (value, label) in Times)
-                    {
-                        <button type="button" class="chip @(minutes == value ? "active" : null)" @onclick="() => Go(value, mood, oneShow, With)">@label</button>
-                    }
-                    <label class="inline small">
-                        <input type="number" min="15" max="600" step="15" value="@minutes" aria-label="Minutes"
-                               @onchange="e => Go(int.TryParse(e.Value?.ToString(), out var m) ? m : minutes, mood, oneShow, With)" />
-                        min
-                    </label>
-                </div>
-            </div>
-
-            <div class="tonight-field">
-                <span class="small strong">Mood</span>
-                <div class="chips">
-                    <button type="button" class="chip @(string.IsNullOrEmpty(mood) ? "active" : null)" @onclick="() => Go(minutes, null, oneShow, With)">Anything</button>
-                    @foreach (var (label, text) in Moods)
-                    {
-                        <button type="button" class="chip @(mood == text ? "active" : null)" @onclick="() => Go(minutes, text, oneShow, With)">@label</button>
-                    }
-                </div>
-                <form class="inline" @onsubmit="() => Go(minutes, customMood, oneShow, With)">
-                    <input type="text" placeholder="Or describe it: “something cosy with a mystery”" @bind="customMood" aria-label="Describe the mood" maxlength="200" />
-                    <button class="btn btn-quiet small" type="submit">Use</button>
-                </form>
-            </div>
-
-            <div class="tonight-field">
-                <span class="small strong">Shows</span>
-                <div class="chips">
-                    <button type="button" class="chip @(!oneShow ? "active" : null)" @onclick="() => Go(minutes, mood, false, With)">Mix it up</button>
-                    <button type="button" class="chip @(oneShow ? "active" : null)" @onclick="() => Go(minutes, mood, true, With)">One show</button>
-                </div>
-            </div>
-        </div>
+        <TonightControls People="people" With="@With" Minutes="minutes" Mood="@mood" OneShow="oneShow" OnChange="c => Go(c.Minutes, c.Mood, c.OneShow, c.With)" />
 
         <ErrorNotice Message="@error" OnRetry="LoadAsync" />
 
@@ -125,59 +73,8 @@
             }
             else
             {
-                <div class="tonight-result @(planning ? "stale" : null)" aria-busy="@(planning ? "true" : "false")">
-                <div class="tonight-summary">
-                    <span class="tonight-total">@Format.Duration(plan.Minutes)</span>
-                    <span class="muted">of @Format.Duration(plan.BudgetMinutes) · @plan.Blocks.Sum(b => b.Episodes.Count) episode@(plan.Blocks.Sum(b => b.Episodes.Count) == 1 ? "" : "s")@(plan.Mood is { } m ? $" · “{m}”" : "")</span>
-                    <span class="tonight-actions">
-                        <a class="btn" href="episodes/@plan.Blocks[0].Episodes[0].EpisodeId">Start watching</a>
-                        @if (excluded.Count > 0)
-                        {
-                            <button class="btn btn-quiet" type="button" @onclick="ResetSwaps">Undo swaps</button>
-                        }
-                    </span>
-                </div>
-
-                <ol class="tonight-plan">
-                    @foreach (var block in plan.Blocks)
-                    {
-                        @* Keyed by show, so a replanned list doesn't reuse another show's poster while the new one loads. *@
-                        <li class="panel tonight-block" @key="block.Show.ShowId">
-                            <a href="shows/@block.Show.ShowId"><Poster Title="@block.Show.Title" Url="@block.Show.PosterUrl" Size="small" /></a>
-                            <div class="tonight-block-body">
-                                <div class="section-head">
-                                    <a class="strong" href="shows/@block.Show.ShowId">@block.Show.Title</a>
-                                    <span class="muted small">@Format.Duration(block.Minutes)</span>
-                                </div>
-                                <div class="muted small">@block.Reason</div>
-                                <ul class="tonight-episodes">
-                                    @foreach (var episode in block.Episodes)
-                                    {
-                                        <li>
-                                            <a href="episodes/@episode.EpisodeId">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)@(string.IsNullOrEmpty(episode.Title) ? "" : " · " + episode.Title)</a>
-                                            <span class="muted small"> · @(episode.RuntimeEstimated ? "about " : "")@Format.Duration(episode.RuntimeMinutes)</span>
-                                            @if (episode.SeenBy is { } seenBy)
-                                            {
-                                                <span class="tag">@(seenBy == "you" ? "Rewatch for you" : $"Rewatch for {partner?.DisplayName}")</span>
-                                            }
-                                        </li>
-                                    }
-                                </ul>
-                                <button class="link small" type="button" @onclick="() => Swap(block.Show.ShowId)">Swap for something else</button>
-                            </div>
-                        </li>
-                    }
-                </ol>
-
-                <p class="small">
-                    <button class="btn btn-quiet small" type="button" disabled="@marking" @onclick="MarkPlanWatchedAsync">@(partner is null ? "I watched all of this" : "We watched all of this")</button>
-                    <span class="muted">@(partner is null ? " Marks every episode in the plan watched, and plans again." : $" Marks the plan watched for you, and plans again; {partner.DisplayName} marks their own.")</span>
-                </p>
-                @if (partner is not null)
-                {
-                    <ApartList Shows="apart" Name="@partner.DisplayName" />
-                }
-                </div>
+                <TonightPlanView Plan="plan" Planning="planning" Marking="marking" Partner="partner" Apart="apart" Swapped="excluded.Count > 0"
+                                 OnSwap="Swap" OnResetSwaps="ResetSwaps" OnMarkWatched="MarkPlanWatchedAsync" />
             }
         }
     </Authorized>
@@ -197,23 +94,8 @@
     /// </summary>
     [SupplyParameterFromQuery(Name = "with")] public string? With { get; set; }
 
-    private static readonly (int Value, string Label)[] Times = [(30, "30 min"), (60, "1 h"), (90, "1½ h"), (120, "2 h"), (180, "3 h")];
-
-    // Chips send a fuller description than their label: the mood is compared with shows' text by meaning.
-    private static readonly (string Label, string Text)[] Moods =
-    [
-        ("Light & funny", "light-hearted funny comedy"),
-        ("Cosy", "cosy comforting feel-good"),
-        ("Gripping", "gripping suspenseful thriller"),
-        ("Mind-bending", "mind-bending mystery science fiction"),
-        ("Dark", "dark intense crime drama"),
-        ("Heartfelt", "emotional heartfelt drama about relationships"),
-        ("Action", "action-packed adventure")
-    ];
-
     private int minutes = 120;
     private string? mood;
-    private string? customMood;
     private bool oneShow;
 
     private List<TonightShow>? queue;
@@ -239,7 +121,6 @@
     {
         minutes = Math.Clamp(Minutes ?? 120, 15, 600);
         mood = string.IsNullOrWhiteSpace(Mood) ? null : Mood.Trim();
-        customMood = mood is not null && Moods.All(m => m.Text != mood) ? mood : customMood;
         oneShow = One == true;
         if (people is null)
         {
@@ -355,7 +236,7 @@
                 }
                 moodAvailable = fits is not null;
             }
-            plan = TonightPlanner.Plan(queue, fits, mood is null ? null : MoodLabel(mood), minutes, oneShow, excluded, DateTimeOffset.UtcNow, Why);
+            plan = TonightPlanner.Plan(queue, fits, mood is null ? null : TonightMoods.Label(mood), minutes, oneShow, excluded, DateTimeOffset.UtcNow, Why);
         }
         catch (HttpRequestException)
         {
@@ -431,6 +312,4 @@
             marking = false;
         }
     }
-
-    private static string MoodLabel(string text) => Moods.FirstOrDefault(m => m.Text == text).Label ?? text;
 }
