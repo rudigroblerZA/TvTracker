@@ -1,0 +1,42 @@
+@* The cast a show shares with others, and its longest break between seasons. *@
+@if (Insights.SharedCast.Count > 0 || Insights.Run.LongestBreak is { Days: > 180 })
+{
+    <div class="insight-card">
+        @if (Insights.SharedCast.Count > 0)
+        {
+            <h3>Shared cast</h3>
+            <ul class="shared-cast">
+                @foreach (var shared in Insights.SharedCast)
+                {
+                    <li>
+                        @if (shared.PersonId is { } personId)
+                        {
+                            <a href="people/@personId"><strong>@shared.PersonName</strong></a>
+                        }
+                        else
+                        {
+                            <strong>@shared.PersonName</strong>
+                        }
+                        @(shared.SameCharacter ? " also appears as " : " is also in ")
+                        <a href="shows/@shared.OtherShowId">@shared.OtherShowTitle</a>
+                        @if (!string.IsNullOrEmpty(shared.CharacterThere))
+                        {
+                            @* The space is inside the span: Blazor drops text nodes that are only whitespace. *@
+                            <span class="muted"> (@shared.CharacterThere)</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        @if (Insights.Run.LongestBreak is { Days: > 180 } pause)
+        {
+            <p class="muted small">Longest break: @Gap(pause.Days) between seasons @pause.AfterSeason and @pause.BeforeSeason.</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ShowInsights Insights { get; set; } = default!;
+
+    private static string Gap(int days) => days >= 365 ? $"{days / 365.0:0.#} years" : days >= 60 ? $"{days / 30} months" : $"{days} days";
+}

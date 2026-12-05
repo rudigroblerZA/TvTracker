@@ -1,0 +1,107 @@
+@* A show's episodes in numbers: how even they are, how its finales do, the best of them and how the ratings spread. *@
+@if (Insights.TopEpisodes.Count > 0 || Insights.Patterns is { } || Insights.Histograms is { })
+{
+    var patterns = Insights.Patterns;
+    <div class="insight-card">
+        <h3>Episodes</h3>
+        @if (patterns?.Consistency is { } consistency)
+        {
+            <p class="small">@ConsistencyText(consistency)</p>
+        }
+        @if (patterns?.Finales is { } finales)
+        {
+            <p class="small">@FinaleText(finales)</p>
+        }
+        @if (Insights.TopEpisodes.Count > 0)
+        {
+            <h4>Top episodes</h4>
+            <ol class="episode-rank">
+                @foreach (var episode in Insights.TopEpisodes)
+                {
+                    <li>
+                        @if (episode.Rating.External is { } r)
+                        {
+                            <span class="rating-pill rating-@Format.RatingTone(r)">@Format.Rating(r)</span>
+                        }
+                        <span class="code">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)</span>
+                        <Spoiler Hidden="!Seen(episode.EpisodeId)"><a href="episodes/@episode.EpisodeId">@episode.Title</a></Spoiler>
+                        @if (episode.Rating.Ours is { } o)
+                        {
+                            <span class="muted small">@($" · {Format.Stars(o, episode.Rating.OurCount)}")</span>
+                        }
+                    </li>
+                }
+            </ol>
+        }
+        @if (patterns?.SeasonBests.Count > 1)
+        {
+            <details class="season-bests" open="@(patterns.SeasonBests.Count <= 6)">
+                <summary>Best episode of each season</summary>
+                <ol class="episode-rank">
+                    @foreach (var seasonBest in patterns.SeasonBests)
+                    {
+                        <li>
+                            <span class="rating-pill rating-@Format.RatingTone(seasonBest.Rating)">@Format.Rating(seasonBest.Rating)</span>
+                            <span class="code">@Format.EpisodeCode(seasonBest.SeasonNumber, seasonBest.EpisodeNumber)</span>
+                            <Spoiler Hidden="!Seen(seasonBest.EpisodeId)"><a href="episodes/@seasonBest.EpisodeId">@seasonBest.Title</a></Spoiler>
+                        </li>
+                    }
+                </ol>
+            </details>
+        }
+        @if (Insights.Histograms is { } histograms && histograms.ExternalEpisodes.Count > 1)
+        {
+            var most = Math.Max(1, histograms.ExternalEpisodes.Max(b => b.Count));
+            <h4>Episodes by TVmaze rating</h4>
+            <div class="columns" aria-label="Episodes by TVmaze rating">
+                @foreach (var bucket in histograms.ExternalEpisodes)
+                {
+                    <div class="column" title="@bucket.Count episodes rated @bucket.From.ToString("0.0")–@((bucket.From + 0.5).ToString("0.0"))">
+                        <span class="rating-fill-@Format.RatingTone(bucket.From + 0.25)" style="height:@(100 * bucket.Count / most)%"></span>
+                        <span class="column-label">@bucket.From.ToString("0.#")</span>
+                    </div>
+                }
+            </div>
+        }
+        @if (Insights.Histograms?.OurStars is { } stars)
+        {
+            var most = Math.Max(1, stars.Max());
+            <h4>@Brand.AppName users (@stars.Sum() ratings)</h4>
+            <ul class="bars">
+                @for (var star = 5; star >= 1; star--)
+                {
+                    <li>
+                        <span class="bar-label">@star ★</span>
+                        <span class="bar" style="width:@(100 * stars[star - 1] / most)%"></span>
+                        <span class="muted small">@stars[star - 1]</span>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ShowInsights Insights { get; set; } = default!;
+
+    /// <summary>
+    /// The episodes the user has watched, so the spoiler shield can hide the titles of the rest.
+    /// </summary>
+    [Parameter] public IReadOnlySet<Guid>? Watched { get; set; }
+
+    private bool Seen(Guid episodeId) => Watched?.Contains(episodeId) == true;
+
+    private static string ConsistencyText(Consistency c) => c.Label switch
+    {
+        "steady" => $"Episodes rarely stray far from the show's usual standard (spread {c.Spread:0.00}).",
+        "rollercoaster" => $"Episode quality swings widely, from standouts to misfires (spread {c.Spread:0.00}).",
+        _ => $"Some episodes stand out, some dip (spread {c.Spread:0.00})."
+    };
+
+    private static string FinaleText(FinaleStats f) =>
+        f.Seasons == 1
+            ? $"The season finale rated {Math.Abs(f.AverageDifference):0.0} {(f.AverageDifference >= 0 ? "above" : "below")} the rest of the season."
+            : f.BeatSeasonAverage * 2 >= f.Seasons
+                ? $"Finales deliver: {f.BeatSeasonAverage} of {f.Seasons} rated above the rest of their season, by {f.AverageDifference:+0.0;-0.0;0.0} on average."
+                : $"Finales tend to fall short: only {f.BeatSeasonAverage} of {f.Seasons} rated above the rest of their season ({f.AverageDifference:+0.0;-0.0;0.0} on average).";
+}
