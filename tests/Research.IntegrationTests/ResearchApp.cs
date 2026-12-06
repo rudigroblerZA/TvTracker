@@ -72,6 +72,16 @@ public sealed class ResearchApp(PostgresServer server) : IAsyncLifetime
     public ConcurrentDictionary<Guid, CatalogShow> Shows { get; } = new();
 
     /// <summary>
+    /// The episodes Catalog has, by id.
+    /// </summary>
+    public ConcurrentDictionary<Guid, CatalogEpisode> Episodes { get; } = new();
+
+    /// <summary>
+    /// Catalog's most popular shows, most popular first; none, as it starts.
+    /// </summary>
+    public List<CatalogShowFacts> Popular { get; set; } = [];
+
+    /// <summary>
     /// What the catalog sync worker answers an override with; null, as it starts, accepts it.
     /// </summary>
     public Func<StandInHttp.Asked, HttpResponseMessage>? SyncWorker { get; set; }
@@ -208,6 +218,16 @@ public sealed class ResearchApp(PostgresServer server) : IAsyncLifetime
     }
 
     /// <summary>
+    /// Puts an episode of the show in the catalog and answers with it.
+    /// </summary>
+    public CatalogEpisode AddEpisode(CatalogShow show, int season, int number)
+    {
+        var episode = new CatalogEpisode(Guid.NewGuid(), show.Id, season, number, $"Episode {number}");
+        Episodes[episode.Id] = episode;
+        return episode;
+    }
+
+    /// <summary>
     /// What a GET answers, read as <typeparamref name="T"/>; fails the test unless the answer is a success.
     /// </summary>
     public static async Task<T> GetAsync<T>(HttpClient client, string url)
@@ -254,6 +274,11 @@ public sealed class ResearchApp(PostgresServer server) : IAsyncLifetime
 
     private HttpResponseMessage Answer(StandInHttp.Asked asked) => asked.Url.Host switch
     {
+        "catalog-api.test" when asked.Url.AbsolutePath == "/api/v1/shows/facts" => StandInHttp.Json(JsonSerializer.Serialize(Popular, Web)),
+        "catalog-api.test" when asked.Url.AbsolutePath.StartsWith("/api/v1/episodes/", StringComparison.Ordinal) =>
+            Guid.TryParse(asked.Url.Segments[^1], out var episodeId) && Episodes.TryGetValue(episodeId, out var episode)
+                ? StandInHttp.Json(JsonSerializer.Serialize(episode, Web))
+                : new HttpResponseMessage(HttpStatusCode.NotFound),
         "catalog-api.test" => Guid.TryParse(asked.Url.Segments[^1], out var id) && asked.Url.AbsolutePath.StartsWith("/api/v1/shows/", StringComparison.Ordinal)
             && Shows.TryGetValue(id, out var show)
                 ? StandInHttp.Json(JsonSerializer.Serialize(show, Web))

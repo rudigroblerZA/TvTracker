@@ -72,6 +72,9 @@ public static class TimeOff
                 c.Assessment.Landing, c.Assessment.Limited, c.Assessment.Reasons))
             .OrderByDescending(c => c.Value)
             .ThenByDescending(c => c.Minutes)
+            // Shows that tie come from the database in no order: without this, two requests could list them differently.
+            .ThenBy(c => c.Title, StringComparer.Ordinal)
+            .ThenBy(c => c.ShowId)
             .ToList();
 
         var fits = worth.Where(c => c.Minutes >= budget * MinFill).Take(MaxFits).ToList();
