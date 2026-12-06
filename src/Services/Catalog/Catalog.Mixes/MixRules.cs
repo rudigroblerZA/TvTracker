@@ -19,7 +19,7 @@ public static class MixRules
     /// <summary>
     /// Each of <paramref name="count"/> shows counting the same.
     /// </summary>
-    public static double[] EvenWeights(int count) => Enumerable.Repeat(1.0 / count, count).ToArray();
+    public static double[] EvenWeights(int count) => [.. Enumerable.Repeat(1.0 / count, count)];
 
     /// <summary>
     /// Two shows, the first counting <paramref name="lean"/> percent (clamped to 0-100).
@@ -45,7 +45,7 @@ public static class MixRules
         }
 
         var norm = MathF.Sqrt(mix.Sum(x => x * x));
-        return norm > 0 ? mix.Select(x => x / norm).ToArray() : mix;
+        return norm > 0 ? [.. mix.Select(x => x / norm)] : mix;
     }
 
     public static double Distance(float[] a, float[] b) => Vectors.Distance(a, b);
@@ -58,7 +58,7 @@ public static class MixRules
     /// </summary>
     public static List<MixRank> Rank(IEnumerable<(Guid ShowId, float[] Vector)> candidates, IReadOnlyList<float[]> vectors,
         IReadOnlyList<double> weights, int max) =>
-        candidates
+        [.. candidates
             .Select(c =>
             {
                 var distances = vectors.Select(v => Distance(c.Vector, v)).ToList();
@@ -66,8 +66,7 @@ public static class MixRules
             })
             .OrderBy(r => r.Score)
             .ThenBy(r => r.ShowId)
-            .Take(max)
-            .ToList();
+            .Take(max)];
 
     /// <summary>
     /// The shows have little in common: there is no match, or even the best is farther from one of them than
