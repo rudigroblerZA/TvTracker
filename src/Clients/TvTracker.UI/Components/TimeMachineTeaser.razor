@@ -30,7 +30,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
+        // Extra on Home.
+        await ApiCall.OptionalAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             if (await Analytics.GetTimeMachineAsync(null, Session.Profile?.TimeZone) is { } machine)
@@ -48,10 +49,6 @@
                     }
                 }
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Extra on Home.
-        }
+        });
     }
 }

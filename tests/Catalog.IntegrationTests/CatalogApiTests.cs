@@ -361,9 +361,12 @@ public sealed class CatalogApiTests(CatalogApp app) : IClassFixture<CatalogApp>,
     [Fact]
     public async Task An_endpoint_whose_flag_is_off_answers_as_if_it_werent_there()
     {
-        using var response = await app.Client.GetAsync($"/api/v1/degrees?from={Harbour}&to={Bakery}", Ct);
+        using var member = app.ClientFor(CatalogApp.MemberWithoutFlags);
+        using var closed = await member.GetAsync("/api/v1/milestones", Ct);
+        using var open = await app.Client.GetAsync("/api/v1/milestones", Ct);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, closed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, open.StatusCode);
     }
 
     [Fact]

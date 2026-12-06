@@ -25,14 +25,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            quotes = await Catalog.GetShowQuotesAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            quotes = null;
-        }
+        // Extra: the show page works without it.
+        quotes = await ApiCall.OptionalAsync(() => Catalog.GetShowQuotesAsync(ShowId));
     }
 }

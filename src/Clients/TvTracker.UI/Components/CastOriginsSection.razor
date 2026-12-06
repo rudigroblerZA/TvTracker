@@ -38,15 +38,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            origins = await Catalog.GetCastOriginsAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            origins = null;
-        }
+        // Extra: the show page works without it.
+        origins = await ApiCall.OptionalAsync(() => Catalog.GetCastOriginsAsync(ShowId));
     }
 
     private static string Summary(ShowCastOrigins o) =>

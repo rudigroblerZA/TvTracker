@@ -50,14 +50,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            finish = await Analytics.GetFinishOutlookAsync(ShowId);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Extra: the forecasts don't depend on it.
-            finish = null;
-        }
+        // Extra: the forecasts don't depend on it.
+        finish = await ApiCall.OptionalAsync(() => Analytics.GetFinishOutlookAsync(ShowId));
     }
 }

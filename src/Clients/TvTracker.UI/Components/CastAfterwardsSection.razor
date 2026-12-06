@@ -57,15 +57,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            afterwards = await Catalog.GetAfterwardsAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            afterwards = null;
-        }
+        // Extra: the show page works without it.
+        afterwards = await ApiCall.OptionalAsync(() => Catalog.GetAfterwardsAsync(ShowId));
     }
 
     private static RenderFragment Role(NextRole role) => __builder =>

@@ -81,7 +81,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
+        // Extra: the show page works without it.
+        if (!await ApiCall.OptionalAsync(async () =>
         {
             grid = await Catalog.GetEpisodeGridAsync(ShowId);
             watched = [];
@@ -90,10 +91,8 @@
                 watched = (await Tracking.GetProgressAsync(ShowId))?.WatchedEpisodeIds.ToHashSet() ?? [];
             }
             shieldOn = await Shield.IsOnAsync();
-        }
-        catch (HttpRequestException)
+        }))
         {
-            // Extra: the show page works without it.
             grid = null;
         }
     }

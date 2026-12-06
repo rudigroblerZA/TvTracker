@@ -64,17 +64,14 @@
     protected override async Task OnParametersSetAsync()
     {
         insights = null;
-        try
+        // Insights are extra: the rest of the page works without them.
+        await ApiCall.OptionalAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             if (Session.IsSignedIn)
             {
                 insights = await Analytics.GetPersonInsightsAsync(PersonId);
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Insights are extra: the rest of the page works without them.
-        }
+        });
     }
 }

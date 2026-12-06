@@ -138,16 +138,16 @@
         {
             return;
         }
-        try
+        var problem = await ApiCall.TryAsync(async () =>
         {
             if (await Catalog.GetSeasonAsync(Show.Id, number) is { } detail)
             {
                 seasons[number] = detail;
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        });
+        if (problem is not null)
         {
-            await OnError.InvokeAsync(ErrorNotice.Describe(ex));
+            await OnError.InvokeAsync(problem);
         }
     }
 

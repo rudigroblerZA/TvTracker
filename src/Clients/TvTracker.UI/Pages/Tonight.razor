@@ -186,17 +186,14 @@
     private async Task LoadPeopleAsync()
     {
         people = [];
-        try
+        await ApiCall.OptionalAsync(async () =>
         {
             if (await Flags.IsEnabledAsync(FeatureFlags.Social) && await Flags.IsEnabledAsync(FeatureFlags.TonightTogether)
                 && await Social.GetMeAsync() is { } me)
             {
                 people = (await Social.GetFollowingAsync(me.UserId) ?? []).OrderBy(p => p.DisplayName).ToList();
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-        }
+        });
     }
 
     /// <summary>

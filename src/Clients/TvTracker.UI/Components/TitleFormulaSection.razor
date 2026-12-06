@@ -38,7 +38,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
+        // Extra: the show page works without it.
+        if (!await ApiCall.OptionalAsync(async () =>
         {
             formula = await Catalog.GetTitleFormulaAsync(ShowId);
             watched = [];
@@ -47,10 +48,8 @@
                 // Signed out, nothing counts as watched, so with the shield on every title stays hidden.
                 watched = (await Tracking.GetProgressAsync(ShowId))?.WatchedEpisodeIds.ToHashSet() ?? [];
             }
-        }
-        catch (HttpRequestException)
+        }))
         {
-            // Extra: the show page works without it.
             formula = null;
         }
     }

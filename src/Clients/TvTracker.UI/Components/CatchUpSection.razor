@@ -89,14 +89,8 @@
 
     private async Task LoadAsync(bool cut)
     {
-        try
-        {
-            plan = await Analytics.GetCatchUpAsync(ShowId, cut);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Optional on the show page; the rest of it works without.
-        }
+        // Optional on the show page; the rest of it works without.
+        await ApiCall.OptionalAsync(async () => plan = await Analytics.GetCatchUpAsync(ShowId, cut));
     }
 
     private RenderFragment Week(CatchUpWeek week, int index) =>

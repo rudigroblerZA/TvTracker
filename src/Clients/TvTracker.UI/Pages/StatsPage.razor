@@ -207,15 +207,12 @@
             stats = await Tracking.GetStatsAsync();
         });
 
-        try
+        // Your taste is extra: the stats above work without Analytics.
+        await ApiCall.OptionalAsync(async () =>
         {
             taste = await Analytics.GetTasteAsync(Session.Profile?.TimeZone);
             finishing = await Analytics.GetFinishOutlooksAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Your taste is extra: the stats above work without Analytics.
-        }
+        });
     }
 
     private static string BiasLabel(RatingBias bias) => bias.Label switch

@@ -6,7 +6,10 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <!-- Sign-in and flags for the API on an in-memory server (IdentityApp). -->
+    <Compile Include="..\Shared\Api\*.cs" LinkBase="Shared" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="System.Formats.Cbor" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\Services\Identity\Identity.API\Identity.API.csproj" />

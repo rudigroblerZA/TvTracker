@@ -24,14 +24,7 @@
         {
             return;
         }
-        try
-        {
-            quotes = await Catalog.GetEpisodeQuotesAsync(EpisodeId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the episode page works without it.
-            quotes = null;
-        }
+        // Extra: the episode page works without it.
+        quotes = await ApiCall.OptionalAsync(() => Catalog.GetEpisodeQuotesAsync(EpisodeId));
     }
 }

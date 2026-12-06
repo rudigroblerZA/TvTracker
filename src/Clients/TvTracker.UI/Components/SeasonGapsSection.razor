@@ -42,15 +42,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            gaps = await Catalog.GetSeasonGapsAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            gaps = null;
-        }
+        // Extra: the show page works without it.
+        gaps = await ApiCall.OptionalAsync(() => Catalog.GetSeasonGapsAsync(ShowId));
     }
 
     private int Width(SeasonGap gap) => Math.Max(2, (int)Math.Round(100.0 * gap.Days / gaps!.Gaps.Max(x => x.Days)));

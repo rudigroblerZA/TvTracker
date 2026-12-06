@@ -160,15 +160,14 @@
     /// </summary>
     private async Task SetSocialAsync(bool? share, bool? isPrivate)
     {
-        try
+        if (!await ApiCall.OptionalAsync(async () =>
         {
             if (await Social.UpdateSettingsAsync(new SocialSettings(share, isPrivate)) is { } saved)
             {
                 shareActivity = saved.ShareActivity;
                 privateProfile = saved.Private ?? privateProfile;
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        }))
         {
             await LoadShareActivityAsync();
         }
@@ -179,13 +178,12 @@
     /// </summary>
     private async Task LoadShareActivityAsync()
     {
-        try
+        if (!await ApiCall.OptionalAsync(async () =>
         {
             var me = await Social.GetMeAsync();
             shareActivity = me?.ShareActivity;
             privateProfile = me?.Private ?? false;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        }))
         {
             shareActivity = null;
         }

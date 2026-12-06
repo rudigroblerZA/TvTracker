@@ -31,13 +31,7 @@
         }
         loadedFor = ShowId;
         awards = null;
-        try
-        {
-            awards = await Research.GetAwardsAsync(ShowId);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Awards are a nicety; the page carries on without them.
-        }
+        // Awards are a nicety; the page carries on without them.
+        await ApiCall.OptionalAsync(async () => awards = await Research.GetAwardsAsync(ShowId));
     }
 }

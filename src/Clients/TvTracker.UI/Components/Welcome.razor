@@ -251,7 +251,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
+        // The page stands without the catalog's own figures: those sections are left out.
+        await ApiCall.OptionalAsync(async () =>
         {
             // What Plus adds, from the flags, as the plan page lists it; a feature in that list is on, for those who pay.
             var planFeatures = (await Flags.PlanFeaturesAsync()).Where(f => f.Plans.Contains(Plans.Plus) && !f.Plans.Contains(Plans.Free)).ToList();
@@ -272,11 +273,7 @@
             numbers = await numbersTask;
             nanogenres = (await nanogenresTask)?.OrderByDescending(n => n.ShowCount).ToList();
             universes = (await universesTask)?.OrderByDescending(u => u.ShowCount).ToList();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // The page stands without the catalog's own figures: those sections are left out.
-        }
+        });
     }
 
     /// <summary>

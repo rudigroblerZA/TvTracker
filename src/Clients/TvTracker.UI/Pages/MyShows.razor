@@ -101,13 +101,7 @@
         {
             return;
         }
-        try
-        {
-            unread = await Notifications.GetUnreadCountAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // The count is a hint; the inbox view says what went wrong.
-        }
+        // The count is a hint; the inbox view says what went wrong.
+        await ApiCall.OptionalAsync(async () => unread = await Notifications.GetUnreadCountAsync());
     }
 }
