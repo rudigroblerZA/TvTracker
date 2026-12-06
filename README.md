@@ -1171,7 +1171,7 @@ backend's alert rules. `Alerts:Interval` and `Alerts:FirstCheck` change the timi
 
 ### Feature flags
 
-Blend, Universes, Essential cut, Tonight's plan (and planning it for two), Reunion radar, the Show DNA panel, DNA twins, When it gets good, Creator fingerprint, the TV time machine, Does it stick the landing?, Previously on…, the catch-up planner, Is it worth going back?, Backlog triage, Fits your time off, the spoiler shield, Where do I know them from?, Holiday episodes, Research, episode notes, the season verdict, the character trail, the watch-now button, crossover alerts, the weekly digest, taste twins, the awards shelf, network report cards, Year in TV, mixtapes, the worth-it score, Guess the show, Call it, Six degrees, Your TV life, Where the cast went next, From the makers, Spoiler watch, Memorable lines, Who said it?, Your TV clock, the TV atlas, Episode lengths, Between seasons, Cast ages, Characters' names, Title formulas, the episode grid, Birthdays, Milestones, Same name, Far from home, Streaks, Bring your history, episode duels, the waiting room, While you wait, Social (following and the feed), the forecasts and nanogenres sit behind [OpenFeature](https://openfeature.dev) feature flags,
+Blend, Universes, Essential cut, Tonight's plan (and planning it for two), Reunion radar, the Show DNA panel, DNA twins, When it gets good, Creator fingerprint, the TV time machine, Does it stick the landing?, Previously on…, the catch-up planner, Is it worth going back?, Backlog triage, Fits your time off, the spoiler shield, Where do I know them from?, Holiday episodes, Research, episode notes, the season verdict, the character trail, the watch-now button, crossover alerts, the weekly digest, taste twins, the awards shelf, network report cards, Year in TV, mixtapes, the worth-it score, Guess the show, Call it, Six degrees, Your TV life, Where the cast went next, From the makers, Spoiler watch, Memorable lines, Who said it?, Your TV clock, It's complicated, the TV atlas, Episode lengths, Between seasons, Cast ages, Characters' names, Title formulas, the episode grid, Birthdays, Milestones, Same name, Far from home, Streaks, Bring your history, episode duels, the waiting room, While you wait, Social (following and the feed), the forecasts and nanogenres sit behind [OpenFeature](https://openfeature.dev) feature flags,
 served by [flagd](https://flagd.dev) (the `flagd` resource on the Aspire dashboard). Flags live in
 `src/TvTracker.AppHost/Flags/flagd.json`, and an edit applies while everything runs, with no restart.
 
@@ -2057,6 +2057,23 @@ How events flow:
     behind it; your sittings (episodes in a row, how often they're binges of three or more, and your longest); and when
     you watch each of your top shows. Bulk marks (eight or more at once) are left out and counted.
     - **API:** `GET /api/v1/me/tv-clock?tz=…` on Analytics.API.
+  - **It's complicated** (`/its-complicated`, signed in; pinned on Insights; `its-complicated` flag, every plan): your
+    relationship status with each show you follow or started, and your own with TV ("It's complicated: 1 situationship,
+    2 ghosted, against 1 going well"). The first that fits:
+    - **Soft launch:** followed, nothing watched.
+    - **Toxic:** rated 2 stars or fewer, with 8 or more episodes and half the show watched.
+    - **Committed** (caught up on a running show), **the one that got away** (finished, five stars, ended) and **exes
+      on good terms** (finished).
+    - **Love-bombed:** 6 or more episodes in the first 3 days, most of all you ever watched, then nothing for 30 days.
+    - **Ghosted:** episodes left and nothing for 60 days.
+    - **Situationship:** watched in 3 or more spells (two quiet weeks start a new one) over 60 days or more, unfinished.
+    - **Talking stage** (3 episodes or fewer, the last within 30 days), **going steady** (watched in the last 14
+      days), else **on a break**.
+    - **Your status:** it's complicated (more messy shows than ones going well), in an open relationship (two or more
+      going well), in a relationship (one), single but talking, or single. It needs 3 shows.
+    - **Also:** the share of started shows you ghosted or love-bombed (from 5 started), and your longest relationship.
+    - **Bulk marks** (8 or more at once) count as progress but never as a love-bombing or a spell. No episode is named.
+    - **API:** `GET /api/v1/me/relationships` on Analytics.API.
   - **Your TV life** (`/tv-life`, signed in; linked from Insights; `tv-life` flag): type the year you were born and get
     every year of your life down a timeline, your age as the marker: the catalog's biggest premieres and finales that
     year (the ones you've watched in bold), and your own year where you watched anything (hours, shows started and

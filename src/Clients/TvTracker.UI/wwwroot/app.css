@@ -1069,6 +1069,7 @@ h1:focus, h2:focus { outline: none; }
 .life-show.watched { font-weight: 600; }
 .life-facts { display: flex; flex-wrap: wrap; gap: 14px 28px; margin: 8px 0; }
 .life-facts strong { font-size: 1.3rem; }
+.relationship-status { font-size: 1.8rem; margin: 2px 0 6px; }
 
 /* Where the cast went next */
 .afterwards { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }

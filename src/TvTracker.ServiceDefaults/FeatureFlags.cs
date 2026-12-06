@@ -51,6 +51,7 @@ public static class FeatureFlags
     public const string MemorableLines = "memorable-lines";
     public const string WhoSaidIt = "who-said-it";
     public const string TvClock = "tv-clock";
+    public const string ItsComplicated = "its-complicated";
     public const string TvAtlas = "tv-atlas";
     public const string EpisodeLengths = "episode-lengths";
     public const string SeasonGaps = "season-gaps";
@@ -119,7 +120,7 @@ public static class FeatureFlags
         HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, ListLinks, TasteMatch,
         Plans, Payments, FamilyPlan, Affiliates,
         AwardsShelf, BacklogTriage, Blend, CallIt, Endings, EpisodeGrid, GetsGood, HolidayEpisodes, Nanogenres, Research, ShowDna, Streaks, WeeklyDigest, WorthIt,
-        CharacterVoting,
+        CharacterVoting, ItsComplicated,
         .. PaidInsights,
     ]);
 

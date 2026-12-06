@@ -165,6 +165,12 @@ public sealed class AnalyticsClient(IHttpClientFactory f, IAccessTokenProvider t
         GetAsync<SpoilerWatch>(ApiClients.Analytics, "api/v1/me/spoiler-watch", ct);
 
     /// <summary>
+    /// The user's relationship status with each show they follow or started; null while the its-complicated flag is off.
+    /// </summary>
+    public Task<Relationships?> GetRelationshipsAsync(CancellationToken ct = default) =>
+        GetAsync<Relationships>(ApiClients.Analytics, "api/v1/me/relationships", ct);
+
+    /// <summary>
     /// When the user watches, from their last year of watches; null while the tv-clock flag is off.
     /// </summary>
     public Task<TvClock?> GetTvClockAsync(string? timeZone, CancellationToken ct = default) =>

@@ -83,6 +83,22 @@ public sealed class ViewerInsightsApiTests(AnalyticsWorld world) : IClassFixture
     }
 
     [Fact]
+    public async Task Its_complicated_gives_each_followed_or_started_show_a_status_and_the_member_their_own()
+    {
+        var hers = await AnalyticsApp.GetAsync<RelationshipsDto>(ana, "/api/v1/me/relationships");
+        var nobodys = await AnalyticsApp.GetAsync<RelationshipsDto>(app.ClientFor(AnalyticsWorld.NewMember()), "/api/v1/me/relationships");
+
+        // Caught up on Harbour; Orchard and Quarry followed and not started; Ledger only rated, so it isn't one.
+        Assert.Equal((true, 3), (hers.Enough, hers.Shows));
+        Assert.Equal(new RelationshipStatusDto("taken", "In a relationship", "It's Harbour. The rest is history."), hers.Status);
+        Assert.Equal(["committed", "soft-launch"], hers.Groups.Select(g => g.Key));
+        Assert.Equal(new RelationshipShowDto(AnalyticsWorld.Harbour, "Harbour", null, "Caught up on all 4 episodes.", 4, 4), hers.Groups[0].Shows.Single());
+        Assert.Equal(["Orchard", "Quarry"], hers.Groups[1].Shows.Select(s => s.Title));
+        Assert.All(hers.Groups[1].Shows, s => Assert.Equal("Followed 6 weeks ago. Not one episode watched.", s.Line));
+        Assert.Equal((false, 0, 0), (nobodys.Enough, nobodys.Shows, nobodys.Groups.Count));
+    }
+
+    [Fact]
     public async Task The_tv_clock_counts_the_members_year_of_watches_and_waits_for_enough_of_them()
     {
         var hers = await AnalyticsApp.GetAsync<TvClockDto>(ana, "/api/v1/me/tv-clock");
@@ -128,7 +144,7 @@ public sealed class ViewerInsightsApiTests(AnalyticsWorld world) : IClassFixture
 
     public static TheoryData<string> EveryKindOfRoute() =>
     [
-        "/api/v1/me/streaks", "/api/v1/me/waiting", "/api/v1/me/backlog", "/api/v1/me/loved", "/api/v1/me/tv-clock", "/api/v1/me/time-off",
+        "/api/v1/me/streaks", "/api/v1/me/waiting", "/api/v1/me/backlog", "/api/v1/me/loved", "/api/v1/me/tv-clock", "/api/v1/me/time-off", "/api/v1/me/relationships",
         "/api/v1/me/calls", "/api/v1/me/export", "/api/v1/me/taste", "/api/v1/me/year", "/api/v1/me/services", "/api/v1/me/services/report",
         "/api/v1/networks/services", "/api/v1/insights/premieres", "/api/v1/insights/top-episodes", "/api/v1/insights/discover/hidden-gems",
         $"/api/v1/shows/{AnalyticsWorld.Harbour}/insights", $"/api/v1/shows/{AnalyticsWorld.Harbour}/call", $"/api/v1/shows/{AnalyticsWorld.Harbour}/catch-up",

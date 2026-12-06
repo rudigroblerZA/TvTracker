@@ -198,6 +198,12 @@
       "defaultVariant": "on",
       "metadata": { "description": "Streaks: days and weeks in a row of watching, and shows kept up with (each new episode within a week of airing)." }
     },
+    "its-complicated": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "on",
+      "metadata": { "description": "It's complicated: your relationship status with every show you follow or started (situationship, ghosted, love-bombed, going steady and the rest)." }
+    },
     "far-from-home": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
