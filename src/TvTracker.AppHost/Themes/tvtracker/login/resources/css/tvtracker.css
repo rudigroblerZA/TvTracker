@@ -198,3 +198,9 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--accent); text-decoration
 @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
 }
+
+/* footer.ftl: whose page this is, and the way back to the site. */
+.tt-login-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin-top: 18px; padding: 0 16px 22px; font-size: 0.875rem; text-align: center; }
+.tt-login-footer p { flex-basis: 100%; margin: 0; color: var(--muted); }
+.tt-login-footer a { color: var(--accent); text-decoration: none; }
+.tt-login-footer a:hover, .tt-login-footer a:focus-visible { text-decoration: underline; }

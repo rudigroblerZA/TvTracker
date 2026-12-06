@@ -508,6 +508,13 @@ if (!string.IsNullOrEmpty(webPublicUrl))
 {
     webApp.WithEnvironment("WebApp__PublicUrl", webPublicUrl);
 }
+else if (!publishing)
+{
+    // Running locally the sign-in pages are at Keycloak's own address, so their links back to the site (the login
+    // theme's footer.ftl) need the web app's. Through the site, as deployed, they are relative and this stays unset.
+    // As text: the address a browser uses. The endpoint itself would be turned into the one a container reaches it by.
+    keycloak.WithEnvironment(context => context.EnvironmentVariables["TT_SITE_URL"] = webApp.GetEndpoint("http").Url);
+}
 
 // Affiliate programs kept in configuration (Affiliates:Programs here, in user secrets or the environment) are
 // Financials.API's to read now. They used to be set on Catalog.API: a deployment that put them in catalog-api's own
