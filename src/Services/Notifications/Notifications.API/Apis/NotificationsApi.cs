@@ -301,7 +301,8 @@ public static class NotificationsApi
             return TypedResults.Ok(new DigestDto(digest.Subject, digest.Sections));
         }
         // The week ahead comes from the catalog; a preview without it would show a digest that isn't the one sent.
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        // Once it has been down a while the client stops asking and refuses instead (an open circuit, a timeout).
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or Polly.ExecutionRejectedException && !ct.IsCancellationRequested)
         {
             return TypedResults.Problem("The catalog can't be reached right now; try again in a moment.", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
