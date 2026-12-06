@@ -138,18 +138,28 @@
         {
             return;
         }
+        var asked = Show.Id;
         var problem = await ApiCall.TryAsync(async () =>
         {
-            if (await Catalog.GetSeasonAsync(Show.Id, number) is { } detail)
+            // Not an answer for a show the viewer has since left: it would be listed under the one they are on.
+            if (await Catalog.GetSeasonAsync(asked, number) is { } detail && asked == Show.Id)
             {
                 seasons[number] = detail;
             }
         });
-        if (problem is not null)
+        if (asked != Show.Id)
         {
+            return;
+        }
+        if (problem is not null || failed)
+        {
+            failed = problem is not null;
             await OnError.InvokeAsync(problem);
         }
     }
+
+    // Whether the last season read failed, so that the next one that works takes its notice down.
+    private bool failed;
 
     private Task MarkSeasonAsync(SeasonDetail season) =>
         OnMarkSeason.InvokeAsync((season.Number, [.. season.Episodes.Where(e => e.AirsAtUtc <= DateTimeOffset.UtcNow).Select(e => e.Id)]));

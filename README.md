@@ -906,7 +906,7 @@ repository's branch protection (Settings, Branches).
 
 CI measures which lines the tests reach (`--coverage` on every test project, merged by `reportgenerator`): the summary
 is on the run's page and the full report is its `coverage` artifact. A run fails when line coverage is under the floor
-in `ci.yml` (30%, what it was when the floor was set); raise the floor as the figure rises. To see
+in `ci.yml` (`FLOOR`, kept a few points under the current figure); raise the floor as the figure rises. To see
 it locally, run the test loop from `.github/workflows/ci.yml` and then its `dotnet reportgenerator` line.
 
 Builds run the SDK's latest recommended analyzers and build-time code style checks. CI sets

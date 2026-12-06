@@ -109,7 +109,7 @@ else
 
     <ShowAtAGlance Show="show" Progress="progress" Watched="watched" />
 
-    <SeasonList Show="show" Progress="progress" Watched="watched" Open="openSeason" OnError="e => error = e"
+    <SeasonList Show="show" Progress="progress" Watched="watched" Open="openSeason" OnError="SeasonRead"
                 OnToggleWatched="t => ToggleWatchedAsync(t.Episode, t.Watched)" OnMarkSeason="m => MarkSeasonAsync(m.Season, m.Aired)" OnMarkUpTo="MarkUpToAsync" />
 
     <ShowInsightsPanel ShowId="Id" Creatives="show.Creatives" Watched="watched" />
@@ -180,6 +180,7 @@ else
     private async Task LoadAsync()
     {
         error = null;
+        seasonNotice = false;
         openSeason = null;
         try
         {
@@ -278,9 +279,25 @@ else
         follow ??= await Tracking.GetFollowAsync(Id);
     }
 
+    // Whether the notice showing is one a season's read put up, so that the read working later takes down only that
+    // one, not a notice something else (a follow, a tick) has put up since, whatever it says.
+    private bool seasonNotice;
+
+    private void SeasonRead(string? problem)
+    {
+        if (problem is not null || seasonNotice)
+        {
+            error = problem;
+        }
+        seasonNotice = problem is not null;
+    }
+
     private async Task RunAsync(Func<Task> action)
     {
         error = null;
+        seasonNotice = false;
         error = await ApiCall.TryAsync(action);
+        // ShowFollowActions calls this as a plain delegate, which doesn't redraw this page: the notice is here.
+        StateHasChanged();
     }
 }

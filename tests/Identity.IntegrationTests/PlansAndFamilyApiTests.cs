@@ -99,6 +99,20 @@ public sealed class PlansAndFamilyApiTests(IdentityApp app) : IClassFixture<Iden
     }
 
     [Fact]
+    public async Task An_underscore_or_percent_sign_in_the_term_is_matched_as_written()
+    {
+        var (underscored, _) = await MemberAsync($"Sam {run}", $"a_b-{run}@example.test");
+        await MemberAsync($"Alex {run}", $"aXb-{run}@example.test");
+        var admin = Admin();
+
+        var found = await IdentityApp.GetAsync<List<PlanUserDto>>(admin, $"/api/v1/admin/plans/users?q=a_b-{run}");
+        var everyone = await IdentityApp.GetAsync<List<PlanUserDto>>(admin, "/api/v1/admin/plans/users?q=%25");
+
+        Assert.Equal([underscored], found.Select(u => u.UserId));
+        Assert.Empty(everyone);
+    }
+
+    [Fact]
     public async Task The_account_numbers_count_members_and_those_on_a_paid_plan()
     {
         var admin = Admin();

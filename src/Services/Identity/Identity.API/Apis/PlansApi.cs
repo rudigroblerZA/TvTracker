@@ -65,10 +65,12 @@ public static partial class PlansApi
         }
 
         var term = q?.Trim();
+        // A % or _ in the term is matched as written (an address like a_b@example.com), not as a wildcard.
+        var pattern = $"%{term?.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
         var query = db.Profiles.AsNoTracking();
         query = string.IsNullOrEmpty(term)
             ? query.Where(p => p.Plan != Plans.Free)
-            : query.Where(p => EF.Functions.ILike(p.DisplayName, $"%{term}%") || (p.Email != null && EF.Functions.ILike(p.Email, $"%{term}%")));
+            : query.Where(p => EF.Functions.ILike(p.DisplayName, pattern, "\\") || (p.Email != null && EF.Functions.ILike(p.Email, pattern, "\\")));
         var users = await query
             .OrderBy(p => p.Plan == Plans.Free).ThenBy(p => p.DisplayName)
             .Take(MaxSearchResults)
