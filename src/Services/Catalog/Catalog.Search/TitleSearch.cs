@@ -29,7 +29,13 @@ public static class TitleSearch
     public static bool AllowsNearSpelling(string term) => term.Trim().Length >= MinFuzzyLength;
 
     /// <summary>
-    /// The term with LIKE's wildcards taken literally (backslash is Postgres's default LIKE escape).
+    /// What <see cref="Escape"/> puts before a wildcard. Each LIKE here names it: left out, the query says there is no
+    /// escape character and the backslash is matched as written.
+    /// </summary>
+    private const string EscapeWith = @"\";
+
+    /// <summary>
+    /// The term with LIKE's wildcards taken literally (see <see cref="EscapeWith"/>).
     /// </summary>
     public static string Escape(string term) =>
         term.Trim().Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
@@ -59,8 +65,8 @@ public static class TitleSearch
         var escaped = Escape(term);
         return matches
             .Select(s => new { Show = s, Name = CatalogContext.SearchText(s.Title), Term = CatalogContext.SearchText(escaped) })
-            .OrderBy(x => EF.Functions.Like(x.Name, x.Term) || EF.Functions.Like(x.Name, "the " + x.Term) ? 0
-                : EF.Functions.Like(x.Name, x.Term + "%") || EF.Functions.Like(x.Name, "% " + x.Term + "%") ? 1
+            .OrderBy(x => EF.Functions.Like(x.Name, x.Term, EscapeWith) || EF.Functions.Like(x.Name, "the " + x.Term, EscapeWith) ? 0
+                : EF.Functions.Like(x.Name, x.Term + "%", EscapeWith) || EF.Functions.Like(x.Name, "% " + x.Term + "%", EscapeWith) ? 1
                 : 2)
             .ThenByDescending(x => x.Show.Popularity)
             .ThenBy(x => x.Show.Title)
@@ -92,7 +98,7 @@ public static class TitleSearch
     private static Expression<Func<T, bool>> Contains<T>(Expression<Func<T, string>> name, string term)
     {
         var escaped = Escape(term);
-        return On(name, n => EF.Functions.Like(CatalogContext.SearchText(n), "%" + CatalogContext.SearchText(escaped) + "%"));
+        return On(name, n => EF.Functions.Like(CatalogContext.SearchText(n), "%" + CatalogContext.SearchText(escaped) + "%", EscapeWith));
     }
 
     /// <summary>

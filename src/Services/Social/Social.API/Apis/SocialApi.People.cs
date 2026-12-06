@@ -42,7 +42,7 @@ public static partial class SocialApi
         var blocked = Visibility.BlockedWith(db, me);
         var pattern = $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
         var ids = await db.Profiles
-            .Where(p => p.UserId != me && !blocked.Contains(p.UserId) && EF.Functions.ILike(p.DisplayName, pattern))
+            .Where(p => p.UserId != me && !blocked.Contains(p.UserId) && EF.Functions.ILike(p.DisplayName, pattern, "\\"))
             .OrderBy(p => p.DisplayName)
             .Select(p => p.UserId)
             .Take(SearchLimit)

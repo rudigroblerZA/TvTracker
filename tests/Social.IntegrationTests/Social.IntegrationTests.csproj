@@ -1,11 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Tests of Social's visibility rules (blocks, private profiles, shared activity) against a real Postgres in a
-       container (tests/Shared): the rules are queries, so they're tested as queries. Needs Docker. -->
+  <!-- Tests of Social against a real Postgres in a container (tests/Shared): its visibility rules (blocks, private
+       profiles, shared activity), which are queries and so are tested as queries; and the service's endpoints on an
+       in-memory server (SocialApp). Needs Docker. -->
 
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Api\*.cs" LinkBase="Shared" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="System.Formats.Cbor" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\Services\Social\Social.API\Social.API.csproj" />
