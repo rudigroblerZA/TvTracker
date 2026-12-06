@@ -385,6 +385,9 @@ episodes and lose the dates.
 - **Sample files to try it with** are in `samples/history-import/`: a TV Time archive, TV Time Out files, a Trakt export,
   IMDb's ratings and watchlist, and a CSV by title, all made up, with real TheTVDB and IMDb ids.
 
+**Every insight has a page of its own** in [`docs/insights`](docs/insights/README.md): where it is, who gets it, what
+it shows, how it's worked out and its API, with a screenshot.
+
 **Streaks** (`/streaks`, from Insights and Up Next; `streaks` flag; free, signed in): days and weeks in a row with
 something watched, and the shows you keep up with as they air: each new episode watched within 7 days of airing,
 episode after episode ("MobLand: 4 in a row, up to S02E06"). The page lists what's due to keep a run going ("S02E07 by
