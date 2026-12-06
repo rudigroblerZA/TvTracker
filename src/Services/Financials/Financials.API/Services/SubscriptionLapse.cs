@@ -105,7 +105,7 @@ public sealed partial class SubscriptionLapse(IServiceScopeFactory scopes, TimeP
         var candidates = await db.Subscriptions
             .Where(s => s.Status == SubscriptionStatus.Active && !s.CancelAtPeriodEnd && s.CurrentPeriodEndUtc > now
                 && (months > 0 && s.Interval == PlanPrices.Month && (s.ContinuingRemindedAtUtc ?? s.CreatedAtUtc) <= remindedBefore
-                    || s.CurrentPeriodEndUtc <= renewsBy))
+                    || s.Interval == PlanPrices.Year && s.CurrentPeriodEndUtc <= renewsBy))
             .ToListAsync(ct);
         var (soon, early, continuing) = (0, 0, 0);
         foreach (var subscription in candidates)
