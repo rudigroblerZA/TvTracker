@@ -206,14 +206,10 @@
 
     private async Task MarkWatchedAsync(UpNextItem item)
     {
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Tracking.MarkWatchedAsync(new MarkWatched([item.Episode.EpisodeId], null, null, null, null));
             await LoadAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 }

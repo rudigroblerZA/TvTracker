@@ -88,14 +88,10 @@
 
     private async Task LoadAsync()
     {
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             insights = await Ratings.GetCommunityInsightsAsync(ShowId, EpisodeId);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 
     private async Task PostAsync() => await RunAsync(async () =>
@@ -116,12 +112,11 @@
         error = null;
         try
         {
-            await action();
-            await LoadAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                await action();
+                await LoadAsync();
+            }) ?? error;
         }
         finally
         {

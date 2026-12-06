@@ -86,16 +86,12 @@
             return;
         }
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             if (await Identity.SetPlanAsync(user.UserId, plan) is { } saved)
             {
                 users = users!.Select(u => u.UserId == saved.UserId ? saved : u).ToList();
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }

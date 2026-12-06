@@ -72,14 +72,10 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             lists = await Catalog.GetCastAgeListsAsync();
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private static string Years(CastAgeShow s) => s.FirstYear == s.LastYear ? $"{s.FirstYear}" : $"{s.FirstYear}–{s.LastYear}";

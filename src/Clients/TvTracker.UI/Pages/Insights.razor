@@ -198,13 +198,9 @@
 
     private async Task RunAsync(Func<Task> action)
     {
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await action();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 }

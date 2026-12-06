@@ -157,15 +157,11 @@
     /// </summary>
     private async Task RunAsync(Func<Task> change)
     {
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await change();
             await LoadAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 
     private async Task SearchAsync()
@@ -176,13 +172,9 @@
             return;
         }
 
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             results = await Social.SearchAsync(query.Trim()) ?? [];
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 }

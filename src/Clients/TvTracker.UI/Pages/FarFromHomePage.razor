@@ -81,14 +81,10 @@ else if (error is null)
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             data = await Catalog.GetFarFromHomeAsync();
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private static string Width(int count, int max) => (max == 0 ? 0 : 100.0 * count / max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);

@@ -43,14 +43,10 @@ else if (nanogenre is not null)
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             nanogenre = await Catalog.GetNanogenreAsync(Slug);
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
         loaded = true;
     }
 }

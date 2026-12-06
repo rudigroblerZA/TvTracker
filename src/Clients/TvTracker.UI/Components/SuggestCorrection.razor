@@ -101,12 +101,11 @@
         error = null;
         try
         {
-            sent = await Ratings.SuggestCorrectionAsync(ShowId, EpisodeId, field, Current.GetValueOrDefault(field), value!.Trim(),
-                string.IsNullOrWhiteSpace(note) ? null : note.Trim(), Context);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                sent = await Ratings.SuggestCorrectionAsync(ShowId, EpisodeId, field, Current.GetValueOrDefault(field), value!.Trim(),
+                    string.IsNullOrWhiteSpace(note) ? null : note.Trim(), Context);
+            });
         }
         finally
         {

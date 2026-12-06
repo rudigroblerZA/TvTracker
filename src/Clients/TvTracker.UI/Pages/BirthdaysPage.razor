@@ -113,14 +113,10 @@
     private async Task LoadDayAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             onDay = await Catalog.GetBirthdaysAsync(day);
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private Task BackToTodayAsync()
@@ -144,17 +140,13 @@
 
     private async Task LoadTwinsAsync()
     {
-        try
+        twinsError = await ApiCall.TryAsync(async () =>
         {
             // This year's birthday, so the ages are what they turn this year; 29 February falls back a day in other years.
             var year = today.Year;
             var d = month == 2 && dayOfMonth == 29 && !DateTime.IsLeapYear(year) ? 28 : dayOfMonth;
             twins = await Catalog.GetBirthdaysAsync(new DateOnly(year, month, d));
-        }
-        catch (HttpRequestException ex)
-        {
-            twinsError = ErrorNotice.Describe(ex);
-        }
+        }) ?? twinsError;
     }
 
     private async Task ForgetAsync()

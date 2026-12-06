@@ -55,14 +55,10 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             list = await Tracking.GetLinkedListAsync(Token);
             gone = list is null;
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }

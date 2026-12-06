@@ -44,14 +44,10 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             lists = await Catalog.GetEpisodeLengthListsAsync();
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private static RenderFragment Changes(IReadOnlyList<LengthChange> changes, string none) => __builder =>

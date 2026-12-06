@@ -191,14 +191,10 @@
     {
         error = null;
         items = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             items = await Analytics.GetDiscoveryAsync(list, genre, Length) ?? [];
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private void Go(string newList, string newGenre) =>

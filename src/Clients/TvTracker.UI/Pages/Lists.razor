@@ -80,15 +80,11 @@
             return;
         }
 
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Tracking.CreateListAsync(newName.Trim(), null);
             newName = null;
             await LoadAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 }

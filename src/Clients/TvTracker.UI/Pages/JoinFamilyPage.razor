@@ -53,15 +53,11 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             invite = await Identity.GetFamilyInviteAsync(Token);
             gone = invite is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 
     private async Task JoinAsync()
@@ -70,12 +66,11 @@
         error = null;
         try
         {
-            await Identity.JoinFamilyAsync(Token);
-            Navigation.NavigateTo("settings/family");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                await Identity.JoinFamilyAsync(Token);
+                Navigation.NavigateTo("settings/family");
+            });
         }
         finally
         {

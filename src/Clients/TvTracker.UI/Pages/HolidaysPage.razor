@@ -145,7 +145,7 @@ else
         error = null;
         holiday = null;
         mine = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             holidays ??= await Catalog.GetHolidaysAsync();
@@ -155,11 +155,7 @@ else
             {
                 await LoadMineAsync(key);
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     /// <summary>

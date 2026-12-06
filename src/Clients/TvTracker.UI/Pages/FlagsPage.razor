@@ -114,15 +114,14 @@
         error = null;
         try
         {
-            if (await Identity.SetFeatureFlagAsync(flag.Key, on, plans) is { } updated && flags is not null)
+            error = await ApiCall.TryAsync(async () =>
             {
-                flags[flags.IndexOf(flag)] = updated;
-            }
-            Flags.Clear();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+                if (await Identity.SetFeatureFlagAsync(flag.Key, on, plans) is { } updated && flags is not null)
+                {
+                    flags[flags.IndexOf(flag)] = updated;
+                }
+                Flags.Clear();
+            });
         }
         finally
         {

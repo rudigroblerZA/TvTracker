@@ -144,7 +144,7 @@ else
         error = null;
         atlas = null;
         selected = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             IReadOnlyList<Guid> shows = [];
@@ -154,11 +154,7 @@ else
             }
             atlas = await Catalog.GetAtlasAsync(shows, filmed);
             selected = atlas?.Places.FirstOrDefault()?.PlaceId;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private Task SwitchAsync(bool toPopular, bool toFilmed)

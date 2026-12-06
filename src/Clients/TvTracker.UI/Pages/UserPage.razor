@@ -153,7 +153,7 @@
         page = null;
         together = null;
         confirmingBlock = false;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             page = await Social.GetPersonAsync(UserId);
             notFound = page is null;
@@ -161,24 +161,16 @@
             {
                 together = await Social.GetTogetherAsync(UserId);
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 
     private async Task BlockAsync()
     {
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Social.BlockAsync(UserId);
             Navigation.NavigateTo("feed/people");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 
     private static string? AheadLabel(string? ahead, string name) => ahead switch

@@ -136,17 +136,13 @@
     {
         error = null;
         invalid = Name is { Length: > 0 } && !Valid(Name);
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             var name = Name is { } n && Valid(n) ? n.Trim() : null;
             var reportTask = name is null ? Task.FromResult<NameReport?>(null) : Catalog.GetCharacterNameAsync(name);
             top ??= await Catalog.GetCharacterNamesAsync();
             report = await reportTask;
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private Task SubmitAsync()

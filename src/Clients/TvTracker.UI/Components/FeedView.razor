@@ -74,13 +74,12 @@ else
         loadingMore = true;
         try
         {
-            var feed = await Social.GetFeedAsync(before);
-            items!.AddRange(feed?.Items ?? []);
-            nextBefore = feed?.NextBefore;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                var feed = await Social.GetFeedAsync(before);
+                items!.AddRange(feed?.Items ?? []);
+                nextBefore = feed?.NextBefore;
+            }) ?? error;
         }
         finally
         {

@@ -196,13 +196,12 @@ else
         loading = true;
         try
         {
-            var level = Levels.Any(l => l.Key == Level) ? Level! : "lean";
-            cut = await Analytics.GetEssentialCutAsync(Id, level);
-            notFound = cut is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                var level = Levels.Any(l => l.Key == Level) ? Level! : "lean";
+                cut = await Analytics.GetEssentialCutAsync(Id, level);
+                notFound = cut is null;
+            });
         }
         finally
         {

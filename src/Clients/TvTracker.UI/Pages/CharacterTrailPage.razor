@@ -138,15 +138,14 @@ else
         following = true;
         try
         {
-            foreach (var id in Unfollowed)
+            error = await ApiCall.TryAsync(async () =>
             {
-                await Tracking.FollowAsync(id, WatchStatus.PlanToWatch);
-                followed.Add(id);
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+                foreach (var id in Unfollowed)
+                {
+                    await Tracking.FollowAsync(id, WatchStatus.PlanToWatch);
+                    followed.Add(id);
+                }
+            }) ?? error;
         }
         finally
         {

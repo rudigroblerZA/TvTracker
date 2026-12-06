@@ -182,17 +182,13 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             universe = await Catalog.GetUniverseAsync(Id);
             notFound = universe is null;
             // Opened from a show page: start with that show selected.
             selected = universe?.Shows.Any(s => s.Show.Id == Id) == true ? Id : null;
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private void Select(Guid id) => selected = selected == id ? null : id;

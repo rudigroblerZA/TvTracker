@@ -120,27 +120,26 @@
         error = null;
         try
         {
-            if (A is { } idA && B is { } idB && idA != idB)
+            error = await ApiCall.TryAsync(async () =>
             {
-                loading = true;
-                a = await ShowAsync(idA);
-                b = await ShowAsync(idB);
-                blend = await Catalog.GetBlendAsync(idA, idB, lean);
-                if (blend is not null)
+                if (A is { } idA && B is { } idB && idA != idB)
                 {
-                    (a, b) = (blend.A, blend.B);
+                    loading = true;
+                    a = await ShowAsync(idA);
+                    b = await ShowAsync(idB);
+                    blend = await Catalog.GetBlendAsync(idA, idB, lean);
+                    if (blend is not null)
+                    {
+                        (a, b) = (blend.A, blend.B);
+                    }
                 }
-            }
-            else
-            {
-                blend = null;
-                a = A is { } onlyA ? await ShowAsync(onlyA) : null;
-                b = B is { } onlyB && onlyB != A ? await ShowAsync(onlyB) : null;
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+                else
+                {
+                    blend = null;
+                    a = A is { } onlyA ? await ShowAsync(onlyA) : null;
+                    b = B is { } onlyB && onlyB != A ? await ShowAsync(onlyB) : null;
+                }
+            });
         }
         finally
         {
