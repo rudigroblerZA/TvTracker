@@ -31,11 +31,19 @@ else
         shieldOn = await Shield.IsOnAsync();
     }
 
-    private async void OnChanged()
+    // Not async void: a failure there has no one to catch it. This way it reaches the page's error handling.
+    private void OnChanged() => _ = InvokeAsync(async () =>
     {
-        shieldOn = await Shield.IsOnAsync();
-        await InvokeAsync(StateHasChanged);
-    }
+        try
+        {
+            shieldOn = await Shield.IsOnAsync();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    });
 
     public void Dispose() => Shield.Changed -= OnChanged;
 }

@@ -75,6 +75,8 @@
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="$(ExtensionsVersion)" />
+    <!-- A service's endpoints over an in-memory server, for Catalog.IntegrationTests. -->
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="$(AspNetCoreVersion)" />
     <!-- A real Postgres in a container, for the *.IntegrationTests projects. -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- A real RabbitMQ in a container, for EventBus.IntegrationTests. -->
