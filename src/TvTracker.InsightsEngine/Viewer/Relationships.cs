@@ -176,7 +176,7 @@ public static class Relationships
         }
         if (OnAndOff(show) is { } spells)
         {
-            return ("situationship", $"On and off for {Span(spells.Days)}: back {spells.Count} times, {show.Watched} of {show.Aired} episodes, never finished.");
+            return ("situationship", $"On and off for {Span(spells.Days)}: back {spells.Count - 1} times, {show.Watched} of {show.Aired} episodes, never finished.");
         }
         if (show.Watched <= TalkingEpisodes && quiet < BreakDays)
         {

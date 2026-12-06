@@ -62,7 +62,7 @@ public class RelationshipsTests
     {
         var show = Show(20, 4, [150, 100, 60, 20]);
 
-        Assert.Equal(("situationship", "On and off for 4 months: back 4 times, 4 of 20 episodes, never finished."), Relationships.Classify(show, Now));
+        Assert.Equal(("situationship", "On and off for 4 months: back 3 times, 4 of 20 episodes, never finished."), Relationships.Classify(show, Now));
     }
 
     [Fact]
