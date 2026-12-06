@@ -225,7 +225,13 @@ public class PaymentTests
         Assert.False(SubscriptionLapse.DueContinuingReminder(monthly, now.AddDays(-1), months: 6));
         Assert.False(SubscriptionLapse.DueContinuingReminder(monthly, now, months: 0));
 
+        // While the payment is overdue there is no next payment date to name: it waits for the renewal.
+        var overdue = Yearly(now.AddDays(-2), interval: PlanPrices.Month);
+        overdue.CreatedAtUtc = now.AddMonths(-6);
+        Assert.False(SubscriptionLapse.DueContinuingReminder(overdue, now, months: 6));
+
         monthly.ContinuingRemindedAtUtc = now;
+        monthly.CurrentPeriodEndUtc = now.AddMonths(6).AddDays(10);
         Assert.False(SubscriptionLapse.DueContinuingReminder(monthly, now.AddMonths(5), months: 6));
         Assert.True(SubscriptionLapse.DueContinuingReminder(monthly, now.AddMonths(6), months: 6));
 

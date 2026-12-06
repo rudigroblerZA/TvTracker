@@ -67,14 +67,15 @@ public sealed class RenewalReminderTests(FinancialsDatabase database) : IClassFi
     [Fact]
     public async Task A_monthly_plan_is_reminded_it_is_still_running_every_six_months()
     {
-        var nextCharge = Start.UtcDateTime.AddDays(12);
-        await AddAsync(PlanPrices.Month, nextCharge, created: Start.UtcDateTime.AddMonths(-5), amount: 4.99m);
+        var nextCharge = Start.UtcDateTime.AddDays(43);
+        await AddAsync(PlanPrices.Month, Start.UtcDateTime.AddDays(12), created: Start.UtcDateTime.AddMonths(-5), amount: 4.99m);
 
         // Five months in: not yet.
         await RemindAsync();
         Assert.Empty(Notices());
 
         time.Advance(TimeSpan.FromDays(31));
+        await RenewedUntilAsync(nextCharge);
         await RemindAsync();
         await RemindAsync();
 
@@ -84,11 +85,28 @@ public sealed class RenewalReminderTests(FinancialsDatabase database) : IClassFi
 
         // Not again until another six months have passed.
         time.Advance(TimeSpan.FromDays(150));
+        await RenewedUntilAsync(time.GetUtcNow().UtcDateTime.AddDays(60));
         await RemindAsync();
         Assert.Single(Notices());
         time.Advance(TimeSpan.FromDays(40));
         await RemindAsync();
         Assert.Equal(2, Notices().Count);
+    }
+
+    [Fact]
+    public async Task A_monthly_plan_whose_payment_is_overdue_is_reminded_only_once_it_has_renewed()
+    {
+        // The renewal failed two days ago; the plan runs on while the provider retries.
+        await AddAsync(PlanPrices.Month, Start.UtcDateTime.AddDays(-2), created: Start.UtcDateTime.AddMonths(-7));
+
+        await RemindAsync();
+        Assert.Empty(Notices());
+
+        var nextCharge = Start.UtcDateTime.AddDays(28);
+        await RenewedUntilAsync(nextCharge);
+        await RemindAsync();
+
+        Assert.Equal(new DateTimeOffset(nextCharge, TimeSpan.Zero), Assert.Single(Notices()).At);
     }
 
     [Fact]
@@ -112,6 +130,12 @@ public sealed class RenewalReminderTests(FinancialsDatabase database) : IClassFi
     }
 
     private List<BillingNoticeIntegrationEvent> Notices() => bus.Of<BillingNoticeIntegrationEvent>().Where(n => n.UserId == userId).ToList();
+
+    private async Task RenewedUntilAsync(DateTime periodEnd)
+    {
+        await using var db = database.Context();
+        await db.Subscriptions.Where(s => s.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CurrentPeriodEndUtc, periodEnd), Ct);
+    }
 
     private async Task AddAsync(string interval, DateTime periodEnd, DateTime created, decimal amount = 4.99m, bool cancelled = false)
     {

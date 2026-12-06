@@ -76,10 +76,12 @@ public sealed partial class SubscriptionLapse(IServiceScopeFactory scopes, TimeP
     /// <summary>
     /// Whether a monthly plan's member is due the reminder that it is still running: it will renew (not cancelled), and
     /// <paramref name="months"/> have passed since the last such reminder, or since it began when there has been none.
+    /// Not while its payment is overdue: the reminder names the next payment's date, and waits until there is one.
     /// </summary>
     internal static bool DueContinuingReminder(Subscription subscription, DateTime nowUtc, int months) =>
         months > 0
         && subscription is { Status: SubscriptionStatus.Active, CancelAtPeriodEnd: false, Interval: PlanPrices.Month }
+        && subscription.CurrentPeriodEndUtc > nowUtc
         && (subscription.ContinuingRemindedAtUtc ?? subscription.CreatedAtUtc).AddMonths(months) <= nowUtc;
 
     /// <summary>
@@ -95,10 +97,15 @@ public sealed partial class SubscriptionLapse(IServiceScopeFactory scopes, TimeP
         var outbox = scope.ServiceProvider.GetRequiredService<IIntegrationEventOutbox>();
         var now = time.GetUtcNow().UtcDateTime;
         var renewsBy = now.AddDays(Math.Max(days, earlyDays));
-        // Every plan that will renew: the yearly ones near their renewal, and the monthly ones, which the rules below sort.
+        // A few days wide of the rule, which counts in calendar months: the rules below decide, this only keeps the
+        // hourly pass from loading every monthly plan.
+        var remindedBefore = now.AddMonths(-Math.Max(months, 0)).AddDays(3);
+        // The plans that will renew and may be due: the yearly ones near their renewal, and the monthly ones whose
+        // last reminder (or start) is about that long ago.
         var candidates = await db.Subscriptions
-            .Where(s => s.Status == SubscriptionStatus.Active && !s.CancelAtPeriodEnd
-                && (s.Interval == PlanPrices.Month || s.CurrentPeriodEndUtc > now && s.CurrentPeriodEndUtc <= renewsBy))
+            .Where(s => s.Status == SubscriptionStatus.Active && !s.CancelAtPeriodEnd && s.CurrentPeriodEndUtc > now
+                && (months > 0 && s.Interval == PlanPrices.Month && (s.ContinuingRemindedAtUtc ?? s.CreatedAtUtc) <= remindedBefore
+                    || s.CurrentPeriodEndUtc <= renewsBy))
             .ToListAsync(ct);
         var (soon, early, continuing) = (0, 0, 0);
         foreach (var subscription in candidates)
