@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests of Research.API's endpoints over HTTP (ResearchApp) against a real Postgres in a container (tests/Shared):
+       the workspace, its sources, drafts and saved versions, and who is let in. Catalog, the sync worker, Wikimedia,
+       a page's host and the model server are scripted. Needs Docker. -->
+
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <!-- Sign-in and flags for the API on an in-memory server (ResearchApp). -->
+    <Compile Include="..\Shared\Api\*.cs" LinkBase="Shared" />
+    <!-- The stand-in for every other system the service asks. -->
+    <Compile Include="..\Shared\Http\*.cs" LinkBase="Shared" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="System.Formats.Cbor" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <ProjectReference Include="..\..\src\Services\Research\Research.API\Research.API.csproj" />
+  </ItemGroup>
+
+</Project>

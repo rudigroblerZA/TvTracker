@@ -2,11 +2,14 @@
 
   <!-- Tests of Analytics' raw-SQL queries (the time machine's week scan) against a real Postgres in a container
        (tests/Shared): they use unnest and the air-time index, which an in-memory provider can't run; and of Taste Match's endpoints, whose
-       states and rules of who may do what live in stored matches. Needs Docker. -->
+       states and rules of who may do what live in stored matches; and of the service's endpoints over HTTP (AnalyticsApp):
+       whose facts each one loads, sign-in, and flag and plan gates. Needs Docker. -->
 
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Api\*.cs" LinkBase="Shared" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="System.Formats.Cbor" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\Services\Analytics\Analytics.API\Analytics.API.csproj" />
