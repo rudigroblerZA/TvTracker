@@ -20,7 +20,7 @@
     </style>
 }
 
-<div class="app @(Platform.BottomBar ? "has-bottom-bar" : null)">
+<div class="app @(Platform.BottomBar ? "has-bottom-bar" : Platform.BottomBarWhenNarrow ? "narrow-bottom-bar" : null)">
     <header class="app-header">
         <a class="brand" href="" aria-label="@Brand.AppName"><span class="brand-name">@Brand.AppName</span></a>
         @if (!Platform.BottomBar)
@@ -67,6 +67,16 @@
     @if (Platform.BottomBar)
     {
         <BottomBar />
+    }
+    else if (Platform.BottomBarWhenNarrow)
+    {
+        @* The web: both the header's links and the bar are on the page, and its width picks one (app.css). Members
+           only: signed out, the header links the public tools, which the bar has no room for. *@
+        <AuthorizeView>
+            <Authorized>
+                <BottomBar />
+            </Authorized>
+        </AuthorizeView>
     }
 </div>
 

@@ -169,6 +169,15 @@ p { text-wrap: pretty; }
    anything else that sticks to the foot of the screen sits above, by reading --bar-clear. */
 .has-bottom-bar { --bar-clear: calc(82px + env(safe-area-inset-bottom)); }
 .has-bottom-bar .app-footer { padding-bottom: calc(var(--bar-clear) + 14px); }
+/* The web has both the header's links and the bar on the page for a member (MainLayout), and the width picks: the
+   bar on a phone, the links otherwise. Everything goes by :has, so a browser without it keeps the links alone. */
+.narrow-bottom-bar .bottom-bar { display: none; }
+@media (max-width: 640px) {
+    .narrow-bottom-bar:has(.bottom-bar) .bottom-bar { display: flex; }
+    .narrow-bottom-bar:has(.bottom-bar) .nav { display: none; }
+    .narrow-bottom-bar:has(.bottom-bar) { --bar-clear: calc(82px + env(safe-area-inset-bottom)); }
+    .narrow-bottom-bar:has(.bottom-bar) .app-footer { padding-bottom: calc(var(--bar-clear) + 14px); }
+}
 
 .offline-banner { background: var(--offline-bg); color: var(--offline-text); padding: 6px 16px; font-size: 0.9rem; text-align: center; }
 

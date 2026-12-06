@@ -82,6 +82,12 @@ public interface IPlatformServices
     bool BottomBar => false;
 
     /// <summary>
+    /// Whether a signed-in member gets that bar on a narrow screen only, with the header's links staying on a wide one:
+    /// the web app says so, since a browser is a phone or a desk and only the page's width tells which.
+    /// </summary>
+    bool BottomBarWhenNarrow => false;
+
+    /// <summary>
     /// Shares a link: the share sheet on a phone, else copies it. True when it was shared or copied.
     /// </summary>
     Task<bool> ShareLinkAsync(string title, string url);
