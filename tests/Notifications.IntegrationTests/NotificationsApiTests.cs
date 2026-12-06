@@ -700,6 +700,23 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.True(await db.Preferences.AnyAsync(p => p.UserId == member, Ct));
     }
 
+    [Fact]
+    public async Task With_the_catalog_down_the_digest_preview_says_so_rather_than_fail()
+    {
+        var member = Member();
+        await using (var db = app.Context())
+        {
+            db.Followers.Add(new Follower { UserId = member, ShowId = Guid.NewGuid(), FollowedAtUtc = app.Time.GetUtcNow().UtcDateTime });
+            await db.SaveChangesAsync(Ct);
+        }
+        using var client = app.ClientFor(member);
+
+        using var response = await client.GetAsync("/api/v1/digest/preview", Ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("The catalog can't be reached right now", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
     private async Task<Guid> AddItemAsync(string userId, string title, DateTime createdAtUtc, NotificationKind kind = NotificationKind.NewEpisode,
         Guid? showId = null, Guid? episodeId = null, string? link = null, DateTime? readAtUtc = null)
     {

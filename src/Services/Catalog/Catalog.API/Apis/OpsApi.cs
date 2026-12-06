@@ -31,11 +31,11 @@ public static partial class OpsApi
         app.MapGet("/ops/stats", GetStatsAsync);
         // The dashboard's own replay button; unsigned like the page, so Development only with it. It needs the page's
         // header: a cross-site form or no-cors fetch can't send one, so another page open in the browser can't replay.
-        app.MapPost("/ops/dead-letters/replay", async Task<Results<Ok<IReadOnlyDictionary<string, int>>, BadRequest>> (
-                HttpRequest request, RabbitMQEventBus bus, CancellationToken ct) =>
-            request.Headers[OpsHeader] == "replay"
-                ? TypedResults.Ok(await bus.ReplayDeadLettersAsync(MaxReplay, ct))
-                : TypedResults.BadRequest()).ExcludeFromDescription();
+        app.MapPost("/ops/dead-letters/replay", async Task<Results<Ok<IReadOnlyDictionary<string, int>>, BadRequest, ProblemHttpResult>> (
+                HttpRequest request, RabbitMQEventBus bus, ILogger<OpsStats> logger, CancellationToken ct) =>
+            request.Headers[OpsHeader] != "replay"
+                ? TypedResults.BadRequest()
+                : await ReplayAsync(bus, MaxReplay, logger, ct) is { } replayed ? TypedResults.Ok(replayed) : BrokerDown()).ExcludeFromDescription();
     }
 
     /// <summary>
@@ -66,15 +66,35 @@ public static partial class OpsApi
     public static void MapDeadLettersApi(this IEndpointRouteBuilder app) =>
         app.MapPost("/api/v1/ops/dead-letters/replay", ReplayDeadLettersAsync).RequireAuthorization();
 
-    private static async Task<Results<Ok<IReadOnlyDictionary<string, int>>, NotFound>> ReplayDeadLettersAsync(
-        ClaimsPrincipal user, IConfiguration config, RabbitMQEventBus bus, int? max, CancellationToken ct)
+    private static async Task<Results<Ok<IReadOnlyDictionary<string, int>>, NotFound, ProblemHttpResult>> ReplayDeadLettersAsync(
+        ClaimsPrincipal user, IConfiguration config, RabbitMQEventBus bus, ILogger<OpsStats> logger, int? max, CancellationToken ct)
     {
         if (!AppAdmins.Is(user, config))
         {
             return TypedResults.NotFound();
         }
-        return TypedResults.Ok(await bus.ReplayDeadLettersAsync(Math.Clamp(max ?? MaxReplay, 1, MaxReplay), ct));
+        return await ReplayAsync(bus, Math.Clamp(max ?? MaxReplay, 1, MaxReplay), logger, ct) is { } replayed ? TypedResults.Ok(replayed) : BrokerDown();
     }
+
+    /// <summary>
+    /// The replay's counts, or null when the broker couldn't be reached or dropped the connection part-way: letters
+    /// not yet sent back stay dead letters, so asking again is safe.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, int>?> ReplayAsync(RabbitMQEventBus bus, int max, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            return await bus.ReplayDeadLettersAsync(max, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            ReplayFailed(logger, ex);
+            return null;
+        }
+    }
+
+    private static ProblemHttpResult BrokerDown() =>
+        TypedResults.Problem("The event broker can't be reached right now; try again in a moment.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<OpsStats> GetStatsAsync(
         CatalogContext db, EmbeddingModel model, Universes universes, IFeatureClient features, IHttpClientFactory httpFactory, TimeProvider time,
@@ -129,6 +149,9 @@ public static partial class OpsApi
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't replay dead letters")]
+    private static partial void ReplayFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Couldn't count dead letters")]
     private static partial void DeadLetterCountFailed(ILogger logger, Exception exception);

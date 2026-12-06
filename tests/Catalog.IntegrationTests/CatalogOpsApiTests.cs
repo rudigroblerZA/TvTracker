@@ -520,4 +520,19 @@ public sealed class CatalogOpsWithoutBrokerTests(CatalogOpsAppWithoutBroker app)
         Assert.Null(stats.Catalog.LastSyncedAtUtc);
         Assert.Equal(new SemanticIndexStats("test-model", 0, 0, 0, null), stats.Catalog.SemanticIndex);
     }
+
+    [Fact]
+    public async Task With_the_broker_down_a_replay_says_so_rather_than_fail()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var admin = app.Admin();
+        using var fromThePage = new HttpRequestMessage(HttpMethod.Post, "/ops/dead-letters/replay") { Headers = { { "X-Ops-Action", "replay" } } };
+
+        using var asAdmin = await admin.PostAsync("/api/v1/ops/dead-letters/replay", null, ct);
+        using var inDevelopment = await app.Visitor.SendAsync(fromThePage, ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, asAdmin.StatusCode);
+        Assert.Contains("The event broker can't be reached right now", await asAdmin.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, inDevelopment.StatusCode);
+    }
 }

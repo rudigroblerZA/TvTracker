@@ -291,11 +291,19 @@ public static class NotificationsApi
     /// <summary>
     /// This week's digest for the caller as it would go out now, whether or not they've turned it on.
     /// </summary>
-    private static async Task<Ok<DigestDto>> PreviewDigestAsync(ClaimsPrincipal user, NotificationsContext db, WeeklyDigest digests,
-            TimeProvider time, CancellationToken ct)
+    private static async Task<Results<Ok<DigestDto>, ProblemHttpResult>> PreviewDigestAsync(ClaimsPrincipal user, NotificationsContext db,
+            WeeklyDigest digests, TimeProvider time, CancellationToken ct)
     {
         var prefs = await GetOrCreateAsync(user, db, time, ct);
-        var digest = await digests.BuildAsync(prefs, ct);
-        return TypedResults.Ok(new DigestDto(digest.Subject, digest.Sections));
+        try
+        {
+            var digest = await digests.BuildAsync(prefs, ct);
+            return TypedResults.Ok(new DigestDto(digest.Subject, digest.Sections));
+        }
+        // The week ahead comes from the catalog; a preview without it would show a digest that isn't the one sent.
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return TypedResults.Problem("The catalog can't be reached right now; try again in a moment.", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 }
