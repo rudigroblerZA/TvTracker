@@ -7,7 +7,6 @@ namespace TvTracker.InsightsEngine;
 /// <param name="Available">False when the show can't be cut: too short, or too few episodes are rated (see <paramref name="Reason"/>).</param>
 /// <param name="Skips">Runs of consecutive skipped episodes, in watching order ("skip S05E21-E31").</param>
 /// <param name="Progress">From the user's next unwatched episode; null when they haven't watched any.</param>
-/// <param name="Noted">Episodes moderators marked essential or skippable, which the cut follows before ratings.</param>
 public record EssentialCutDto(
     Guid ShowId,
     string Title,
@@ -18,8 +17,7 @@ public record EssentialCutDto(
     CutTotalsDto Cut,
     IReadOnlyList<CutSeasonDto> Seasons,
     IReadOnlyList<SkipRunDto> Skips,
-    CutProgressDto? Progress,
-    int Noted = 0);
+    CutProgressDto? Progress);
 
 public record CutTotalsDto(int Episodes, int Minutes);
 
@@ -28,18 +26,11 @@ public record CutSeasonDto(int Number, int Episodes, int Kept, int MinutesSaved,
 /// <param name="Rating">The rating used (0-10): the provider's, averaged with our users' when enough rated it; null when unrated.</param>
 /// <param name="Why">
 /// Why it's kept or skipped: "series-premiere", "season-premiere", "season-finale", "series-finale", "two-parter",
-/// "best-of-season", "above-average", "unrated" (kept for continuity), "below-average" (skipped), or a moderator's
-/// note: "noted-essential" (kept) or "noted-skippable" (skipped).
+/// "best-of-season", "above-average", "unrated" (kept for continuity) or "below-average" (skipped).
 /// </param>
-/// <param name="Note">The moderator's reason, for a noted episode.</param>
-/// <param name="NoteSource">Where the note comes from.</param>
-public record CutEpisodeDto(Guid EpisodeId, int EpisodeNumber, string Title, double? Rating, bool Keep, string Why, bool Watched,
-    string? Note = null, string? NoteSource = null);
+public record CutEpisodeDto(Guid EpisodeId, int EpisodeNumber, string Title, double? Rating, bool Keep, string Why, bool Watched);
 
-/// <param name="AverageRating">Null when none of the run is rated (a run of noted episodes can be).</param>
-/// <param name="Noted">Skipped by moderators' notes rather than ratings.</param>
-public record SkipRunDto(int SeasonNumber, int FromEpisode, int ToEpisode, int Episodes, int Minutes, double? AverageRating, double SeasonAverage,
-    bool Noted = false);
+public record SkipRunDto(int SeasonNumber, int FromEpisode, int ToEpisode, int Episodes, int Minutes, double? AverageRating, double SeasonAverage);
 
 /// <param name="NextEpisodeId">The next unwatched episode the cut keeps.</param>
 public record CutProgressDto(Guid? NextEpisodeId, int? NextSeason, int? NextEpisode, CutTotalsDto FullRemaining, CutTotalsDto CutRemaining);
@@ -51,11 +42,6 @@ public record CutProgressDto(Guid? NextEpisodeId, int? NextSeason, int? NextEpis
 /// instead of skipping them whole, and an evenly rated season loses little. Computed on request from the user's
 /// own watches, so it's current; the ratings are the provider's, averaged with our users' once
 /// <see cref="InsightRules.MinRatingsToShow"/> back an episode.
-/// <para>
-/// <b>Episode notes</b> (from Research) come first: an episode a moderator marked essential is always kept, and a
-/// season with any episode marked skippable is cut by its notes alone, at every level, since a moderator who marked
-/// a season's filler has said what to skip and ratings shouldn't add to it. A show with notes needn't be rated.
-/// </para>
 /// </summary>
 public static class EssentialCut
 {
@@ -147,15 +133,14 @@ public static class EssentialCut
     }
 
     /// <summary>
-    /// Why the show can't be cut (too short, or too few episodes rated and none noted); null when it can.
+    /// Why the show can't be cut (too short, or too few episodes rated); null when it can.
     /// </summary>
-    internal static string? Unavailable(List<EpisodeCopy> aired, Func<EpisodeCopy, double?> rating,
-        IReadOnlyDictionary<Guid, EpisodeNoteCopy> notes)
+    internal static string? Unavailable(List<EpisodeCopy> aired, Func<EpisodeCopy, double?> rating)
     {
         var rated = aired.Count(e => rating(e) is not null);
         return aired.Count < MinEpisodes
             ? $"It has {aired.Count} episodes; the essential cut is for shows with {MinEpisodes} or more."
-            : rated < aired.Count * MinRatedShare && !aired.Any(e => notes.ContainsKey(e.EpisodeId))
+            : rated < aired.Count * MinRatedShare
                 ? $"Only {rated} of its {aired.Count} episodes are rated, too few to tell the essential ones."
                 : null;
     }
@@ -166,12 +151,10 @@ public static class EssentialCut
     internal static (double Share, double Margin) Lean => Levels["lean"];
 
     /// <summary>
-    /// Keep or skip, and why, for every aired regular episode (<paramref name="aired"/>, in season order), following
-    /// moderators' <paramref name="notes"/> first (see the class remarks).
+    /// Keep or skip, and why, for every aired regular episode (<paramref name="aired"/>, in season order).
     /// </summary>
     internal static Dictionary<Guid, (bool Keep, string Why)> Decide(ShowCopy show, List<EpisodeCopy> episodes, List<EpisodeCopy> aired,
-        Func<EpisodeCopy, double?> rating, (double Share, double Margin) settings, DateTimeOffset now,
-        IReadOnlyDictionary<Guid, EpisodeNoteCopy> notes)
+        Func<EpisodeCopy, double?> rating, (double Share, double Margin) settings, DateTimeOffset now)
     {
         // A season's last episode is its finale only once nothing more of it is scheduled.
         var unaired = episodes.Where(e => e.AirsAtUtc is null || e.AirsAtUtc > now).Select(e => e.SeasonNumber).ToHashSet();
@@ -182,27 +165,14 @@ public static class EssentialCut
         foreach (var season in aired.GroupBy(e => e.SeasonNumber))
         {
             var list = season.ToList();
-            if (list.Any(e => notes.GetValueOrDefault(e.EpisodeId)?.Mark == EpisodeMarks.Skippable))
-            {
-                // Curated: the notes alone decide.
-                foreach (var e in list)
-                {
-                    decisions[e.EpisodeId] = notes.GetValueOrDefault(e.EpisodeId)?.Mark switch
-                    {
-                        EpisodeMarks.Skippable => (false, "noted-skippable"),
-                        EpisodeMarks.Essential => (true, "noted-essential"),
-                        _ => (true, rating(e) is null ? "unrated" : "above-average")
-                    };
-                }
-                continue;
-            }
-
             var ratings = list.Select(rating).OfType<double>().ToList();
             var average = ratings.DefaultIfEmpty(0).Average();
             var spread = ratings.Count > 1 ? Math.Sqrt(ratings.Average(x => (x - average) * (x - average))) : 0;
             var below = average - Math.Max(MinMargin, settings.Margin * spread);
-            var protectedWhy = list.Where(e => notes.ContainsKey(e.EpisodeId)).ToDictionary(e => e.EpisodeId, _ => "noted-essential");
-            protectedWhy.TryAdd(list[0].EpisodeId, season.Key == aired[0].SeasonNumber ? "series-premiere" : "season-premiere");
+            var protectedWhy = new Dictionary<Guid, string>
+            {
+                [list[0].EpisodeId] = season.Key == aired[0].SeasonNumber ? "series-premiere" : "season-premiere"
+            };
             if (!unaired.Contains(season.Key) && list.Count > 1)
             {
                 protectedWhy.TryAdd(list[^1].EpisodeId, ended && season.Key == lastSeason ? "series-finale" : "season-finale");
@@ -273,8 +243,7 @@ public static class EssentialCut
                 {
                     var rated = run.Select(rating).OfType<double>().ToList();
                     runs.Add(new SkipRunDto(season.Key, run[0].EpisodeNumber, run[^1].EpisodeNumber, run.Count, run.Sum(minutes),
-                        rated.Count > 0 ? Math.Round(rated.Average(), 1) : null, seasonAverage,
-                        run.All(r => decisions[r.EpisodeId].Why == "noted-skippable")));
+                        rated.Count > 0 ? Math.Round(rated.Average(), 1) : null, seasonAverage));
                     run = [];
                 }
             }
@@ -309,17 +278,17 @@ public static class EssentialCut
     /// </summary>
     /// <param name="episodes">The show's regular episodes, aired or not, in season order.</param>
     internal static EssentialCutDto Of(ShowCopy show, string level, List<EpisodeCopy> episodes, Func<EpisodeCopy, double?> rating,
-        IReadOnlyDictionary<Guid, EpisodeNoteCopy> notes, HashSet<Guid> watched, DateTimeOffset now)
+        HashSet<Guid> watched, DateTimeOffset now)
     {
         var aired = episodes.Where(e => e.AirsAtUtc <= now).ToList();
         var minutes = MinutesOf(aired);
         var full = new CutTotalsDto(aired.Count, aired.Sum(minutes));
-        if (Unavailable(aired, rating, notes) is { } reason)
+        if (Unavailable(aired, rating) is { } reason)
         {
             return new EssentialCutDto(show.ShowId, show.Title, level, false, reason, full, full, [], [], null);
         }
 
-        var decisions = Decide(show, episodes, aired, rating, Levels[level], now, notes);
+        var decisions = Decide(show, episodes, aired, rating, Levels[level], now);
         var seasons = aired.GroupBy(e => e.SeasonNumber)
             .Select(g => new CutSeasonDto(
                 g.Key,
@@ -327,8 +296,7 @@ public static class EssentialCut
                 g.Count(e => decisions[e.EpisodeId].Keep),
                 g.Where(e => !decisions[e.EpisodeId].Keep).Sum(minutes),
                 g.Select(e => new CutEpisodeDto(e.EpisodeId, e.EpisodeNumber, e.Title, rating(e), decisions[e.EpisodeId].Keep,
-                    decisions[e.EpisodeId].Why, watched.Contains(e.EpisodeId), notes.GetValueOrDefault(e.EpisodeId)?.Reason,
-                    notes.GetValueOrDefault(e.EpisodeId)?.SourceUrl)).ToList()))
+                    decisions[e.EpisodeId].Why, watched.Contains(e.EpisodeId))).ToList()))
             .ToList();
         var kept = aired.Where(e => decisions[e.EpisodeId].Keep).ToList();
 
@@ -338,7 +306,6 @@ public static class EssentialCut
             new CutTotalsDto(kept.Count, kept.Sum(minutes)),
             seasons,
             SkipRuns(aired, decisions, rating, minutes),
-            Progress(aired, decisions, watched, minutes),
-            aired.Count(e => notes.ContainsKey(e.EpisodeId)));
+            Progress(aired, decisions, watched, minutes));
     }
 }

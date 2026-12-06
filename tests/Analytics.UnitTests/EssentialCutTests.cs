@@ -10,7 +10,6 @@ public class EssentialCutTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset First = new(2024, 1, 1, 2, 0, 0, TimeSpan.Zero);
-    private static readonly IReadOnlyDictionary<Guid, EpisodeNoteCopy> NoNotes = new Dictionary<Guid, EpisodeNoteCopy>();
 
     [Fact]
     public void Skips_a_clearly_weak_episode_and_protects_premiere_best_and_finale()
@@ -120,25 +119,6 @@ public class EssentialCutTests
         Assert.All(Decide(show, e).Values, d => Assert.True(d.Keep));
     }
 
-    [Fact]
-    public void A_moderators_notes_decide_the_season_alone()
-    {
-        var show = Show();
-        var e = Season(show, 1, First, 7.0, 8.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0, 8.0);
-        var notes = new Dictionary<Guid, EpisodeNoteCopy>
-        {
-            [e[5].EpisodeId] = Note(e[5], EpisodeMarks.Skippable),
-            [e[6].EpisodeId] = Note(e[6], EpisodeMarks.Skippable)
-        };
-
-        var cut = EssentialCut.Decide(show, e, e, x => x.ExternalRating, EssentialCut.Lean, Now, notes);
-
-        Assert.Equal(new[] { e[5].EpisodeId, e[6].EpisodeId }.Order(), cut.Where(d => !d.Value.Keep).Select(d => d.Key).Order());
-        Assert.Equal((false, "noted-skippable"), cut[e[5].EpisodeId]);
-        // The weak episode the ratings would cut stays: the notes said what to skip.
-        Assert.True(cut[e[3].EpisodeId].Keep);
-    }
-
     [Theory]
     [InlineData(19, 19, "It has 19 episodes")]
     [InlineData(25, 19, "Only 19 of its 25 episodes are rated")]
@@ -148,7 +128,7 @@ public class EssentialCutTests
         var show = Show();
         var e = Season(show, 1, First, [.. Repeat(8.0, rated), .. Repeat(null, episodes - rated)]);
 
-        var why = EssentialCut.Unavailable(e, x => x.ExternalRating, NoNotes);
+        var why = EssentialCut.Unavailable(e, x => x.ExternalRating);
 
         if (reason is null)
         {
@@ -163,9 +143,6 @@ public class EssentialCutTests
     private static Dictionary<Guid, (bool Keep, string Why)> Decide(ShowCopy show, List<EpisodeCopy> episodes)
     {
         var aired = episodes.Where(e => e.AirsAtUtc <= Now).ToList();
-        return EssentialCut.Decide(show, episodes, aired, e => e.ExternalRating, EssentialCut.Lean, Now, NoNotes);
+        return EssentialCut.Decide(show, episodes, aired, e => e.ExternalRating, EssentialCut.Lean, Now);
     }
-
-    private static EpisodeNoteCopy Note(EpisodeCopy e, string mark) =>
-        new() { EpisodeId = e.EpisodeId, ShowId = e.ShowId, Mark = mark, Reason = "Filler", SourceUrl = "https://example.org" };
 }

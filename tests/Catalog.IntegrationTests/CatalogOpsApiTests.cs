@@ -239,7 +239,6 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
         }
         app.Services["analytics"] = request => Answer(request, new { showsScored = 7 });
-        app.Services["research"] = request => Answer(request, new { papers = 3 });
         app.Services["catalog-sync"] = request => Answer(request, request.RequestUri!.AbsolutePath.EndsWith("/tvmaze", StringComparison.Ordinal)
             ? new { imported = 12 }
             : new { state = "running" });
@@ -256,7 +255,6 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
         }
 
         Assert.Equal(7, stats.Analytics?.GetProperty("showsScored").GetInt32());
-        Assert.Equal(3, stats.Research?.GetProperty("papers").GetInt32());
         Assert.Equal("running", stats.BulkImport?.GetProperty("state").GetString());
         Assert.Equal(12, stats.TvMaze?.GetProperty("imported").GetInt32());
         Assert.Equal(
@@ -264,7 +262,6 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
                 "analytics.invalid/api/v1/ops/stats",
                 "catalog-sync.invalid/api/v1/imports/bulk/current",
                 "catalog-sync.invalid/api/v1/imports/tvmaze",
-                "research.invalid/api/v1/ops/stats",
             ],
             asked.Order());
     }
@@ -272,8 +269,7 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
     [Fact]
     public async Task A_service_that_is_down_fails_or_has_nothing_is_left_out_and_the_rest_is_still_there()
     {
-        // Analytics can't be reached at all, Research fails, and the sync worker has no bulk import to speak of.
-        app.Services["research"] = _ => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        // Analytics can't be reached at all, and the sync worker has no bulk import to speak of.
         app.Services["catalog-sync"] = request => request.RequestUri!.AbsolutePath.EndsWith("/tvmaze", StringComparison.Ordinal)
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { imported = 12 }) }
             : new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -290,7 +286,6 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
         }
 
         Assert.Null(stats.Analytics);
-        Assert.Null(stats.Research);
         Assert.Null(stats.BulkImport);
         Assert.Equal(12, stats.TvMaze?.GetProperty("imported").GetInt32());
         Assert.Equal(3, stats.Catalog.Shows);

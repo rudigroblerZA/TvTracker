@@ -15,11 +15,11 @@ public sealed class WikimediaBusyException(TimeSpan? retryAfter) : Exception("Wi
 }
 
 /// <summary>
-/// Wikidata's query service, to find shows' Wikiquote pages by TVmaze id (P8600, as Research finds shows), and
+/// Wikidata's query service, to find shows' Wikiquote pages by TVmaze id (P8600), and
 /// Wikiquote's raw wikitext (<c>index.php?action=raw</c>). The raw endpoint, not the REST HTML one: from the sandbox's
 /// shared address the REST API answered 429 to nearly every request, the raw one to almost none.
 /// <para>
-/// A plain client with one try, as Research's sources: the standard resilience handler would retry a 429 until its
+/// A plain client with one try: the standard resilience handler would retry a 429 until its
 /// timeout. A 429 is thrown as <see cref="WikimediaBusyException"/> for the caller to wait out.
 /// </para>
 /// </summary>

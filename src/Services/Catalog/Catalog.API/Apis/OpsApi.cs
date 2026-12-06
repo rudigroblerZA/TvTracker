@@ -106,11 +106,10 @@ public static partial class OpsApi
         var analytics = FetchAsync(httpFactory, "analytics", "api/v1/ops/stats", logger, ct);
         var deadLetters = CountDeadLettersAsync(bus, logger, ct);
         var bulkImport = FetchAsync(httpFactory, "catalog-sync", "api/v1/imports/bulk/current", logger, ct);
-        var research = FetchAsync(httpFactory, "research", "api/v1/ops/stats", logger, ct);
         var tvmaze = FetchAsync(httpFactory, "catalog-sync", "api/v1/imports/tvmaze", logger, ct);
         var catalog = await GetCatalogStatsAsync(db, model.Id, universes, features, now, ct);
 
-        return new OpsStats(now.UtcDateTime, catalog, await analytics, await bulkImport, await research, await tvmaze, await deadLetters);
+        return new OpsStats(now.UtcDateTime, catalog, await analytics, await bulkImport, await tvmaze, await deadLetters);
     }
 
     /// <summary>

@@ -5,7 +5,7 @@ using Catalog.SyncWorker.Providers;
 namespace Catalog.SyncWorker;
 
 /// <summary>
-/// Community corrections a moderator accepted, and fields of saved research (<see cref="CatalogOverride"/>). The
+/// Community corrections a moderator accepted (<see cref="CatalogOverride"/>). The
 /// synchronizer patches the provider's show with them before comparing, so a refresh neither undoes them nor sees them
 /// as changes.
 /// </summary>

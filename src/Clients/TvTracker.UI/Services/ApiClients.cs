@@ -16,9 +16,8 @@ public static class ApiClients
     public const string Notifications = "notifications";
     public const string Analytics = "analytics";
     public const string Social = "social";
-    public const string Research = "research";
     public const string Financials = "financials";
 
     public static readonly IReadOnlyList<string> All =
-        [Identity, Catalog, Tracking, Ratings, Recommendations, Notifications, Analytics, Social, Research, Financials];
+        [Identity, Catalog, Tracking, Ratings, Recommendations, Notifications, Analytics, Social, Financials];
 }

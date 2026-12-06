@@ -29,7 +29,7 @@ namespace Catalog.IntegrationTests;
 /// <item><b>Sign-in:</b> <see cref="TestSignIn"/>; the one admin is whoever signs in as <see cref="AdminUsername"/>.</item>
 /// <item><b>Flags:</b> every flag is on.</item>
 /// <item><b>The clock:</b> <see cref="Time"/>, which stays at <see cref="Now"/>.</item>
-/// <item><b>The other services</b> (Analytics, Research, the sync worker): each can't be reached unless a test gives
+/// <item><b>The other services</b> (Analytics, the sync worker): each can't be reached unless a test gives
 /// <see cref="Services"/> an answer under its client's name.</item>
 /// <item><b>The event bus:</b> the real one, on a RabbitMQ of the class's own in a container, since the dead letters
 /// are queues only a broker has.</item>
@@ -50,7 +50,7 @@ public class CatalogOpsApp(PostgresServer server) : IAsyncLifetime
 
     /// <summary>
     /// What each of the other services answers a request with, by the name of the client that asks it ("analytics",
-    /// "research", "catalog-sync"). A service with no entry, as all start, can't be reached.
+    /// "catalog-sync"). A service with no entry, as all start, can't be reached.
     /// </summary>
     public Dictionary<string, Func<HttpRequestMessage, HttpResponseMessage>> Services { get; } = [];
 
@@ -84,7 +84,7 @@ public class CatalogOpsApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddOpenFeature(openFeature => openFeature.AddInMemoryProvider(_ => TestApi.AllFlagsOn()));
         builder.Services.AddTestSignIn();
 
-        foreach (var name in new[] { "analytics", "research", "catalog-sync" })
+        foreach (var name in new[] { "analytics", "catalog-sync" })
         {
             builder.Services.AddHttpClient(name, http => http.BaseAddress = new Uri($"http://{name}.invalid/"))
                 .ConfigurePrimaryHttpMessageHandler(() => new ServiceStandIn(this, name));

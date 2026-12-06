@@ -81,7 +81,7 @@ public static class Backlog
     /// <summary>
     /// The backlog: the assessed shows in the order to deal with them, the dropped ones, and what it all adds up to.
     /// </summary>
-    /// <param name="cuts">The long shows' episodes, ratings and notes, for the lean cut's running time.</param>
+    /// <param name="cuts">The long shows' episodes and ratings, for the lean cut's running time.</param>
     /// <param name="dropped">The shows the viewer dropped (<see cref="Comeback"/>).</param>
     /// <param name="pace">The viewer's minutes a week (<see cref="CatchUp.PaceOf"/>).</param>
     internal static BacklogDto Of(IEnumerable<Assessed> assessed, IReadOnlyDictionary<Guid, ShowLoad> cuts, IReadOnlyList<ComebackDto> dropped,
@@ -112,12 +112,12 @@ public static class Backlog
     private static int? CutMinutes(ShowLoad load, DateTimeOffset now)
     {
         var aired = load.Aired;
-        if (EssentialCut.Unavailable(aired, load.Rating, load.Notes) is not null)
+        if (EssentialCut.Unavailable(aired, load.Rating) is not null)
         {
             return null;
         }
 
-        var decisions = EssentialCut.Decide(load.Show, load.Episodes, aired, load.Rating, EssentialCut.Lean, now, load.Notes);
+        var decisions = EssentialCut.Decide(load.Show, load.Episodes, aired, load.Rating, EssentialCut.Lean, now);
         var kept = aired.Where(e => decisions[e.EpisodeId].Keep).Sum(load.Minutes);
         return kept < aired.Sum(load.Minutes) ? kept : null;
     }

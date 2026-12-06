@@ -79,17 +79,11 @@ cancel.SetAction(async (parse, ct) =>
 });
 
 // wikidata: the background jobs that add Wikidata's data to the catalog, run now instead of on their timers.
-// "atlas" and "fill" are the sync worker's, "research" is Research.API's.
-var researchUrlOption = new Option<string>("--research-url")
-{
-    Description = "Research.API's address, for the research job (or set TVTRACKER_RESEARCH_URL)",
-    DefaultValueFactory = _ => Environment.GetEnvironmentVariable("TVTRACKER_RESEARCH_URL") ?? "http://localhost:5114",
-    Recursive = true
-};
+// Both are the sync worker's.
 var jobsArgument = new Argument<string[]>("job")
 {
     Description = "Which to run: atlas (where shows are set and filmed), fill (overview, network, premiere date and poster for shows " +
-        "without), research (popular shows checked against Wikidata, and their awards). All three when none is given.",
+        "without). Both when none is given.",
     Arity = ArgumentArity.ZeroOrMore
 };
 jobsArgument.AcceptOnlyFromAmong(WikidataJob.Names);
@@ -106,7 +100,7 @@ wikidataStatus.SetAction(async (parse, ct) =>
 });
 var wikidata = new Command("wikidata", "Run the jobs that add Wikidata's data to the catalog, or see how they're doing")
 {
-    wikidataRun, wikidataStatus, researchUrlOption
+    wikidataRun, wikidataStatus
 };
 
 // mix-eval: checks Blend and Mixtape against the fixed list of mixes, through the public endpoints (no sign-in).
@@ -163,11 +157,10 @@ async Task<int> RunWikidataAsync(ParseResult parse, IReadOnlyList<string> names,
     names = names.Distinct().ToList();
     var skipped = false;
     using (var sync = Connect(parse))
-    using (var research = ConnectResearch(parse))
     {
         foreach (var name in names)
         {
-            var (started, job) = await WikidataJob.ClientFor(name, sync, research).RunJobAsync(WikidataJob.RunPath(name), ct);
+            var (started, job) = await sync.RunJobAsync(WikidataJob.RunPath(name), ct);
             Console.WriteLine(started ? $"Started {name}." : $"{name}: {job.Note ?? "off"}");
             skipped |= !started;
         }
@@ -223,17 +216,8 @@ async Task<int> RunWikidataAsync(ParseResult parse, IReadOnlyList<string> names,
 
 async Task<IReadOnlyList<JobStatus>> WikidataStatusAsync(ParseResult parse, IReadOnlyList<string> names, CancellationToken ct)
 {
-    var jobs = new List<JobStatus>();
-    if (names.Any(n => n != WikidataJob.Research))
-    {
-        using var sync = Connect(parse);
-        jobs.AddRange(await sync.GetJobsAsync(WikidataJob.SyncJobsPath, ct));
-    }
-    if (names.Contains(WikidataJob.Research))
-    {
-        using var research = ConnectResearch(parse);
-        jobs.AddRange(await research.GetJobsAsync(WikidataJob.ResearchJobsPath, ct));
-    }
+    using var sync = Connect(parse);
+    var jobs = await sync.GetJobsAsync(WikidataJob.SyncJobsPath, ct);
     return jobs.Where(j => names.Contains(j.Name)).OrderBy(j => names.ToList().IndexOf(j.Name)).ToList();
 }
 
@@ -377,12 +361,6 @@ SyncWorkerClient Connect(ParseResult parse) =>
             ? new SyncWorkerClient(url, keycloak, parse.GetValue(secretOption)!)
             : throw new CliException("--keycloak must be an http(s) address, like http://localhost:8080.")
         : throw new CliException($"--url must be an http(s) address, like http://localhost:5107.");
-
-SyncWorkerClient ConnectResearch(ParseResult parse) =>
-    Uri.TryCreate(parse.GetValue(researchUrlOption), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
-        && Uri.TryCreate(parse.GetValue(keycloakOption), UriKind.Absolute, out var keycloak) && keycloak.Scheme is "http" or "https"
-        ? new SyncWorkerClient(url, keycloak, parse.GetValue(secretOption)!, "Research.API")
-        : throw new CliException("--research-url and --keycloak must be http(s) addresses, like http://localhost:5114.");
 
 static string[] ReadAll(TextReader reader) => reader.ReadToEnd().Split('\n');
 

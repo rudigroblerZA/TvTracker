@@ -68,16 +68,12 @@ public static class FeatureFlags
     public const string Affiliates = "affiliates";
     public const string Makers = "makers";
     public const string MakersForYou = "makers-for-you";
-    public const string Research = "research";
-    public const string ResearchAssistant = "research-assistant";
     public const string SeasonVerdict = "season-verdict";
     public const string CharacterTrail = "character-trail";
-    public const string EpisodeNotes = "episode-notes";
     public const string WatchNow = "watch-now";
     public const string CrossoverAlerts = "crossover-alerts";
     public const string WeeklyDigest = "weekly-digest";
     public const string TasteTwins = "taste-twins";
-    public const string AwardsShelf = "awards-shelf";
     public const string NetworkReports = "network-reports";
     public const string YearInTv = "year-in-tv";
     public const string EpisodeDuels = "episode-duels";
@@ -119,7 +115,7 @@ public static class FeatureFlags
     [
         HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, ListLinks, TasteMatch,
         Plans, Payments, FamilyPlan, Affiliates,
-        AwardsShelf, BacklogTriage, Blend, CallIt, Endings, EpisodeGrid, GetsGood, HolidayEpisodes, Nanogenres, Research, ShowDna, Streaks, WeeklyDigest, WorthIt,
+        BacklogTriage, Blend, CallIt, Endings, EpisodeGrid, GetsGood, HolidayEpisodes, Nanogenres, ShowDna, Streaks, WeeklyDigest, WorthIt,
         CharacterVoting, ItsComplicated,
         .. PaidInsights,
     ]);

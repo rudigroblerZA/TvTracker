@@ -47,9 +47,6 @@ public sealed class ErasureTests(PostgresServer server)
             new FakeTimeProvider()));
 
     [Fact]
-    public Task Research_forgets_a_deleted_member() => ErasedAsync<Research.Data.ResearchContext>(db => new Research.API.IntegrationEvents.UserDeletedHandler(db));
-
-    [Fact]
     public Task Analytics_forgets_a_deleted_member() => ErasedAsync<Analytics.Data.AnalyticsContext>(db => new Analytics.Worker.IntegrationEvents.UserDeletedHandler(db));
 
     [Fact]
@@ -132,7 +129,7 @@ public sealed class ErasureTests(PostgresServer server)
         [
             Model<Tracking.Data.TrackingContext>(), Model<Ratings.Data.RatingsContext>(), Model<Social.Data.SocialContext>(),
             Model<Recommendations.Data.RecommendationsContext>(), Model<Notifications.Data.NotificationsContext>(),
-            Model<Research.Data.ResearchContext>(), Model<Analytics.Data.AnalyticsContext>(), Model<Financials.Data.FinancialsContext>()
+            Model<Analytics.Data.AnalyticsContext>(), Model<Financials.Data.FinancialsContext>()
         ];
 
         var undecided = models.SelectMany(db => MemberData.Undecided(db, notAboutAMember).Select(c => $"{db.GetType().Name}: {c}")).ToList();

@@ -32,7 +32,6 @@
     <ProjectReference Include="..\Services\Analytics\Analytics.API\Analytics.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Analytics\Analytics.Worker\Analytics.Worker.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Social\Social.API\Social.API.csproj" ReferenceOutputAssembly="false" Private="false" />
-    <ProjectReference Include="..\Services\Research\Research.API\Research.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Financials\Financials.API\Financials.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Catalog\Catalog.SyncWorker\Catalog.SyncWorker.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\ApiGateways\Mobile.Bff\Mobile.Bff.csproj" ReferenceOutputAssembly="false" Private="false" />

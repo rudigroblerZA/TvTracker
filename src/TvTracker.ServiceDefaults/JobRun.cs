@@ -3,7 +3,7 @@
 /// <summary>
 /// How a background job is doing, as its service reports it to the import CLI (<c>tvtracker-import wikidata</c>).
 /// </summary>
-/// <param name="Name">The job's name, as the CLI gives it ("atlas", "fill", "research").</param>
+/// <param name="Name">The job's name, as the CLI gives it ("atlas", "fill").</param>
 /// <param name="State">"off" (it doesn't run in this configuration), "running" or "idle".</param>
 /// <param name="Requested">Asked to run now, and not finished with that yet.</param>
 /// <param name="Due">How much is waiting for it (shows to look up); null when the job doesn't count that.</param>

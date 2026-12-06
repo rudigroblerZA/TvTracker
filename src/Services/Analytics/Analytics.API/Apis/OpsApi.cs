@@ -31,9 +31,8 @@ public record AnalyticsOpsStats(
 /// <param name="Forecasts">Running shows with at least one forecast (rating, renewal or timing).</param>
 /// <param name="CastCreditCopies">The provider's cast credits copied for the reunion radar.</param>
 /// <param name="SeasonVerdicts">Shows with a season verdict now (a season that ended 3 to 45 days ago).</param>
-/// <param name="EpisodeNotes">The copy of Research's episode notes the essential cut follows.</param>
 public record OpsComputed(int ShowsWithDna, int GetsGoodTurns, int GoodFromTheStart, int Forecasts, int CreatorFingerprints,
-    int ActorInsights, int CastCreditCopies, int SeasonVerdicts = 0, int EpisodeNotes = 0, int NotedShows = 0);
+    int ActorInsights, int CastCreditCopies, int SeasonVerdicts = 0);
 
 /// <param name="Lift">How much better it rates from the turn than before it.</param>
 public record OpsWorthTheWait(Guid ShowId, string ShowTitle, int SeasonNumber, int EpisodeNumber, double Lift);
@@ -124,7 +123,7 @@ public static class OpsApi
 
         return new OpsComputed(parts.Dna, parts.Turns, parts.FromTheStart, parts.Forecasts,
             await db.CreatorFingerprints.CountAsync(ct), await db.PersonInsights.CountAsync(ct), await db.CastCredits.CountAsync(ct),
-            parts.Verdicts, await db.EpisodeNotes.CountAsync(ct), await db.EpisodeNotes.Select(n => n.ShowId).Distinct().CountAsync(ct));
+            parts.Verdicts);
     }
 
     private sealed record ShowLinks(Guid ShowId, int Links);

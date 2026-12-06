@@ -334,12 +334,6 @@
       "defaultVariant": "off",
       "metadata": { "description": "Character trail: every show where an actor plays the same character, in air order, with your progress, from the show page's cast." }
     },
-    "episode-notes": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": { "description": "Episode notes: moderators mark episodes essential or skippable with a source on the research page, and the essential cut follows them." }
-    },
     "watch-now": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -364,12 +358,6 @@
       "defaultVariant": "on",
       "metadata": { "description": "Taste twins: anonymous people whose ratings track yours, and what they loved that you haven't seen (5-user rule).", "name": "Taste twins", "plans": "plus,family" },
       "targeting": { "if": [{ "and": [{ "var": "plan" }, { "!": { "in": [{ "var": "plan" }, ["plus", "family"]] } }] }, "off", null] }
-    },
-    "awards-shelf": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": { "description": "Awards shelf: awards from saved research on show pages, and Prestige picks: the most-awarded shows you haven't started." }
     },
     "network-reports": {
       "state": "ENABLED",
@@ -459,18 +447,6 @@
       "defaultVariant": "on",
       "metadata": { "description": "Year in TV: a personal recap of a year's viewing, from your own watches, ratings and follows.", "name": "Year in TV", "plans": "plus,family" },
       "targeting": { "if": [{ "and": [{ "var": "plan" }, { "!": { "in": [{ "var": "plan" }, ["plus", "family"]] } }] }, "off", null] }
-    },
-    "research": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": { "description": "Research: moderators enrich a show from Wikidata, Wikipedia, TMDB and pasted pages, with a model-drafted insight; the saved research shows on the show page and overrides catalog fields." }
-    },
-    "research-assistant": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": { "description": "Research assistant: a few times a day, gathers sources and queues a draft for the top of the research queue (research due a refresh, then popular unresearched shows), for a moderator to review and save. It never saves." }
     }
   }
 }

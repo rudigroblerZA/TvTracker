@@ -51,7 +51,7 @@ public static class Comeback
 
     /// <summary>
     /// How many dropped shows a list of them holds, the most recently dropped: each one is read whole (episodes,
-    /// watches, ratings, notes), and someone with years of history has dropped hundreds.
+    /// watches, ratings), and someone with years of history has dropped hundreds.
     /// </summary>
     public const int MaxShows = 40;
 

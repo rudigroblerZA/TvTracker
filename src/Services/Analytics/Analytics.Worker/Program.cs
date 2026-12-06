@@ -32,7 +32,6 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<ShowUnfollowedIntegrationEvent, TrackingEventHandlers>()
     .AddSubscription<TrackingSnapshotIntegrationEvent, SnapshotHandlers>()
     .AddSubscription<RatingsSnapshotIntegrationEvent, SnapshotHandlers>()
-    .AddSubscription<EpisodeNotesChangedIntegrationEvent, EpisodeNotesHandler>()
     .AddSubscription<UserDeletedIntegrationEvent, UserDeletedHandler>()
     .AddSubscription<UserPlanChangedIntegrationEvent, PlanCopyHandlers<AnalyticsContext>>()
     .AddSubscription<UserProfileSnapshotIntegrationEvent, PlanCopyHandlers<AnalyticsContext>>();

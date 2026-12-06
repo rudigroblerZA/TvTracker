@@ -2,12 +2,11 @@
 
 namespace Catalog.API.Apis;
 
-/// <param name="Research">Research.API's counts; null when it's down or the research flag is off.</param>
 /// <param name="TvMaze">The sync worker's TVmaze calls over the last hour, by caller; null when it's down or on the mock provider.</param>
 /// <param name="DeadLetters">Events no service could handle after its retries, waiting in the shared dead-letter queue;
 /// null when RabbitMQ can't be asked.</param>
 public record OpsStats(DateTime GeneratedAtUtc, CatalogOpsStats Catalog, JsonElement? Analytics, JsonElement? BulkImport,
-    JsonElement? Research = null, JsonElement? TvMaze = null, uint? DeadLetters = null);
+    JsonElement? TvMaze = null, uint? DeadLetters = null);
 
 public record CatalogOpsStats(
     int Shows,
@@ -46,7 +45,7 @@ public record OpsWikimedia(int QuoteShowsChecked, int QuotePages, int QuoteShows
     DateTime? LastSettingsAtUtc);
 
 /// <summary>
-/// Values that replace the provider's (accepted corrections and saved research), by field.
+/// Values that replace the provider's (accepted corrections), by field.
 /// </summary>
 public record OpsOverrides(int Count, int Shows, IReadOnlyDictionary<string, int> ByField);
 

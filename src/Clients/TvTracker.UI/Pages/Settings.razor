@@ -109,9 +109,6 @@
                 @if (isModerator)
                 {
                     <a class="settings-link" href="moderation"><strong>Moderation</strong><span class="muted small">flagged posts and suggested corrections</span></a>
-                    <Feature Flag="@FeatureFlags.Research">
-                        <a class="settings-link" href="research"><strong>Research</strong><span class="muted small">shows being researched, and their saved versions</span></a>
-                    </Feature>
                 }
                 @if (isAdmin)
                 {

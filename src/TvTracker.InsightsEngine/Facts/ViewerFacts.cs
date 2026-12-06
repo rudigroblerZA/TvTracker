@@ -27,11 +27,11 @@ public sealed record NextPremiere(int SeasonNumber, DateTimeOffset PremieresAtUt
 
 /// <summary>
 /// Everything a viewer insight needs about one show for one viewer: the show, its regular episodes in season
-/// order, the viewer's watches and stars, the ratings the essential cut goes by, moderators' notes and the stored
+/// order, the viewer's watches and stars, the ratings the essential cut goes by and the stored
 /// document.
 /// </summary>
 public sealed class ShowLoad(ShowCopy show, List<EpisodeCopy> episodes, List<UserEpisodeWatch> watches, Dictionary<Guid, int> stars,
-    Func<EpisodeCopy, double?> rating, Dictionary<Guid, EpisodeNoteCopy> notes, ShowInsights? insights, DateTimeOffset now)
+    Func<EpisodeCopy, double?> rating, ShowInsights? insights, DateTimeOffset now)
 {
     public ShowCopy Show => show;
 
@@ -55,8 +55,6 @@ public sealed class ShowLoad(ShowCopy show, List<EpisodeCopy> episodes, List<Use
     /// The essential cut's rating of an episode (the provider's, averaged with our users' once enough rated it; see <see cref="EssentialCut.Rating"/>).
     /// </summary>
     public Func<EpisodeCopy, double?> Rating => rating;
-
-    public Dictionary<Guid, EpisodeNoteCopy> Notes => notes;
 
     public ShowInsights? Insights => insights;
 
