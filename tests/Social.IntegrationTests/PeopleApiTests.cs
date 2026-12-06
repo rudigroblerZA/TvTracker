@@ -81,7 +81,7 @@ public sealed class PeopleApiTests(SocialApp app) : IClassFixture<SocialApp>
         Assert.Empty(anyOne);
     }
 
-    [Fact(Skip = "SearchAsync escapes % and _ with a backslash, but Npgsql sends ILIKE ... ESCAPE '' unless given an escape character, so the backslash is matched as written and such a search finds nobody.")]
+    [Fact]
     public async Task Search_finds_a_name_by_the_percent_sign_or_underscore_in_it()
     {
         await app.PersonAsync($"100% {mark}");

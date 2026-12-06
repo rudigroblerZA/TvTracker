@@ -48,6 +48,27 @@ public sealed class ShowSearchTests(CatalogDatabase database) : IClassFixture<Ca
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
+    public async Task A_percent_sign_or_underscore_in_the_term_is_matched_as_written()
+    {
+        var mark = Guid.NewGuid().ToString("N")[..8];
+        await using var db = database.Context();
+        db.People.AddRange(
+            new Person { Id = Guid.NewGuid(), Name = $"Mr 100% {mark}" },
+            new Person { Id = Guid.NewGuid(), Name = $"snake_case {mark}" },
+            new Person { Id = Guid.NewGuid(), Name = $"Mr 100 or so {mark}" });
+        await db.SaveChangesAsync(Ct);
+
+        var percent = await TitleSearch.Matching(db.People, $"0% {mark}").Select(p => p.Name).ToListAsync(Ct);
+        var underscore = await TitleSearch.Matching(db.People, $"e_case {mark}").Select(p => p.Name).ToListAsync(Ct);
+        var wildcard = await TitleSearch.Matching(db.People, $"100%{mark}").Select(p => p.Name).ToListAsync(Ct);
+
+        Assert.Equal([$"Mr 100% {mark}"], percent);
+        Assert.Equal([$"snake_case {mark}"], underscore);
+        // Not "100, then anything, then the mark".
+        Assert.Empty(wildcard);
+    }
+
+    [Fact]
     public async Task Title_matches_come_first_then_shows_similar_in_meaning_closest_first()
     {
         model.Means("space", Space);
