@@ -175,6 +175,19 @@ public class ShowPageTests : PageTests
     }
 
     [Fact]
+    public void A_follow_the_service_refuses_is_said()
+    {
+        InTheCatalog();
+        SignIn();
+        Service.Fails(HttpMethod.Post, FollowPath);
+        var cut = Open();
+
+        cut.FindAll(".actions button").Single(b => b.TextContent == "Follow").Click();
+
+        cut.WaitForElement("[role=alert]");
+    }
+
+    [Fact]
     public void A_tick_the_service_refuses_is_said()
     {
         InTheCatalog();
@@ -308,6 +321,23 @@ public class ShowPageTests : PageTests
 
         cut.WaitForElement("[role=alert]");
         Assert.Equal("Friends", cut.Find("h1").TextContent);
+    }
+
+    [Fact]
+    public void A_season_read_after_all_takes_its_notice_down()
+    {
+        InTheCatalogOnServices();
+        var cut = Open();
+        Service.Fails(HttpMethod.Get, $"{ShowPath}/seasons/1");
+        cut.FindAll("details.season > summary")[0].Click();
+        cut.WaitForElement("[role=alert]");
+
+        // Closed, then opened again, with the catalog back.
+        Service.Get($"{ShowPath}/seasons/1", new SeasonDetail(Friends, 1, "Season 1", null, null, [Episode(Pilot, 1)]));
+        cut.FindAll("details.season > summary")[0].Click();
+        cut.FindAll("details.season > summary")[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role=alert]")));
     }
 
     [Fact]

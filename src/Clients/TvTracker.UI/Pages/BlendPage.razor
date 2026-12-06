@@ -189,7 +189,7 @@
             }
             Go(showA, showB, 50);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
             error = ErrorNotice.Describe(ex);
         }
