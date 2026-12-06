@@ -34,12 +34,14 @@ public sealed class ListsApiTests(TrackingApp app) : IClassFixture<TrackingApp>,
     [Fact]
     public async Task A_new_list_is_empty_private_and_named_as_given_without_the_spaces_around()
     {
+        // The clock is the class's, and another test moves it on.
+        var now = app.Time.GetUtcNow().UtcDateTime;
         using var created = await member.PostAsJsonAsync("/api/v1/lists", new { name = "  Rainy days  ", description = " For when it pours " }, Ct);
         var list = await created.Content.ReadFromJsonAsync<ListSummaryDto>(Ct);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal($"/api/v1/lists/{list!.Id}", created.Headers.Location?.ToString());
-        Assert.Equal(("Rainy days", "For when it pours", 0, false, TrackingApp.Now.UtcDateTime), (list.Name, list.Description, list.ItemCount, list.Shared, list.UpdatedAtUtc));
+        Assert.Equal(("Rainy days", "For when it pours", 0, false, now), (list.Name, list.Description, list.ItemCount, list.Shared, list.UpdatedAtUtc));
     }
 
     [Fact]
