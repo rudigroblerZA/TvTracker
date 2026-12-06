@@ -103,9 +103,6 @@ default model, so semantic search needs nothing installed beyond Docker.
 - **Other servers:** any server with the same `POST /embeddings` API works (llama.cpp, Ollama, vLLM).
 - **When it's down,** or doesn't have the model, search answers with title matches only, and the sync worker
   embeds once it's back. Each service logs one warning per outage.
-- **A chat model** (for research drafts): Model Runner only has the embedding model until you pull one. The
-  `model-runner` resource on the dashboard has a "Pull ai/qwen3:0.6B-Q4_K_M" command (another model:
-  `ModelRunner:ChatModel`), or run `docker model pull` against your own Model Runner.
 - **Another model:** add it under `Embeddings:Models:{id}` with `Source: Server`, `ServedModel` (e.g.
   `ai/embeddinggemma`), `Dimensions: 384`, `MaxDistance`, and the model's `QueryPrefix` and `DocumentPrefix`.
   - Set `Truncate: true` for a model trained to be shortened (Matryoshka models such as Qwen3-Embedding, nomic and EmbeddingGemma):
@@ -502,8 +499,8 @@ one-line description). Shows, seasons, episodes with air dates and runtimes, cas
 executive producers, careers and acting credits all come from it, and search is Wikidata's own. It has no ratings, no
 where-to-watch, no similar shows and no change feed (refreshes go by the timer), episodes have a day rather than a time,
 and coverage is good for well-known shows and thin for the rest: Breaking Bad's 62 episodes are all there and dated,
-Friends' 236 are there but only 66 dated. Memorable lines, the TV atlas and Research find shows by their TVmaze id, so
-they stay empty for Wikidata's shows (the first two say so in the log and don't run). Requests are one at a time, a
+Friends' 236 are there but only 66 dated. Memorable lines and the TV atlas find shows by their TVmaze id, so
+they stay empty for Wikidata's shows (both say so in the log and don't run). Requests are one at a time, a
 second apart, with searches and history imports ahead of background work, since Wikimedia limits addresses hard; a show
 takes three or four requests, so a history import adds missing shows more slowly than with TVmaze.
 
@@ -538,7 +535,7 @@ takes three or four requests, so a history import adds missing shows more slowly
   own id, so no lookup is needed. IMDb exports are matched through TheTVDB's remote-id search.
 - **What it doesn't have:** ratings, where to watch and similar shows; people come without birthdays, and an actor's other shows aren't
   read, so the reunion radar and "where you know them from" have nothing for these shows. "Continuing" is all TheTVDB
-  says of a running show, so none reads as renewed or cancelled. Memorable lines, the TV atlas and Research find
+  says of a running show, so none reads as renewed or cancelled. Memorable lines and the TV atlas find
   shows by their TVmaze id and stay empty, as with Wikidata.
 - **Featured and popular shows** are TheTVDB's best-scored for `Tvdb:FeaturedCountries` (`usa` and `gbr` unless set;
   setting it replaces them) whose original language is `Tvdb:FeaturedLanguage` (`eng`, separate from the
@@ -867,7 +864,6 @@ dotnet test tests/Catalog.UnitTests
 dotnet test tests/Analytics.UnitTests
 dotnet test tests/Recommendations.UnitTests
 dotnet test tests/Notifications.UnitTests
-dotnet test tests/Research.UnitTests
 dotnet test tests/Identity.UnitTests
 dotnet test tests/Financials.UnitTests
 dotnet test tests/Ratings.UnitTests
@@ -980,11 +976,11 @@ scripts/deploy-import.sh wikidata run
 
 ### Wikidata jobs
 
-Three background jobs add [Wikidata](https://www.wikidata.org)'s data to the catalog, each on its own slow timer.
+Two background jobs add [Wikidata](https://www.wikidata.org)'s data to the catalog, each on its own slow timer.
 The same tool runs them now and follows them:
 
 ```bash
-dotnet run --project src/Tools/Catalog.ImportCli -- wikidata run              # all three
+dotnet run --project src/Tools/Catalog.ImportCli -- wikidata run              # both
 dotnet run --project src/Tools/Catalog.ImportCli -- wikidata run atlas fill   # only these
 dotnet run --project src/Tools/Catalog.ImportCli -- wikidata status
 ```
@@ -993,27 +989,23 @@ dotnet run --project src/Tools/Catalog.ImportCli -- wikidata status
 | --- | --- | --- | --- |
 | `atlas` | Sync worker | Where each show is set and filmed, for the TV atlas | 25 shows every 2 minutes; each show again after 30 days |
 | `fill` | Sync worker | Gap-fill: an overview, network, premiere date and poster for shows that lack one | 25 shows every 2 minutes; each show again after 30 days |
-| `research` | Research.API | The 300 most popular shows compared with Wikidata (network, premiere, episode count), and their awards | Once a day |
 
 - **Run now** works through everything due, batch after batch, without the pauses; `run` follows until the jobs
   have caught up (`--detach` doesn't follow; Ctrl+C stops following, not the jobs).
 - **Gap-fill** finds a show's Wikidata item by the provider's id (TVmaze's or TheTVDB's) and keeps what Wikidata has
   in its own table (`show_supplements`), never in the show itself.
   - **Only empty fields:** the synchronizer puts a value in on each sync while the provider gives none, so a refresh
-    doesn't empty it again, and the provider's value wins as soon as it has one. A correction or saved research still
-    wins over both.
+    doesn't empty it again, and the provider's value wins as soon as it has one. An accepted correction still wins
+    over both.
   - **The overview** is the English Wikipedia article's lead, else Wikidata's one-line description; the poster is the
     item's image, which for some shows is a logo or title card.
   - A show with something to fill in is refreshed at once, which publishes the change like any other.
-- **A job that can't run says why:** `atlas` needs the catalog to be TVmaze's (it finds shows by TVmaze id), `fill`
-  TVmaze's or TheTVDB's, and `research` the `research` feature flag (off by default; the catalog refuses the shows'
-  facts without it).
-- **Addresses:** the sync worker's as for imports, and Research.API's at `http://localhost:5114` (`--research-url` or
-  `TVTRACKER_RESEARCH_URL`). Both are asked as the internal client.
+- **A job that can't run says why:** `atlas` needs the catalog to be TVmaze's (it finds shows by TVmaze id), and
+  `fill` TVmaze's or TheTVDB's.
+- **Address:** the sync worker's, as for imports. It is asked as the internal client.
 - **Exit codes:** 0 caught up, 2 a job was off or its last round failed, 1 unreachable.
 - **API** (internal client only): `GET /api/v1/wikidata/jobs` and `POST /api/v1/wikidata/jobs/{atlas|fill}/run` on
-  the sync worker; `GET /api/v1/research/checks` and `POST /api/v1/research/checks/run` on Research.API. A job's state
-  lives in its service's memory.
+  the sync worker. A job's state lives in its memory.
 
 ### Load testing
 
@@ -1102,7 +1094,7 @@ dotnet run -- cleanup --prefix persona-                  # remove them and every
 | `persona-kenji` | Kenji Watanabe, Sydney: anime, on **Pro**, a day ahead of UTC | Pro features (Essential cut on long anime, Tonight's plan, the reunion radar, Mixtape), dates near midnight |
 | `persona-rosa` | Rosa Alvarez, Los Angeles: comedy, owns a **Family** plan | The plan page's family section (invite link, members), Tonight for two with Leo |
 | `persona-leo` | Leo Alvarez, Los Angeles: Rosa's family member | Pro through a family without paying, the member's plan page, Tonight for two with Rosa |
-| `persona-mira` | Mira Novak, Berlin: crime and legal drama, a **moderator** (Moderation:Users in the AppHost's development settings), many comments | The moderation page, Research and episode notes; her follow request to Sam stays pending |
+| `persona-mira` | Mira Novak, Berlin: crime and legal drama, a **moderator** (Moderation:Users in the AppHost's development settings), many comments | The moderation page; her follow request to Sam stays pending |
 | `persona-sam` | Sam Okafor, Toronto: legal and medical drama, a **private profile** | Follow requests (Marco's approved, Mira's waiting), what others see of a private profile |
 
 - **Their history** works as `seed`'s does (dated watches through the history import, ratings that agree, a few
@@ -1122,7 +1114,7 @@ dotnet run -- cleanup --prefix persona-                  # remove them and every
 
 A one-page dashboard, refreshed every 10 seconds. An app admin (`Admin:Users`) opens it from Settings, Admin, "Ops
 dashboard": the web app serves it at `/ops` with the admin's sign-in, in a deployment too, and anyone else gets a 404.
-In development it is also at http://localhost:5102/ops (Catalog.API) with no sign-in. Analytics' and Research's
+In development it is also at http://localhost:5102/ops (Catalog.API) with no sign-in. Analytics'
 figures are answered only to Catalog.API, which asks as the internal client. It shows:
 - **Catalog:** what it holds (shows by status, episodes, people and credits), and the semantic index (current, stale, missing).
 - **Sync:** shows due for refresh and when the last sync ran.
@@ -1140,19 +1132,17 @@ figures are answered only to Catalog.API, which asks as the internal client. It 
   and characters the same actor plays across catalog shows (character trails).
 - **Computed insights:** shows with DNA, creator fingerprints, forecasts, "when it gets good" turns, season verdicts out
   now, and the top of Worth the wait.
-- **Research and curation:** shows with a trusted record, versions, sources and drafts running (Research.API); catalog
-  overrides by field (accepted corrections and saved research); and episode notes (essential, skippable).
+- **Curation:** catalog overrides by field (accepted corrections).
 - **Actors, shows and genres:** the most-credited actors, recently added shows (and whether they're indexed yet), and genres.
 - **Bulk import:** the latest bulk import job.
 - **Data quality:** how much of TVmaze's data is missing (unrated episodes, runtimes, placeholder titles, numbering,
-  genres), whether Analytics' copy of the catalog is in step, and whether its copy of the episode notes matches
-  Research's (with any note events still waiting in Research's outbox).
+  genres), and whether Analytics' copy of the catalog is in step.
 - **Feature flags:** every flag, on or off, as flagd answers a signed-out caller.
 - **Dead letters:** events no service could handle after three retries (1 s, 10 s, 60 s apart), with a button that
   sends them back to the service each came from. App admins can do the same anywhere with
   `POST /api/v1/ops/dead-letters/replay` on Catalog.API (`?max=`, up to 500).
 
-Catalog.API gathers the other services' sections server-side (`/api/v1/ops/stats` on Analytics.API and Research.API,
+Catalog.API gathers the other services' sections server-side (`/api/v1/ops/stats` on Analytics.API,
 `/api/v1/imports/bulk/current` on the sync worker); a service that's down just leaves its section empty. Since it
 isn't signed in, it and the stats endpoints are only mapped in Development.
 
@@ -1174,7 +1164,7 @@ backend's alert rules. `Alerts:Interval` and `Alerts:FirstCheck` change the timi
 
 ### Feature flags
 
-Blend, Universes, Essential cut, Tonight's plan (and planning it for two), Reunion radar, the Show DNA panel, DNA twins, When it gets good, Creator fingerprint, the TV time machine, Does it stick the landing?, Previously on…, the catch-up planner, Is it worth going back?, Backlog triage, Fits your time off, the spoiler shield, Where do I know them from?, Holiday episodes, Research, episode notes, the season verdict, the character trail, the watch-now button, crossover alerts, the weekly digest, taste twins, the awards shelf, network report cards, Year in TV, mixtapes, the worth-it score, Guess the show, Call it, Six degrees, Your TV life, Where the cast went next, From the makers, Spoiler watch, Memorable lines, Who said it?, Your TV clock, It's complicated, the TV atlas, Episode lengths, Between seasons, Cast ages, Characters' names, Title formulas, the episode grid, Birthdays, Milestones, Same name, Far from home, Streaks, Bring your history, episode duels, the waiting room, While you wait, Social (following and the feed), the forecasts and nanogenres sit behind [OpenFeature](https://openfeature.dev) feature flags,
+Blend, Universes, Essential cut, Tonight's plan (and planning it for two), Reunion radar, the Show DNA panel, DNA twins, When it gets good, Creator fingerprint, the TV time machine, Does it stick the landing?, Previously on…, the catch-up planner, Is it worth going back?, Backlog triage, Fits your time off, the spoiler shield, Where do I know them from?, Holiday episodes, the season verdict, the character trail, the watch-now button, crossover alerts, the weekly digest, taste twins, network report cards, Year in TV, mixtapes, the worth-it score, Guess the show, Call it, Six degrees, Your TV life, Where the cast went next, From the makers, Spoiler watch, Memorable lines, Who said it?, Your TV clock, It's complicated, the TV atlas, Episode lengths, Between seasons, Cast ages, Characters' names, Title formulas, the episode grid, Birthdays, Milestones, Same name, Far from home, Streaks, Bring your history, episode duels, the waiting room, While you wait, Social (following and the feed), the forecasts and nanogenres sit behind [OpenFeature](https://openfeature.dev) feature flags,
 served by [flagd](https://flagd.dev) (the `flagd` resource on the Aspire dashboard). Flags live in
 `src/TvTracker.AppHost/Flags/flagd.json`, and an edit applies while everything runs, with no restart.
 
@@ -1197,8 +1187,8 @@ the rest off (built and documented below, but hidden, with their endpoints answe
 | `affiliates` | Where-to-watch clicks counted and sent through affiliate programs: a way to earn |
 
 - **Plans, payments and the Family plan are on too** (they're switches, not features to use); see [Plans](#plans).
-- **Off features' background jobs still run** (Wikiquote lines, the atlas, cast credits, nanogenres, research
-  checks), so turning a flag back on shows its feature at once.
+- **Off features' background jobs still run** (Wikiquote lines, the atlas, cast credits, nanogenres), so turning a
+  flag back on shows its feature at once.
 
 | Flag | Gates |
 | --- | --- |
@@ -1221,16 +1211,12 @@ the rest off (built and documented below, but hidden, with their endpoints answe
 | `known-faces` | "You know them from" on show pages' cast, and its endpoint |
 | `holiday-episodes` | `/holidays`, its line on Home when a holiday is near and its link on Insights, and its endpoints |
 | `season-verdict` | The season verdict on show pages, Insights' "Seasons that just ended", its endpoint and its notifications |
-| `research` | The Research section on show pages, `/research` and its pages, the Settings link, and Research.API's endpoints |
-| `research-assistant` | The research assistant's runs (checked once a run), its "Run now" endpoint and the section on `/research` |
 | `character-trail` | Character links on show pages' cast, the trail page, and its endpoint |
-| `episode-notes` | Episode notes on the research page and the essential cut, and Research.API's notes endpoints |
 | `watch-now` | The "▶ Watch on Netflix" button on show pages |
 | `affiliates` | Where-to-watch links through the counted `/go` redirect, `/settings/affiliates` and its Settings link, and the outbound and report endpoints (not postbacks) |
 | `crossover-alerts` | Crossover notifications, "Crossover ahead" on Up Next, and the crossovers endpoints |
 | `weekly-digest` | The weekly digest email, its Settings section and preview |
 | `taste-twins` | `/taste-twins`, its For you link, and its endpoint |
-| `awards-shelf` | Awards on show pages, `/prestige` and its Discover link, and the awards endpoints |
 | `network-reports` | `/networks`, its Discover link, and its endpoint |
 | `year-in-tv` | `/year`, its Stats link, and its endpoint |
 | `mixtape` | `/mixtape`, its Discover card and Blend link, and its endpoint |
@@ -1425,7 +1411,7 @@ read-only, without signing in or having an account.
   Insights, Feed, Search and Inbox. Each section's tools are cards at the top of its page:
   - Up Next: backlog, waiting room, Tonight's plan and time off.
   - My shows: lists, and the calendar as its second view (`/shows?view=calendar`; `/calendar` still leads there).
-  - Discover: Prestige picks, Blend, Mixtape, Guess the show, Six degrees, Universes, nanogenres and network report cards.
+  - Discover: Blend, Mixtape, Guess the show, Six degrees, Universes, nanogenres and network report cards.
   - For you: reunion radar and taste twins.
   - Insights: the time machine and holiday episodes.
   - Stats: Year in TV.
@@ -1662,7 +1648,6 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 | Ratings.API | `src/Services/Ratings` | Ratings, summaries, spoiler-safe comments, reactions, viewers' tips, flags, corrections and moderation |
 | Recommendations.API | `src/Services/Recommendations` | Similar shows, personalised picks (content + show DNA + collaborative), dismissals |
 | Social.API | `src/Services/Social` | Following people, the activity feed, people search and pages, the "share my activity" setting |
-| Research.API | `src/Services/Research` | Moderators' research: sources (Wikidata, Wikipedia, TMDB, pages), facts, a model-drafted insight, saved versions; saved facts override the catalog |
 | Financials.API | `src/Services/Financials` | The business's money: selling plans (checkout, the providers' webhooks, subscriptions, receipts; it tells Identity.API when a member starts or stops paying), the affiliate programs, clicks and commission (Catalog.API builds the links from the programs it publishes), the revenue report, and the monthly statement of that income against the costs an admin enters |
 | Notifications.API | `src/Services/Notifications` | Preferences, quiet hours, devices, inbox, push / web push / email delivery |
 | Analytics.Worker / Analytics.API | `src/Services/Analytics` | Insights for signed-in users: best and worst seasons, top episodes, season trends, episode patterns, run facts, premiere build-up, shared cast, discovery lists, actor insights, your taste |
@@ -1747,11 +1732,7 @@ How events flow:
       Breaking Bad loses 10% at "light".
     - **The page:** hours and episodes saved, the biggest runs to skip ("S2007 E35–E44, rated 7.2 against the
       season's 8.6") and a chip per episode.
-    - **Episode notes** (`episode-notes` flag): moderators mark episodes essential or skippable on the research page,
-      with a reason viewers see and a source. The cut follows them first, at every level: an essential episode is
-      always kept, and a season with any skippable episode is cut by its marks alone. "From our moderators" lists them,
-      and a show with notes can be cut even when too few of its episodes are rated. Backlog triage and the catch-up
-      planner use the same cut.
+    - **Elsewhere:** Backlog triage and the catch-up planner use the same cut.
     - **From where you are:** for a show you've started, it shows the next episode the cut keeps and what's left in full and
       in the cut.
     - **Spoiler-safe:** episode titles stay hidden unless you ask for them.
@@ -1871,55 +1852,6 @@ How events flow:
     - **API** (Catalog.API, public): `GET /api/v1/holidays`, `GET /api/v1/holidays/{key}` (best known), and
       `POST /api/v1/holidays/{key}/shows` with `{ "showIds": [...] }` (all of those shows' episodes; a POST, since a
       follow list doesn't fit in a URL).
-  - **Research** (show pages; moderators research, everyone reads): a show's trusted record, checked by a person.
-    - **On the show page:** an insight with numbered citations ([1] links to its source), the checked facts (ended,
-      creators, seasons and episodes, country, awards, tagline, TMDB rating, IMDb/TMDB/Wikipedia/Wikidata links), its
-      sources, and who checked it when.
-    - **Researching** (moderators: "Research this show" on the show page, or Settings → Admin → Research):
-      1. **Gather:** Wikidata (found by the show's TVmaze id), the Wikipedia article's summary, and TMDB when
-         `Research:TmdbApiKey` is set. Gathering again replaces those and keeps pages added by hand.
-      2. **Add pages:** any public web page (a review, an interview); its text is read and kept as a source. Private
-         and local addresses are refused, on the address actually connected to (a name that resolves somewhere else
-         at the last moment can't get round it).
-      3. **Pick the facts:** for each fact, the catalog's value, a source's, or your own. Summary, network and premiere
-         date follow TVmaze until you pick a value for them.
-      4. **Write the insight:** "Draft with the model" asks the local model (Model Runner's chat model,
-         `ModelRunner:ChatModel`) for a draft from the included sources, in the background (a minute or two on a
-         CPU). Edit it; `[n]` cites source n.
-      5. **Save:** a new version. Earlier versions stay as history.
-    - **Trusted source of truth, field by field:** a saved summary, network or premiere date replaces TVmaze's in the
-      catalog (like an accepted correction), and survives every refresh. Dropping one in a later version gives the
-      field back to TVmaze on the show's next refresh. The other facts live with the research.
-    - **Queue** (`/research`, moderators): what to research next.
-      - **Wikidata disagrees:** popular shows where Wikidata's network, premiere date or (ended shows) episode count
-        differs from the catalog's, with both values and a link to the Wikidata item. Saving research with the right
-        value overrides the catalog's, and the show drops off after the next check.
-      - **Due a refresh:** saved research that may be out of date: a new season since it was saved, Wikidata now
-        disagreeing with the catalog, or saved over a year ago.
-      - **Popular, not researched yet:** the catalog's most popular shows with no saved research, marked when started
-        or prepared.
-      - **Research assistant** (`research-assistant` flag): a few times a day it takes the top of the queue (research due
-        a refresh, then popular shows with none), gathers the sources and drafts the insight, so a moderator opens a
-        prepared workspace that says so. It never saves, and it leaves alone any show whose workspace someone has changed
-        since its last save. **Run now** on `/research` starts a run at once (`POST /api/v1/research/assistant/run`);
-        drafts take a few minutes each.
-      - **How:** Research.API checks the 300 most popular shows against Wikidata after start and daily (one SPARQL query
-        per 100 shows, by TVmaze id); a network matches when one name contains the other ("HBO" and "HBO Max") or by
-        initials ("American Broadcasting Company" and ABC), a premiere when within a day at Wikidata's precision (a
-        month-only date by month), and an episode count when within 2 or 10%. When Wikidata answers 429 it waits as
-        asked, and a failed run is tried again in an hour.
-      - **API:** `GET /api/v1/research/queue` (moderators), and `GET /api/v1/shows/facts?limit=` on Catalog.API (the
-        popular shows' network, premiere date and aired episodes; behind the `research` flag).
-    - **API** (Research.API, port 5114): `GET /api/v1/shows/{id}/research` (public), and for moderators
-      `GET /api/v1/research`, `GET /api/v1/research/{id}`, `POST /api/v1/research/{id}/gather`,
-      `POST /api/v1/research/{id}/sources` (`{ "url" }`), `PUT|DELETE /api/v1/research/{id}/sources/{sourceId}`,
-      `POST|PUT /api/v1/research/{id}/draft`, `POST /api/v1/research/{id}/save`, and episode notes:
-      `GET /api/v1/research/{id}/episode-notes`, `PUT|DELETE /api/v1/research/{id}/episode-notes/{episodeId}`
-      (`{ "mark": "essential" | "skippable", "reason", "sourceUrl" }`). Anyone else gets 404. Behind the `research`
-      flag (and `episode-notes` for the notes).
-    - **Your data:** the research versions you saved and the episode notes you wrote are in your data export
-      (`GET /api/v1/me/export` on Research.API, gathered by Identity's), and your name comes off them when you delete
-      your account.
   - **Character trail** (`/people/{personId}/characters/{showId}`, from a show page's cast, where a character name
     reads "Karen Page · 4 shows"): every show where the same actor plays the same character, in the order they first
     aired.
@@ -1939,14 +1871,6 @@ How events flow:
     - **The page:** how many twins and how closely you agree, the shows you agree on, and their picks ("Loved by 13 of
       your twins · ★ 4.7").
     - **API:** `GET /api/v1/me/taste-twins` on Analytics.API, signed in.
-  - **Awards shelf** (`awards-shelf` flag): what a show has won, on its page ("🏆 57 awards: Primetime Emmy Award × 23,
-    TCA Award × 11, …"), and **Prestige picks** (`/prestige`, linked from Discover): the most-awarded popular shows
-    you haven't started (public; signed out, simply the most awarded).
-    - **Where awards come from:** Wikidata's award wins (one statement per win) for the 300 most popular shows,
-      read by the research queue's daily check. Where a moderator saved research with an awards fact, its checked
-      wording is shown instead ("checked by our moderators"), and Prestige picks says so rather than give Wikidata's
-      count. If Wikidata's awards query fails, the previous day's awards stay.
-    - **API** (Research.API): `GET /api/v1/shows/{id}/awards` and `GET /api/v1/awards?limit=` (most wins first), public.
   - **Network report cards** (`/networks`, linked from Discover; `network-reports` flag): for every network or streamer
     with 5 or more shows here, how its shows rate, how its ended shows land (sticks the landing, fizzles), the share of
     seasons that come back, the typical wait between seasons, how often it drops whole seasons at once, and its best
@@ -2222,9 +2146,9 @@ How events flow:
 
 ## Database schema
 
-Catalog, Analytics, Financials, Identity, Notifications, Ratings, Recommendations, Research, Social and Tracking use EF Core migrations
+Catalog, Analytics, Financials, Identity, Notifications, Ratings, Recommendations, Social and Tracking use EF Core migrations
 (`Catalog.Data/Migrations`, `Analytics.Data/Migrations`, `Financials.Data/Migrations`, `Identity.Data/Migrations`, `Notifications.Data/Migrations`,
-`Ratings.Data/Migrations`, `Recommendations.Data/Migrations`, `Research.Data/Migrations`, `Social.Data/Migrations`,
+`Ratings.Data/Migrations`, `Recommendations.Data/Migrations`, `Social.Data/Migrations`,
 `Tracking.Data/Migrations`); each service's API applies its own at startup. Identity's, Notifications',
 Recommendations' and Tracking's first migrations (`InitialCreate`) are their `EnsureCreated` schemas, so a database made before they moved to migrations is
 marked as having it and upgraded in place.
@@ -2244,8 +2168,6 @@ dotnet ef migrations add <Name> --project src/Services/Analytics/Analytics.Data 
 dotnet ef migrations add <Name> --project src/Services/Ratings/Ratings.Data --output-dir Migrations
 # or, for Recommendations:
 dotnet ef migrations add <Name> --project src/Services/Recommendations/Recommendations.Data --output-dir Migrations
-# or, for Research:
-dotnet ef migrations add <Name> --project src/Services/Research/Research.Data --output-dir Migrations
 # or, for Financials:
 dotnet ef migrations add <Name> --project src/Services/Financials/Financials.Data --output-dir Migrations
 # or, for Identity:
@@ -2462,9 +2384,6 @@ Postgres 4 GB, Model Runner 3 GB, Keycloak, the catalog's two services and the a
 They are ceilings, not shares, and add up to more than a 16 GB machine has; none has been tried under real load, so
 raise one if its container is restarted for memory (`docker inspect -f '{{.State.OOMKilled}}' <container>`).
 
-**Research's chat model** is fetched by Research.API the first time a moderator asks for a draft (about 400 MB, so
-that draft takes a few minutes longer); nothing has to be pulled by hand.
-
 **Tried:** the script was run end to end, twice (a first deploy and a redeploy), on one machine with
 `PUBLIC_HOST=localhost`, where Caddy uses its own certificate authority instead of Let's Encrypt. All 21 containers
 came up, the ten databases and the realm were created, the secrets reached Keycloak, and an admin signed in through
@@ -2529,7 +2448,7 @@ Deploying works (above). This is what still stands between that and charging the
   https-only and names the gateway and sign-in. iOS still needs `NSAllowsLocalNetworking` removed by hand.
 - **Data terms.** TVmaze's data is CC BY-SA and its posters are hot-linked; where-to-watch is inferred from TVmaze's
   network and web-channel fields, not a licensed availability feed. Check TVmaze's terms for commercial use before
-  charging for the app, and TMDB's and TheTVDB's before turning those on. JustWatch's data comes under its partner
+  charging for the app, and TheTVDB's before turning it on. JustWatch's data comes under its partner
   contract: follow its terms on attribution, linking and caching before turning the token on.
 - **A lawyer's reading.** The privacy policy and terms were reviewed against the code and rewritten,
   which leaves things for someone qualified to confirm, starting with where the operator is

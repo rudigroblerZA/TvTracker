@@ -15,15 +15,13 @@ A shorter way through a long show. It tells you which episodes to watch and whic
 - Flag `essential-cut`, on by default.
 - Plans: Pro and Family (`"plans": "plus,family"` in `flagd.json`; the paid plan's key is `plus`, shown as "Pro"). While the `plans` flag is off, no plan limit applies.
 - Sign-in needed. The page has `[Authorize]`, the teaser sits inside the show page's signed-in block, and the endpoint refuses signed-out callers.
-- The "From our moderators" block on the page also needs the `episode-notes` flag (off by default). The cut itself follows any stored notes whether or not that flag is on.
 
 ## What it shows
 
 - **Level buttons** (radio group "How much to cut"): **Light** "Only the clear misses", **Lean** "The weaker episodes too", **Essentials** "Just the core".
 - **Totals:** "Whole show" (hours, episodes), "Essential cut" (hours, episodes), and "You save" (hours and the share of the show's running time).
 - **From where you are:** only when you have watched at least one episode. "Up next in the cut" links to the next unwatched episode the cut keeps, and a line says how much is left in full and in the cut. If nothing kept is left: "You're caught up: nothing left to watch in the cut."
-- **Biggest skips:** up to 5 runs of consecutive skipped episodes within a season, longest first ("S05E21–E31 · 11 episodes · … · rated 7.2 against the season's 8.6", or "marked skippable by a moderator", or "not rated").
-- **From our moderators:** each episode with a moderator's note, whether it is essential or skippable, the reason, and a link to the source.
+- **Biggest skips:** up to 5 runs of consecutive skipped episodes within a season, longest first ("S05E21–E31 · 11 episodes · … · rated 7.2 against the season's 8.6", or "not rated").
 - **Season by season:** one chip per episode, coloured as watch, skip or watched. The tooltip gives the episode code, its rating and why it is kept or skipped. Titles are left out unless you tick "Show episode titles (may spoil)". Seasons are open by default when the show has 8 seasons or fewer.
 
 The tooltip wording for each reason (`why` in the API):
@@ -39,8 +37,6 @@ The tooltip wording for each reason (`why` in the API):
 | `above-average` | watch |
 | `unrated` | watch: not rated, kept to be safe |
 | `below-average` | skip: well below the season's average |
-| `noted-essential` | watch: marked essential |
-| `noted-skippable` | skip: marked skippable |
 
 ## How it's worked out
 
@@ -58,20 +54,17 @@ The cut is computed on request, per season, over the show's aired regular episod
 | `lean` | 0.3 | 0.5 |
 | `essentials` | 0.5 | 0.25 |
 
-**For each season without a "skippable" note:**
+**For each season:**
 
 1. Work out the season's average rating and its spread (population standard deviation of the rated episodes; 0 with fewer than two).
 2. The bar is `average − max(0.1, margin × spread)`. `MinMargin = 0.1` stops tiny differences in an evenly rated season from counting.
 3. Protect these episodes, in this order of naming:
-   - any episode with a moderator's note (`noted-essential`);
    - the season's first aired episode (`series-premiere` for the show's first season, otherwise `season-premiere`);
    - the season's last aired episode, if the season has more than one episode and nothing more of it is still to air (`season-finale`; `series-finale` when the show's status is Ended, nothing at all is unaired and it is the last season);
    - the highest-rated episode (`best-of-season`).
 4. Among the unprotected episodes rated at or below the bar, skip the lowest-rated first, up to `floor(episodes × share)`.
 5. Keep multi-part stories whole. Two neighbouring episodes are one story when both titles carry a part marker ("Part 1", "Part Two", "Pt. 2", "(1)") and the second is the part after the first; where a number cannot be read, the titles must match once the markers are removed. If one part is kept and the other skipped, both are kept (`two-parter`). This repeats until nothing changes, so a kept part 3 brings back part 2 and then part 1.
 6. Everything else is kept: `above-average` if rated, `unrated` if not.
-
-**Moderators' notes come first.** A season with any episode marked skippable is decided by its notes alone, at every level: skippable episodes are skipped, everything else is kept, and ratings add nothing.
 
 **From where you are:** everything after the furthest episode you have watched counts as left. Episodes you skipped earlier on do not.
 
@@ -86,7 +79,7 @@ The cut is computed on request, per season, over the show's aired regular episod
 ## When there's nothing to show
 
 - **Fewer than 20 aired episodes** (`MinEpisodes = 20`): `available` is false and the page shows "It has N episodes; the essential cut is for shows with 20 or more."
-- **Fewer than 80% of aired episodes rated** (`MinRatedShare = 0.8`) and no episode has a note: "Only N of its M episodes are rated, too few to tell the essential ones." A show with at least one note can be cut even when too few episodes are rated.
+- **Fewer than 80% of aired episodes rated** (`MinRatedShare = 0.8`): "Only N of its M episodes are rated, too few to tell the essential ones."
 - **Show not known to Analytics:** the endpoint answers 404 and the page says "This show has no episodes in Insights yet."
 - The teaser shows nothing when the cut is unavailable or saves no time.
 
@@ -106,14 +99,13 @@ The cut is computed on request, per season, over the show's aired regular episod
   "seasons": [
     { "number": 1, "episodes": 7, "kept": 7, "minutesSaved": 0,
       "items": [ { "episodeId": "…", "episodeNumber": 1, "title": "…", "rating": 8.9, "keep": true,
-                   "why": "series-premiere", "watched": true, "note": null, "noteSource": null } ] }
+                   "why": "series-premiere", "watched": true } ] }
   ],
   "skips": [ { "seasonNumber": 2, "fromEpisode": 4, "toEpisode": 5, "episodes": 2, "minutes": 96,
-               "averageRating": 7.9, "seasonAverage": 8.6, "noted": false } ],
+               "averageRating": 7.9, "seasonAverage": 8.6 } ],
   "progress": { "nextEpisodeId": "…", "nextSeason": 2, "nextEpisode": 3,
                 "fullRemaining": { "episodes": 53, "minutes": 2544 },
-                "cutRemaining":  { "episodes": 43, "minutes": 2064 } },
-  "noted": 0
+                "cutRemaining":  { "episodes": 43, "minutes": 2064 } }
 }
 ```
 
@@ -123,7 +115,6 @@ When `available` is false, `cut` equals `full`, `seasons` and `skips` are empty 
 
 - Rules: `src/TvTracker.InsightsEngine/Viewer/EssentialCut.cs`
 - Endpoint: `src/Services/Analytics/Analytics.API/Apis/EssentialCutApi.cs` (also `RatingsAsync`, the ratings other insights share)
-- Notes: `EpisodeNoteCopy` in `src/TvTracker.InsightsEngine/Facts/ShowFacts.cs`; marks in `EpisodeMarks` (`src/TvTracker.IntegrationEvents/ResearchEvents.cs`)
 - UI: `src/Clients/TvTracker.UI/Pages/EssentialCutPage.razor`, `Components/EssentialCutTeaser.razor`, `Models/EssentialCut.cs`
 - Client: `AnalyticsClient.GetEssentialCutAsync`
 - Tests: `tests/Analytics.UnitTests/EssentialCutTests.cs`; `tests/Analytics.IntegrationTests/PaidInsightsApiTests.cs` (`The_essential_cut_says_why_a_short_show_has_none`)
