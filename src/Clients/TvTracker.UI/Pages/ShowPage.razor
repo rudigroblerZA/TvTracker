@@ -180,6 +180,7 @@ else
     private async Task LoadAsync()
     {
         error = null;
+        seasonNotice = false;
         openSeason = null;
         try
         {
@@ -278,22 +279,23 @@ else
         follow ??= await Tracking.GetFollowAsync(Id);
     }
 
-    // The notice a season's read put up, so that the read working later takes down only that one, not a notice
-    // something else (a follow, a tick) has put up since.
-    private string? seasonProblem;
+    // Whether the notice showing is one a season's read put up, so that the read working later takes down only that
+    // one, not a notice something else (a follow, a tick) has put up since, whatever it says.
+    private bool seasonNotice;
 
     private void SeasonRead(string? problem)
     {
-        if (problem is not null || error == seasonProblem)
+        if (problem is not null || seasonNotice)
         {
             error = problem;
         }
-        seasonProblem = problem;
+        seasonNotice = problem is not null;
     }
 
     private async Task RunAsync(Func<Task> action)
     {
         error = null;
+        seasonNotice = false;
         error = await ApiCall.TryAsync(action);
         // ShowFollowActions calls this as a plain delegate, which doesn't redraw this page: the notice is here.
         StateHasChanged();
