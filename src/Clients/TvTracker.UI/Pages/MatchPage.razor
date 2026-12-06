@@ -262,10 +262,8 @@ else
         busy = true;
         try
         {
-            error = await ApiCall.TryAsync(async () =>
-            {
-                await action();
-            });
+            // An action may set a message of its own (a match that can't be kept): that stays unless the call failed.
+            error = await ApiCall.TryAsync(action) ?? error;
         }
         finally
         {

@@ -132,7 +132,7 @@
         }
         else
         {
-            await PlanAsync();
+            error = await ApiCall.TryAsync(PlanAsync);
         }
     }
 
@@ -235,9 +235,9 @@
             }
             plan = TonightPlanner.Plan(queue, fits, mood is null ? null : TonightMoods.Label(mood), minutes, oneShow, excluded, DateTimeOffset.UtcNow, Why);
         }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        catch (HttpRequestException)
         {
-            // Mood matching is optional: plan without it.
+            // Mood matching is optional: plan without it. An ended session isn't that: it goes to the caller's notice.
             moodAvailable = false;
             plan = TonightPlanner.Plan(queue, null, null, minutes, oneShow, excluded, DateTimeOffset.UtcNow, Why);
         }
@@ -263,13 +263,13 @@
     private async Task Swap(Guid showId)
     {
         excluded.Add(showId);
-        await PlanAsync();
+        error = await ApiCall.TryAsync(PlanAsync);
     }
 
     private async Task ResetSwaps()
     {
         excluded.Clear();
-        await PlanAsync();
+        error = await ApiCall.TryAsync(PlanAsync);
     }
 
     private async Task MarkPlanWatchedAsync()

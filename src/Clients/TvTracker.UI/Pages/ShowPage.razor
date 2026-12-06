@@ -282,5 +282,7 @@ else
     {
         error = null;
         error = await ApiCall.TryAsync(action);
+        // ShowFollowActions calls this as a plain delegate, which doesn't redraw this page: the notice is here.
+        StateHasChanged();
     }
 }
