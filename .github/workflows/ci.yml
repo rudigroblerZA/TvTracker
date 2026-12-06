@@ -83,7 +83,7 @@ jobs:
       # lower floor. Only when the tests passed: a failed run reaches fewer lines and already fails.
       - name: Coverage floor
         env:
-          FLOOR: 45
+          FLOOR: 50
         run: |
           rate=$(grep -o -m1 'line-rate="[0-9.]*"' coverage/report/Cobertura.xml | head -1 | cut -d'"' -f2)
           awk -v rate="$rate" -v floor="$FLOOR" 'BEGIN {

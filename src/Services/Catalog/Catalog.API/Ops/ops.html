@@ -302,7 +302,7 @@ async function replayDeadLetters(button) {
   button.disabled = true;
   try {
     const response = await fetch("ops/dead-letters/replay", { method: "POST", headers: { "X-Ops-Action": "replay" } });
-    if (!response.ok) throw new Error(`${response.status}`);
+    if (!response.ok) throw new Error(response.status === 503 ? "the event broker can't be reached" : `${response.status}`);
     const replayed = await response.json();
     lastReplay = Object.entries(replayed).map(([q, k]) => q === "(kept)" ? `${n(k)} kept (no queue to go back to)` : `${n(k)} to ${q}`).join(", ") || "nothing to replay";
   } catch (e) {
