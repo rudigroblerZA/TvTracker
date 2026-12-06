@@ -108,6 +108,18 @@ public class Subscription
     /// </summary>
     public DateTime? RenewalRemindedForUtc { get; set; }
 
+    /// <summary>
+    /// The period end the member was told of well ahead (the earlier of a yearly plan's two reminders), so that one is
+    /// sent once per renewal too.
+    /// </summary>
+    public DateTime? EarlyRenewalRemindedForUtc { get; set; }
+
+    /// <summary>
+    /// When the member was last reminded that a monthly plan is still running; null until the first reminder, which
+    /// counts from <see cref="CreatedAtUtc"/>.
+    /// </summary>
+    public DateTime? ContinuingRemindedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
     public DateTime? EndedAtUtc { get; set; }

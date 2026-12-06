@@ -85,4 +85,15 @@ public class MilestonesPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Contains("500th episode", cut.Markup));
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
+
+    [Fact]
+    public void A_session_that_ended_is_reported_on_the_page_like_any_failed_read()
+    {
+        Service.Fails(HttpMethod.Get, Path, System.Net.HttpStatusCode.Unauthorized);
+        SignIn();
+
+        var cut = Open();
+
+        cut.WaitForElement("[role=alert]");
+    }
 }

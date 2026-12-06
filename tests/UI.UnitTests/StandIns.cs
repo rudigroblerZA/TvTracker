@@ -145,6 +145,7 @@ public sealed class Device : IPlatformServices
     }
 
     public bool BottomBar { get; set; }
+    public bool BottomBarWhenNarrow { get; set; }
     public bool SupportsPush { get; set; }
 
     /// <summary>

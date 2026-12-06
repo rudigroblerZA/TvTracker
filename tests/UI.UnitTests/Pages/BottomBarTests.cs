@@ -70,4 +70,29 @@ public class BottomBarTests : PageTests
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".bottom-bar a.active")));
     }
+
+    [Fact]
+    public void On_the_web_a_member_has_both_the_header_links_and_the_bar_for_the_width_to_pick_from()
+    {
+        Device.BottomBarWhenNarrow = true;
+        SignIn();
+
+        var cut = Layout();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Up Next", "My shows", "Discover", "Insights", "Search"], Sections(cut, ".bottom-bar")));
+        Assert.Contains("Up Next", Sections(cut, ".app-header .nav"));
+        Assert.Contains("narrow-bottom-bar", cut.Find(".app").ClassName);
+        Assert.DoesNotContain("has-bottom-bar", cut.Find(".app").ClassName);
+    }
+
+    [Fact]
+    public void On_the_web_a_visitor_keeps_the_header_links_alone()
+    {
+        Device.BottomBarWhenNarrow = true;
+
+        var cut = Layout();
+
+        cut.WaitForAssertion(() => Assert.Contains("Discover", Sections(cut, ".app-header .nav")));
+        Assert.Empty(cut.FindAll(".bottom-bar"));
+    }
 }

@@ -46,6 +46,8 @@ public sealed class WebPlatformServices(IJSRuntime js, NotificationsClient notif
 {
     public bool SupportsPush => true;
 
+    public bool BottomBarWhenNarrow => true;
+
     public string PublicWebAddress => navigation.BaseUri;
 
     public async Task<bool> ShareLinkAsync(string title, string url) => await js.InvokeAsync<bool>("tvtracker.shareLink", title, url);

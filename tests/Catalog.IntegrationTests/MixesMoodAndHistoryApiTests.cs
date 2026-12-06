@@ -231,6 +231,22 @@ public sealed class MixesMoodAndHistoryApiTests(CatalogApp app) : IClassFixture<
     }
 
     [Fact]
+    public async Task Resolving_a_history_while_the_sync_worker_is_down_or_failing_says_to_try_again_later()
+    {
+        using var member = app.ClientFor("importer");
+        var request = new HistoryResolveRequest([new HistoryShowRequest("watched", null, "Imported", null, [])]);
+
+        app.SyncWorker = null;
+        using var down = await member.PostAsJsonAsync("/api/v1/history/resolve", request, Ct);
+        app.SyncWorker = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        using var failing = await member.PostAsJsonAsync("/api/v1/history/resolve", request, Ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, down.StatusCode);
+        Assert.Contains("Try again in a few minutes.", await down.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, failing.StatusCode);
+    }
+
+    [Fact]
     public async Task Resolving_a_history_takes_one_to_ten_shows_from_a_member_only()
     {
         using var member = app.ClientFor("importer");

@@ -192,6 +192,58 @@ public class PaymentTests
         Assert.True(SubscriptionLapse.DueReminder(reminded, renews.AddYears(1).AddDays(-3), days: 14));
     }
 
+    [Fact]
+    public void A_yearly_plan_is_due_an_earlier_reminder_until_the_later_one_takes_over()
+    {
+        var now = Now.UtcDateTime;
+        var renews = now.AddDays(30);
+
+        Assert.True(SubscriptionLapse.DueEarlyReminder(Yearly(renews), now, earlyDays: 42, days: 14));
+        // Too early, inside the later reminder's days, cancelled, monthly, off, or not earlier than the later one.
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(now.AddDays(43)), now, earlyDays: 42, days: 14));
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(now.AddDays(14)), now, earlyDays: 42, days: 14));
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(renews, cancelled: true), now, earlyDays: 42, days: 14));
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(renews, interval: PlanPrices.Month), now, earlyDays: 42, days: 14));
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(renews), now, earlyDays: 0, days: 14));
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(now.AddDays(10)), now, earlyDays: 14, days: 14));
+        // With the later reminder off, the early one still stands.
+        Assert.True(SubscriptionLapse.DueEarlyReminder(Yearly(now.AddDays(5)), now, earlyDays: 42, days: 0));
+
+        var reminded = Yearly(renews);
+        reminded.EarlyRenewalRemindedForUtc = renews;
+        Assert.False(SubscriptionLapse.DueEarlyReminder(reminded, now, earlyDays: 42, days: 14));
+    }
+
+    [Fact]
+    public void A_monthly_plan_is_due_a_reminder_six_months_after_it_began_and_six_after_each_one()
+    {
+        var now = Now.UtcDateTime;
+        var monthly = Yearly(now.AddDays(10), interval: PlanPrices.Month);
+        monthly.CreatedAtUtc = now.AddMonths(-6);
+
+        Assert.True(SubscriptionLapse.DueContinuingReminder(monthly, now, months: 6));
+        Assert.False(SubscriptionLapse.DueContinuingReminder(monthly, now.AddDays(-1), months: 6));
+        Assert.False(SubscriptionLapse.DueContinuingReminder(monthly, now, months: 0));
+
+        // While the payment is overdue there is no next payment date to name: it waits for the renewal.
+        var overdue = Yearly(now.AddDays(-2), interval: PlanPrices.Month);
+        overdue.CreatedAtUtc = now.AddMonths(-6);
+        Assert.False(SubscriptionLapse.DueContinuingReminder(overdue, now, months: 6));
+
+        monthly.ContinuingRemindedAtUtc = now;
+        monthly.CurrentPeriodEndUtc = now.AddMonths(6).AddDays(10);
+        Assert.False(SubscriptionLapse.DueContinuingReminder(monthly, now.AddMonths(5), months: 6));
+        Assert.True(SubscriptionLapse.DueContinuingReminder(monthly, now.AddMonths(6), months: 6));
+
+        // A yearly plan has its own reminders; a cancelled one won't be charged again.
+        var yearly = Yearly(now.AddDays(10));
+        yearly.CreatedAtUtc = now.AddYears(-1);
+        Assert.False(SubscriptionLapse.DueContinuingReminder(yearly, now, months: 6));
+        var cancelled = Yearly(now.AddDays(10), cancelled: true, interval: PlanPrices.Month);
+        cancelled.CreatedAtUtc = now.AddYears(-1);
+        Assert.False(SubscriptionLapse.DueContinuingReminder(cancelled, now, months: 6));
+    }
+
     [Theory]
     // In full, whatever amount comes with it.
     [InlineData(4.99, 0, null, true, 4.99)]

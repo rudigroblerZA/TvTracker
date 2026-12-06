@@ -15,7 +15,9 @@ namespace Financials.API.Services;
 /// that arrives a day late doesn't take the plan away meanwhile.</item>
 /// <item><b>Cancelled:</b> ended as soon as the period is over, the date the plan page gave; no renewal is coming.</item>
 /// <item><b>Reminders:</b> the same hourly pass tells a member whose yearly plan renews within
-/// <see cref="PaymentOptions.RenewalReminderDays"/> days, once per renewal.</item>
+/// <see cref="PaymentOptions.EarlyRenewalReminderDays"/> days and again within
+/// <see cref="PaymentOptions.RenewalReminderDays"/>, once each per renewal, and a member on a monthly plan every
+/// <see cref="PaymentOptions.ContinuingReminderMonths"/> months that it is still running.</item>
 /// <item><b>One at a time:</b> a subscription that fails is logged and left for the next run, and doesn't hold up the rest.</item>
 /// </list>
 /// </summary>
@@ -61,32 +63,82 @@ public sealed partial class SubscriptionLapse(IServiceScopeFactory scopes, TimeP
         && subscription.RenewalRemindedForUtc != subscription.CurrentPeriodEndUtc;
 
     /// <summary>
-    /// Tells the members whose yearly plan renews soon, once per renewal.
+    /// Whether a yearly plan's member is due the earlier of its two reminders: it will renew within
+    /// <paramref name="earlyDays"/> but not yet within <paramref name="days"/> (the later reminder's time), and this
+    /// renewal hasn't had its early reminder. Never when the early reminder wouldn't come before the later one.
     /// </summary>
-    private async Task RemindAsync(CancellationToken ct)
+    internal static bool DueEarlyReminder(Subscription subscription, DateTime nowUtc, int earlyDays, int days) =>
+        earlyDays > Math.Max(days, 0)
+        && subscription is { Status: SubscriptionStatus.Active, CancelAtPeriodEnd: false, Interval: PlanPrices.Year }
+        && subscription.CurrentPeriodEndUtc > nowUtc.AddDays(Math.Max(days, 0)) && subscription.CurrentPeriodEndUtc <= nowUtc.AddDays(earlyDays)
+        && subscription.EarlyRenewalRemindedForUtc != subscription.CurrentPeriodEndUtc;
+
+    /// <summary>
+    /// Whether a monthly plan's member is due the reminder that it is still running: it will renew (not cancelled), and
+    /// <paramref name="months"/> have passed since the last such reminder, or since it began when there has been none.
+    /// Not while its payment is overdue: the reminder names the next payment's date, and waits until there is one.
+    /// </summary>
+    internal static bool DueContinuingReminder(Subscription subscription, DateTime nowUtc, int months) =>
+        months > 0
+        && subscription is { Status: SubscriptionStatus.Active, CancelAtPeriodEnd: false, Interval: PlanPrices.Month }
+        && subscription.CurrentPeriodEndUtc > nowUtc
+        && (subscription.ContinuingRemindedAtUtc ?? subscription.CreatedAtUtc).AddMonths(months) <= nowUtc;
+
+    /// <summary>
+    /// Tells the members whose yearly plan renews soon (twice per renewal: well ahead, then shortly before) and those
+    /// whose monthly plan has run another half year.
+    /// </summary>
+    internal async Task RemindAsync(CancellationToken ct)
     {
-        // Off at 0: nothing is then due, and the query below finds nothing.
-        var days = options.Value.RenewalReminderDays;
+        // Off at 0: nothing is then due.
+        var (days, earlyDays, months) = (options.Value.RenewalReminderDays, options.Value.EarlyRenewalReminderDays, options.Value.ContinuingReminderMonths);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FinancialsContext>();
         var outbox = scope.ServiceProvider.GetRequiredService<IIntegrationEventOutbox>();
         var now = time.GetUtcNow().UtcDateTime;
-        var soon = (await db.Subscriptions
-                .Where(s => s.Status == SubscriptionStatus.Active && s.CurrentPeriodEndUtc > now && s.CurrentPeriodEndUtc <= now.AddDays(days))
-                .ToListAsync(ct))
-            .Where(s => DueReminder(s, now, days))
-            .ToList();
-        foreach (var subscription in soon)
+        var renewsBy = now.AddDays(Math.Max(days, earlyDays));
+        // A few days wide of the rule, which counts in calendar months: the rules below decide, this only keeps the
+        // hourly pass from loading every monthly plan.
+        var remindedBefore = now.AddMonths(-Math.Max(months, 0)).AddDays(3);
+        // The plans that will renew and may be due: the yearly ones near their renewal, and the monthly ones whose
+        // last reminder (or start) is about that long ago.
+        var candidates = await db.Subscriptions
+            .Where(s => s.Status == SubscriptionStatus.Active && !s.CancelAtPeriodEnd && s.CurrentPeriodEndUtc > now
+                && (months > 0 && s.Interval == PlanPrices.Month && (s.ContinuingRemindedAtUtc ?? s.CreatedAtUtc) <= remindedBefore
+                    || s.Interval == PlanPrices.Year && s.CurrentPeriodEndUtc <= renewsBy))
+            .ToListAsync(ct);
+        var (soon, early, continuing) = (0, 0, 0);
+        foreach (var subscription in candidates)
         {
-            subscription.RenewalRemindedForUtc = subscription.CurrentPeriodEndUtc;
-            outbox.Add(new BillingNoticeIntegrationEvent(subscription.UserId, BillingNotices.RenewsSoon,
+            string kind;
+            if (DueReminder(subscription, now, days))
+            {
+                // The later reminder covers the earlier one too, for a plan first seen this close to its renewal.
+                (subscription.RenewalRemindedForUtc, subscription.EarlyRenewalRemindedForUtc) = (subscription.CurrentPeriodEndUtc, subscription.CurrentPeriodEndUtc);
+                (kind, soon) = (BillingNotices.RenewsSoon, soon + 1);
+            }
+            else if (DueEarlyReminder(subscription, now, earlyDays, days))
+            {
+                subscription.EarlyRenewalRemindedForUtc = subscription.CurrentPeriodEndUtc;
+                (kind, early) = (BillingNotices.RenewsSoon, early + 1);
+            }
+            else if (DueContinuingReminder(subscription, now, months))
+            {
+                subscription.ContinuingRemindedAtUtc = now;
+                (kind, continuing) = (BillingNotices.StillSubscribed, continuing + 1);
+            }
+            else
+            {
+                continue;
+            }
+            outbox.Add(new BillingNoticeIntegrationEvent(subscription.UserId, kind,
                 subscription.Plan, new DateTimeOffset(subscription.CurrentPeriodEndUtc, TimeSpan.Zero), subscription.Amount, subscription.Currency));
         }
-        if (soon.Count > 0)
+        if (soon + early + continuing > 0)
         {
             await db.SaveChangesAsync(ct);
             await outbox.PublishAddedAsync(ct);
-            MembersReminded(logger, soon.Count, days);
+            MembersReminded(logger, soon, early, continuing);
         }
     }
 
@@ -129,8 +181,8 @@ public sealed partial class SubscriptionLapse(IServiceScopeFactory scopes, TimeP
     [LoggerMessage(Level = LogLevel.Warning, Message = "Ending lapsed subscriptions failed; trying again in an hour")]
     private static partial void RunFailed(ILogger logger, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Reminded {Count} members that their yearly plan renews within {Days} days")]
-    private static partial void MembersReminded(ILogger logger, int count, int days);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Reminded members of their plans: {Soon} that a yearly plan renews soon, {Early} well ahead of that, {Continuing} that a monthly plan is still running")]
+    private static partial void MembersReminded(ILogger logger, int soon, int early, int continuing);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Subscription {Subscription} of {UserId} lapsed on {PeriodEnd:d}")]
     private static partial void SubscriptionLapsed(ILogger logger, Guid subscription, string userId, DateTime periodEnd);

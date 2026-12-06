@@ -243,7 +243,7 @@
         {
             return await Flags.IsEnabledAsync(FeatureFlags.Affiliates) ? (true, await Books.GetAffiliateReportAsync(window)) : (false, null);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
             return (true, null);
         }

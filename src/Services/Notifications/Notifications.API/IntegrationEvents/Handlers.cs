@@ -325,6 +325,8 @@ public sealed partial class BillingNoticeHandler(NotificationsContext db, TimePr
         {
             BillingNotices.RenewsSoon => ($"Your {plan} plan renews on {date}",
                 $"{amount ?? "It"} will be charged then for another year. To stop that, cancel on the plan page before {date}: you keep {plan} until then."),
+            BillingNotices.StillSubscribed => ($"Your {plan} plan is still running",
+                $"{amount ?? "It"} is charged every month{(date is null ? "" : $"; the next payment is on {date}")}. To stop, cancel on the plan page: you keep {plan} until the month you paid for ends."),
             BillingNotices.PaymentFailed => ($"The payment for your {plan} plan didn't go through",
                 $"It will be tried again over the next few days. Check your card on the plan page{(date is null ? "" : $": without a payment, {plan} ends after {date}")}."),
             BillingNotices.Refunded => ("A payment was refunded",

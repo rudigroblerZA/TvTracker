@@ -45,4 +45,9 @@ public static class BillingNotices
     /// A yearly plan renews soon, and will be charged unless it's cancelled first.
     /// </summary>
     public const string RenewsSoon = "renews-soon";
+
+    /// <summary>
+    /// A monthly plan is still running: what it costs and when it is next charged, said every few months.
+    /// </summary>
+    public const string StillSubscribed = "still-subscribed";
 }

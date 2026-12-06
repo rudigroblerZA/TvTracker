@@ -456,6 +456,9 @@ namespace Financials.Data.Migrations
                     b.Property<bool>("CancelAtPeriodEnd")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("ContinuingRemindedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -465,6 +468,9 @@ namespace Financials.Data.Migrations
                         .HasColumnType("character varying(3)");
 
                     b.Property<DateTime>("CurrentPeriodEndUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EarlyRenewalRemindedForUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("EndedAtUtc")
