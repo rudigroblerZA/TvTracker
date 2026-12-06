@@ -1,9 +1,9 @@
 ﻿using System.Net;
 using System.Text.Json;
 using Bunit;
+using TvTracker;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
-using TvTracker;
 
 namespace UI.UnitTests.Pages;
 

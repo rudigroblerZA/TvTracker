@@ -1,7 +1,4 @@
-﻿using Pgvector;
-using TvTracker.IntegrationEvents;
-
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 /// <summary>
 /// A place a show is set in (Wikidata's narrative location, P840) or filmed in (filming location, P915), from the item

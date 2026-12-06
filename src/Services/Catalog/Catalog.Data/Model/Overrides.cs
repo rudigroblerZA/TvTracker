@@ -1,7 +1,4 @@
-﻿using Pgvector;
-using TvTracker.IntegrationEvents;
-
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 /// <summary>
 /// A community correction a moderator accepted (in Ratings.API): a value that replaces the provider's for one field,

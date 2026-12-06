@@ -1,7 +1,6 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
 using Tracking.API.Apis;
-using TvTracker;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
 using static Tracking.IntegrationTests.TrackedShows;

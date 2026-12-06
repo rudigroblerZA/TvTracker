@@ -1,7 +1,4 @@
-﻿using Pgvector;
-using TvTracker.IntegrationEvents;
-
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 /// <summary>
 /// A show's page on Wikiquote, found through Wikidata by the show's TVmaze id, and when its lines were last fetched.

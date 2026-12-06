@@ -4,7 +4,6 @@ using System.Text.Json;
 using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
-using OpenFeature;
 using TvTracker.Tests;
 using TvTracker.UI.Services;
 

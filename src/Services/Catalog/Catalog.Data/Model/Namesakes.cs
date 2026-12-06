@@ -1,7 +1,4 @@
-﻿using Pgvector;
-using TvTracker.IntegrationEvents;
-
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 /// <summary>
 /// Another show on the provider with the same title as a catalog show (a remake, a revival, a namesake): found by the

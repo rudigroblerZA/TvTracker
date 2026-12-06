@@ -1,7 +1,4 @@
-﻿using Pgvector;
-using TvTracker.IntegrationEvents;
-
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 public enum WatchProviderType
 {
