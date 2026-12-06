@@ -35,8 +35,8 @@ public sealed class CallItApiTests(AnalyticsWorld world) : IClassFixture<Analyti
         var read = await AnalyticsApp.GetAsync<ShowCallDto>(app.ClientFor(userId), CallOf(AnalyticsWorld.Orchard));
 
         Assert.Equal((2, AnalyticsWorld.OrchardSeasonTwo, 8.3), (called.SeasonNumber, called.PremieresAtUtc, called.Mine));
-        // No forecast for the show, and too few callers to say what the crowd thinks.
-        Assert.Equal((null, null, 0), (called.Model, called.Crowd, called.Past.Count));
+        // No forecast for the show. Not the crowd: the class's other tests call this show too, in whatever order.
+        Assert.Equal((null, 0), (called.Model, called.Past.Count));
         Assert.Equal((called.SeasonNumber, called.PremieresAtUtc, called.Mine), (read.SeasonNumber, read.PremieresAtUtc, read.Mine));
         await using var db = app.Context();
         var stored = await db.SeasonCalls.AsNoTracking().SingleAsync(c => c.UserId == userId, Ct);
