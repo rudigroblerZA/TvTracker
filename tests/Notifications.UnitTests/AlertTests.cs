@@ -80,6 +80,10 @@ public class AlertTests
         Assert.Equal("Your Pro plan renews on 15 January 2027", renews.Title);
         Assert.Equal("29.99 USD will be charged then for another year. To stop that, cancel on the plan page before 15 January 2027: you keep Pro until then.", renews.Body);
 
+        var still = BillingNoticeHandler.Text(new BillingNoticeIntegrationEvent("u", BillingNotices.StillSubscribed, Plans.Plus, day, 4.99m, "USD"))!.Value;
+        Assert.Equal("Your Pro plan is still running", still.Title);
+        Assert.Equal("4.99 USD is charged every month; the next payment is on 15 January 2027. To stop, cancel on the plan page: you keep Pro until the month you paid for ends.", still.Body);
+
         var failed = BillingNoticeHandler.Text(new BillingNoticeIntegrationEvent("u", BillingNotices.PaymentFailed, Plans.Family, day))!.Value;
         Assert.Equal("The payment for your Family plan didn't go through", failed.Title);
         Assert.Contains("without a payment, Family ends after 15 January 2027", failed.Body);

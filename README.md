@@ -2490,8 +2490,11 @@ Deploying works (above). This is what still stands between that and charging the
     books only; one that doesn't say how much is logged and changes nothing.
   - **A failed renewal** is noted, the plan page says so, and the subscription runs on while the provider tries
     again (a failure that arrives after the payment that followed it is passed over); it ends when the provider gives up, or `Payments:GraceDays` after the period.
-  - **The member is told** of either, and 14 days before a yearly plan renews (`Payments:RenewalReminderDays`; 0 for
-    none): an inbox item, and an email when email is configured, whatever their alert settings.
+  - **The member is told** of either: an inbox item, and an email when email is configured, whatever their alert
+    settings. The same goes for the reminders: 42 and then 14 days before a yearly plan renews
+    (`Payments:EarlyRenewalReminderDays`, `Payments:RenewalReminderDays`), and every 6 months that a monthly plan is
+    still running and what it costs (`Payments:ContinuingReminderMonths`); 0 turns one off. The UK's subscription
+    rules (from 2027) ask for these; the 42 days is this app's choice, to be checked against the final guidance.
   - **Not yet:** at Stripe, a refund or a dispute names a charge the app can't tie to its receipts, so it is logged
     as an error for someone to act on by hand. Polar, as the seller, handles disputes itself and reports them as
     refunds. Polar doesn't publish the fields of a refunded order, so that webhook is read on a best guess (a refund

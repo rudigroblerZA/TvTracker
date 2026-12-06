@@ -157,7 +157,7 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     {
         var export = JsonNode.Parse(await Member.GetStringAsync("/api/v1/account/export", Ct))!;
 
-        Assert.Equal((userId, "Ines Castro"), (export["profile"]!["UserId"]!.GetValue<string>(), export["profile"]!["DisplayName"]!.GetValue<string>()));
+        Assert.Equal((userId, "Ines Castro"), (export["profile"]!["userId"]!.GetValue<string>(), export["profile"]!["displayName"]!.GetValue<string>()));
         Assert.Equal(Plans.Free, export["plan"]!["plan"]!.GetValue<string>());
         Assert.Equal(IdentityApp.Now.UtcDateTime, export["exportedAtUtc"]!.GetValue<DateTime>());
         Assert.All(ProfileApi.ExportSources, source => Assert.Equal(source, export[source]!["from"]!.GetValue<string>()));

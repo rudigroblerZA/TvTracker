@@ -28,9 +28,22 @@ public sealed class PaymentOptions
 
     /// <summary>
     /// How many days before a yearly plan renews its member is reminded (their inbox, and by email): time to cancel
-    /// before a year's charge. 0 sends none. Monthly plans get none: the charge is small and comes every month.
+    /// before a year's charge. 0 sends none.
     /// </summary>
     public int RenewalReminderDays { get; set; } = 14;
+
+    /// <summary>
+    /// How many days before a yearly plan renews its member is told a first time, ahead of the reminder above: the UK's
+    /// subscription rules (from 2027) want an earlier reminder as well before a renewal onto a year. Sent only when it
+    /// is more than <see cref="RenewalReminderDays"/>; 0 sends none.
+    /// </summary>
+    public int EarlyRenewalReminderDays { get; set; } = 42;
+
+    /// <summary>
+    /// How often, in months, the member of a monthly plan is reminded that it is still running and what it costs: the
+    /// same rules want that every six months on a plan that renews monthly. 0 sends none.
+    /// </summary>
+    public int ContinuingReminderMonths { get; set; } = 6;
 
     /// <summary>
     /// Prices by region; <c>*</c> applies everywhere else. Empty means <see cref="PlanPrices.Default"/>.

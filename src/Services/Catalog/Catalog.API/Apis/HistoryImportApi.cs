@@ -46,7 +46,7 @@ public static class HistoryImportApi
             .RequireRateLimiting(SearchRateLimiting.Policy)
             .RequireFeature(FeatureFlags.HistoryImport);
 
-    private static async Task<Results<Ok<HistoryResolveResult>, BadRequest<string>>> ResolveAsync(HistoryResolveRequest request, ClaimsPrincipal user,
+    private static async Task<Results<Ok<HistoryResolveResult>, BadRequest<string>, ProblemHttpResult>> ResolveAsync(HistoryResolveRequest request, ClaimsPrincipal user,
         CatalogContext db, CatalogImportClient importer, IConfiguration configuration, CancellationToken ct)
     {
         if (request.Shows is not { Count: > 0 and <= HistoryImports.MaxShows })
@@ -54,7 +54,16 @@ public static class HistoryImportApi
             return TypedResults.BadRequest($"Give 1 to {HistoryImports.MaxShows} shows.");
         }
 
-        var resolved = await importer.ResolveAsync(request.Shows, ct);
+        IReadOnlyList<ResolvedShow> resolved;
+        try
+        {
+            resolved = await importer.ResolveAsync(request.Shows, ct);
+        }
+        catch (HttpRequestException)
+        {
+            // The sync worker, which asks the provider, is down or refused: say so, instead of an unexplained 500.
+            return TypedResults.Problem("Shows can't be looked up right now. Try again in a few minutes.", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
         var externalIds = resolved.Where(r => r.ExternalId is not null).Select(r => r.ExternalId!).Distinct().ToList();
         var source = CatalogSources.Configured(configuration);
         var shows = await db.Shows.AsNoTracking()

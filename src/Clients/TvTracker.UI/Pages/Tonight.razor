@@ -235,7 +235,7 @@
             }
             plan = TonightPlanner.Plan(queue, fits, mood is null ? null : TonightMoods.Label(mood), minutes, oneShow, excluded, DateTimeOffset.UtcNow, Why);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
             // Mood matching is optional: plan without it.
             moodAvailable = false;

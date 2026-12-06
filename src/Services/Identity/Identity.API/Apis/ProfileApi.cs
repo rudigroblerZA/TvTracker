@@ -232,7 +232,8 @@ public static partial class ProfileApi
         var export = new JsonObject
         {
             ["exportedAtUtc"] = time.GetUtcNow().UtcDateTime,
-            ["profile"] = JsonSerializer.SerializeToNode(ToDto(profile)),
+            // Named as every answer over HTTP names them (displayName, not DisplayName).
+            ["profile"] = JsonSerializer.SerializeToNode(ToDto(profile), JsonSerializerOptions.Web),
             // Their own plan and when it last changed; the services that keep a copy of it don't export theirs.
             ["plan"] = new JsonObject { ["plan"] = profile.Plan, ["changedAtUtc"] = profile.PlanChangedAtUtc }
         };
