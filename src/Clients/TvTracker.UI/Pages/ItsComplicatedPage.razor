@@ -1,0 +1,115 @@
+@page "/its-complicated"
+@attribute [RequiresFeature(FeatureFlags.ItsComplicated)]
+@inject AnalyticsClient Analytics
+
+<PageTitle>It's complicated · @Brand.AppName</PageTitle>
+
+<p><a href="insights">← Insights</a></p>
+<h1>It's complicated</h1>
+
+<AuthorizeView>
+    <Authorized>
+        <p class="muted">Your relationship status with every show you follow or started, from what you've marked watched and when.</p>
+        <ErrorNotice Message="@error" OnRetry="LoadAsync" />
+
+        @if (relationships is null)
+        {
+            @if (error is null)
+            {
+                <p class="muted">Loading…</p>
+            }
+        }
+        else if (relationships.Shows == 0)
+        {
+            <p>You're not seeing anyone. Follow a show or mark an episode watched, and come back.</p>
+        }
+        else
+        {
+            <section class="panel" aria-labelledby="status-title">
+                @if (relationships.Status is { } status)
+                {
+                    <div class="muted small">Your relationship status with TV</div>
+                    <h2 id="status-title" class="relationship-status">@status.Name</h2>
+                    <p>@status.Line</p>
+                }
+                else
+                {
+                    <h2 id="status-title" class="relationship-status">Too early to say</h2>
+                    <p>@($"It takes {MinShows} shows to read a status. Here's where things stand so far.")</p>
+                }
+                <div class="life-facts">
+                    <div><strong>@relationships.Shows</strong><span class="muted">@(relationships.Shows == 1 ? " show" : " shows")</span></div>
+                    @if (relationships.GhostRate is { } rate)
+                    {
+                        <div><strong>@($"{rate:0%}")</strong><span class="muted">@(" of what you start, you leave without a word")</span></div>
+                    }
+                    @if (relationships.Longest is { } longest)
+                    {
+                        <div>
+                            <strong>@Length(longest.Days)</strong><span class="muted">@(" your longest, with ")</span><a href="shows/@longest.ShowId">@longest.Title</a>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            @foreach (var group in relationships.Groups)
+            {
+                <section aria-labelledby="@($"group-{group.Key}")" @key="group.Key">
+                    <h2 id="@($"group-{group.Key}")">@group.Name<span class="muted small">@($" · {group.Count}")</span></h2>
+                    <p class="muted">@group.Meaning</p>
+                    <ul class="spoiler-list">
+                        @foreach (var show in group.Shows)
+                        {
+                            <li class="spoiler-row @Tone(group.Key)" @key="show.ShowId">
+                                <Poster Title="@show.Title" Url="@show.PosterUrl" Size="small" />
+                                <div>
+                                    <a class="strong" href="shows/@show.ShowId">@show.Title</a>
+                                    <div class="small">@show.Line</div>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                    @if (group.Count > group.Shows.Count)
+                    {
+                        <p class="muted small">@($"And {group.Count - group.Shows.Count} more.")</p>
+                    }
+                </section>
+            }
+
+            <p class="muted small">Episodes marked in bulk (eight or more at once) count as watched, but not as when you watched them.</p>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <SignInPrompt Message="Sign in to see where you stand with your shows." />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private const int MinShows = 3;
+
+    private Relationships? relationships;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        error = await ApiCall.TryAsync(async () => relationships = await Analytics.GetRelationshipsAsync());
+    }
+
+    // The stripe down a row's side: the ones that went wrong, the ones in doubt, and the rest.
+    private static string Tone(string key) => key switch
+    {
+        "ghosted" or "love-bombed" or "toxic" => "high",
+        "situationship" or "break" => "medium",
+        _ => "low"
+    };
+
+    private static string Length(int days) => days switch
+    {
+        < 60 => $"{days / 7} weeks",
+        < 730 => $"{days / 30} months",
+        _ => $"{days / 365} years"
+    };
+}

@@ -9,10 +9,13 @@
 
 <AuthorizeView>
     <Authorized>
-        @* Three pinned, as on Discover: the rest of the tools are at the foot of the page. *@
+        @* A few pinned, as on Discover: the rest of the tools are at the foot of the page. *@
         <div class="feature-cards">
             <Feature Flag="@FeatureFlags.CallIt" ShowLocked>
                 <FeatureCard Href="calls" Title="Call it" Tone="mix-0">Predict your shows' next seasons before they air, and see if you beat the forecast.</FeatureCard>
+            </Feature>
+            <Feature Flag="@FeatureFlags.ItsComplicated">
+                <FeatureCard Href="its-complicated" Title="It's complicated" Tone="mix-2">Your relationship status with every show: going steady, ghosted, or a situationship.</FeatureCard>
             </Feature>
             <Feature Flag="@FeatureFlags.Streaks" ShowLocked>
                 <FeatureCard Href="streaks" Title="Streaks" Tone="mix-1">Days in a row, and the shows you keep up with as they air.</FeatureCard>

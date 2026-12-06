@@ -172,7 +172,7 @@ public sealed class InsightFlagsOffTests : IClassFixture<AnalyticsApp>
     public InsightFlagsOffTests(AnalyticsApp app)
     {
         this.app = app;
-        app.Off.UnionWith([FeatureFlags.Streaks, FeatureFlags.CallIt, FeatureFlags.TvClock]);
+        app.Off.UnionWith([FeatureFlags.Streaks, FeatureFlags.CallIt, FeatureFlags.TvClock, FeatureFlags.ItsComplicated]);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed class InsightFlagsOffTests : IClassFixture<AnalyticsApp>
         var plus = app.ClientFor(onPlus);
         var free = app.ClientFor(AnalyticsWorld.NewMember());
 
-        foreach (var url in new[] { "/api/v1/me/streaks", "/api/v1/me/calls", $"/api/v1/shows/{Guid.NewGuid()}/call", "/api/v1/me/tv-clock" })
+        foreach (var url in new[] { "/api/v1/me/streaks", "/api/v1/me/calls", $"/api/v1/shows/{Guid.NewGuid()}/call", "/api/v1/me/tv-clock", "/api/v1/me/relationships" })
         {
             Assert.Equal((url, HttpStatusCode.NotFound), (url, await AnalyticsApp.StatusAsync(plus, url)));
             Assert.Equal((url, HttpStatusCode.NotFound), (url, await AnalyticsApp.StatusAsync(free, url)));

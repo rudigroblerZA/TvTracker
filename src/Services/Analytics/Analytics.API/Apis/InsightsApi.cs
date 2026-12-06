@@ -83,6 +83,7 @@ public static class InsightsApi
         api.MapTvLifeApi();
         api.MapSpoilerWatchApi();
         api.MapTvClockApi();
+        api.MapRelationshipsApi();
         api.MapStreaksApi();
         api.MapCallItApi();
 
