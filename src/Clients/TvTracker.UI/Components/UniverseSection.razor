@@ -57,14 +57,8 @@
         }
         loadedFor = ShowId;
         universe = null;
-        try
-        {
-            universe = await Catalog.GetUniverseAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Optional on the show page.
-        }
+        // Optional on the show page.
+        await ApiCall.OptionalAsync(async () => universe = await Catalog.GetUniverseAsync(ShowId));
     }
 
     /// <summary>

@@ -62,14 +62,13 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
+        // Extra: the rest of the insights don't depend on it.
+        if (!await ApiCall.OptionalAsync(async () =>
         {
             call = await Analytics.GetShowCallAsync(ShowId);
             draft = call?.Mine ?? 8.0;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        }))
         {
-            // Extra: the rest of the insights don't depend on it.
             call = null;
         }
     }

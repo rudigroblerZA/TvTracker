@@ -32,15 +32,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            settings = await Catalog.GetShowSettingsAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            settings = null;
-        }
+        // Extra: the show page works without it.
+        settings = await ApiCall.OptionalAsync(() => Catalog.GetShowSettingsAsync(ShowId));
     }
 
     /// <summary>

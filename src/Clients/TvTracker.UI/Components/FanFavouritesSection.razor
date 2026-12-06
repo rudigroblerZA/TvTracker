@@ -43,14 +43,8 @@
         loaded = asked;
         (votes, top) = (null, []);
         ShowCharacterVotes? answer = null;
-        try
-        {
-            answer = await Ratings.GetShowCharacterVotesAsync(asked);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // An extra on the page: without it, the page stands.
-        }
+        // An extra on the page: without it, the page stands.
+        await ApiCall.OptionalAsync(async () => answer = await Ratings.GetShowCharacterVotesAsync(asked));
         if (loaded != asked)
         {
             return;

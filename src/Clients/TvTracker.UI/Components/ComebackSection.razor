@@ -28,13 +28,7 @@
         }
         loadedFor = ShowId;
         comeback = null;
-        try
-        {
-            comeback = await Analytics.GetComebackAsync(ShowId);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Optional on the show page; the rest of it works without.
-        }
+        // Optional on the show page; the rest of it works without.
+        await ApiCall.OptionalAsync(async () => comeback = await Analytics.GetComebackAsync(ShowId));
     }
 }

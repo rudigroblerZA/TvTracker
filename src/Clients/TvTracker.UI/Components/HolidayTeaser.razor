@@ -29,7 +29,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
+        // Extra on Home.
+        await ApiCall.OptionalAsync(async () =>
         {
             next = (await Catalog.GetHolidaysAsync())?.FirstOrDefault(h => h.DaysAway <= DaysAhead);
             if (next is null)
@@ -44,10 +45,6 @@
                 shows = byShow.Count;
                 titles = byShow.Take(3).ToList();
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Extra on Home.
-        }
+        });
     }
 }

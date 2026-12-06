@@ -28,15 +28,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            lengths = await Catalog.GetEpisodeLengthsAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            lengths = null;
-        }
+        // Extra: the show page works without it.
+        lengths = await ApiCall.OptionalAsync(() => Catalog.GetEpisodeLengthsAsync(ShowId));
     }
 
     private int Height(SeasonLength season)

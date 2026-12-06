@@ -143,14 +143,8 @@
         var on = flags.Where((_, i) => enabled[i]).ToHashSet();
         visible = Lists.Where(l => l.Flag is null || on.Contains(l.Flag)).ToArray();
 
-        try
-        {
-            genres = await Catalog.GetGenresAsync() ?? [];
-        }
-        catch (HttpRequestException)
-        {
-            // The genre filter is optional.
-        }
+        // The genre filter is optional.
+        await ApiCall.OptionalAsync(async () => genres = await Catalog.GetGenresAsync() ?? []);
     }
 
     protected override async Task OnParametersSetAsync()

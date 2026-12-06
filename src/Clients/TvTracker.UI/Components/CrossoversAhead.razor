@@ -45,7 +45,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
+        // Up Next shows its own errors; this section just stays away.
+        await ApiCall.OptionalAsync(async () =>
         {
             var follows = await Tracking.GetFollowsAsync() ?? [];
             if (follows.Count == 0)
@@ -64,11 +65,7 @@
                 // Only shows they've started: catching up on a show from the beginning isn't "before the crossover".
                 return new Item(c, byShow, byShow.Values.OfType<ShowProgress>().Where(p => p.WatchedCount > 0).Sum(Unwatched));
             }).ToList();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Up Next shows its own errors; this section just stays away.
-        }
+        });
     }
 
     /// <summary>

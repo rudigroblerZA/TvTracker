@@ -206,15 +206,12 @@ else if (results is not null)
         await Session.EnsureLoadedAsync();
         // The tag filter is for signed-in users (the API refuses it otherwise); a shared ?tag= link just searches without it.
         tag = Session.IsSignedIn ? InitialTag : null;
-        try
+        // Genre filter is optional.
+        await ApiCall.OptionalAsync(async () =>
         {
             genres = await Catalog.GetGenresAsync() ?? [];
             nanogenres = await Catalog.GetNanogenresAsync() ?? [];
-        }
-        catch (HttpRequestException)
-        {
-            // Genre filter is optional.
-        }
+        });
         await SearchAsync();
     }
 

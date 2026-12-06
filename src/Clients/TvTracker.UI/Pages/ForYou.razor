@@ -75,15 +75,10 @@
         }
         var pick = picks[at];
         picks.RemoveAt(at);
-        error = null;
-        try
-        {
-            await Recommendations.DismissAsync(showId);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        error = await ApiCall.TryAsync(() => Recommendations.DismissAsync(showId));
+        if (error is not null)
         {
             picks.Insert(Math.Min(at, picks.Count), pick);
-            error = ErrorNotice.Describe(ex);
         }
     }
 }

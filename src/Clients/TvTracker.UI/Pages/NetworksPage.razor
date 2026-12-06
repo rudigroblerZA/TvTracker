@@ -135,15 +135,12 @@
     // Logos, prices and the user's own services are extras: the cards stand without them.
     private async Task LoadDirectoryAsync()
     {
-        try
+        await ApiCall.OptionalAsync(async () =>
         {
             var mineTask = Analytics.GetMyServicesAsync();
             directory = await Analytics.GetServiceDirectoryAsync();
             mine = (await mineTask)?.Services.ToHashSet() ?? [];
-        }
-        catch (HttpRequestException)
-        {
-        }
+        });
     }
 
     /// <summary>

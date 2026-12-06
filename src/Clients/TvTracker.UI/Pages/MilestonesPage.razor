@@ -52,14 +52,11 @@ else if (error is null)
 
     private async Task LoadFollowsAsync()
     {
-        try
+        // Marking followed shows is extra; the lists work without it.
+        await ApiCall.OptionalAsync(async () =>
         {
             followed = (await Tracking.GetFollowsAsync())?.Select(f => f.ShowId).ToHashSet() ?? [];
-        }
-        catch (HttpRequestException)
-        {
-            // Marking followed shows is extra; the lists work without it.
-        }
+        });
     }
 
     private async Task LoadAsync()

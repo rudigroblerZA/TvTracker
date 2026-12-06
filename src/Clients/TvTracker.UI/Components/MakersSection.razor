@@ -38,14 +38,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            makers = await Catalog.GetMakersAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            makers = null;
-        }
+        // Extra: the show page works without it.
+        makers = await ApiCall.OptionalAsync(() => Catalog.GetMakersAsync(ShowId));
     }
 }

@@ -42,4 +42,36 @@ public class ApiCallTests
     [Fact]
     public async Task Anything_else_is_a_bug_and_is_thrown_on() =>
         await Assert.ThrowsAsync<InvalidOperationException>(() => ApiCall.TryAsync(() => throw new InvalidOperationException("A bug.")));
+
+    [Fact]
+    public async Task An_optional_call_that_goes_through_says_so()
+    {
+        var ran = false;
+
+        Assert.True(await ApiCall.OptionalAsync(() =>
+        {
+            ran = true;
+            return Task.CompletedTask;
+        }));
+        Assert.True(ran);
+        Assert.Equal("Friends", await ApiCall.OptionalAsync(() => Task.FromResult<string?>("Friends")));
+    }
+
+    [Fact]
+    public async Task An_optional_call_the_service_or_the_connection_fails_is_left_out_without_a_word()
+    {
+        Assert.False(await ApiCall.OptionalAsync(() => throw new HttpRequestException("No route to host.")));
+        Assert.False(await ApiCall.OptionalAsync(() => throw new HttpRequestException("500", null, HttpStatusCode.InternalServerError)));
+        Assert.False(await ApiCall.OptionalAsync(() => throw new SignInRequiredException()));
+        Assert.Null(await ApiCall.OptionalAsync(Task<string?> () => throw new HttpRequestException("No route to host.")));
+        Assert.Null(await ApiCall.OptionalAsync(Task<string?> () => throw new SignInRequiredException()));
+    }
+
+    [Fact]
+    public async Task A_bug_in_an_optional_call_is_thrown_on_all_the_same()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ApiCall.OptionalAsync(() => throw new InvalidOperationException("A bug.")));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ApiCall.OptionalAsync(Task<string?> () => throw new InvalidOperationException("A bug.")));
+    }
 }

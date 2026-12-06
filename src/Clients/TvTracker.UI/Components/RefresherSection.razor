@@ -74,14 +74,8 @@
     private async Task LoadAsync(int budget)
     {
         minutes = budget;
-        try
-        {
-            refresher = await Analytics.GetRefresherAsync(ShowId, budget);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Optional on the show page; the rest of it works without.
-        }
+        // Optional on the show page; the rest of it works without.
+        await ApiCall.OptionalAsync(async () => refresher = await Analytics.GetRefresherAsync(ShowId, budget));
     }
 
     /// <summary>

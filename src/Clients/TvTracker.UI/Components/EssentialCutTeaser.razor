@@ -23,13 +23,7 @@
         }
         loadedFor = ShowId;
         cut = null;
-        try
-        {
-            cut = await Analytics.GetEssentialCutAsync(ShowId);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Optional on the show page; the rest of it works without.
-        }
+        // Optional on the show page; the rest of it works without.
+        await ApiCall.OptionalAsync(async () => cut = await Analytics.GetEssentialCutAsync(ShowId));
     }
 }

@@ -86,7 +86,8 @@
         loadedFor = ShowId;
         saved = null;
         canResearch = false;
-        try
+        // Extra on the show page.
+        await ApiCall.OptionalAsync(async () =>
         {
             saved = await Research.GetSavedAsync(ShowId);
             await Session.EnsureLoadedAsync();
@@ -95,11 +96,7 @@
                 // Moderators get the workspace; everyone else a 404, which is how the page knows not to offer it.
                 canResearch = await Research.GetWorkspaceAsync(ShowId) is not null;
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Extra on the show page.
-        }
+        });
     }
 
     private string SourceUrl(int n) => saved!.Sources.First(s => s.Number == n).Url;

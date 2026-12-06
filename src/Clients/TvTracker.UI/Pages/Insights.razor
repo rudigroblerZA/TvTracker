@@ -165,14 +165,8 @@
     private async Task LoadAsync()
     {
         error = null;
-        try
-        {
-            genres = await Catalog.GetGenresAsync() ?? [];
-        }
-        catch (HttpRequestException)
-        {
-            // The genre filter is optional.
-        }
+        // The genre filter is optional.
+        await ApiCall.OptionalAsync(async () => genres = await Catalog.GetGenresAsync() ?? []);
         await Task.WhenAll(LoadVerdictsAsync(), LoadPremieresAsync(), LoadTopEpisodesAsync());
     }
 
@@ -181,15 +175,8 @@
     /// </summary>
     private async Task LoadVerdictsAsync()
     {
-        try
-        {
-            verdicts = await Flags.IfEnabledAsync(FeatureFlags.SeasonVerdict, () => Analytics.GetSeasonVerdictsAsync());
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // The premieres and top episodes say so if the session has ended.
-            verdicts = null;
-        }
+        // The premieres and top episodes say so if the session has ended.
+        verdicts = await ApiCall.OptionalAsync(() => Flags.IfEnabledAsync(FeatureFlags.SeasonVerdict, () => Analytics.GetSeasonVerdictsAsync()));
     }
 
     private Task LoadPremieresAsync() => RunAsync(async () => premieres = await Analytics.GetPremieresAsync(60, premiereSort) ?? []);

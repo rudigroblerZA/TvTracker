@@ -64,17 +64,14 @@
     protected override async Task OnParametersSetAsync()
     {
         fingerprint = null;
-        try
+        // Extra: the rest of the page works without it.
+        await ApiCall.OptionalAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             if (Session.IsSignedIn)
             {
                 fingerprint = await Analytics.GetCreatorFingerprintAsync(PersonId);
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Extra: the rest of the page works without it.
-        }
+        });
     }
 }

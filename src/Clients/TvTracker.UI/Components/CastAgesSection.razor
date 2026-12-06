@@ -55,15 +55,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            ages = await Catalog.GetCastAgesAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            ages = null;
-        }
+        // Extra: the show page works without it.
+        ages = await ApiCall.OptionalAsync(() => Catalog.GetCastAgesAsync(ShowId));
     }
 
     private int Width(int age) => Math.Max(3, (int)Math.Round(100.0 * age / Math.Max(1, ages!.Members.Max(m => m.AgeAtLatest))));

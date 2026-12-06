@@ -30,14 +30,8 @@
         }
         loadedFor = ShowId;
         twins = null;
-        try
-        {
-            twins = await Recommendations.GetDnaTwinsAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Optional on the show page.
-        }
+        // Optional on the show page.
+        await ApiCall.OptionalAsync(async () => twins = await Recommendations.GetDnaTwinsAsync(ShowId));
     }
 
     /// <summary>

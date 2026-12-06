@@ -93,7 +93,8 @@
         known = null;
         byPerson = [];
         onlyKnown = false;
-        try
+        // Extra: the cast shows without it.
+        await ApiCall.OptionalAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             if (Session.IsSignedIn && await Flags.IsEnabledAsync(FeatureFlags.KnownFaces))
@@ -101,10 +102,6 @@
                 known = await Analytics.GetKnownFacesAsync(ShowId);
                 byPerson = known?.People.ToDictionary(p => p.PersonId) ?? [];
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            // Extra: the cast shows without it.
-        }
+        });
     }
 }

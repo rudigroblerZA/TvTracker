@@ -25,14 +25,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            namesakes = await Catalog.GetNamesakesAsync(ShowId);
-        }
-        catch (HttpRequestException)
-        {
-            // Extra: the show page works without it.
-            namesakes = null;
-        }
+        // Extra: the show page works without it.
+        namesakes = await ApiCall.OptionalAsync(() => Catalog.GetNamesakesAsync(ShowId));
     }
 }

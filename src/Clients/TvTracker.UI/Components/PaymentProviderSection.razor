@@ -183,20 +183,8 @@
         // Two services, each on its own: one that isn't answering doesn't take the other's form with it.
         var settingsTask = Books.GetPaymentSettingsAsync();
         var feesTask = Books.GetFeesAsync();
-        Show(await OrNothingAsync(settingsTask));
-        Show(await OrNothingAsync(feesTask));
-    }
-
-    private static async Task<T?> OrNothingAsync<T>(Task<T?> load) where T : class
-    {
-        try
-        {
-            return await load;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            return null;
-        }
+        Show(await ApiCall.OptionalAsync(() => settingsTask));
+        Show(await ApiCall.OptionalAsync(() => feesTask));
     }
 
     /// <summary>
