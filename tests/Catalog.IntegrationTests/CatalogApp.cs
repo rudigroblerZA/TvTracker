@@ -33,11 +33,12 @@ namespace Catalog.IntegrationTests;
 /// (<see cref="CatalogApi.MapCatalogApi"/>), with their flag gates, sign-in rules and rate limits, over a real catalog
 /// database of the class's own. What stands in for the rest of the service's surroundings:
 /// <list type="bullet">
-/// <item><b>Flags:</b> every flag is on, except <see cref="FlagOff"/>, so a test can see a gated endpoint closed.</item>
+/// <item><b>Flags:</b> every flag is on for everyone but the member <see cref="MemberWithoutFlags"/>, for whom every flag
+/// is off, so a test can see a gated endpoint closed.</item>
 /// <item><b>Sign-in:</b> a request with the <see cref="UserHeader"/> header is that member's; one without is a visitor's.</item>
 /// <item><b>The clock:</b> <see cref="Time"/>, which starts at <see cref="Now"/>.</item>
-/// <item><b>The sync worker:</b> not there; a search that would ask it to import carries on without, as it does when
-/// the worker is down.</item>
+/// <item><b>The sync worker:</b> not there unless a class gives <see cref="SyncWorker"/> an answer; a search that would
+/// ask it to import carries on without, as it does when the worker is down.</item>
 /// <item><b>The embedding model:</b> one that knows no term, so search matches by title only.</item>
 /// <item><b>The event bus:</b> <see cref="Bus"/>, a list.</item>
 /// </list>
@@ -47,9 +48,9 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
     public const string UserHeader = "X-Test-User";
 
     /// <summary>
-    /// The one flag that is off here.
+    /// The member every flag is off for.
     /// </summary>
-    public const string FlagOff = FeatureFlags.SixDegrees;
+    public const string MemberWithoutFlags = "member-without-flags";
 
     public static readonly DateTimeOffset Now = new(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
 
@@ -59,6 +60,11 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
     public FakeTimeProvider Time { get; } = new(Now);
 
     public RecordingEventBus Bus { get; } = new();
+
+    /// <summary>
+    /// What the sync worker answers a request with. Null, as it starts, is a worker that can't be reached.
+    /// </summary>
+    public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? SyncWorker { get; set; }
 
     /// <summary>
     /// A visitor's client.
@@ -95,7 +101,7 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddSearchRateLimiting(builder.Configuration);
 
         builder.Services.AddHttpClient<CatalogImportClient>(http => http.BaseAddress = new Uri("http://catalog-sync.invalid/"))
-            .ConfigurePrimaryHttpMessageHandler(() => new NoSyncWorker());
+            .ConfigurePrimaryHttpMessageHandler(() => new SyncWorkerStandIn(this));
         builder.Services.AddSingleton(new EmbeddingModel { Id = "test-model", MaxDistance = 0.5 });
         builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(new NoMeanings());
         builder.Services.AddCatalogSearch();
@@ -156,7 +162,8 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
         .Distinct()
         .ToDictionary(
             flag => flag,
-            flag => (Flag)new Flag<bool>(new Dictionary<string, bool> { ["on"] = true, ["off"] = false }, flag == FlagOff ? "off" : "on"));
+            flag => (Flag)new Flag<bool>(new Dictionary<string, bool> { ["on"] = true, ["off"] = false }, "on",
+                context => context.TargetingKey == MemberWithoutFlags ? "off" : "on"));
 
     /// <summary>
     /// Signs a request in as the member its <see cref="UserHeader"/> header names.
@@ -177,10 +184,10 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
         }
     }
 
-    private sealed class NoSyncWorker : HttpMessageHandler
+    private sealed class SyncWorkerStandIn(CatalogApp app) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("The sync worker isn't part of these tests.");
+            app.SyncWorker is { } answer ? answer(request, cancellationToken) : throw new HttpRequestException("The sync worker can't be reached.");
     }
 
     /// <summary>
