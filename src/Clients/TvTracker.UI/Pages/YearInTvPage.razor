@@ -186,14 +186,10 @@
     {
         error = null;
         recap = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             recap = await Analytics.GetYearInTvAsync(Year, Session.Profile?.TimeZone);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }

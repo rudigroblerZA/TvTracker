@@ -101,12 +101,11 @@ else if (result is { } r)
         error = null;
         try
         {
-            result = await Catalog.GetDegreesAsync(from, to);
-            noChain = result is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                result = await Catalog.GetDegreesAsync(from, to);
+                noChain = result is null;
+            });
         }
         finally
         {

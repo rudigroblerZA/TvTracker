@@ -178,11 +178,10 @@
         error = null;
         try
         {
-            report = await Books.GetAffiliateReportAsync(days);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                report = await Books.GetAffiliateReportAsync(days);
+            });
         }
         finally
         {

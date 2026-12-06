@@ -143,15 +143,11 @@
 
     private async Task RunAssistantAsync()
     {
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Research.RunAssistantAsync();
             assistantStarted = true;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 
     protected override Task OnInitializedAsync() => LoadAsync();

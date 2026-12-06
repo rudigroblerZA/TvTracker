@@ -91,14 +91,10 @@
     {
         error = null;
         result = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             result = await Analytics.GetTimeOffAsync(hours);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private RenderFragment Item(TimeOffShow show) =>

@@ -83,12 +83,11 @@
         error = null;
         try
         {
-            call = await Analytics.SetShowCallAsync(ShowId, Math.Round(draft, 1));
-            editing = false;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                call = await Analytics.SetShowCallAsync(ShowId, Math.Round(draft, 1));
+                editing = false;
+            });
         }
         finally
         {

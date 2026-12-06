@@ -112,12 +112,11 @@
         error = null;
         try
         {
-            life = await Analytics.GetTvLifeAsync(year, Session.Profile?.TimeZone);
-            await Platform.SetPreferenceAsync(BornKey, year.ToString());
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                life = await Analytics.GetTvLifeAsync(year, Session.Profile?.TimeZone);
+                await Platform.SetPreferenceAsync(BornKey, year.ToString());
+            });
         }
         finally
         {

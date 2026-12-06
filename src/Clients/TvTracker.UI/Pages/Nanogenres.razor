@@ -49,13 +49,9 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             nanogenres = await Catalog.GetNanogenresAsync() ?? [];
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 }

@@ -164,11 +164,10 @@
         error = null;
         try
         {
-            await action();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                await action();
+            });
         }
         finally
         {

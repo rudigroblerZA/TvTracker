@@ -361,18 +361,17 @@
         (busy, formError, notice) = (true, null, null);
         try
         {
-            await Books.DeleteCostAsync(cost.Id);
-            deleting = null;
-            if (editing?.Id == cost.Id)
+            formError = await ApiCall.TryAsync(async () =>
             {
-                Reset();
-            }
-            await LoadAsync();
-            notice = $"Deleted {cost.Name}.";
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            formError = ErrorNotice.Describe(ex);
+                await Books.DeleteCostAsync(cost.Id);
+                deleting = null;
+                if (editing?.Id == cost.Id)
+                {
+                    Reset();
+                }
+                await LoadAsync();
+                notice = $"Deleted {cost.Name}.";
+            }) ?? formError;
         }
         finally
         {

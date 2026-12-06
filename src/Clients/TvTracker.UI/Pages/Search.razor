@@ -228,24 +228,23 @@ else if (results is not null)
         suggestions = null;
         try
         {
-            // People alongside the shows; a search without them is still a search.
-            peopleTask = term?.Length >= 3 ? PeopleAsync(term) : null;
-            results = await Catalog.SearchAsync(query, genre, tag: tag, nanogenre: nanogenre);
-            (people, resultsQuery) = ([], term);
-            resultsTag = string.IsNullOrWhiteSpace(tag) ? null : tag;
-            resultsNanogenre = string.IsNullOrWhiteSpace(nanogenre) ? null : nanogenre;
-            loaded = results?.Items.ToList() ?? [];
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+            error = await ApiCall.TryAsync(async () =>
             {
-                ["q"] = string.IsNullOrWhiteSpace(query) ? null : query,
-                ["genre"] = string.IsNullOrWhiteSpace(genre) ? null : genre,
-                ["tag"] = string.IsNullOrWhiteSpace(tag) ? null : tag,
-                ["nanogenre"] = string.IsNullOrWhiteSpace(nanogenre) ? null : nanogenre
-            }), replace: true);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+                // People alongside the shows; a search without them is still a search.
+                peopleTask = term?.Length >= 3 ? PeopleAsync(term) : null;
+                results = await Catalog.SearchAsync(query, genre, tag: tag, nanogenre: nanogenre);
+                (people, resultsQuery) = ([], term);
+                resultsTag = string.IsNullOrWhiteSpace(tag) ? null : tag;
+                resultsNanogenre = string.IsNullOrWhiteSpace(nanogenre) ? null : nanogenre;
+                loaded = results?.Items.ToList() ?? [];
+                Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+                {
+                    ["q"] = string.IsNullOrWhiteSpace(query) ? null : query,
+                    ["genre"] = string.IsNullOrWhiteSpace(genre) ? null : genre,
+                    ["tag"] = string.IsNullOrWhiteSpace(tag) ? null : tag,
+                    ["nanogenre"] = string.IsNullOrWhiteSpace(nanogenre) ? null : nanogenre
+                }), replace: true);
+            }) ?? error;
         }
         finally
         {

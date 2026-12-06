@@ -137,6 +137,6 @@
         {
             await action();
             await LoadAsync();
-        });
+        }) ?? error;
     }
 }

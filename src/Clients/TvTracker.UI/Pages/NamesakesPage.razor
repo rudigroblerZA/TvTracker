@@ -33,14 +33,10 @@ else if (error is null)
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             lists = await Catalog.GetNamesakeListsAsync();
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private static string ShowLine(NamesakeShow s) =>

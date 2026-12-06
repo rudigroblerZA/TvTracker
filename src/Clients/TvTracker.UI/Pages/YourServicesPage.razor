@@ -175,12 +175,11 @@
         error = null;
         try
         {
-            await Analytics.SetMyServicesAsync(picked);
-            await LoadAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+            error = await ApiCall.TryAsync(async () =>
+            {
+                await Analytics.SetMyServicesAsync(picked);
+                await LoadAsync();
+            }) ?? error;
         }
         finally
         {

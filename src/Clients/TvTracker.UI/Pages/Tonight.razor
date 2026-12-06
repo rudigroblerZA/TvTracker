@@ -286,26 +286,25 @@
         error = null;
         try
         {
-            var watched = plan.Blocks.SelectMany(b => b.Episodes).Where(e => e.SeenBy != "you").Select(e => e.EpisodeId).ToList();
-            if (watched.Count > 0)
+            error = await ApiCall.TryAsync(async () =>
             {
-                await Tracking.MarkWatchedAsync(new MarkWatched(watched, null, null, null, null));
-            }
-            if (partner is null)
-            {
-                queue = await Tracking.GetTonightQueueAsync(perShow: 8) ?? [];
-            }
-            else
-            {
-                // Social hears of the watches through events, a moment later; take them off here rather than wait.
-                var planned = plan.Blocks.SelectMany(b => b.Episodes).Select(e => e.EpisodeId).ToHashSet();
-                queue = queue!.Select(s => s with { Episodes = s.Episodes.Where(e => !planned.Contains(e.EpisodeId)).ToList() }).ToList();
-            }
-            await PlanAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+                var watched = plan.Blocks.SelectMany(b => b.Episodes).Where(e => e.SeenBy != "you").Select(e => e.EpisodeId).ToList();
+                if (watched.Count > 0)
+                {
+                    await Tracking.MarkWatchedAsync(new MarkWatched(watched, null, null, null, null));
+                }
+                if (partner is null)
+                {
+                    queue = await Tracking.GetTonightQueueAsync(perShow: 8) ?? [];
+                }
+                else
+                {
+                    // Social hears of the watches through events, a moment later; take them off here rather than wait.
+                    var planned = plan.Blocks.SelectMany(b => b.Episodes).Select(e => e.EpisodeId).ToHashSet();
+                    queue = queue!.Select(s => s with { Episodes = s.Episodes.Where(e => !planned.Contains(e.EpisodeId)).ToList() }).ToList();
+                }
+                await PlanAsync();
+            });
         }
         finally
         {

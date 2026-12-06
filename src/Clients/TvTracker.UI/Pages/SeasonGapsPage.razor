@@ -50,14 +50,10 @@ else
     private async Task LoadAsync()
     {
         error = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             lists = await Catalog.GetSeasonGapListsAsync();
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        });
     }
 
     private static RenderFragment Shows(IReadOnlyList<GapShow> shows) => __builder =>

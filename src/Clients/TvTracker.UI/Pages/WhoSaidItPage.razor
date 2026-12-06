@@ -92,15 +92,11 @@ else
         round = null;
         index = score = 0;
         picked = null;
-        try
+        error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             round = await Catalog.GetWhoSaidItAsync(Session.IsSignedIn ? await WatchedAsync() : []);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
+        }) ?? error;
     }
 
     /// <summary>

@@ -62,19 +62,18 @@ else
         error = null;
         try
         {
-            if (await Ratings.FlagAsync(Kind, Id, reason!, string.IsNullOrWhiteSpace(note) ? null : note.Trim()) is { } result)
+            error = await ApiCall.TryAsync(async () =>
             {
-                done = result.Hidden ? "Flagged · hidden until a moderator looks" : result.MarkedSpoiler ? "Flagged · now marked as a spoiler" : "Flagged · thanks";
-                await OnFlagged.InvokeAsync(result);
-            }
-            else
-            {
-                done = "It's gone already";
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
+                if (await Ratings.FlagAsync(Kind, Id, reason!, string.IsNullOrWhiteSpace(note) ? null : note.Trim()) is { } result)
+                {
+                    done = result.Hidden ? "Flagged · hidden until a moderator looks" : result.MarkedSpoiler ? "Flagged · now marked as a spoiler" : "Flagged · thanks";
+                    await OnFlagged.InvokeAsync(result);
+                }
+                else
+                {
+                    done = "It's gone already";
+                }
+            });
         }
         finally
         {
