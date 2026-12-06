@@ -79,11 +79,11 @@ jobs:
           cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
       # The share of lines the tests reach may not fall under the floor: what it was, rounded down, when the floor
-      # was set (30.5% in December 2026). Raise it as the figure rises; a change that lowers it needs tests, not a
+      # was last raised (35.7% in December 2026). Raise it as the figure rises; a change that lowers it needs tests, not a
       # lower floor. Only when the tests passed: a failed run reaches fewer lines and already fails.
       - name: Coverage floor
         env:
-          FLOOR: 30
+          FLOOR: 35
         run: |
           rate=$(grep -o -m1 'line-rate="[0-9.]*"' coverage/report/Cobertura.xml | head -1 | cut -d'"' -f2)
           awk -v rate="$rate" -v floor="$FLOOR" 'BEGIN {
