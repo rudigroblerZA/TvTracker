@@ -109,7 +109,7 @@ else
 
     <ShowAtAGlance Show="show" Progress="progress" Watched="watched" />
 
-    <SeasonList Show="show" Progress="progress" Watched="watched" Open="openSeason" OnError="e => error = e"
+    <SeasonList Show="show" Progress="progress" Watched="watched" Open="openSeason" OnError="SeasonRead"
                 OnToggleWatched="t => ToggleWatchedAsync(t.Episode, t.Watched)" OnMarkSeason="m => MarkSeasonAsync(m.Season, m.Aired)" OnMarkUpTo="MarkUpToAsync" />
 
     <ShowInsightsPanel ShowId="Id" Creatives="show.Creatives" Watched="watched" />
@@ -276,6 +276,19 @@ else
             watched = progress.WatchedEpisodeIds.ToHashSet();
         }
         follow ??= await Tracking.GetFollowAsync(Id);
+    }
+
+    // The notice a season's read put up, so that the read working later takes down only that one, not a notice
+    // something else (a follow, a tick) has put up since.
+    private string? seasonProblem;
+
+    private void SeasonRead(string? problem)
+    {
+        if (problem is not null || error == seasonProblem)
+        {
+            error = problem;
+        }
+        seasonProblem = problem;
     }
 
     private async Task RunAsync(Func<Task> action)
