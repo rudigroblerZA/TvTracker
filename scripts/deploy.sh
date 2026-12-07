@@ -198,6 +198,17 @@ EOF
   exit 1
 fi
 
+# The Research service is gone (--remove-orphans above stops its container), and its database held members' ids and
+# names: it goes too. Nothing is dropped, or said, where there isn't one.
+if docker compose --project-name tvtracker --project-directory "$home" exec -T postgres \
+    sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U postgres -d postgres -Atc "select 1 from pg_database where datname = '"'"'researchdb'"'"'"' 2> /dev/null \
+    | grep -x 1 > /dev/null; then
+  echo "Dropping researchdb, the removed Research service's database..."
+  docker compose --project-name tvtracker --project-directory "$home" exec -T postgres \
+    sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U postgres -d postgres -c "drop database if exists researchdb with (force)"' \
+    || echo "Couldn't drop researchdb; the next deploy tries again." >&2
+fi
+
 # Nobody can sign in until Identity.API has set Keycloak up (its realm's secrets, then the admin account), which
 # takes a minute or so after it starts: wait for it, so "Deployed" means it works. A deploy that left Identity.API
 # running finds it long done; its log's line saying so may be gone by then, so one up for ten minutes isn't waited on.

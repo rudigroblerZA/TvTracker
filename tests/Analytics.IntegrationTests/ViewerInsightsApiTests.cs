@@ -1,6 +1,8 @@
 ﻿using System.Net;
 using System.Text.Json;
 using Analytics.API.Apis;
+using Analytics.Data;
+using TvTracker.IntegrationEvents;
 
 namespace Analytics.IntegrationTests;
 
@@ -68,6 +70,47 @@ public sealed class ViewerInsightsApiTests(AnalyticsWorld world) : IClassFixture
         Assert.Equal(240, hers.Minutes);
         // The one show he follows he has started.
         Assert.Empty(his.Shows);
+    }
+
+    [Fact]
+    public async Task Its_complicated_does_not_count_a_special_as_an_episode_watched()
+    {
+        var (follower, passerBy) = (AnalyticsWorld.NewMember(), AnalyticsWorld.NewMember());
+        var show = new ShowCopy { ShowId = Guid.NewGuid(), Title = "Specials first", Status = ShowStatus.Airing, Genres = ["Drama"], Popularity = 1 };
+        EpisodeCopy Episode(int season) => new()
+        {
+            EpisodeId = Guid.NewGuid(),
+            ShowId = show.ShowId,
+            SeasonNumber = season,
+            EpisodeNumber = 1,
+            Title = "One",
+            AirsAtUtc = AnalyticsWorld.Utc(2026, 4, 1),
+            RuntimeMinutes = 30
+        };
+        var (special, regular) = (Episode(0), Episode(1));
+        var at = AnalyticsWorld.Utc(2026, 6, 10).UtcDateTime;
+        await using (var db = app.Context())
+        {
+            db.Shows.Add(show);
+            db.Episodes.AddRange(special, regular);
+            db.Watches.AddRange(new[] { follower, passerBy }.Select(id => new UserEpisodeWatch
+            {
+                UserId = id,
+                EpisodeId = special.EpisodeId,
+                ShowId = show.ShowId,
+                WatchedAtUtc = at,
+                RecordedAtUtc = at
+            }));
+            db.Follows.Add(new UserFollow { UserId = follower, ShowId = show.ShowId, FollowedAtUtc = AnalyticsWorld.Utc(2026, 5, 25).UtcDateTime });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var followed = await AnalyticsApp.GetAsync<RelationshipsDto>(app.ClientFor(follower), "/api/v1/me/relationships");
+        var unfollowed = await AnalyticsApp.GetAsync<RelationshipsDto>(app.ClientFor(passerBy), "/api/v1/me/relationships");
+
+        // The special is no episode: followed, the show is a soft launch with nothing watched; unfollowed, it isn't started.
+        Assert.Equal(("soft-launch", 0, 1), (followed.Groups.Single().Key, followed.Groups[0].Shows.Single().Watched, followed.Groups[0].Shows[0].Aired));
+        Assert.Equal((0, 0), (unfollowed.Shows, unfollowed.Groups.Count));
     }
 
     [Fact]

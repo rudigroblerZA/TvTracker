@@ -27,7 +27,7 @@ public record LongestRelationshipDto(Guid ShowId, string Title, string? PosterUr
 /// </summary>
 /// <param name="Aired">Regular episodes aired.</param>
 /// <param name="Watched">Of those, the ones watched.</param>
-/// <param name="Marks">When each watch was marked, oldest first.</param>
+/// <param name="Marks">When each watch of a regular aired episode was marked, oldest first.</param>
 /// <param name="Timed">The marks that say when something was watched: those not made in bulk, oldest first.</param>
 public sealed record ShowHistory(Guid ShowId, string Title, string? PosterUrl, bool Ended, int Aired, int Watched, DateTime? FollowedAtUtc,
     int? Stars, IReadOnlyList<DateTime> Marks, IReadOnlyList<DateTime> Timed);
@@ -49,7 +49,9 @@ public sealed record ShowHistory(Guid ShowId, string Title, string? PosterUrl, b
 /// <item><b>Going steady:</b> watched in the last <see cref="SteadyDays"/> days. Otherwise <b>on a break</b>.</item>
 /// </list>
 /// Marks made in bulk (<see cref="ShowFactRules.BulkMark"/>+ of a show at once) count as progress but not as when anything
-/// was watched, so they never make a love-bombing or a spell.
+/// was watched, so they never make a love-bombing or a spell, and never make a show look recently watched: how long
+/// it has been quiet goes by the other marks, and by the bulk ones only for a show that has no others. Specials
+/// aren't episodes here: a show with only specials watched has nothing watched.
 /// </summary>
 public static class Relationships
 {
@@ -146,7 +148,8 @@ public static class Relationships
                 : null;
         }
 
-        var quiet = Days(nowUtc - show.Marks[^1]);
+        var when = show.Timed.Count > 0 ? show.Timed : show.Marks;
+        var quiet = Days(nowUtc - when[^1]);
         var left = show.Aired - show.Watched;
         if (show.Stars is <= ToxicStars && show.Watched >= ToxicEpisodes && show.Watched * 2 >= show.Aired)
         {
@@ -184,7 +187,7 @@ public static class Relationships
         }
         if (quiet <= SteadyDays)
         {
-            var recent = show.Marks.Count(m => m >= nowUtc.AddDays(-28));
+            var recent = when.Count(m => m >= nowUtc.AddDays(-28));
             return ("steady", $"{Count(recent, "episode")} in the last four weeks, {left} to go.");
         }
         return ("break", $"Nothing for {Span(quiet)}. {Count(left, "episode")} waiting.");

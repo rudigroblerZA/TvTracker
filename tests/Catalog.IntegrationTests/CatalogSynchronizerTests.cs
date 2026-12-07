@@ -189,6 +189,29 @@ public sealed class CatalogSynchronizerTests(CatalogDatabase database) : IClassF
     }
 
     [Fact]
+    public async Task What_the_retired_research_service_put_on_a_show_is_removed_and_a_moderators_correction_is_kept()
+    {
+        var show = await ImportedAsync(Show("Dark", episodes: [Episode(1, 1, "Secrets", Now.AddDays(10))]));
+        var showId = (await StoredAsync(show)).Id;
+        // Research's id for a field came from the show and the field; here is one worked out by hand.
+        Assert.Equal(new Guid("f2066172-4235-5a82-a8fc-1dc30faa4471"),
+            RetiredResearch.OverrideId(new Guid("3f2b8c1e-6d4a-4b7f-9a10-5c2e7d8f9a01"), CatalogOverrideFields.ShowNetwork));
+        var research = new CatalogOverride { Id = RetiredResearch.OverrideId(showId, CatalogOverrideFields.ShowNetwork), ShowId = showId, Field = CatalogOverrideFields.ShowNetwork, Value = "Researched" };
+        var moderators = new CatalogOverride { Id = Guid.NewGuid(), ShowId = showId, Field = CatalogOverrideFields.ShowSummary, Value = "A moderator's summary." };
+        Assert.True(await SyncAsync(s => s.AddOverrideAsync(research, Ct)));
+        Assert.True(await SyncAsync(s => s.AddOverrideAsync(moderators, Ct)));
+        Assert.Equal("Researched", (await StoredAsync(show)).Network);
+
+        Assert.Equal(1, await SyncAsync(s => s.RemoveRetiredResearchOverridesAsync(Ct)));
+
+        await SyncAsync(s => s.RefreshAsync(show, Ct));
+        var stored = await StoredAsync(show);
+        Assert.NotEqual("Researched", stored.Network);
+        Assert.Equal("A moderator's summary.", stored.Overview);
+        Assert.Equal(0, await SyncAsync(s => s.RemoveRetiredResearchOverridesAsync(Ct)));
+    }
+
+    [Fact]
     public async Task A_correction_to_a_show_or_episode_the_catalog_lacks_is_turned_away()
     {
         var show = await ImportedAsync(Show("Dept. Q"));

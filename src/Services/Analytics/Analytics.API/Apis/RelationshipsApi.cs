@@ -20,8 +20,10 @@ public static class RelationshipsApi
         var userId = user.GetUserId();
         var now = time.GetUtcNow();
 
+        // Watches of regular aired episodes only, as the progress below counts: a special is no episode here, so a
+        // show with only specials watched has nothing watched, in the marks as in the count.
         var rows = await db.Watches.AsNoTracking().Where(w => w.UserId == userId)
-            .Select(w => new { w.ShowId, w.WatchedAtUtc })
+            .Join(db.Episodes.AsNoTracking().AiredRegular(now), w => w.EpisodeId, e => e.EpisodeId, (w, _) => new { w.ShowId, w.WatchedAtUtc })
             .ToListAsync(ct);
         var follows = await db.Follows.AsNoTracking().Where(f => f.UserId == userId)
             .ToDictionaryAsync(f => f.ShowId, f => f.FollowedAtUtc, ct);

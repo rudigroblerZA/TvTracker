@@ -78,7 +78,8 @@ public static partial class OpsApi
 
     /// <summary>
     /// The replay's counts, or null when the broker couldn't be reached or dropped the connection part-way: letters
-    /// not yet sent back stay dead letters, so asking again is safe.
+    /// not yet sent back stay dead letters, so asking again is safe. Only the broker's own failures count as that; any
+    /// other error (a letter the replay can't read, a bug) is left to fail as itself, so it isn't taken for an outage.
     /// </summary>
     private static async Task<IReadOnlyDictionary<string, int>?> ReplayAsync(RabbitMQEventBus bus, int max, ILogger logger, CancellationToken ct)
     {
@@ -86,12 +87,18 @@ public static partial class OpsApi
         {
             return await bus.ReplayDeadLettersAsync(max, ct);
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception ex) when (IsBrokerFailure(ex) && !ct.IsCancellationRequested)
         {
             ReplayFailed(logger, ex);
             return null;
         }
     }
+
+    // What RabbitMQ's client throws when the broker is down, closes the connection or doesn't answer in time: its own
+    // exceptions, the socket's, and a wait that ran out.
+    private static bool IsBrokerFailure(Exception ex) =>
+        ex is RabbitMQ.Client.Exceptions.RabbitMQClientException or IOException or System.Net.Sockets.SocketException
+            or TimeoutException or OperationCanceledException;
 
     private static ProblemHttpResult BrokerDown() =>
         TypedResults.Problem("The event broker can't be reached right now; try again in a moment.", statusCode: StatusCodes.Status503ServiceUnavailable);

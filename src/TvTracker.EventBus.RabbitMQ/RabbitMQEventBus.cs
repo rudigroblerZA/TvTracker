@@ -141,6 +141,12 @@ public sealed partial class RabbitMQEventBus(
         }
     }
 
+    /// <summary>
+    /// The queues of services that no longer exist. Each service that starts deletes them (deleting one that isn't
+    /// there does nothing); a name comes off this list once every deployment has started without it.
+    /// </summary>
+    public static readonly IReadOnlyList<string> RetiredQueues = ["Research.API"];
+
     private async Task StartConsumingAsync(CancellationToken cancellationToken)
     {
         var queueName = QueueName();
@@ -165,6 +171,16 @@ public sealed partial class RabbitMQEventBus(
         foreach (var eventName in subscriptionInfo.Value.EventTypes.Keys)
         {
             await channel.QueueBindAsync(queueName, ExchangeName, eventName, cancellationToken: cancellationToken);
+        }
+
+        // A removed service's queues stay bound and fill for good with nobody reading them: take them away.
+        foreach (var retired in RetiredQueues)
+        {
+            await channel.QueueDeleteAsync(retired, ifUnused: false, ifEmpty: false, cancellationToken: cancellationToken);
+            foreach (var delay in options.Value.RetryDelays)
+            {
+                await channel.QueueDeleteAsync(RetryQueueName(retired, delay), ifUnused: false, ifEmpty: false, cancellationToken: cancellationToken);
+            }
         }
 
         await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: options.Value.PrefetchCount, global: false, cancellationToken: cancellationToken);

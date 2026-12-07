@@ -206,8 +206,9 @@ public class PaymentTests
         Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(renews, interval: PlanPrices.Month), now, earlyDays: 42, days: 14));
         Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(renews), now, earlyDays: 0, days: 14));
         Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(now.AddDays(10)), now, earlyDays: 14, days: 14));
-        // With the later reminder off, the early one still stands.
-        Assert.True(SubscriptionLapse.DueEarlyReminder(Yearly(now.AddDays(5)), now, earlyDays: 42, days: 0));
+        // With the later reminder off, a yearly plan gets no reminder at all.
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(now.AddDays(5)), now, earlyDays: 42, days: 0));
+        Assert.False(SubscriptionLapse.DueEarlyReminder(Yearly(renews), now, earlyDays: 42, days: 0));
 
         var reminded = Yearly(renews);
         reminded.EarlyRenewalRemindedForUtc = renews;

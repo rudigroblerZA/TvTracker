@@ -28,14 +28,14 @@ public sealed class PaymentOptions
 
     /// <summary>
     /// How many days before a yearly plan renews its member is reminded (their inbox, and by email): time to cancel
-    /// before a year's charge. 0 sends none.
+    /// before a year's charge. 0 sends none, and no earlier one either.
     /// </summary>
     public int RenewalReminderDays { get; set; } = 14;
 
     /// <summary>
     /// How many days before a yearly plan renews its member is told a first time, ahead of the reminder above: the UK's
     /// subscription rules (from 2027) want an earlier reminder as well before a renewal onto a year. Sent only when it
-    /// is more than <see cref="RenewalReminderDays"/>; 0 sends none.
+    /// is more than <see cref="RenewalReminderDays"/>, and only while that reminder is on; 0 sends none.
     /// </summary>
     public int EarlyRenewalReminderDays { get; set; } = 42;
 
