@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using TvTracker.Persistence;
 
 namespace Analytics.Data;
 
@@ -139,26 +140,44 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
         return existing.Count > 0 ? existing : await RebuildAsync(userId, ct);
     }
 
+    /// <summary>
+    /// Works the member's list out and puts it in place of the stored one: the old rows go and the new ones come in
+    /// one transaction, under the member's lock. So two of these at once for one member (two first requests, or a
+    /// request and the worker's round) take turns instead of adding the same rows twice, and a reader never finds the
+    /// list empty in between. Nothing is stored for a member whose deletion is on record, which the same lock makes
+    /// sure of: the deletion waits for this, or this sees it.
+    /// </summary>
     public async Task<List<UserRecommendation>> RebuildAsync(string userId, CancellationToken ct)
     {
         var picks = await recommender.ForMemberAsync(userId, ListSize, ct);
         var now = time.GetUtcNow().UtcDateTime;
 
-        await db.UserRecommendations.Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
-
-        var rows = picks.Select((p, i) => new UserRecommendation
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            UserId = userId,
-            ShowId = p.ShowId,
-            Rank = i,
-            Score = p.Score,
-            Reason = p.Reason,
-            ComputedAtUtc = now
-        }).ToList();
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (await db.IsErasedAsync(userId, ct))
+            {
+                return [];
+            }
 
-        db.UserRecommendations.AddRange(rows);
-        await db.SaveChangesAsync(ct);
-        return rows;
+            await db.UserRecommendations.Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
+
+            var rows = picks.Select((p, i) => new UserRecommendation
+            {
+                UserId = userId,
+                ShowId = p.ShowId,
+                Rank = i,
+                Score = p.Score,
+                Reason = p.Reason,
+                ComputedAtUtc = now
+            }).ToList();
+
+            db.UserRecommendations.AddRange(rows);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return rows;
+        });
     }
 }
 

@@ -47,7 +47,12 @@ public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFa
         var rebuilt = 0;
         foreach (var member in due)
         {
-            await db.RecommendationsDue.Where(d => d.UserId == member.UserId).ExecuteDeleteAsync(ct);
+            if (await db.RecommendationsDue.Where(d => d.UserId == member.UserId).ExecuteDeleteAsync(ct) == 0)
+            {
+                // Gone since the round read it: another copy of the worker took it, or the member was deleted.
+                continue;
+            }
+
             try
             {
                 await store.RebuildAsync(member.UserId, ct);

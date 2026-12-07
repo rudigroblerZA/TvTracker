@@ -181,6 +181,39 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
     }
 
     [Fact]
+    public async Task A_list_worked_out_after_the_member_was_deleted_stores_nothing()
+    {
+        // The round had read the member as due, or their request had found no list, just before their deletion.
+        await SaveAsync(Show("Friends", ["Comedy"], popularity: 90));
+        await ApplyAsync(new UserDeletedIntegrationEvent(Me));
+
+        await using var db = Context();
+        Assert.Empty(await new RecommendationStore(db, new Recommender(db), time).GetOrBuildAsync(Me, Ct));
+        Assert.False(await db.UserRecommendations.AnyAsync(Ct));
+
+        // Someone else still gets the cold-start pick.
+        Assert.Single(await new RecommendationStore(db, new Recommender(db), time).GetOrBuildAsync("someone-else", Ct));
+    }
+
+    [Fact]
+    public async Task A_members_list_worked_out_several_times_at_once_is_stored_once()
+    {
+        await SaveAsync([.. Enumerable.Range(0, 10).Select(i => Show($"Show {i}", ["Comedy"], popularity: 50 + i))]);
+
+        async Task<int> RebuildAsync()
+        {
+            await using var db = Context();
+            return (await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct)).Count;
+        }
+
+        var counts = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(RebuildAsync, Ct)));
+
+        Assert.All(counts, c => Assert.Equal(10, c));
+        await using var check = Context();
+        Assert.Equal(10, await check.UserRecommendations.CountAsync(r => r.UserId == Me, Ct));
+    }
+
+    [Fact]
     public async Task The_insights_run_keeps_each_shows_DNA_and_makes_stored_lists_due_when_one_changed()
     {
         var show = Show("Dark", ["Drama"]);
