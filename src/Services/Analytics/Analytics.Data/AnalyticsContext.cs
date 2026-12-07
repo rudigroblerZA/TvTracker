@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using TvTracker.Persistence;
 
 namespace Analytics.Data;
@@ -20,6 +22,12 @@ public class AnalyticsContext(DbContextOptions<AnalyticsContext> options) : DbCo
     public DbSet<UserService> UserServices => Set<UserService>();
     public DbSet<SeasonCall> SeasonCalls => Set<SeasonCall>();
     public DbSet<TasteMatchRow> TasteMatches => Set<TasteMatchRow>();
+
+    public DbSet<ShowNanogenres> Nanogenres => Set<ShowNanogenres>();
+    public DbSet<ShowDnaRow> Dna => Set<ShowDnaRow>();
+    public DbSet<RecommendationDismissal> Dismissals => Set<RecommendationDismissal>();
+    public DbSet<UserRecommendation> UserRecommendations => Set<UserRecommendation>();
+    public DbSet<RecommendationsDue> RecommendationsDue => Set<RecommendationsDue>();
 
     public DbSet<ShowInsightsRow> ShowInsights => Set<ShowInsightsRow>();
     public DbSet<PremiereRow> Premieres => Set<PremiereRow>();
@@ -215,6 +223,55 @@ public class AnalyticsContext(DbContextOptions<AnalyticsContext> options) : DbCo
             entity.ToTable("person_insights");
             entity.HasKey(p => p.PersonId);
             entity.Property(p => p.Document).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<ShowNanogenres>(entity =>
+        {
+            entity.ToTable("show_nanogenres");
+            entity.HasKey(n => n.ShowId);
+            entity.Property(n => n.ShowId).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<ShowDnaRow>(entity =>
+        {
+            entity.ToTable("show_dna");
+            entity.HasKey(d => d.ShowId);
+            entity.Property(d => d.ShowId).ValueGeneratedNever();
+            // Read back with its keys in order: Postgres keeps jsonb keys in an order of its own, and the insights run
+            // compares what it worked out with what is stored to see whether any show's DNA changed.
+            entity.Property(d => d.Traits)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    traits => JsonSerializer.Serialize(traits, (JsonSerializerOptions?)null),
+                    json => (JsonSerializer.Deserialize<Dictionary<string, double>>(json, (JsonSerializerOptions?)null) ?? new())
+                        .OrderBy(t => t.Key, StringComparer.Ordinal).ToDictionary(t => t.Key, t => t.Value),
+                    new ValueComparer<Dictionary<string, double>>(
+                        (a, b) => a!.Count == b!.Count && a.All(t => b.ContainsKey(t.Key) && b[t.Key] == t.Value),
+                        traits => traits.Aggregate(0, (hash, t) => HashCode.Combine(hash, t.Key, t.Value)),
+                        traits => new Dictionary<string, double>(traits)));
+        });
+
+        modelBuilder.Entity<RecommendationDismissal>(entity =>
+        {
+            entity.ToTable("recommendation_dismissals");
+            entity.HasKey(d => new { d.UserId, d.ShowId });
+            entity.Property(d => d.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<UserRecommendation>(entity =>
+        {
+            entity.ToTable("user_recommendations");
+            entity.HasKey(r => new { r.UserId, r.ShowId });
+            entity.HasIndex(r => new { r.UserId, r.Rank });
+            entity.Property(r => r.UserId).HasMaxLength(64);
+            entity.Property(r => r.Reason).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<RecommendationsDue>(entity =>
+        {
+            entity.ToTable("recommendations_due");
+            entity.HasKey(d => d.UserId);
+            entity.Property(d => d.UserId).HasMaxLength(64);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals();

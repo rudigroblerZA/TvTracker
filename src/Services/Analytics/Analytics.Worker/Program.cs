@@ -22,6 +22,7 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<ShowStatusChangedIntegrationEvent, CatalogEventHandlers>()
     .AddSubscription<EpisodesScheduledIntegrationEvent, CatalogEventHandlers>()
     .AddSubscription<SeasonAnnouncedIntegrationEvent, CatalogEventHandlers>()
+    .AddSubscription<ShowNanogenresChangedIntegrationEvent, CatalogEventHandlers>()
     .AddSubscription<ShowRatedIntegrationEvent, RatingEventHandlers>()
     .AddSubscription<ShowRatingRemovedIntegrationEvent, RatingEventHandlers>()
     .AddSubscription<EpisodeRatedIntegrationEvent, RatingEventHandlers>()
@@ -45,6 +46,10 @@ builder.Services.AddScoped<SeasonCallScorer>();
 builder.Services.AddSingleton<InsightsRunStatus>();
 builder.Services.AddAlert<InsightsRunAlert>();
 builder.Services.AddHostedService<InsightsRefresher>();
+// Members' "for you" lists, worked out again as what they follow, watch and rate changes.
+builder.Services.AddScoped<Recommender>();
+builder.Services.AddScoped<RecommendationStore>();
+builder.Services.AddHostedService<RecommendationRefresher>();
 
 // Backfill on first start; the sync worker's internal replay endpoint.
 builder.Services.AddServiceToken("Internal", IdentitySettings.InternalClient);

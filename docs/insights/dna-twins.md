@@ -20,19 +20,19 @@ A row of up to 6 show cards. Under each title: up to two traits the two shows sh
 
 ## How it's worked out
 
-Recommendations works this out (`RecommendationEngine.GetDnaTwinsAsync`) from its copy of each show's [DNA](show-dna.md), which Analytics publishes.
+The insights engine works this out (`DnaTwins.Of`) from each show's [DNA](show-dna.md), which the insights run keeps in a table of its own (`show_dna`); `Recommender.DnaTwinsAsync` in Analytics gathers the shows for it.
 
 A show is a twin of this one when all of these hold:
 
-1. **Both have DNA**, and both are in Recommendations' copy of the catalog.
+1. **Both have DNA**, and both are in Analytics' copy of the catalog.
 2. **Same kind of show.** The kind is the first of the show's keywords that is one of: scripted, animation, reality, documentary, talk show, variety, game show, news, sports, award show, panel show. A drama's twin is not a reality show.
 3. **About something else:**
-   - genre overlap (Jaccard: genres in common ÷ genres in either) is at most `TwinMaxGenreOverlap` = 0.34;
+   - genre overlap (Jaccard: genres in common ÷ genres in either) is at most `MaxGenreOverlap` = 0.34;
    - the twin has at least one genre this show lacks;
    - neither is on the provider's similar-shows list of the other;
    - they share no nanogenre.
-4. **Made alike:** DNA similarity of at least `TwinMinSimilarity` = 0.85. Similarity is the weighted average of 1 − |a − b| over the traits both shows have, and needs at least 5 shared traits (see [Show DNA](show-dna.md) for the weights).
-5. **Alike in what sets them apart:** at least `TwinMinSharedTraits` = 2 shared distinctive traits. A trait is shared and distinctive when both shows lean to the same end (same label) and both are at least 0.25 from the typical show's value.
+4. **Made alike:** DNA similarity of at least `MinSimilarity` = 0.85. Similarity is the weighted average of 1 − |a − b| over the traits both shows have, and needs at least 5 shared traits (see [Show DNA](show-dna.md) for the weights).
+5. **Alike in what sets them apart:** at least `MinSharedTraits` = 2 shared distinctive traits. A trait is shared and distinctive when both shows lean to the same end (same label) and both are at least 0.25 from the typical show's value.
 
 Twins are ordered by similarity, highest first, then by popularity. Shared traits are listed strongest first (trait weight × the smaller of the two shows' distinctiveness). `OtherGenres` are the twin's genres that this show does not have.
 
@@ -42,11 +42,11 @@ Results are cached for 30 minutes per show and limit.
 
 ## When there's nothing to show
 
-The section is absent when the list is empty: the show has no DNA yet, it is not in Recommendations' catalog copy, or no show passes the rules. It is also absent when the flag is off or not in the viewer's plan (the endpoint answers 404).
+The section is absent when the list is empty: the show has no DNA yet, it is not in Analytics' catalog copy, or no show passes the rules. It is also absent when the flag is off or not in the viewer's plan (the endpoint answers 404).
 
 ## API
 
-`GET /api/v1/shows/{showId}/dna-twins?limit=6` on Recommendations.API.
+`GET /api/v1/shows/{showId}/dna-twins?limit=6` on Analytics.API.
 
 - `limit`: 1 to 20, default 6 (values outside are clamped).
 - `200` with a list, possibly empty:
@@ -60,8 +60,9 @@ The section is absent when the list is empty: the show has no DNA yet, it is not
 
 ## In the code
 
-- `src/Services/Recommendations/Recommendations.API/Services/RecommendationEngine.cs`: `GetDnaTwinsAsync`, `SharedTraits`, `Jaccard`, the `Twin…` constants.
-- `src/Services/Recommendations/Recommendations.API/Apis/RecommendationsApi.cs`: `GetDnaTwinsAsync`, `DnaTwinDto`.
+- `src/TvTracker.InsightsEngine/Lists/DnaTwins.cs`: `Of` and its thresholds; `Lists/ShowMatching.cs`: `SharedTraits`, `Jaccard`, `KindOf`.
+- `src/Services/Analytics/Analytics.Data/Recommender.cs`: `DnaTwinsAsync`.
+- `src/Services/Analytics/Analytics.API/Apis/RecommendationsApi.cs`: `GetDnaTwinsAsync`, `DnaTwinDto`.
 - `src/TvTracker.IntegrationEvents/DnaTraits.cs` (`Similarity`, `Distinctiveness`, `LabelFor`), `ShowKinds.cs`.
 - `src/Clients/TvTracker.UI/Components/DnaTwinsSection.razor`, `Services/RecommendationsClient.cs` (`GetDnaTwinsAsync`).
-- Tests: `tests/Recommendations.IntegrationTests/DnaTwinsTests.cs`.
+- Tests: `tests/Analytics.IntegrationTests/DnaTwinsTests.cs`.

@@ -78,7 +78,7 @@ public sealed class VirtualUser(HttpClient http, Keycloak keycloak, Stats stats,
         GetAsync("identity", "/branding", "/identity/api/v1/branding", ct),
         GetAsync("catalog", "/shows/trending", "/catalog/api/v1/shows/trending", ct),
         GetAsync("tracking", "/up-next", "/tracking/api/v1/up-next", ct),
-        GetAsync("recommendations", "/for-you", "/recommendations/api/v1/for-you", ct),
+        GetAsync("analytics", "/for-you", "/analytics/api/v1/for-you", ct),
         GetAsync("notifications", "/inbox", "/notifications/api/v1/inbox", ct));
 
     private async Task ShowPageAsync(CancellationToken ct)
@@ -90,7 +90,7 @@ public sealed class VirtualUser(HttpClient http, Keycloak keycloak, Stats stats,
             GetAsync("ratings", "/shows/{id}/ratings/summary", $"/ratings/api/v1/shows/{show}/ratings/summary", ct),
             GetAsync("tracking", "/follows/{id}", $"/tracking/api/v1/follows/{show}", ct),
             GetAsync("analytics", "/shows/{id}/insights", $"/analytics/api/v1/shows/{show}/insights", ct),
-            GetAsync("recommendations", "/shows/{id}/similar", $"/recommendations/api/v1/shows/{show}/similar", ct)
+            GetAsync("analytics", "/shows/{id}/similar", $"/analytics/api/v1/shows/{show}/similar", ct)
         };
         if (pool.Has(Features.Universes))
         {

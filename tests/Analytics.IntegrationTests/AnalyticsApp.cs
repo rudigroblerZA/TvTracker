@@ -24,7 +24,8 @@ namespace Analytics.IntegrationTests;
 
 /// <summary>
 /// Analytics.API's endpoints on an in-memory server, for one test class: the routes as the service maps them
-/// (<see cref="InsightsApi.MapInsightsApi"/>, <see cref="OpsApi.MapOpsApi"/>), with their sign-in rule and flag gates,
+/// (<see cref="InsightsApi.MapInsightsApi"/>, <see cref="OpsApi.MapOpsApi"/>,
+/// <see cref="RecommendationsApi.MapRecommendationsApi"/>), with their sign-in rule and flag gates,
 /// over a real database of the class's own. What stands in for the rest of the service's surroundings:
 /// <list type="bullet">
 /// <item><b>Flags:</b> every flag is on, but those in <see cref="Off"/>. A paid insight's flag
@@ -107,6 +108,8 @@ public sealed class AnalyticsApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddHttpClient<SocialBlocksClient>(http => http.BaseAddress = new Uri("http://social-api.invalid/"))
             .ConfigurePrimaryHttpMessageHandler(() => new OutsideStandIn(this));
         builder.Services.AddSingleton<MatchMetrics>();
+        builder.Services.AddScoped<Recommender>();
+        builder.Services.AddScoped<RecommendationStore>();
         builder.Services.AddSingleton(new Branding());
         builder.Services.AddProblemDetails();
 
@@ -117,6 +120,7 @@ public sealed class AnalyticsApp(PostgresServer server) : IAsyncLifetime
         app.MapOpsApi();
         app.MapInsightsApi();
         app.MapTasteMatchLinkApi();
+        app.MapRecommendationsApi();
         await app.StartAsync();
         Visitor = app.GetTestClient();
     }

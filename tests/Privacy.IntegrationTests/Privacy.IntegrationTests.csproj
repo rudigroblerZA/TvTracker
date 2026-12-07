@@ -13,7 +13,6 @@
     <ProjectReference Include="..\..\src\Services\Tracking\Tracking.API\Tracking.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Ratings\Ratings.API\Ratings.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Social\Social.API\Social.API.csproj" />
-    <ProjectReference Include="..\..\src\Services\Recommendations\Recommendations.API\Recommendations.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Notifications\Notifications.API\Notifications.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Analytics\Analytics.Worker\Analytics.Worker.csproj" />
     <ProjectReference Include="..\..\src\Services\Analytics\Analytics.API\Analytics.API.csproj" />

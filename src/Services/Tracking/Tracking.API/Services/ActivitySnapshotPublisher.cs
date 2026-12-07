@@ -7,7 +7,7 @@ namespace Tracking.API.Services;
 
 /// <summary>
 /// Sends every user's follows and watched episodes as a <see cref="TrackingSnapshotIntegrationEvent"/> shortly after
-/// start and then daily. Analytics and Recommendations repair their copies from it: a lost event (there's no
+/// start and then daily. Analytics and the other services with a copy repair theirs from it: a lost event (there's no
 /// dead-letter queue) would otherwise leave a user's insights and picks wrong for good.
 /// </summary>
 public sealed partial class ActivitySnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<ActivitySnapshotPublisher> logger)

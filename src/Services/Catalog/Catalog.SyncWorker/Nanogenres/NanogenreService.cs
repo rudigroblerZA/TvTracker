@@ -9,7 +9,7 @@ namespace Catalog.SyncWorker.Nanogenres;
 /// <summary>
 /// Rediscovers the catalog's nanogenres (see <see cref="NanogenreDiscovery"/>) every <see cref="Interval"/>, a few
 /// minutes after starting so new embeddings are in. It replaces the nanogenres table, updates each show's list, and
-/// tells other services (Recommendations) which shows changed; every show on the first run after starting and once a
+/// tells other services (Analytics, for recommendations) which shows changed; every show on the first run after starting and once a
 /// day after, so lost events heal (RabbitMQ has no dead-letter queue).
 /// </summary>
 public sealed partial class NanogenreService(

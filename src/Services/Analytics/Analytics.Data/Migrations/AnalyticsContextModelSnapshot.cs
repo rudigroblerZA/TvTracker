@@ -173,6 +173,37 @@ namespace Analytics.Data.Migrations
                     b.ToTable("premieres", (string)null);
                 });
 
+            modelBuilder.Entity("Analytics.Data.RecommendationDismissal", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ShowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("DismissedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "ShowId");
+
+                    b.ToTable("recommendation_dismissals", (string)null);
+                });
+
+            modelBuilder.Entity("Analytics.Data.RecommendationsDue", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("MarkedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("recommendations_due", (string)null);
+                });
+
             modelBuilder.Entity("Analytics.Data.SeasonCall", b =>
                 {
                     b.Property<string>("UserId")
@@ -210,6 +241,20 @@ namespace Analytics.Data.Migrations
                     b.ToTable("season_calls", (string)null);
                 });
 
+            modelBuilder.Entity("Analytics.Data.ShowDnaRow", b =>
+                {
+                    b.Property<Guid>("ShowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Traits")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("ShowId");
+
+                    b.ToTable("show_dna", (string)null);
+                });
+
             modelBuilder.Entity("Analytics.Data.ShowInsightsRow", b =>
                 {
                     b.Property<Guid>("ShowId")
@@ -226,6 +271,20 @@ namespace Analytics.Data.Migrations
                     b.HasKey("ShowId");
 
                     b.ToTable("show_insights", (string)null);
+                });
+
+            modelBuilder.Entity("Analytics.Data.ShowNanogenres", b =>
+                {
+                    b.Property<Guid>("ShowId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<List<string>>("Names")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("ShowId");
+
+                    b.ToTable("show_nanogenres", (string)null);
                 });
 
             modelBuilder.Entity("Analytics.Data.TasteMatchRow", b =>
@@ -390,6 +449,36 @@ namespace Analytics.Data.Migrations
                     b.HasIndex("ShowId");
 
                     b.ToTable("user_follows", (string)null);
+                });
+
+            modelBuilder.Entity("Analytics.Data.UserRecommendation", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ShowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ComputedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Rank")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<double>("Score")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("UserId", "ShowId");
+
+                    b.HasIndex("UserId", "Rank");
+
+                    b.ToTable("user_recommendations", (string)null);
                 });
 
             modelBuilder.Entity("Analytics.Data.UserService", b =>
@@ -626,13 +715,24 @@ namespace Analytics.Data.Migrations
                     b.Property<DateTime>("AsOfUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.PrimitiveCollection<List<string>>("CastNames")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<bool>("CreativesKnown")
                         .HasColumnType("boolean");
 
                     b.Property<double?>("ExternalRating")
                         .HasColumnType("double precision");
 
+                    b.Property<bool>("FeaturesKnown")
+                        .HasColumnType("boolean");
+
                     b.PrimitiveCollection<List<string>>("Genres")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.PrimitiveCollection<List<string>>("Keywords")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -648,6 +748,10 @@ namespace Analytics.Data.Migrations
 
                     b.Property<string>("PosterUrl")
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<Guid>>("SimilarShowIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");

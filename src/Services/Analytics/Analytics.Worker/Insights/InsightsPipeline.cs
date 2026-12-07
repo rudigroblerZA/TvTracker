@@ -13,7 +13,7 @@ namespace Analytics.Worker.Insights;
 /// <item>Builds each show's document by running the <see cref="IShowInsight"/> stages in order.</item>
 /// <item>Stores the document, and hands it with the stored one to every <see cref="IInsightPublication"/>.</item>
 /// <item>Hands the finished document to every <see cref="IListInsight"/>.</item>
-/// <item>Saves each batch's documents and the events they raise (tags, DNA, season verdicts) in one save, then
+/// <item>Saves each batch's documents and the events they raise (tags, season verdicts) in one save, then
 /// publishes them; at the end, replaces every list in one transaction.</item>
 /// </list>
 /// <b>One save per batch:</b> the events once went into the outbox after every document was saved, so a run that failed
@@ -36,7 +36,7 @@ public sealed partial class InsightsPipeline(
 
     private static readonly RunFacts NoRun = new(0, 0, 0, null, null, null);
 
-    /// <param name="publishAll">Publish every show's tags and DNA, not just the ones that changed.</param>
+    /// <param name="publishAll">Publish every show's tags, not just the ones that changed.</param>
     /// <returns>How many shows were computed.</returns>
     public async Task<int> RunAsync(CancellationToken ct, bool publishAll = false)
     {

@@ -29,8 +29,6 @@
     <Project Path="src/Services/Ratings/Ratings.Data/Ratings.Data.csproj" />
   </Folder>
   <Folder Name="/Services/Recomedations/">
-    <Project Path="src/Services/Recommendations/Recommendations.API/Recommendations.API.csproj" />
-    <Project Path="src/Services/Recommendations/Recommendations.Data/Recommendations.Data.csproj" />
   </Folder>
   <Folder Name="/Services/Social/">
     <Project Path="src/Services/Social/Social.API/Social.API.csproj" />
@@ -73,10 +71,8 @@
     <Project Path="tests/Notifications.IntegrationTests/Notifications.IntegrationTests.csproj" />
     <Project Path="tests/Notifications.UnitTests/Notifications.UnitTests.csproj" />
     <Project Path="tests/Privacy.IntegrationTests/Privacy.IntegrationTests.csproj" />
-    <Project Path="tests/Recommendations.IntegrationTests/Recommendations.IntegrationTests.csproj" />
     <Project Path="tests/Ratings.IntegrationTests/Ratings.IntegrationTests.csproj" />
     <Project Path="tests/Ratings.UnitTests/Ratings.UnitTests.csproj" />
-    <Project Path="tests/Recommendations.UnitTests/Recommendations.UnitTests.csproj" />
     <Project Path="tests/Social.IntegrationTests/Social.IntegrationTests.csproj" />
     <Project Path="tests/Tracking.IntegrationTests/Tracking.IntegrationTests.csproj" />
     <Project Path="tests/UI.UnitTests/UI.UnitTests.csproj" />

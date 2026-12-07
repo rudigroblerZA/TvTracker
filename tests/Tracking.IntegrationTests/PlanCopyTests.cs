@@ -6,8 +6,8 @@ using TvTracker.UserPlans;
 namespace Tracking.IntegrationTests;
 
 /// <summary>
-/// A service's copy of members' plans (<see cref="PlanCopyHandlers{TContext}"/>), which Tracking, Analytics, Social and
-/// Recommendations all keep the same way: the rule on its own, and the handlers against Tracking's database.
+/// A service's copy of members' plans (<see cref="PlanCopyHandlers{TContext}"/>), which Tracking, Analytics and Social all
+/// keep the same way: the rule on its own, and the handlers against Tracking's database.
 /// </summary>
 public sealed class PlanCopyTests(TrackingDatabase database) : IClassFixture<TrackingDatabase>
 {

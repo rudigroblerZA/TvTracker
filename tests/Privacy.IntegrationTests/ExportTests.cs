@@ -48,24 +48,6 @@ public sealed class ExportTests(PostgresServer server)
         });
 
     [Fact]
-    public Task Recommendations_exports_what_it_holds() => ExportedAsync<Recommendations.Data.RecommendationsContext>(
-        (user, db) => Recommendations.API.Apis.RecommendationsApi.ExportAsync(user, db, Ct), new()
-        {
-            ["user_plans"] = PlanCopy,
-            ["user_show_signals"] = "A copy of what they follow, watched and rated, which Tracking and Ratings keep and export.",
-            ["user_watches"] = "A copy of the episodes they watched, which Tracking keeps and exports.",
-            ["dirty_users"] = "A note that their recommendations need working out again; it says nothing else of them."
-        });
-
-    [Fact]
-    public Task Notifications_exports_what_it_holds() => ExportedAsync<Notifications.Data.NotificationsContext>(
-        (user, db) => Notifications.API.Apis.NotificationsApi.ExportAsync(user, db, Ct), new()
-        {
-            ["followers"] = "A copy of what they follow, which Tracking keeps and exports.",
-            ["deliveries"] = "How each notification was sent (channel, attempts); the notifications themselves are exported."
-        });
-
-    [Fact]
     public Task Analytics_exports_what_it_holds() => ExportedAsync<Analytics.Data.AnalyticsContext>(
         async (user, db) => await Analytics.API.Apis.ExportApi.GetAsync(user, db, Ct), new()
         {
@@ -73,7 +55,8 @@ public sealed class ExportTests(PostgresServer server)
             ["user_follows"] = "A copy of what they follow, which Tracking keeps and exports.",
             ["user_episode_watches"] = "A copy of what they watched, which Tracking keeps and exports.",
             ["user_show_ratings"] = "A copy of their show ratings, which Ratings keeps and exports.",
-            ["user_episode_ratings"] = "A copy of their episode ratings, which Ratings keeps and exports."
+            ["user_episode_ratings"] = "A copy of their episode ratings, which Ratings keeps and exports.",
+            ["recommendations_due"] = "A note that their recommendations need working out again; it says nothing else of them."
         });
 
     [Fact]

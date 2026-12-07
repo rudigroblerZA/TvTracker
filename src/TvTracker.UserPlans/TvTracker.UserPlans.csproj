@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    A member's plan, for the services that keep their own copy of it (Tracking, Analytics, Social, Recommendations):
+    A member's plan, for the services that keep their own copy of it (Tracking, Analytics, Social):
     keeping the copy from Identity's events, reading the caller's plan from it, and what that plan allows.
   -->
 

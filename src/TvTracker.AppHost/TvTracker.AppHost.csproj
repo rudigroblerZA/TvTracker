@@ -27,7 +27,6 @@
     <ProjectReference Include="..\Services\Catalog\Catalog.API\Catalog.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Tracking\Tracking.API\Tracking.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Ratings\Ratings.API\Ratings.API.csproj" ReferenceOutputAssembly="false" Private="false" />
-    <ProjectReference Include="..\Services\Recommendations\Recommendations.API\Recommendations.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Notifications\Notifications.API\Notifications.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Analytics\Analytics.API\Analytics.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Analytics\Analytics.Worker\Analytics.Worker.csproj" ReferenceOutputAssembly="false" Private="false" />

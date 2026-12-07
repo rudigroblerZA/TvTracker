@@ -7,7 +7,8 @@ using TvTracker.Persistence;
 namespace Analytics.Worker.IntegrationEvents;
 
 /// <summary>
-/// Keeps each user's watched episodes and follows. Only aggregates ever leave this service.
+/// Keeps each user's watched episodes and follows, and marks their "for you" list to be worked out again. Only
+/// aggregates ever leave this service.
 /// </summary>
 public sealed class TrackingEventHandlers(AnalyticsContext db) :
     IIntegrationEventHandler<EpisodeWatchedIntegrationEvent>,
@@ -38,6 +39,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
                 WatchedAtUtc = (e.WatchedAtUtc ?? e.CreatedAt).UtcDateTime,
                 RecordedAtUtc = e.CreatedAt.UtcDateTime
             }));
+            await db.MarkRecommendationsDueAsync(e.UserId, e.CreatedAt, ct);
         }, ct);
 
     public Task HandleAsync(EpisodeUnwatchedIntegrationEvent e, CancellationToken ct) =>
@@ -49,6 +51,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
             {
                 db.Watches.Remove(watch);
             }
+            await db.MarkRecommendationsDueAsync(e.UserId, e.CreatedAt, ct);
         }, ct);
 
     public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
@@ -67,6 +70,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
                 // Followed again, and the unfollow between never got here: an unfollow older than this mustn't remove it.
                 follow.FollowedAtUtc = SnapshotRepair.Recorded(follow.FollowedAtUtc, e.CreatedAt);
             }
+            await db.MarkRecommendationsDueAsync(e.UserId, e.CreatedAt, ct);
         }, ct);
 
     public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
@@ -78,6 +82,7 @@ public sealed class TrackingEventHandlers(AnalyticsContext db) :
             {
                 db.Follows.Remove(follow);
             }
+            await db.MarkRecommendationsDueAsync(e.UserId, e.CreatedAt, ct);
         }, ct);
 
     private Task HandleOnceAsync(IntegrationEvent e, Func<Task> apply, CancellationToken ct) =>

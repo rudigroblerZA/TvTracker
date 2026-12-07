@@ -33,6 +33,9 @@ builder.Services.AddHttpClient<CatalogMatchClient>(http => http.BaseAddress = ne
 builder.Services.AddHttpClient<SocialBlocksClient>(http => http.BaseAddress = new Uri("https+http://social-api/"))
     .AddHttpMessageHandler<ServiceTokenHandler>();
 builder.Services.AddSingleton<MatchMetrics>();
+// "Shows like this", DNA twins and a member's picks; the worker keeps the stored lists current.
+builder.Services.AddScoped<Recommender>();
+builder.Services.AddScoped<RecommendationStore>();
 // Posters for Taste Match's share card: one quick try each, and the card is drawn without any that don't come.
 #pragma warning disable EXTEXP0001
 builder.Services.AddHttpClient(TasteMatchApi.PosterClient, client => client.Timeout = TimeSpan.FromSeconds(5)).RemoveAllResilienceHandlers();
@@ -56,5 +59,6 @@ app.UseDefaultAuthentication();
 app.MapGet("/api/v1/status", () => new { Service = "analytics-api", Status = "ok" });
 app.MapInsightsApi();
 app.MapTasteMatchLinkApi();
+app.MapRecommendationsApi();
 
 app.Run();

@@ -142,10 +142,10 @@ public sealed partial class RabbitMQEventBus(
     }
 
     /// <summary>
-    /// The queues of services that no longer exist. Each service that starts deletes them (deleting one that isn't
+    /// The queues of services that no longer exist (Research was removed; Recommendations became part of Analytics). Each service that starts deletes them (deleting one that isn't
     /// there does nothing); a name comes off this list once every deployment has started without it.
     /// </summary>
-    public static readonly IReadOnlyList<string> RetiredQueues = ["Research.API"];
+    public static readonly IReadOnlyList<string> RetiredQueues = ["Research.API", "Recommendations.API"];
 
     private async Task StartConsumingAsync(CancellationToken cancellationToken)
     {

@@ -1,0 +1,249 @@
+﻿using Analytics.Data;
+using Analytics.Worker;
+using Analytics.Worker.Insights;
+using Analytics.Worker.IntegrationEvents;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using TvTracker.EventBus;
+using TvTracker.IntegrationEvents;
+using TvTracker.Tests;
+
+namespace Analytics.IntegrationTests;
+
+/// <summary>
+/// The worker's side of recommendations: what a show's events keep for matching, which events make a member's list
+/// due, and the round that works the due lists out again.
+/// </summary>
+public sealed class RecommendationsWorkerTests(PostgresServer server) : RecommendationsDatabaseTests(server)
+{
+    private const string Me = "me";
+    private static readonly DateTimeOffset Start = new(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
+    private readonly FakeTimeProvider time = new(Start);
+
+    private async Task ApplyAsync(params IntegrationEvent[] events)
+    {
+        foreach (var e in events)
+        {
+            await using var db = Context();
+            await (e switch
+            {
+                ShowAddedIntegrationEvent x => new CatalogEventHandlers(db, time).HandleAsync(x, Ct),
+                ShowNanogenresChangedIntegrationEvent x => new CatalogEventHandlers(db, time).HandleAsync(x, Ct),
+                ShowFollowedIntegrationEvent x => new TrackingEventHandlers(db).HandleAsync(x, Ct),
+                EpisodeWatchedIntegrationEvent x => new TrackingEventHandlers(db).HandleAsync(x, Ct),
+                ShowRatedIntegrationEvent x => new RatingEventHandlers(db).HandleAsync(x, Ct),
+                EpisodeRatedIntegrationEvent x => new RatingEventHandlers(db).HandleAsync(x, Ct),
+                TrackingSnapshotIntegrationEvent x => new SnapshotHandlers(db, NullLogger<SnapshotHandlers>.Instance).HandleAsync(x, Ct),
+                UserDeletedIntegrationEvent x => new UserDeletedHandler(db).HandleAsync(x, Ct),
+                _ => throw new NotSupportedException(e.GetType().Name)
+            });
+        }
+    }
+
+    private async Task<List<string>> DueAsync()
+    {
+        await using var db = Context();
+        return await db.RecommendationsDue.AsNoTracking().OrderBy(d => d.MarkedAtUtc).Select(d => d.UserId).ToListAsync(Ct);
+    }
+
+    private async Task ClearDueAsync()
+    {
+        await using var db = Context();
+        await db.RecommendationsDue.ExecuteDeleteAsync(Ct);
+    }
+
+    /// <summary>
+    /// One round of the worker's refresher, with the services it takes from its scope.
+    /// </summary>
+    private async Task<int> RefreshAsync()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped(_ => Context());
+        services.AddScoped<Recommender>();
+        services.AddScoped<RecommendationStore>();
+        services.AddSingleton<TimeProvider>(time);
+        await using var provider = services.BuildServiceProvider();
+        using var refresher = new RecommendationRefresher(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<RecommendationRefresher>.Instance);
+        return await refresher.RefreshAsync(Ct);
+    }
+
+    [Fact]
+    public async Task A_shows_event_keeps_what_shows_are_matched_by()
+    {
+        var (show, similar) = (Guid.NewGuid(), Guid.NewGuid());
+
+        await ApplyAsync(new ShowAddedIntegrationEvent(show, "Dark", null, ShowStatus.Ended, ["Drama"], ["scripted", "german"], ["Louis Hofmann"], [similar], 80));
+
+        await using var db = Context();
+        var stored = await db.Shows.AsNoTracking().SingleAsync(s => s.ShowId == show, Ct);
+        Assert.Equal(["scripted", "german"], stored.Keywords);
+        Assert.Equal(["Louis Hofmann"], stored.CastNames);
+        Assert.Equal([similar], stored.SimilarShowIds);
+        Assert.True(stored.FeaturesKnown);
+    }
+
+    [Fact]
+    public async Task Following_watching_and_rating_a_show_each_make_the_members_list_due_once()
+    {
+        var show = Guid.NewGuid();
+        IntegrationEvent[] events =
+        [
+            new ShowFollowedIntegrationEvent(Me, show),
+            new EpisodeWatchedIntegrationEvent(Me, show, [Guid.NewGuid()]),
+            new ShowRatedIntegrationEvent(Me, show, 5)
+        ];
+        foreach (var e in events)
+        {
+            await ApplyAsync(e);
+            Assert.Equal([Me], await DueAsync());
+            await ClearDueAsync();
+
+            // Delivered again: already applied, so nothing is due for it.
+            await ApplyAsync(e);
+            Assert.Empty(await DueAsync());
+        }
+
+        // An episode's stars don't weigh in the picks.
+        await ApplyAsync(new EpisodeRatedIntegrationEvent(Me, show, Guid.NewGuid(), 4));
+        Assert.Empty(await DueAsync());
+    }
+
+    [Fact]
+    public async Task A_snapshot_makes_the_list_due_only_when_it_repaired_something()
+    {
+        var show = Guid.NewGuid();
+        await ApplyAsync(new ShowFollowedIntegrationEvent(Me, show) { CreatedAt = Start });
+        await ClearDueAsync();
+
+        await ApplyAsync(new TrackingSnapshotIntegrationEvent(Me, Start.AddMinutes(5), [new SnapshotFollow(show, Start)], []));
+        Assert.Empty(await DueAsync());
+
+        await ApplyAsync(new TrackingSnapshotIntegrationEvent(Me, Start.AddMinutes(10), [new SnapshotFollow(show, Start), new SnapshotFollow(Guid.NewGuid(), Start.AddMinutes(6))], []));
+        Assert.Equal([Me], await DueAsync());
+    }
+
+    [Fact]
+    public async Task Nanogenres_that_changed_are_kept_and_make_every_stored_list_due()
+    {
+        var show = Show("Ted Lasso", ["Comedy"]);
+        await SaveAsync(show);
+        await using (var db = Context())
+        {
+            await new RecommendationStore(db, new Recommender(db), time).RebuildAsync("someone-else", Ct);
+        }
+        var changed = new ShowNanogenresChangedIntegrationEvent([new ShowNanogenreNames(show.ShowId, ["Sports comedy"])]);
+
+        await ApplyAsync(changed);
+
+        await using (var db = Context())
+        {
+            Assert.Equal(["Sports comedy"], (await db.Nanogenres.AsNoTracking().SingleAsync(Ct)).Names);
+        }
+        Assert.Equal(["someone-else"], await DueAsync());
+
+        // The same names sent again (the catalog sends them all daily) change nothing.
+        await ClearDueAsync();
+        await ApplyAsync(new ShowNanogenresChangedIntegrationEvent([new ShowNanogenreNames(show.ShowId, ["Sports comedy"])]));
+        Assert.Empty(await DueAsync());
+    }
+
+    [Fact]
+    public async Task A_round_works_out_the_due_lists_and_clears_them()
+    {
+        var friends = Show("Friends", ["Comedy", "Romance"]);
+        var alike = Show("Frasier", ["Comedy", "Romance"]);
+        await SaveAsync(friends, alike);
+        await ApplyAsync(new ShowFollowedIntegrationEvent(Me, friends.ShowId));
+
+        Assert.Equal(1, await RefreshAsync());
+
+        Assert.Empty(await DueAsync());
+        await using var db = Context();
+        var pick = await db.UserRecommendations.AsNoTracking().SingleAsync(r => r.UserId == Me, Ct);
+        Assert.Equal((alike.ShowId, "Because you watch Friends", Start.UtcDateTime), (pick.ShowId, pick.Reason, pick.ComputedAtUtc));
+        Assert.Equal(0, await RefreshAsync());
+    }
+
+    [Fact]
+    public async Task A_deleted_member_leaves_no_picks_dismissals_or_place_in_the_queue()
+    {
+        var show = Show("Friends", ["Comedy"]);
+        await SaveAsync(show, new RecommendationDismissal { UserId = Me, ShowId = show.ShowId },
+            new UserRecommendation { UserId = Me, ShowId = Guid.NewGuid(), Reason = "Popular right now" },
+            new RecommendationsDue { UserId = Me });
+
+        await ApplyAsync(new UserDeletedIntegrationEvent(Me));
+
+        await using var db = Context();
+        Assert.False(await db.Dismissals.AnyAsync(Ct) || await db.UserRecommendations.AnyAsync(Ct) || await db.RecommendationsDue.AnyAsync(Ct));
+    }
+
+    [Fact]
+    public async Task The_insights_run_keeps_each_shows_DNA_and_makes_stored_lists_due_when_one_changed()
+    {
+        var show = Show("Dark", ["Drama"]);
+        var without = Show("Columbo", ["Crime"]);
+        await SaveAsync(show, without);
+        await using (var db = Context())
+        {
+            await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct);
+        }
+
+        async Task RunAsync(double release)
+        {
+            var sources = Sources(show, without);
+            var builder = new DnaList().Begin(sources);
+            builder.Add(new ShowInsightContext(sources, show, [], []), Document(show) with
+            {
+                Dna = new ShowDna([new DnaTrait(DnaTraits.SeasonSize, 0.5, null, ""), new DnaTrait(DnaTraits.Release, release, null, "")])
+            });
+            builder.Add(new ShowInsightContext(sources, without, [], []), Document(without));
+            await using var db = Context();
+            await builder.ReplaceAsync(db, Ct);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await RunAsync(release: 1);
+
+        await using (var db = Context())
+        {
+            var dna = await db.Dna.AsNoTracking().SingleAsync(Ct);
+            Assert.Equal((show.ShowId, 1, 0.5), (dna.ShowId, dna.Traits[DnaTraits.Release], dna.Traits[DnaTraits.SeasonSize]));
+        }
+        Assert.Equal([Me], await DueAsync());
+
+        // The next run finds the same DNA: nobody's list is due for it.
+        await ClearDueAsync();
+        await RunAsync(release: 1);
+        Assert.Empty(await DueAsync());
+
+        await RunAsync(release: 0);
+        Assert.Equal([Me], await DueAsync());
+    }
+
+    private static ShowInsights Document(ShowCopy show) =>
+        new(show.ShowId, show.Title, Start.UtcDateTime, new RatingPair(null, null, 0), [], null, null, null, [], new RunFacts(0, 0, 0, null, null, null), null, []);
+
+    private static InsightSources Sources(params ShowCopy[] shows) => new()
+    {
+        Now = Start,
+        Shows = shows.ToDictionary(s => s.ShowId),
+        Cast = [],
+        CastByShow = Empty<Guid, CastCopy>(),
+        CastByPerson = Empty<string, CastCopy>(),
+        CastByCharacter = Empty<string, CastCopy>(),
+        ProlificMakerByShow = [],
+        Creatives = [],
+        EpisodeRatings = [],
+        ShowRatings = [],
+        ShowStarCounts = Empty<Guid, (int Stars, int Count)>(),
+        AnnouncedSeasons = Empty<Guid, AnnouncedSeason>(),
+        SeasonHistory = Empty<Guid, SeasonRecord>(),
+        FollowDates = Empty<Guid, DateTime>(),
+        FollowersByShow = Empty<Guid, string>()
+    };
+
+    private static ILookup<TKey, TValue> Empty<TKey, TValue>() => Array.Empty<TValue>().ToLookup(_ => default(TKey)!);
+}

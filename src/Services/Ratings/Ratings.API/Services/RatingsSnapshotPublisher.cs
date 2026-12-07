@@ -7,7 +7,7 @@ namespace Ratings.API.Services;
 
 /// <summary>
 /// Sends every user's show and episode ratings as a <see cref="RatingsSnapshotIntegrationEvent"/> shortly after start
-/// and then daily, so Analytics and Recommendations can repair copies that missed events (as Tracking does for
+/// and then daily, so Analytics can repair copies that missed events (as Tracking does for
 /// activity).
 /// </summary>
 public sealed partial class RatingsSnapshotPublisher(IServiceScopeFactory scopes, TimeProvider time, ILogger<RatingsSnapshotPublisher> logger)

@@ -262,3 +262,64 @@ public class PersonInsightsRow
     public required string Document { get; set; }
     public DateTime ComputedAtUtc { get; set; }
 }
+
+// --- Recommendations: "shows like this", DNA twins and a member's picks, worked out by the insights engine from the
+// --- copies above. What is kept here is only what those copies lack.
+
+/// <summary>
+/// A show's nanogenres from the catalog ("Sports comedy"), most specific first. Kept apart from the show, since they
+/// can arrive before it.
+/// </summary>
+public class ShowNanogenres
+{
+    public Guid ShowId { get; set; }
+    public List<string> Names { get; set; } = [];
+}
+
+/// <summary>
+/// A show's DNA, trait key to value (0-1), as the last insights run worked it out: the same traits as in the show's
+/// document, in a table of their own so that comparing every show with every other doesn't read every document.
+/// A show without DNA has no row.
+/// </summary>
+public class ShowDnaRow
+{
+    public Guid ShowId { get; set; }
+    public Dictionary<string, double> Traits { get; set; } = [];
+}
+
+/// <summary>
+/// A show a member said they aren't interested in: it is never picked for them.
+/// </summary>
+public class RecommendationDismissal
+{
+    public required string UserId { get; set; }
+    public Guid ShowId { get; set; }
+    public DateTime DismissedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A member's "for you" list, worked out ahead of time and again when what they follow, watch or rate changes.
+/// </summary>
+public class UserRecommendation
+{
+    public required string UserId { get; set; }
+    public Guid ShowId { get; set; }
+    public int Rank { get; set; }
+    public double Score { get; set; }
+    public required string Reason { get; set; }
+    public DateTime ComputedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A member whose list is to be worked out again. The worker takes the row away before it starts, so a change that
+/// comes while it works puts a new one here and the list is worked out once more.
+/// </summary>
+public class RecommendationsDue
+{
+    public required string UserId { get; set; }
+
+    /// <summary>
+    /// When what made it due was sent; the longest-waiting member goes first.
+    /// </summary>
+    public DateTime MarkedAtUtc { get; set; }
+}

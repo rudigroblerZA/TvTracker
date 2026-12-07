@@ -31,6 +31,8 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
             {
                 (rating.Stars, rating.RatedAtUtc) = (e.Stars, at);
             }
+            // A show's stars weigh in the member's picks.
+            await db.MarkRecommendationsDueAsync(e.UserId, e.CreatedAt, ct);
         }, ct);
 
     public Task HandleAsync(ShowRatingRemovedIntegrationEvent e, CancellationToken ct) =>
@@ -42,6 +44,8 @@ public sealed class RatingEventHandlers(AnalyticsContext db) :
             {
                 db.ShowRatings.Remove(rating);
             }
+            // A show's stars weigh in the member's picks.
+            await db.MarkRecommendationsDueAsync(e.UserId, e.CreatedAt, ct);
         }, ct);
 
     public Task HandleAsync(EpisodeRatedIntegrationEvent e, CancellationToken ct) =>

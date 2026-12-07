@@ -169,8 +169,8 @@ public abstract class ListBuilder<TRow>(Func<AnalyticsContext, DbSet<TRow>> tabl
 }
 
 /// <summary>
-/// A part of the show document that another service hears about: tags for the catalog's search filter, DNA for
-/// recommendations, a season's verdict for notifications. Each run starts a fresh <see cref="PublicationBuilder"/>,
+/// A part of the show document that another service hears about: tags for the catalog's search filter, a
+/// season's verdict for notifications. Each run starts a fresh <see cref="PublicationBuilder"/>,
 /// which compares every show's new document with the stored one; after each batch the pipeline adds the batch's events
 /// to the outbox in the same save as its documents, so a stored document's events are never lost.
 /// </summary>
@@ -186,7 +186,7 @@ public interface IInsightPublication
 public abstract class PublicationBuilder
 {
     /// <summary>
-    /// For the log: "tags", "DNA".
+    /// For the log: "tags", "season verdicts".
     /// </summary>
     public abstract string Name { get; }
 

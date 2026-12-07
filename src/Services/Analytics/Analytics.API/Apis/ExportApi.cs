@@ -8,8 +8,15 @@ namespace Analytics.API.Apis;
 /// <summary>
 /// What the user gave Analytics directly (everything else here is a copy of other services' data).
 /// </summary>
+/// <param name="DismissedShows">Shows they said they aren't interested in.</param>
+/// <param name="Recommendations">What was picked for them from what they follow, watch and rate (which Tracking and Ratings export).</param>
 public record AnalyticsExportDto(IReadOnlyList<ExportedServiceDto> Services, IReadOnlyList<ExportedCallDto> SeasonCalls,
-    IReadOnlyList<ExportedMatchDto> TasteMatches);
+    IReadOnlyList<ExportedMatchDto> TasteMatches, IReadOnlyList<ExportedDismissalDto> DismissedShows,
+    IReadOnlyList<ExportedRecommendationDto> Recommendations);
+
+public record ExportedDismissalDto(Guid ShowId, DateTime DismissedAtUtc);
+
+public record ExportedRecommendationDto(Guid ShowId, int Rank, double Score, string Reason, DateTime ComputedAtUtc);
 
 public record ExportedServiceDto(string ServiceKey, DateTime AddedAtUtc);
 
@@ -22,7 +29,8 @@ public record ExportedMatchDto(string Token, string Role, string? YourName, stri
     DateTime? DoneAtUtc, DateTime ExpiresAtUtc, TasteMatchDto? Result);
 
 /// <summary>
-/// The data export Identity gathers from every service: the user's picked services, season calls and taste matches.
+/// The data export Identity gathers from every service: the user's picked services, season calls, taste matches,
+/// dismissed shows and the picks made for them.
 /// </summary>
 public static class ExportApi
 {
@@ -42,6 +50,10 @@ public static class ExportApi
                         m.ExpiresAtUtc, TasteMatchApi.ResultOf(m))
                     : new ExportedMatchDto(m.Token, "friend", m.FriendDisplayName, m.InviterDisplayName, m.FriendUnnamed, m.CreatedAtUtc, m.DoneAtUtc,
                         m.ExpiresAtUtc, TasteMatchApi.ResultOf(m)))
-                .ToList()));
+                .ToList(),
+            await db.Dismissals.AsNoTracking().Where(d => d.UserId == userId)
+                .Select(d => new ExportedDismissalDto(d.ShowId, d.DismissedAtUtc)).ToListAsync(ct),
+            await db.UserRecommendations.AsNoTracking().Where(r => r.UserId == userId).OrderBy(r => r.Rank)
+                .Select(r => new ExportedRecommendationDto(r.ShowId, r.Rank, r.Score, r.Reason, r.ComputedAtUtc)).ToListAsync(ct)));
     }
 }

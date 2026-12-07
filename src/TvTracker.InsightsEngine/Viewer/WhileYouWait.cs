@@ -33,7 +33,7 @@ public record WaitPickDto(Guid ShowId, string Title, string? PosterUrl, int Epis
 /// <item><b>The budget</b> is the days left at the caller's pace (the catch-up planner's minutes a week; <see cref="AssumedMinutesPerWeek"/>
 /// when it can't be measured), rounded down so a pick that fills it still finishes in time. A pick must fit: the point is to
 /// finish before the show is back.</item>
-/// <item><b>Alike</b> is half the genres' Jaccard overlap and half the DNA similarity rescaled as Recommendations does (0.65 → 0,
+/// <item><b>Alike</b> is half the genres' Jaccard overlap and half the DNA similarity rescaled as recommendations do (0.65 → 0,
 /// 0.95 → 1), each half standing alone when the other is unknown. A pick's score is its value plus <see cref="AlikeWeight"/>
 /// × alike, so a slightly worse show that's much more like the awaited one wins. A pick under <see cref="MinAlikeToName"/> alike is
 /// "a change of pace" and must be worth <see cref="MinValueForChangeOfPace"/> or more.</item>
@@ -150,7 +150,7 @@ internal static class WhileYouWait
 
         if (dna is not null && candidate.Dna is not null && DnaTraits.Similarity(dna, candidate.Dna) is { } similarity)
         {
-            // Similarities cluster between 0.6 and 0.95 (Recommendations' affinity), so the band is stretched to 0-1.
+            // Similarities cluster between 0.6 and 0.95 (ShowMatching's affinity), so the band is stretched to 0-1.
             parts.Add(Math.Clamp((similarity - 0.65) / 0.3, 0, 1));
             var traits = DnaTraits.All
                 .Where(t => dna.TryGetValue(t.Key, out var a) && candidate.Dna.TryGetValue(t.Key, out var b)

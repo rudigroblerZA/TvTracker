@@ -53,7 +53,6 @@ var catalogDb = postgres.AddDatabase("catalogdb");
 var trackingDb = postgres.AddDatabase("trackingdb");
 var ratingsDb = postgres.AddDatabase("ratingsdb");
 var financialsDb = postgres.AddDatabase("financialsdb");
-var recommendationsDb = postgres.AddDatabase("recommendationsdb");
 var notificationsDb = postgres.AddDatabase("notificationsdb");
 var analyticsDb = postgres.AddDatabase("analyticsdb");
 var socialDb = postgres.AddDatabase("socialdb");
@@ -165,14 +164,6 @@ var ratingsApi = Project("ratings-api", "../Services/Ratings/Ratings.API/Ratings
     .WithEnvironment("Identity__Url", keycloakUrl)
     .WithHttpHealthCheck("/health");
 
-var recommendationsApi = Project("recommendations-api", "../Services/Recommendations/Recommendations.API/Recommendations.API.csproj")
-    .WithReference(recommendationsDb).WaitFor(recommendationsDb)
-    .WithReference(eventBus).WaitFor(eventBus)
-    .WithReference(redis).WaitFor(redis)
-    .WithReference(flagd)
-    .WithEnvironment("Identity__Url", keycloakUrl)
-    .WithHttpHealthCheck("/health");
-
 var notificationsApi = Project("notifications-api", "../Services/Notifications/Notifications.API/Notifications.API.csproj")
     // For the app's name as an admin set it in Settings (BrandingRefresher).
     .WithReference(identityApi)
@@ -260,7 +251,6 @@ identityApi
 identityApi
     .WithReference(trackingApi)
     .WithReference(ratingsApi)
-    .WithReference(recommendationsApi)
     .WithReference(notificationsApi)
     .WithReference(socialApi)
     .WithReference(analyticsApi)
@@ -274,7 +264,6 @@ var catalogSync = Project("catalog-sync", "../Services/Catalog/Catalog.SyncWorke
     .WithReference(redis)
     .WaitFor(catalogApi)
     .WaitFor(trackingApi)
-    .WaitFor(recommendationsApi)
     .WaitFor(notificationsApi)
     .WaitFor(analyticsWorker)
     .WaitFor(socialApi)
@@ -399,7 +388,6 @@ var mobileBff = Project("mobile-bff", "../ApiGateways/Mobile.Bff/Mobile.Bff.cspr
     .WithReference(catalogApi)
     .WithReference(trackingApi)
     .WithReference(ratingsApi)
-    .WithReference(recommendationsApi)
     .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)
@@ -446,7 +434,6 @@ var webApp = Project("webapp", "../Clients/WebApp/WebApp.csproj")
     .WithReference(catalogApi).WaitFor(catalogApi)
     .WithReference(trackingApi).WaitFor(trackingApi)
     .WithReference(ratingsApi)
-    .WithReference(recommendationsApi)
     .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)

@@ -862,7 +862,6 @@ flags on in flagd.json match `FeatureFlags.OnByDefault`, and the shared UI's his
 ```bash
 dotnet test tests/Catalog.UnitTests
 dotnet test tests/Analytics.UnitTests
-dotnet test tests/Recommendations.UnitTests
 dotnet test tests/Notifications.UnitTests
 dotnet test tests/Identity.UnitTests
 dotnet test tests/Financials.UnitTests
@@ -1646,7 +1645,6 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 | Catalog.SyncWorker | `src/Services/Catalog` | Imports/refreshes shows from the provider (including search matches for Catalog.API), embeds shows for semantic search, detects changes, publishes events, detects aired episodes |
 | Tracking.API | `src/Services/Tracking` | Follows, statuses, watched episodes, progress, Up Next, calendar, lists, stats |
 | Ratings.API | `src/Services/Ratings` | Ratings, summaries, spoiler-safe comments, reactions, viewers' tips, flags, corrections and moderation |
-| Recommendations.API | `src/Services/Recommendations` | Similar shows, personalised picks (content + show DNA + collaborative), dismissals |
 | Social.API | `src/Services/Social` | Following people, the activity feed, people search and pages, the "share my activity" setting |
 | Financials.API | `src/Services/Financials` | The business's money: selling plans (checkout, the providers' webhooks, subscriptions, receipts; it tells Identity.API when a member starts or stops paying), the affiliate programs, clicks and commission (Catalog.API builds the links from the programs it publishes), the revenue report, and the monthly statement of that income against the costs an admin enters |
 | Notifications.API | `src/Services/Notifications` | Preferences, quiet hours, devices, inbox, push / web push / email delivery |
@@ -2057,7 +2055,7 @@ How events flow:
       close (0.85 or more) and that share at least two distinctive traits, but share few genres, no nanogenre, and
       aren't on each other's similar-shows lists. Each says what they share and what it's about instead: Ted Lasso →
       Silo ("Peaks early, long waits between seasons · but science-fiction and mystery"); The Office → Scrubs; Stranger
-      Things → MINDHUNTER. `GET /api/v1/shows/{id}/dna-twins` on Recommendations.API.
+      Things → MINDHUNTER. `GET /api/v1/shows/{id}/dna-twins` on Analytics.API.
   - **Nanogenres** (chips on show pages, `/nanogenres`, a search filter; public): fine-grained genres found in the
     catalog itself, with no list written down. Ted Lasso is a "Sports comedy"; Wednesday both a "Supernatural comedy"
     and a "Mystery comedy"; The Simpsons an "Animated family comedy".
@@ -2146,11 +2144,11 @@ How events flow:
 
 ## Database schema
 
-Catalog, Analytics, Financials, Identity, Notifications, Ratings, Recommendations, Social and Tracking use EF Core migrations
+Catalog, Analytics, Financials, Identity, Notifications, Ratings, Social and Tracking use EF Core migrations
 (`Catalog.Data/Migrations`, `Analytics.Data/Migrations`, `Financials.Data/Migrations`, `Identity.Data/Migrations`, `Notifications.Data/Migrations`,
-`Ratings.Data/Migrations`, `Recommendations.Data/Migrations`, `Social.Data/Migrations`,
-`Tracking.Data/Migrations`); each service's API applies its own at startup. Identity's, Notifications',
-Recommendations' and Tracking's first migrations (`InitialCreate`) are their `EnsureCreated` schemas, so a database made before they moved to migrations is
+`Ratings.Data/Migrations`, `Social.Data/Migrations`,
+`Tracking.Data/Migrations`); each service's API applies its own at startup. Identity's, Notifications'
+and Tracking's first migrations (`InitialCreate`) are their `EnsureCreated` schemas, so a database made before they moved to migrations is
 marked as having it and upgraded in place.
 
 Every service with a database keeps its model, `DbContext`, design-time factory and migrations in its own `X.Data`
@@ -2166,8 +2164,6 @@ dotnet ef migrations add <Name> --project src/Services/Catalog/Catalog.Data --ou
 dotnet ef migrations add <Name> --project src/Services/Analytics/Analytics.Data --output-dir Migrations
 # or, for Ratings:
 dotnet ef migrations add <Name> --project src/Services/Ratings/Ratings.Data --output-dir Migrations
-# or, for Recommendations:
-dotnet ef migrations add <Name> --project src/Services/Recommendations/Recommendations.Data --output-dir Migrations
 # or, for Financials:
 dotnet ef migrations add <Name> --project src/Services/Financials/Financials.Data --output-dir Migrations
 # or, for Identity:
@@ -2235,10 +2231,16 @@ dropped by `scripts/deploy.sh`; it held members' ids and names), its queue on th
 service as it starts) and the values it put on shows (removed by the sync worker as it starts, so the provider's
 come back).
 
+Recommendations became part of Analytics, and a deploy finishes that move too: `scripts/deploy.sh` copies the shows
+members said they aren't interested in from `recommendationsdb` into `analyticsdb` and then drops the old database
+(kept, and tried again next time, if the copy didn't happen), and each service deletes the old `Recommendations.API`
+queue as it starts. Members' picks are worked out again from Analytics' own copies. The gateway still answers
+`/recommendations/...` for phone apps installed before the move.
+
 **What the machine needs:** Docker with the compose plugin, the .NET SDK (`global.json`), the Aspire CLI
 (`dotnet tool install -g Aspire.Cli`), `jq` and `openssl`; ports 80 and 443 open; and both host names pointing at it
 in DNS before the first run, since the certificates are issued when it starts. About 8 GB of memory and 20 GB of disk
-is a sensible minimum: there are 21 containers, and the embedding model is about 640 MB.
+is a sensible minimum: there are 20 containers, and the embedding model is about 640 MB.
 
 **What you get**
 

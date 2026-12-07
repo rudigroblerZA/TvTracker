@@ -318,6 +318,13 @@ public class OfflineChangesTests
     }
 
     [Fact]
+    public void A_change_queued_for_recommendations_before_they_moved_goes_to_analytics()
+    {
+        Assert.Equal(ApiClients.Analytics, ApiClients.For("recommendations"));
+        Assert.All(ApiClients.All, name => Assert.Equal(name, ApiClients.For(name)));
+    }
+
+    [Fact]
     public async Task A_recommendation_dismissed_offline_leaves_the_saved_recommendations()
     {
         var recommendations = new RecommendationsClient(http, new Tokens(), phone, connection, new ClientInfo());

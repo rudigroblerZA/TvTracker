@@ -156,7 +156,7 @@ public abstract class ApiClientBase(
     public async Task<Replayed> ReplayAsync(PendingRequest pending, CancellationToken ct)
     {
         using var request = await CreateRequestAsync(new HttpMethod(pending.Method), pending.Url, pending.Body, ct);
-        using var response = await httpClientFactory.CreateClient(pending.Client).SendAsync(request, ct);
+        using var response = await httpClientFactory.CreateClient(ApiClients.For(pending.Client)).SendAsync(request, ct);
 
         if (response.StatusCode is HttpStatusCode.Unauthorized)
         {
