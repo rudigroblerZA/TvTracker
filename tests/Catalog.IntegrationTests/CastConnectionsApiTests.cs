@@ -9,9 +9,8 @@ namespace Catalog.IntegrationTests;
 
 /// <summary>
 /// The endpoints that follow the cast from show to show, asked over HTTP (<see cref="CatalogApp"/>): what a cast did
-/// afterwards, a character's trail, six degrees, universes with their watch order and crossovers, and the facts
-/// Research asks for. A police drama that ended, its spin-off (two characters carried over), a hospital show one
-/// officer moved to, with a two-part crossover a few days off; and two shows nobody else is in.
+/// afterwards, a character's trail, six degrees, and universes with their watch order and crossovers. A police drama that ended,
+/// its spin-off (two characters carried over), a hospital show one officer moved to, with a two-part crossover a few days off; and two shows nobody else is in.
 /// </summary>
 public sealed class CastConnectionsApiTests(CatalogApp app) : IClassFixture<CatalogApp>, IAsyncLifetime
 {
@@ -288,15 +287,6 @@ public sealed class CastConnectionsApiTests(CatalogApp app) : IClassFixture<Cata
 
         Assert.Equal("Blackout", Assert.Single((await theirs.Content.ReadFromJsonAsync<List<CrossoverDto>>(Ct))!).Name);
         Assert.Empty((await others.Content.ReadFromJsonAsync<List<CrossoverDto>>(Ct))!);
-    }
-
-    [Fact]
-    public async Task Show_facts_are_the_most_popular_shows_with_how_many_episodes_have_aired()
-    {
-        var facts = await app.GetAsync<List<ShowFactsDto>>("/api/v1/shows/facts?limit=3");
-
-        Assert.Equal([("Precinct", 2, "p1"), ("Night Shift", 1, "n1"), ("Precinct: Harbor", 1, "p2")], facts.Select(f => (f.Title, f.AiredEpisodes, f.ExternalId)));
-        Assert.Equal(("test", "NBC", new DateOnly(2005, 9, 1), ShowStatus.Ended, 96d), (facts[0].Source, facts[0].Network, facts[0].FirstAirDate!.Value, facts[0].Status, facts[0].Popularity));
     }
 
     private static Episode Episode(Guid id, int season, int number, string title, DateTimeOffset? airs) =>

@@ -8,7 +8,7 @@ namespace Analytics.API.Apis;
 
 /// <summary>
 /// The essential cut (see <see cref="EssentialCut"/>), computed on request from the user's own watches so it's current,
-/// with the ratings and moderators' notes it goes by.
+/// with the ratings it goes by.
 /// </summary>
 public static class EssentialCutApi
 {
@@ -36,19 +36,12 @@ public static class EssentialCutApi
             .OrderBy(e => e.SeasonNumber).ThenBy(e => e.EpisodeNumber)
             .ToListAsync(ct);
         var rating = await RatingsAsync(db, showId, ct);
-        var notes = await NotesAsync(db, showId, ct);
 
         var userId = user.GetUserId();
         var watched = (await db.Watches.AsNoTracking().Where(w => w.UserId == userId && w.ShowId == showId).Select(w => w.EpisodeId).ToListAsync(ct)).ToHashSet();
 
-        return TypedResults.Ok(EssentialCut.Of(show, level, episodes, rating, notes, watched, now));
+        return TypedResults.Ok(EssentialCut.Of(show, level, episodes, rating, watched, now));
     }
-
-    /// <summary>
-    /// Moderators' notes on the show's episodes (see <see cref="EssentialCut"/>), by episode.
-    /// </summary>
-    private static Task<Dictionary<Guid, EpisodeNoteCopy>> NotesAsync(AnalyticsContext db, Guid showId, CancellationToken ct) =>
-        db.EpisodeNotes.AsNoTracking().Where(n => n.ShowId == showId).ToDictionaryAsync(n => n.EpisodeId, ct);
 
     /// <summary>
     /// The ratings the cut goes by: the provider's, averaged with our users' once enough rated an episode.

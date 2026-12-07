@@ -43,7 +43,6 @@ TVTRACKER_INTERNAL_SECRET=$(setting INTERNAL_CLIENT_SECRET)
 
 exec docker run --rm -i "${tty[@]}" --network "$network" \
   -e TVTRACKER_SYNC_URL="http://catalog-sync:$(setting CATALOG_SYNC_PORT)" \
-  -e TVTRACKER_RESEARCH_URL="http://research-api:$(setting RESEARCH_API_PORT)" \
   -e TVTRACKER_KEYCLOAK_URL=http://keycloak:8080 \
   -e TVTRACKER_INTERNAL_SECRET \
   "$image" "$@"

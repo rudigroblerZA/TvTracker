@@ -1,5 +1,4 @@
-﻿using System.Net.Http.Json;
-using Aspire.Hosting.Dotnet;
+﻿using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -53,7 +52,6 @@ var identityDb = postgres.AddDatabase("identitydb");
 var catalogDb = postgres.AddDatabase("catalogdb");
 var trackingDb = postgres.AddDatabase("trackingdb");
 var ratingsDb = postgres.AddDatabase("ratingsdb");
-var researchDb = postgres.AddDatabase("researchdb");
 var financialsDb = postgres.AddDatabase("financialsdb");
 var recommendationsDb = postgres.AddDatabase("recommendationsdb");
 var notificationsDb = postgres.AddDatabase("notificationsdb");
@@ -214,27 +212,6 @@ var socialApi = Project("social-api", "../Services/Social/Social.API/Social.API.
     .WithEnvironment("Identity__Url", keycloakUrl)
     .WithHttpHealthCheck("/health");
 
-// Research: moderators enrich a show from Wikidata, Wikipedia, TMDB (Research:TmdbApiKey) and pages they add, with an
-// insight drafted by Model Runner's chat model; saved research is the show's trusted record, and its catalog fields
-// (summary, network, premiere date) override the provider's through the sync worker.
-var researchApi = Project("research-api", "../Services/Research/Research.API/Research.API.csproj")
-    .WithReference(researchDb).WaitFor(researchDb)
-    .WithReference(eventBus).WaitFor(eventBus)
-    .WithReference(flagd).WithReference(identityApi)
-    .WithReference(catalogApi)
-    .WithEnvironment("Identity__Url", keycloakUrl)
-    .WithHttpHealthCheck("/health");
-// TMDB's key, for research sources: plain configuration locally (Research:TmdbApiKey); in a deployment the secret
-// parameter tmdb-api-key, so it isn't written into the published manifest.
-if (builder.Configuration["Parameters:tmdb-api-key"] is { Length: > 0 })
-{
-    researchApi.WithEnvironment("Research__TmdbApiKey", builder.AddParameter("tmdb-api-key", secret: true));
-}
-else if (!builder.ExecutionContext.IsPublishMode && builder.Configuration["Research:TmdbApiKey"] is { Length: > 0 } tmdbKey)
-{
-    researchApi.WithEnvironment("Research__TmdbApiKey", tmdbKey);
-}
-
 // Financials: the business's money. It sells the plans (checkout, the providers' webhooks, subscriptions and receipts)
 // and tells Identity.API when a member starts or stops paying; it owns the affiliate programs, which it publishes for
 // Catalog.API to build where-to-watch links from, and keeps the clicks Catalog reports and the sales the networks do;
@@ -262,10 +239,6 @@ foreach (var section in new[] { "Admin:Users", "Moderation:Users", "Moderation:B
     foreach (var item in builder.Configuration.GetSection(section).GetChildren())
     {
         ratingsApi.WithEnvironment($"{section.Replace(":", "__")}__{item.Key}", item.Value);
-        if (section != "Moderation:BlockedTerms")
-        {
-            researchApi.WithEnvironment($"{section.Replace(":", "__")}__{item.Key}", item.Value);
-        }
     }
 }
 
@@ -291,7 +264,6 @@ identityApi
     .WithReference(notificationsApi)
     .WithReference(socialApi)
     .WithReference(analyticsApi)
-    .WithReference(researchApi)
     .WithReference(financialsApi);
 
 // The sync worker publishes catalog events, so it starts once the consuming services are healthy
@@ -349,7 +321,7 @@ if (catalogProvider == "tvdb")
 }
 
 // The sync worker's callers sign in as the internal client; the worker accepts nothing else on its internal APIs.
-foreach (var caller in new[] { catalogApi, ratingsApi, researchApi, analyticsApi, analyticsWorker, socialApi })
+foreach (var caller in new[] { catalogApi, ratingsApi, analyticsApi, analyticsWorker, socialApi })
 {
     caller.WithEnvironment("Internal__ClientSecret", internalClientSecret);
 }
@@ -373,10 +345,6 @@ foreach (var (key, value) in Microsoft.Extensions.Configuration.ConfigurationExt
 // until it's ready, search matches titles only. Not started for an in-process model: the built-in server models
 // are the dmr/ ones, and a custom one says Source: Server.
 var embeddingModelId = builder.Configuration["Embeddings:Model"] ?? "";
-// The chat model Research drafts insights with; pulled with the dashboard's command. The
-// default is small enough for a CPU (qwen3 0.6B, ~400 MB).
-var chatModel = builder.Configuration["ModelRunner:ChatModel"] is { Length: > 0 } configuredChat ? configuredChat : "ai/qwen3:0.6B-Q4_K_M";
-researchApi.WithEnvironment("Research__ChatModel", chatModel);
 var servedModel = embeddingModelId.StartsWith("dmr/", StringComparison.Ordinal)
     || string.Equals(builder.Configuration[$"Embeddings:Models:{embeddingModelId}:Source"], "Server", StringComparison.OrdinalIgnoreCase);
 if (!servedModel)
@@ -388,7 +356,6 @@ else if (builder.Configuration["ModelRunner:Url"] is { Length: > 0 } modelRunner
     var endpoint = modelRunnerUrl.TrimEnd('/') + "/engines/v1/";
     catalogApi.WithEnvironment("Embeddings__Endpoint", endpoint);
     catalogSync.WithEnvironment("Embeddings__Endpoint", endpoint);
-    researchApi.WithEnvironment("Research__ChatEndpoint", endpoint);
 }
 else
 {
@@ -400,40 +367,22 @@ else
     var endpoint = ReferenceExpression.Create($"{modelRunner.GetEndpoint("http")}/engines/v1/");
     catalogApi.WithEnvironment("Embeddings__Endpoint", endpoint).WaitFor(modelRunner);
     catalogSync.WithEnvironment("Embeddings__Endpoint", endpoint).WaitFor(modelRunner);
-    researchApi.WithEnvironment("Research__ChatEndpoint", endpoint);
-
-    // Model Runner serves only the embedding model until a chat model is pulled: this adds a "Pull <model>" command to
-    // the model-runner resource on the dashboard (Model Runner's own pull API, which the sync worker also uses).
-    modelRunner.WithHttpCommand("/models/create", $"Pull {chatModel}", commandName: "pull-chat-model",
-        commandOptions: new HttpCommandOptions
-        {
-            Method = HttpMethod.Post,
-            Description = $"Pulls {chatModel} for drafting research insights. Large models take minutes.",
-            IconName = "ArrowDownload",
-            PrepareRequest = context =>
-            {
-                context.Request.Content = JsonContent.Create(new { from = chatModel });
-                return Task.CompletedTask;
-            }
-        });
 }
 
 // Search asks the sync worker to import matches from the provider. Until the worker is up, search uses what the catalog has.
 catalogApi.WithReference(catalogSync);
 
-// Moderators' accepted corrections, and saved research, are applied to the catalog by the sync worker.
+// Moderators' accepted corrections are applied to the catalog by the sync worker.
 ratingsApi.WithReference(catalogSync);
 // Favourite-character votes are checked against the show's cast.
 ratingsApi.WithReference(catalogApi);
-researchApi.WithReference(catalogSync);
 
-// The ops dashboard (/ops on Catalog.API) includes Analytics' and Research's stats.
+// The ops dashboard (/ops on Catalog.API) includes Analytics' stats.
 catalogApi.WithReference(analyticsApi);
 // Taste Match: Analytics asks the catalog, which has the vectors, how alike two sets of shows are.
 analyticsApi.WithReference(catalogApi);
 // And Social, which keeps blocks, before one member answers another's match.
 analyticsApi.WithReference(socialApi);
-catalogApi.WithReference(researchApi);
 
 // On first start (no shows yet), Analytics asks the sync worker to replay the catalog.
 analyticsWorker.WithReference(catalogSync);
@@ -454,7 +403,6 @@ var mobileBff = Project("mobile-bff", "../ApiGateways/Mobile.Bff/Mobile.Bff.cspr
     .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)
-    .WithReference(researchApi)
     .WithReference(financialsApi);
 
 // WebApp:PublicUrl: the web app's address when it's reached through one forwarded address only (a cloud session's
@@ -502,7 +450,6 @@ var webApp = Project("webapp", "../Clients/WebApp/WebApp.csproj")
     .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)
-    .WithReference(researchApi)
     .WithReference(financialsApi);
 if (!string.IsNullOrEmpty(webPublicUrl))
 {

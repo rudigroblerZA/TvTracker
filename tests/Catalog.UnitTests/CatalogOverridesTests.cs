@@ -6,7 +6,7 @@ using TvTracker.IntegrationEvents;
 namespace Catalog.UnitTests;
 
 /// <summary>
-/// Accepted corrections and saved research, applied over the provider's show.
+/// Accepted corrections, applied over the provider's show.
 /// </summary>
 public class CatalogOverridesTests
 {

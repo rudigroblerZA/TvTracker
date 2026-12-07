@@ -29,7 +29,7 @@ public class CatalogOverride
 }
 
 /// <summary>
-/// The fields a correction or saved research can override, and how each value is written.
+/// The fields a correction can override, and how each value is written.
 /// </summary>
 public static class CatalogOverrideFields
 {

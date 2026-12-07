@@ -66,10 +66,6 @@ public sealed class ExportTests(PostgresServer server)
         });
 
     [Fact]
-    public Task Research_exports_what_it_holds() => ExportedAsync<Research.Data.ResearchContext>(
-        async (user, db) => await Research.API.Apis.ExportApi.ExportAsync(user, db, Ct), new());
-
-    [Fact]
     public Task Analytics_exports_what_it_holds() => ExportedAsync<Analytics.Data.AnalyticsContext>(
         async (user, db) => await Analytics.API.Apis.ExportApi.GetAsync(user, db, Ct), new()
         {

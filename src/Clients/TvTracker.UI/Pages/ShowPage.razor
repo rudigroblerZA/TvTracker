@@ -68,8 +68,6 @@ else
                 </Authorized>
             </AuthorizeView>
 
-            <Feature Flag="@FeatureFlags.AwardsShelf"><AwardsLine ShowId="show.Id" /></Feature>
-
             <Feature Flag="@FeatureFlags.WatchNow"><WatchNowButton Show="show" Tracked="tracked" /></Feature>
 
             <div class="rating-line">
@@ -102,7 +100,6 @@ else
             <Feature Flag="@FeatureFlags.CatchUp"><CatchUpSection ShowId="show.Id" /></Feature>
             <Feature Flag="@FeatureFlags.WorthGoingBack"><ComebackSection ShowId="show.Id" /></Feature>
             <Feature Flag="@FeatureFlags.Social"><FriendsOnShowSection ShowId="show.Id" /></Feature>
-            <Feature Flag="@FeatureFlags.Research"><ResearchSection ShowId="show.Id" /></Feature>
             <Feature Flag="@FeatureFlags.CommunityInsights"><CommunityInsightsSection ShowId="show.Id" /></Feature>
         </Authorized>
     </AuthorizeView>

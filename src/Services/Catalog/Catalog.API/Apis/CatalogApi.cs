@@ -57,7 +57,6 @@ public static class CatalogApi
         api.MapMakersApi();
         api.MapCharacterApi();
         api.MapCrossoverApi();
-        api.MapShowFactsApi();
         api.MapShowDetailApi();
         api.MapPeopleApi();
         api.MapScheduleApi();

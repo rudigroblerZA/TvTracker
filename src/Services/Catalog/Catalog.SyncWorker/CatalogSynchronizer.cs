@@ -262,8 +262,8 @@ public sealed partial class CatalogSynchronizer(
             return false;
         }
 
-        // Saved research re-sends its fields under the same ids, so an existing override takes the new value (and
-        // counts as the latest, since later overrides of a field win).
+        // An override sent again under the same id takes the new value (and counts as the latest, since later
+        // overrides of a field win).
         o.CreatedAtUtc = time.GetUtcNow().UtcDateTime;
         if (await db.Overrides.FindAsync([o.Id], ct) is { } existing)
         {

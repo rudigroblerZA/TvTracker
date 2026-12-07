@@ -11,7 +11,7 @@ namespace Catalog.SyncWorker.Settings;
 
 /// <summary>
 /// Where shows are set and filmed, for the TV atlas: Wikidata's narrative location (P840) and filming location (P915) of
-/// the item with each show's TVmaze id (P8600, as Research and Memorable lines find shows), kept when the place has
+/// the item with each show's TVmaze id (P8600, as Memorable lines find shows), kept when the place has
 /// coordinates on Earth (The Expanse's Moon has some too). Both come in one query, each row marked with its kind. One
 /// SPARQL query per <see cref="Batch"/> shows, a batch a round while any are due, most popular first; each show is
 /// looked up again monthly, and its rows are replaced with what Wikidata says then.
@@ -22,7 +22,7 @@ namespace Catalog.SyncWorker.Settings;
 /// </para>
 /// <para>
 /// <b>Gently:</b> Wikidata limits shared addresses hard, so a 429 is waited out as asked (up to <see cref="MaxWait"/>),
-/// and a failed round is simply tried again in the next. A plain client with one try, as Research's sources.
+/// and a failed round is simply tried again in the next. A plain client with one try.
 /// </para>
 /// </summary>
 public sealed partial class SettingsService(IServiceScopeFactory scopeFactory, IHttpClientFactory clients, TimeProvider time, IConfiguration configuration,

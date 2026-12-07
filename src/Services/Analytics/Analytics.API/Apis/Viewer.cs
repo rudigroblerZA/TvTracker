@@ -116,12 +116,11 @@ public static class ShowLoads
         var stars = (await db.EpisodeRatings.AsNoTracking().Where(r => r.UserId == userId && showIds.Contains(r.ShowId)).ToListAsync(ct))
             .ToLookup(r => r.ShowId);
         var ratings = await EssentialCutApi.RatingsAsync(db, showIds, ct);
-        var notes = (await db.EpisodeNotes.AsNoTracking().Where(n => showIds.Contains(n.ShowId)).ToListAsync(ct)).ToLookup(n => n.ShowId);
         var insights = withInsights ? await ShowDocuments.LoadAsync(db, showIds, ct) : [];
 
         return shows.Values.ToDictionary(s => s.ShowId, s => new ShowLoad(s, episodes[s.ShowId].ToList(), watches[s.ShowId].ToList(),
             stars[s.ShowId].ToDictionary(r => r.EpisodeId, r => r.Stars), ratings(s.ShowId),
-            notes[s.ShowId].ToDictionary(n => n.EpisodeId), insights.GetValueOrDefault(s.ShowId), now));
+            insights.GetValueOrDefault(s.ShowId), now));
     }
 
     public static async Task<ShowLoad?> LoadAsync(AnalyticsContext db, string userId, Guid showId, DateTimeOffset now, bool withInsights, CancellationToken ct) =>

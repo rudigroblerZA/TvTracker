@@ -88,7 +88,7 @@ for key in $(grep -o '^[A-Z0-9_]*=' "$work/.env" | tr -d =); do
       [[ -n $value ]] || missing+=("$key") ;;
     # Who sells plans: stripe unless the deployment says polar (README, Payments).
     PAYMENT_PROVIDER) value=$(current "$key"); value=${value:-stripe} ;;
-    API_HOST | STRIPE_* | POLAR_* | TMDB_* | TVDB_* | JUSTWATCH_* | GIPHY_* | EMAIL_* | WEBPUSH_* | GOOGLE_* | SMTP_* | OFFSITE_* | OPERATOR_ADDRESS | COMPANY_NUMBER | GOVERNING_LAW)
+    API_HOST | STRIPE_* | POLAR_* | TVDB_* | JUSTWATCH_* | GIPHY_* | EMAIL_* | WEBPUSH_* | GOOGLE_* | SMTP_* | OFFSITE_* | OPERATOR_ADDRESS | COMPANY_NUMBER | GOVERNING_LAW)
       # Optional: empty until there's an account. Without Stripe's, turn the `payments` flag off (README, Deploying).
       value=$(current "$key") ;;
     *)

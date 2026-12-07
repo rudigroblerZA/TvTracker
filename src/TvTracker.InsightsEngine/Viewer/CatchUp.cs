@@ -93,9 +93,8 @@ public static class CatchUp
 
         var minutes = load.Minutes;
         var rating = load.Rating;
-        var notes = load.Notes;
-        var decisions = EssentialCut.Unavailable(aired, rating, notes) is null
-            ? EssentialCut.Decide(show, load.Episodes, aired, rating, EssentialCut.Lean, now, notes)
+        var decisions = EssentialCut.Unavailable(aired, rating) is null
+            ? EssentialCut.Decide(show, load.Episodes, aired, rating, EssentialCut.Lean, now)
             : null;
         var kept = decisions is null ? null : ahead.Where(e => decisions[e.EpisodeId].Keep).ToList();
 
