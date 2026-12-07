@@ -1,0 +1,637 @@
+﻿using System.Net;
+using System.Text.Json;
+using AngleSharp.Dom;
+using Bunit;
+using Bunit.TestDoubles;
+using Microsoft.Extensions.DependencyInjection;
+using OpenFeature;
+using OpenFeature.Model;
+using TvTracker;
+using TvTracker.IntegrationEvents;
+using TvTracker.Tests;
+using TvTracker.UI.Models;
+using TvTracker.UI.Pages;
+using TvTracker.UI.Services;
+
+namespace UI.UnitTests.Pages;
+
+/// <summary>
+/// Your plan: the plan a member is on, what each plan has, and, while payments are on, the subscription they pay
+/// for (cancel it, keep it, manage billing) or the prices to buy one at.
+/// </summary>
+public class PlanPageTests : PageTests
+{
+    private const string MyPlan = "identity/api/v1/me/plan", Prices = "financials/api/v1/plans/prices", Subscription = "financials/api/v1/me/subscription",
+        Checkout = "financials/api/v1/me/checkout", Cancel = "financials/api/v1/me/subscription/cancel", Resume = "financials/api/v1/me/subscription/resume";
+
+    private static readonly UserPlan Free = new("free", "Free", null, true, null);
+
+    private static readonly UserPlan Pro = new("plus", "Pro", null, true, new DateTime(2026, 11, 3, 0, 0, 0, DateTimeKind.Utc), "plus", true);
+
+    private static readonly PlanPrices Sold = new("USD", 4.99m, 49, 7.99m, 79, "stripe");
+
+    private static readonly PlanSubscription Running =
+        new("plus", "month", true, false, new DateTime(2027, 1, 5, 0, 0, 0, DateTimeKind.Utc), null, "stripe", null);
+
+    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static List<string> Texts(IRenderedComponent<PlanPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
+
+    private static IElement Button(IRenderedComponent<PlanPage> cut, string text) => cut.FindAll("button").Single(b => Text(b) == text);
+
+    private static List<string> Alerts(IRenderedComponent<PlanPage> cut) => Texts(cut, "[role=alert] span");
+
+    /// <summary>
+    /// The sentence that says which plan the member is on.
+    /// </summary>
+    private static string YoureOn(IRenderedComponent<PlanPage> cut) => Text(cut.FindAll("p").Single(p => Text(p).StartsWith("You're on", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// A plan's card by its name.
+    /// </summary>
+    private static IElement Card(IRenderedComponent<PlanPage> cut, string plan) => cut.FindAll(".plan-card").Single(c => Text(c.QuerySelector("h2")!) == plan);
+
+    private static List<string> Has(IRenderedComponent<PlanPage> cut, string plan) => [.. Card(cut, plan).QuerySelectorAll("li").Select(Text)];
+
+    /// <summary>
+    /// What each card offers to buy, as "Plan: price, price"; a card with nothing to buy is left out.
+    /// </summary>
+    private static List<string> ToBuy(IRenderedComponent<PlanPage> cut) =>
+        [.. cut.FindAll(".plan-card").Where(c => c.QuerySelectorAll("button").Length > 0)
+            .Select(c => $"{Text(c.QuerySelector("h2")!)}: {string.Join(", ", c.QuerySelectorAll("button").Select(Text))}")];
+
+    /// <summary>
+    /// The panel about the subscription the member pays for; null when there is none on the page.
+    /// </summary>
+    private static IElement? Paying(IRenderedComponent<PlanPage> cut) => cut.FindAll("section.panel").SingleOrDefault(s => !s.ClassList.Contains("plan-card"));
+
+    /// <summary>
+    /// The page as a member on <paramref name="plan"/> finds it, with plans on as they are wherever this page is.
+    /// </summary>
+    private IRenderedComponent<PlanPage> Open(UserPlan plan)
+    {
+        SignIn();
+        FlagsOn.Add(FeatureFlags.Plans);
+        Service.Get(MyPlan, plan);
+        var cut = Render<PlanPage>();
+        cut.WaitForAssertion(() => Assert.Contains("You're on", cut.Markup));
+        return cut;
+    }
+
+    /// <summary>
+    /// The page with payments on, once what payments add to it is in: the subscription's panel, or the prices.
+    /// </summary>
+    private IRenderedComponent<PlanPage> OpenPaying(UserPlan plan, PlanPrices? prices, PlanSubscription? subscription = null)
+    {
+        FlagsOn.Add(FeatureFlags.Payments);
+        if (prices is not null)
+        {
+            Service.Get(Prices, prices);
+        }
+        if (subscription is not null)
+        {
+            Service.Get(Subscription, subscription);
+        }
+        var cut = Open(plan);
+        if (subscription is { Active: true })
+        {
+            cut.WaitForAssertion(() => Assert.NotNull(Paying(cut)));
+        }
+        else if (prices?.Provider is not null && Services.GetRequiredService<IPlatformServices>().SellsPlans)
+        {
+            cut.WaitForAssertion(() => Assert.NotEmpty(ToBuy(cut)));
+        }
+        return cut;
+    }
+
+    [Fact]
+    public void Signed_out_it_asks_to_sign_in()
+    {
+        var cut = Render<PlanPage>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Sign in to see this.", cut.Markup));
+        Assert.Empty(cut.FindAll(".plan-card"));
+        Assert.Equal("settings", cut.Find("a").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void A_free_member_sees_their_plan_marked_among_the_three_and_nothing_to_buy_while_payments_are_off()
+    {
+        var cut = Open(Free);
+
+        Assert.Equal("You're on Free.", YoureOn(cut));
+        Assert.Equal(["Free", "Pro", "Family"], Texts(cut, ".plan-card h2"));
+        Assert.Equal("Your plan", Text(Card(cut, "Free").QuerySelector(".tag")!));
+        Assert.Empty(Card(cut, "Pro").QuerySelectorAll(".tag"));
+        Assert.Empty(cut.FindAll("button"));
+        Assert.Null(Paying(cut));
+        Assert.Contains("Plans can't be bought here yet. Until they can, an admin can move you to Pro or Family, or someone on Family can invite you.", Texts(cut, "p"));
+        // With payments off, nothing is asked of them.
+        Assert.DoesNotContain(Service.Calls, c => c.StartsWith("GET financials/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Each_card_says_what_its_plan_has_and_which_plan_it_builds_on()
+    {
+        var cut = Open(Free);
+
+        Assert.Equal(["As many lists as you like", "Share lists on your profile or by link", "Tracking, ratings, lists and the basic insights"], Has(cut, "Free"));
+        Assert.Equal(["As many lists as you like", "Share lists on your profile or by link", "Everything in Free"], Has(cut, "Pro"));
+        Assert.Equal(["As many lists as you like", "Share lists on your profile or by link", "Shared with up to 5 people you invite", "Everything in Pro"], Has(cut, "Family"));
+    }
+
+    [Fact]
+    public void A_plan_that_changed_says_since_when_and_isnt_told_plans_cant_be_bought()
+    {
+        var cut = Open(Pro);
+
+        Assert.Equal("You're on Pro since 3 Nov 2026.", YoureOn(cut));
+        Assert.Equal("Your plan", Text(Card(cut, "Pro").QuerySelector(".tag")!));
+        Assert.Empty(Card(cut, "Free").QuerySelectorAll(".tag"));
+        Assert.DoesNotContain("Plans can't be bought here yet.", cut.Markup);
+    }
+
+    [Fact]
+    public void Family_through_someone_elses_plan_is_said_to_be_through_a_family()
+    {
+        var cut = Open(Pro with { Plan = "family", Name = "Family", Purchased = "free" });
+
+        Assert.Equal("You're on Family since 3 Nov 2026, through a family you're in.", YoureOn(cut));
+        Assert.Equal("Your plan", Text(Card(cut, "Family").QuerySelector(".tag")!));
+    }
+
+    [Fact]
+    public void A_family_plan_of_ones_own_isnt_said_to_be_through_a_family()
+    {
+        var cut = Open(Pro with { Plan = "family", Name = "Family", Purchased = "family", ChangedAtUtc = null });
+
+        Assert.Equal("You're on Family.", YoureOn(cut));
+    }
+
+    [Fact]
+    public async Task Each_card_lists_the_insights_its_plan_adds_to_the_one_it_builds_on()
+    {
+        // As flagd.json marks them: paid insights for Pro and Family, by name; one without a name goes by its key, and
+        // one that is switched off is part of no plan.
+        Services.AddSingleton(await new PlanFlags(FlagsOn)
+        {
+            Insights =
+            {
+                [FeatureFlags.TvLife] = ("TV life", "plus,family", true),
+                [FeatureFlags.EssentialCut] = ("Essential cut", "plus, family", true),
+                [FeatureFlags.WhoSaidIt] = (null, "plus,family", true),
+                [FeatureFlags.Birthdays] = ("Birthdays", "plus,family", false),
+                [FeatureFlags.ShowPuzzle] = ("Show puzzle", "free,plus,family", true),
+                [FeatureFlags.SixDegrees] = ("Six degrees", "family", true)
+            }
+        }.ClientAsync());
+
+        var cut = Open(Free);
+
+        Assert.Equal("And 1 insight: Show puzzle", Has(cut, "Free")[^1]);
+        Assert.Equal("And 3 insights: Essential cut, TV life, who-said-it", Has(cut, "Pro")[^1]);
+        // Family builds on Pro: only what Pro doesn't have.
+        Assert.Equal("And 1 insight: Six degrees", Has(cut, "Family")[^1]);
+    }
+
+    [Fact]
+    public void With_the_family_plan_on_a_free_member_is_pointed_at_joining_a_family()
+    {
+        FlagsOn.Add(FeatureFlags.FamilyPlan);
+        var cut = Open(Free);
+
+        cut.WaitForAssertion(() => Assert.Contains("Your family · join a family, or see who's in yours", Texts(cut, "p")));
+        Assert.Equal("settings/family", cut.FindAll("a").Single(a => Text(a) == "Your family").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void With_the_family_plan_on_its_buyer_is_pointed_at_inviting_people()
+    {
+        FlagsOn.Add(FeatureFlags.FamilyPlan);
+        var cut = Open(Pro with { Plan = "family", Name = "Family", Purchased = "family" });
+
+        cut.WaitForAssertion(() => Assert.Contains("Your family · invite people to share your plan", Texts(cut, "p")));
+    }
+
+    [Fact]
+    public void With_the_family_plan_off_there_is_no_link_to_a_family()
+    {
+        var cut = Open(Free);
+
+        Assert.DoesNotContain(cut.FindAll("a"), a => Text(a) == "Your family");
+    }
+
+    [Fact]
+    public void With_payments_on_and_a_provider_each_paid_plan_can_be_bought_by_the_month_or_the_year()
+    {
+        var cut = OpenPaying(Free, Sold);
+
+        Assert.Equal(["Pro: $4.99 a month, $49.00 a year", "Family: $7.99 a month, $79.00 a year"], ToBuy(cut));
+        Assert.DoesNotContain("Plans can't be bought here yet.", cut.Markup);
+        Assert.Null(Paying(cut));
+    }
+
+    [Fact]
+    public void Prices_in_another_currency_are_given_with_its_code()
+    {
+        var cut = OpenPaying(Free, Sold with { Currency = "ZAR", PlusMonth = 89, PlusYear = 890.5m });
+
+        Assert.Equal("Pro: ZAR 89.00 a month, ZAR 890.50 a year", ToBuy(cut)[0]);
+    }
+
+    [Fact]
+    public void With_payments_on_and_no_provider_nothing_can_be_bought_and_a_free_member_is_told_so()
+    {
+        var cut = OpenPaying(Free, Sold with { Provider = null });
+
+        cut.WaitForAssertion(() => Assert.Contains($"GET {Subscription}", Service.Calls));
+        Assert.Empty(ToBuy(cut));
+        Assert.Contains("Plans can't be bought here yet.", cut.Markup);
+    }
+
+    [Fact]
+    public void A_member_on_a_plan_an_admin_set_can_buy_the_other_paid_plan_but_not_their_own()
+    {
+        var cut = OpenPaying(Pro, Sold);
+
+        Assert.Equal(["Family: $7.99 a month, $79.00 a year"], ToBuy(cut));
+        Assert.Equal("Your plan", Text(Card(cut, "Pro").QuerySelector(".tag")!));
+    }
+
+    [Fact]
+    public void Buying_a_plan_starts_a_checkout_for_it_and_goes_to_the_providers_page()
+    {
+        var cut = OpenPaying(Free, Sold);
+        Service.On(HttpMethod.Post, Checkout, _ => Service.Json(new CheckoutLink("https://checkout.test/c/123")));
+
+        Card(cut, "Family").QuerySelectorAll("button").Single(b => Text(b) == "$79.00 a year").Click();
+
+        var went = Services.GetRequiredService<BunitNavigationManager>();
+        cut.WaitForAssertion(() => Assert.NotEmpty(went.History));
+        Assert.Equal("https://checkout.test/c/123", went.History.First().Uri);
+        // Another site: the browser loads it, the app doesn't route to it.
+        Assert.True(went.History.First().Options.ForceLoad);
+        using var sent = JsonDocument.Parse(Assert.Single(Service.Sent(HttpMethod.Post, Checkout)));
+        Assert.Equal(("family", "year"), (sent.RootElement.GetProperty("plan").GetString(), sent.RootElement.GetProperty("interval").GetString()));
+    }
+
+    [Fact]
+    public void Buying_by_the_month_asks_for_the_month()
+    {
+        var cut = OpenPaying(Free, Sold);
+        Service.On(HttpMethod.Post, Checkout, _ => Service.Json(new CheckoutLink("https://checkout.test/c/123")));
+
+        Button(cut, "$4.99 a month").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(Service.Sent(HttpMethod.Post, Checkout)));
+        using var sent = JsonDocument.Parse(Service.Sent(HttpMethod.Post, Checkout)[0]);
+        Assert.Equal(("plus", "month"), (sent.RootElement.GetProperty("plan").GetString(), sent.RootElement.GetProperty("interval").GetString()));
+    }
+
+    [Fact]
+    public void A_checkout_the_service_cant_start_gives_its_reason_and_the_plans_can_be_tried_again()
+    {
+        var cut = OpenPaying(Free, Sold);
+        Service.On(HttpMethod.Post, Checkout, _ => StandInHttp.Json("""{"detail":"Plans can't be bought here yet.","status":503}""", HttpStatusCode.ServiceUnavailable));
+
+        Button(cut, "$4.99 a month").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Plans can't be bought here yet."], Alerts(cut)));
+        Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
+        Assert.All(cut.FindAll(".plan-card button"), b => Assert.False(b.HasAttribute("disabled")));
+
+        Service.On(HttpMethod.Post, Checkout, _ => Service.Json(new CheckoutLink("https://checkout.test/c/123")));
+        Button(cut, "$4.99 a month").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(Services.GetRequiredService<BunitNavigationManager>().History));
+        Assert.Empty(Alerts(cut));
+    }
+
+    [Fact]
+    public void A_checkout_that_fails_says_so_and_trying_again_reads_the_page_again()
+    {
+        var cut = OpenPaying(Free, Sold);
+        Service.Fails(HttpMethod.Post, Checkout, HttpStatusCode.BadGateway);
+
+        Button(cut, "$49.00 a year").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Something went wrong on our side. Please try again."], Alerts(cut)));
+        var reads = Service.Calls.Count(c => c == $"GET {Prices}");
+
+        Button(cut, "Try again").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(Alerts(cut)));
+        Assert.Equal(reads + 1, Service.Calls.Count(c => c == $"GET {Prices}"));
+        Assert.Single(Service.Sent(HttpMethod.Post, Checkout));
+    }
+
+    [Fact(Skip = "BUG: the service's reason for refusing a second subscription (a 409 with the words alone) is lost; the page says \"Something went wrong on our side\".")]
+    public void A_checkout_refused_because_a_subscription_is_running_says_so()
+    {
+        var cut = OpenPaying(Free, Sold);
+        // As Financials answers it: the sentence as JSON, not problem details.
+        Service.On(HttpMethod.Post, Checkout, _ => StandInHttp.Json("\"You already have a subscription; cancel it before buying another plan.\"", HttpStatusCode.Conflict));
+
+        Button(cut, "$4.99 a month").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["You already have a subscription; cancel it before buying another plan."], Alerts(cut)));
+    }
+
+    [Fact]
+    public void A_running_subscription_says_when_it_renews_and_can_be_cancelled_and_nothing_else_can_be_bought()
+    {
+        var cut = OpenPaying(Pro, Sold, Running);
+
+        Assert.StartsWith("Pro by the month, renews on 5 Jan 2027 .", Text(Paying(cut)!));
+        Assert.Equal(["Cancel"], Paying(cut)!.QuerySelectorAll("button").Select(Text));
+        Assert.DoesNotContain("The last payment didn't go through", Text(Paying(cut)!));
+        Assert.Empty(Paying(cut)!.QuerySelectorAll("a"));
+        // Switching is cancel, then buy.
+        Assert.Empty(ToBuy(cut));
+    }
+
+    [Fact]
+    public void A_family_subscription_by_the_year_is_named_so()
+    {
+        var cut = OpenPaying(Pro with { Plan = "family", Name = "Family", Purchased = "family" }, Sold, Running with { Plan = "family", Interval = "year" });
+
+        Assert.StartsWith("Family by the year, renews on 5 Jan 2027 .", Text(Paying(cut)!));
+    }
+
+    [Fact]
+    public void Cancelling_keeps_the_plan_until_the_period_ends_and_offers_to_keep_it_after_all()
+    {
+        var cut = OpenPaying(Pro, Sold, Running);
+        Service.On(HttpMethod.Post, Cancel, _ => Service.Json(Running with { CancelAtPeriodEnd = true }));
+
+        Button(cut, "Cancel").Click();
+
+        cut.WaitForAssertion(() => Assert.StartsWith("Pro by the month, ends on 5 Jan 2027 .", Text(Paying(cut)!)));
+        Assert.Single(Service.Calls, c => c == $"POST {Cancel}");
+        Assert.Contains("You keep Pro until then, and go back to Free after; nothing you made goes.", Text(Paying(cut)!));
+        Assert.Equal(["Keep Pro"], Paying(cut)!.QuerySelectorAll("button").Select(Text));
+        Assert.False(Button(cut, "Keep Pro").HasAttribute("disabled"));
+        Assert.Empty(Alerts(cut));
+    }
+
+    [Fact]
+    public void Keeping_a_subscription_set_to_end_makes_it_renew_again()
+    {
+        var cut = OpenPaying(Pro, Sold, Running with { CancelAtPeriodEnd = true });
+        Service.On(HttpMethod.Post, Resume, _ => Service.Json(Running));
+
+        Button(cut, "Keep Pro").Click();
+
+        cut.WaitForAssertion(() => Assert.StartsWith("Pro by the month, renews on 5 Jan 2027 .", Text(Paying(cut)!)));
+        Assert.Single(Service.Calls, c => c == $"POST {Resume}");
+        Assert.Equal(["Cancel"], Paying(cut)!.QuerySelectorAll("button").Select(Text));
+        Assert.DoesNotContain("You keep Pro until then", Text(Paying(cut)!));
+    }
+
+    [Fact]
+    public void A_cancel_that_fails_says_so_and_leaves_the_subscription_as_it_was()
+    {
+        var cut = OpenPaying(Pro, Sold, Running);
+        Service.On(HttpMethod.Post, Cancel,
+            _ => StandInHttp.Json("""{"detail":"The payment provider didn't answer; nothing changed. Try again in a moment."}""", HttpStatusCode.ServiceUnavailable));
+
+        Button(cut, "Cancel").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["The payment provider didn't answer; nothing changed. Try again in a moment."], Alerts(cut)));
+        Assert.StartsWith("Pro by the month, renews on 5 Jan 2027 .", Text(Paying(cut)!));
+        Assert.False(Button(cut, "Cancel").HasAttribute("disabled"));
+
+        // And it goes through the next time.
+        Service.On(HttpMethod.Post, Cancel, _ => Service.Json(Running with { CancelAtPeriodEnd = true }));
+        Button(cut, "Cancel").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Keep Pro"], Paying(cut)!.QuerySelectorAll("button").Select(Text)));
+        Assert.Empty(Alerts(cut));
+    }
+
+    [Fact]
+    public void Keeping_that_fails_says_so_and_the_subscription_is_still_set_to_end()
+    {
+        var cut = OpenPaying(Pro, Sold, Running with { CancelAtPeriodEnd = true });
+        Service.Fails(HttpMethod.Post, Resume);
+
+        Button(cut, "Keep Pro").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Something went wrong on our side. Please try again."], Alerts(cut)));
+        Assert.StartsWith("Pro by the month, ends on 5 Jan 2027 .", Text(Paying(cut)!));
+        Assert.False(Button(cut, "Keep Pro").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_payment_that_didnt_go_through_is_said_while_the_subscription_is_to_renew()
+    {
+        var cut = OpenPaying(Pro, Sold, Running with { PaymentFailedAtUtc = new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc) });
+
+        Assert.Contains("The last payment didn't go through. It will be tried again; check your card so you keep Pro.", Text(Paying(cut)!));
+    }
+
+    [Fact]
+    public void A_payment_that_didnt_go_through_isnt_brought_up_once_the_subscription_is_set_to_end()
+    {
+        var cut = OpenPaying(Pro, Sold, Running with { CancelAtPeriodEnd = true, PaymentFailedAtUtc = new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc) });
+
+        Assert.DoesNotContain("The last payment didn't go through", Text(Paying(cut)!));
+    }
+
+    [Fact]
+    public void A_providers_own_billing_page_opens_apart_from_the_app()
+    {
+        var cut = OpenPaying(Pro, Sold, Running with { ManageUrl = "https://billing.stripe.com/p/login/abc" });
+
+        var link = Assert.Single(Paying(cut)!.QuerySelectorAll("a"));
+        Assert.Equal(("Manage billing", "https://billing.stripe.com/p/login/abc", "_blank", "noopener"),
+            (Text(link), link.GetAttribute("href"), link.GetAttribute("target"), link.GetAttribute("rel")));
+        Assert.Contains("Manage billing: your card and invoices.", Text(Paying(cut)!));
+    }
+
+    [Fact]
+    public void The_test_providers_page_is_in_the_app_and_is_called_what_it_is()
+    {
+        var cut = OpenPaying(Pro, Sold with { Provider = "test" }, Running with { Provider = "test", ManageUrl = "payments/test/subscription" });
+
+        var link = Assert.Single(Paying(cut)!.QuerySelectorAll("a"));
+        Assert.Equal(("The test provider's page", "payments/test/subscription", null), (Text(link), link.GetAttribute("href"), link.GetAttribute("target")));
+        Assert.Contains("The test provider's page renews or ends it now.", Text(Paying(cut)!));
+    }
+
+    [Fact]
+    public void A_subscription_that_has_ended_isnt_shown_and_a_plan_can_be_bought_again()
+    {
+        var cut = OpenPaying(Free, Sold, Running with { Active = false, EndedAtUtc = new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc) });
+
+        Assert.Equal(["Pro: $4.99 a month, $49.00 a year", "Family: $7.99 a month, $79.00 a year"], ToBuy(cut));
+        Assert.Null(Paying(cut));
+    }
+
+    [Fact]
+    public void In_the_phone_app_the_plans_are_shown_with_nothing_to_buy_and_no_link_to_billing()
+    {
+        // The stores don't allow sending people to another checkout.
+        Services.AddSingleton<IPlatformServices>(new StoreApp());
+        var cut = OpenPaying(Pro, Sold, Running with { ManageUrl = "https://billing.stripe.com/p/login/abc" });
+
+        Assert.StartsWith("Pro by the month, renews on 5 Jan 2027 .", Text(Paying(cut)!));
+        Assert.Equal(["Cancel"], Paying(cut)!.QuerySelectorAll("button").Select(Text));
+        Assert.Empty(Paying(cut)!.QuerySelectorAll("a"));
+        Assert.Empty(ToBuy(cut));
+    }
+
+    [Fact]
+    public void In_the_phone_app_a_free_member_is_offered_nothing_to_buy()
+    {
+        Services.AddSingleton<IPlatformServices>(new StoreApp());
+        var cut = OpenPaying(Free, Sold);
+
+        cut.WaitForAssertion(() => Assert.Contains($"GET {Prices}", Service.Calls));
+        Assert.Empty(cut.FindAll("button"));
+        Assert.Equal(["Free", "Pro", "Family"], Texts(cut, ".plan-card h2"));
+    }
+
+    [Fact]
+    public void When_the_plan_cant_be_read_it_says_so_and_trying_again_reads_it()
+    {
+        SignIn();
+        FlagsOn.Add(FeatureFlags.Plans);
+        Service.Fails(HttpMethod.Get, MyPlan);
+        var cut = Render<PlanPage>();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Something went wrong on our side. Please try again."], Alerts(cut)));
+        Assert.DoesNotContain("Loading…", cut.Markup);
+        Assert.Empty(cut.FindAll(".plan-card"));
+
+        Service.Get(MyPlan, Pro);
+        Button(cut, "Try again").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("You're on Pro since 3 Nov 2026.", YoureOn(cut)));
+        Assert.Empty(Alerts(cut));
+    }
+
+    [Fact]
+    public void Without_a_connection_it_says_to_check_it()
+    {
+        SignIn();
+        Service.Unreachable = true;
+        var cut = Render<PlanPage>();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection."], Alerts(cut)));
+        Assert.DoesNotContain("Loading…", cut.Markup);
+    }
+
+    [Fact]
+    public void When_the_prices_cant_be_read_it_says_so_and_trying_again_reads_them()
+    {
+        SignIn();
+        FlagsOn.Add(FeatureFlags.Plans);
+        FlagsOn.Add(FeatureFlags.Payments);
+        Service.Get(MyPlan, Free);
+        Service.Fails(HttpMethod.Get, Prices);
+        var cut = Render<PlanPage>();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Something went wrong on our side. Please try again."], Alerts(cut)));
+        Assert.DoesNotContain("Loading…", cut.Markup);
+
+        Service.Get(Prices, Sold);
+        Button(cut, "Try again").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, ToBuy(cut).Count));
+        Assert.Empty(Alerts(cut));
+    }
+
+    [Fact]
+    public void When_the_subscription_cant_be_read_it_says_so_and_trying_again_reads_it()
+    {
+        SignIn();
+        FlagsOn.Add(FeatureFlags.Plans);
+        FlagsOn.Add(FeatureFlags.Payments);
+        Service.Get(MyPlan, Pro);
+        Service.Get(Prices, Sold);
+        Service.Fails(HttpMethod.Get, Subscription);
+        var cut = Render<PlanPage>();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Something went wrong on our side. Please try again."], Alerts(cut)));
+
+        Service.Get(Subscription, Running);
+        Button(cut, "Try again").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(Paying(cut)));
+        Assert.Empty(Alerts(cut));
+    }
+
+    [Fact(Skip = "BUG: a plan the service has no answer for leaves the page on \"Loading…\" for good, with nothing said and nothing to try.")]
+    public void A_plan_the_service_has_no_answer_for_doesnt_leave_the_page_loading()
+    {
+        SignIn();
+        FlagsOn.Add(FeatureFlags.Plans);
+        var cut = Render<PlanPage>();
+
+        cut.WaitForAssertion(() => Assert.Contains($"GET {MyPlan}", Service.Calls));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Loading…", cut.Markup));
+    }
+
+    /// <summary>
+    /// The phone app as the stores have it: nothing to buy outside their own billing.
+    /// </summary>
+    private sealed class StoreApp : IPlatformServices
+    {
+        public bool SellsPlans => false;
+        public bool SupportsPush => false;
+        public string PublicWebAddress => "https://tv.example/";
+        public Task<string?> GetDeviceTimeZoneAsync() => Task.FromResult<string?>(null);
+        public Task<bool> EnablePushAsync() => Task.FromResult(false);
+        public Task SaveTextFileAsync(string fileName, string content) => Task.CompletedTask;
+        public Task<string?> GetPreferenceAsync(string key) => Task.FromResult<string?>(null);
+        public Task SetPreferenceAsync(string key, string? value) => Task.CompletedTask;
+        public Task<bool> ShareLinkAsync(string title, string url) => Task.FromResult(false);
+    }
+
+    /// <summary>
+    /// A flag server that also says, as flagd does from flagd.json's metadata, which plans an insight is part of and
+    /// what it is called: <see cref="Insights"/> by flag, each with its name, its plans and whether it is turned on.
+    /// Every other flag is on when it is in the test's own list.
+    /// </summary>
+    private sealed class PlanFlags(HashSet<string> on) : FeatureProvider
+    {
+        public Dictionary<string, (string? Name, string Plans, bool On)> Insights { get; } = [];
+
+        public async Task<IFeatureClient> ClientAsync()
+        {
+            var domain = Guid.NewGuid().ToString("N");
+            await Api.Instance.SetProviderAsync(domain, this);
+            return Api.Instance.GetClient(domain);
+        }
+
+        public override Metadata GetMetadata() => new("stand-in with plans");
+
+        public override Task<ResolutionDetails<bool>> ResolveBooleanValueAsync(string flagKey, bool defaultValue, EvaluationContext? context = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Insights.TryGetValue(flagKey, out var insight))
+            {
+                return Task.FromResult(new ResolutionDetails<bool>(flagKey, on.Contains(flagKey)));
+            }
+            var said = new Dictionary<string, object> { [FeatureFlags.PlansMetadata] = insight.Plans };
+            if (insight.Name is not null)
+            {
+                said[FeatureFlags.NameMetadata] = insight.Name;
+            }
+            return Task.FromResult(new ResolutionDetails<bool>(flagKey, insight.On, flagMetadata: new ImmutableMetadata(said)));
+        }
+
+        public override Task<ResolutionDetails<string>> ResolveStringValueAsync(string flagKey, string defaultValue, EvaluationContext? context = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<string>(flagKey, defaultValue));
+
+        public override Task<ResolutionDetails<int>> ResolveIntegerValueAsync(string flagKey, int defaultValue, EvaluationContext? context = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<int>(flagKey, defaultValue));
+
+        public override Task<ResolutionDetails<double>> ResolveDoubleValueAsync(string flagKey, double defaultValue, EvaluationContext? context = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<double>(flagKey, defaultValue));
+
+        public override Task<ResolutionDetails<Value>> ResolveStructureValueAsync(string flagKey, Value defaultValue, EvaluationContext? context = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(new ResolutionDetails<Value>(flagKey, defaultValue));
+    }
+}
