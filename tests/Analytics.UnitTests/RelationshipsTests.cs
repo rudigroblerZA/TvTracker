@@ -44,6 +44,30 @@ public class RelationshipsTests
     }
 
     [Fact]
+    public void Marking_old_episodes_in_bulk_today_does_not_make_an_abandoned_show_recent()
+    {
+        // Three episodes watched a year ago, then twenty ticked off at once today.
+        var timed = new List<DateTime> { Now.AddDays(-372), Now.AddDays(-371), Now.AddDays(-370) };
+        var show = new ShowHistory(Guid.NewGuid(), "Test show", null, false, 40, 23, null, null,
+            [.. timed, .. Enumerable.Repeat(Now, 20)], timed);
+
+        var status = Relationships.Classify(show, Now);
+
+        Assert.Equal("ghosted", status?.Key);
+        Assert.StartsWith("Nothing for 12 months.", status?.Line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Going_steady_counts_the_episodes_watched_lately_not_the_ones_marked_in_bulk()
+    {
+        var timed = new List<DateTime> { Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-3) };
+        var show = new ShowHistory(Guid.NewGuid(), "Test show", null, false, 40, 13, null, null,
+            [.. timed, .. Enumerable.Repeat(Now, 10)], timed);
+
+        Assert.Equal(("steady", "3 episodes in the last four weeks, 27 to go."), Relationships.Classify(show, Now));
+    }
+
+    [Fact]
     public void A_back_catalogue_marked_in_bulk_is_not_love_bombing()
     {
         Assert.Equal("ghosted", Status(Show(20, 8, Enumerable.Repeat(100, 8), bulk: true)));

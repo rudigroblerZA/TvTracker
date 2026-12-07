@@ -74,6 +74,39 @@ public sealed class EventBusTests(RabbitMqServer server) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_removed_services_queue_is_taken_away_when_a_service_starts()
+    {
+        var retired = Assert.Single(RabbitMQEventBus.RetiredQueues);
+        await BrokerAsync(async channel =>
+        {
+            // As the removed service left it: durable, bound, and filling with events nobody reads.
+            await channel.ExchangeDeclareAsync(RabbitMQEventBus.ExchangeName, ExchangeType.Direct, durable: true, cancellationToken: Ct);
+            await channel.QueueDeclareAsync(retired, durable: true, exclusive: false, autoDelete: false, cancellationToken: Ct);
+            await channel.QueueBindAsync(retired, RabbitMQEventBus.ExchangeName, nameof(ShowAired), cancellationToken: Ct);
+            return true;
+        });
+
+        await using var catalog = await ServiceAsync("catalog");
+        await using var tracking = await ServiceAsync("tracking", ToAired);
+        await catalog.Bus.PublishAsync(new ShowAired("Friends"), Ct);
+
+        await Wait.UntilAsync(() => tracking.Heard.Events.Count == 1, "the subscriber to hear it");
+        var left = await BrokerAsync(async channel =>
+        {
+            try
+            {
+                await channel.QueueDeclarePassiveAsync(retired, Ct);
+                return true;
+            }
+            catch (RabbitMQ.Client.Exceptions.OperationInterruptedException)
+            {
+                return false;
+            }
+        });
+        Assert.False(left);
+    }
+
+    [Fact]
     public async Task A_service_that_was_down_hears_on_its_return_what_was_published_meanwhile()
     {
         await using var catalog = await ServiceAsync("catalog");

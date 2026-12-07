@@ -303,6 +303,28 @@ public sealed partial class CatalogSynchronizer(
     }
 
     /// <summary>
+    /// Removes the values the retired Research service put on shows (<see cref="RetiredResearch"/>), so the provider's
+    /// come back on each show's next refresh (due now). Safe to run again: a second run finds none.
+    /// </summary>
+    public async Task<int> RemoveRetiredResearchOverridesAsync(CancellationToken ct)
+    {
+        var onShows = await db.Overrides.AsNoTracking()
+            .Where(o => o.EpisodeId == null)
+            .Select(o => new { o.Id, o.ShowId, o.Field })
+            .ToListAsync(ct);
+        var ids = onShows.Where(o => o.Id == RetiredResearch.OverrideId(o.ShowId, o.Field)).Select(o => o.Id).ToList();
+        var removed = 0;
+        foreach (var id in ids)
+        {
+            if (await RemoveOverrideAsync(id, ct))
+            {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>
     /// Publishes EpisodeAired for episodes whose air time has passed.
     /// </summary>
     public async Task<int> PublishAiredEpisodesAsync(CancellationToken ct)

@@ -107,6 +107,8 @@ builder.Services.AddSingleton<ProviderChanges>();
 builder.Services.AddSingleton<CatalogReplayRunner>();
 builder.Services.AddSingleton<BulkImportRunner>();
 builder.Services.AddHostedService<CatalogSyncService>();
+// One-off: what the removed Research service left on shows.
+builder.Services.AddHostedService<RetiredResearchCleanup>();
 // Creators and executive producers: backfills older shows and keeps career figures current.
 builder.Services.AddHostedService<CreativesService>();
 builder.Services.AddHostedService<CastCreditsService>();

@@ -129,6 +129,17 @@ public sealed class RenewalReminderTests(FinancialsDatabase database) : IClassFi
         Assert.Empty(Notices());
     }
 
+    [Fact]
+    public async Task With_the_yearly_reminder_turned_off_the_earlier_one_is_not_sent_either()
+    {
+        await AddAsync(PlanPrices.Year, Start.UtcDateTime.AddDays(30), created: Start.UtcDateTime.AddYears(-1));
+
+        // Only the later reminder is set to 0: the early one keeps its default.
+        await RemindAsync(new PaymentOptions { RenewalReminderDays = 0 });
+
+        Assert.Empty(Notices());
+    }
+
     private List<BillingNoticeIntegrationEvent> Notices() => bus.Of<BillingNoticeIntegrationEvent>().Where(n => n.UserId == userId).ToList();
 
     private async Task RenewedUntilAsync(DateTime periodEnd)

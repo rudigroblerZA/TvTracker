@@ -2230,6 +2230,11 @@ scripts/deploy.sh            # deploys into ~/tvtracker; pass another directory 
 git pull && scripts/deploy.sh
 ```
 
+A deploy also clears away what the removed Research service left behind: its container, its database (`researchdb`,
+dropped by `scripts/deploy.sh`; it held members' ids and names), its queue on the event broker (deleted by each
+service as it starts) and the values it put on shows (removed by the sync worker as it starts, so the provider's
+come back).
+
 **What the machine needs:** Docker with the compose plugin, the .NET SDK (`global.json`), the Aspire CLI
 (`dotnet tool install -g Aspire.Cli`), `jq` and `openssl`; ports 80 and 443 open; and both host names pointing at it
 in DNS before the first run, since the certificates are issued when it starts. About 8 GB of memory and 20 GB of disk
@@ -2432,7 +2437,8 @@ Deploying works (above). This is what still stands between that and charging the
   - **The member is told** of either: an inbox item, and an email when email is configured, whatever their alert
     settings. The same goes for the reminders: 42 and then 14 days before a yearly plan renews
     (`Payments:EarlyRenewalReminderDays`, `Payments:RenewalReminderDays`), and every 6 months that a monthly plan is
-    still running and what it costs (`Payments:ContinuingReminderMonths`); 0 turns one off. The UK's subscription
+    still running and what it costs (`Payments:ContinuingReminderMonths`); 0 turns one off, and `RenewalReminderDays`
+    at 0 turns off both of a yearly plan's. The UK's subscription
     rules (from 2027) ask for these; the 42 days is this app's choice, to be checked against the final guidance.
   - **Not yet:** at Stripe, a refund or a dispute names a charge the app can't tie to its receipts, so it is logged
     as an error for someone to act on by hand. Polar, as the seller, handles disputes itself and reports them as

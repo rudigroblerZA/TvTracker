@@ -59,9 +59,10 @@ public static class HistoryImportApi
         {
             resolved = await importer.ResolveAsync(request.Shows, ct);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            // The sync worker, which asks the provider, is down or refused: say so, instead of an unexplained 500.
+            // The sync worker, which asks the provider, is down, refused or took too long: say so, instead of an
+            // unexplained 500.
             return TypedResults.Problem("Shows can't be looked up right now. Try again in a few minutes.", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         var externalIds = resolved.Where(r => r.ExternalId is not null).Select(r => r.ExternalId!).Distinct().ToList();

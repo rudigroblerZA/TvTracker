@@ -65,12 +65,13 @@ public sealed partial class SubscriptionLapse(IServiceScopeFactory scopes, TimeP
     /// <summary>
     /// Whether a yearly plan's member is due the earlier of its two reminders: it will renew within
     /// <paramref name="earlyDays"/> but not yet within <paramref name="days"/> (the later reminder's time), and this
-    /// renewal hasn't had its early reminder. Never when the early reminder wouldn't come before the later one.
+    /// renewal hasn't had its early reminder. Never when the early reminder wouldn't come before the later one, nor
+    /// when the later one is off (<paramref name="days"/> is 0): that switches a yearly plan's reminders off.
     /// </summary>
     internal static bool DueEarlyReminder(Subscription subscription, DateTime nowUtc, int earlyDays, int days) =>
-        earlyDays > Math.Max(days, 0)
+        days > 0 && earlyDays > days
         && subscription is { Status: SubscriptionStatus.Active, CancelAtPeriodEnd: false, Interval: PlanPrices.Year }
-        && subscription.CurrentPeriodEndUtc > nowUtc.AddDays(Math.Max(days, 0)) && subscription.CurrentPeriodEndUtc <= nowUtc.AddDays(earlyDays)
+        && subscription.CurrentPeriodEndUtc > nowUtc.AddDays(days) && subscription.CurrentPeriodEndUtc <= nowUtc.AddDays(earlyDays)
         && subscription.EarlyRenewalRemindedForUtc != subscription.CurrentPeriodEndUtc;
 
     /// <summary>
