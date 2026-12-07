@@ -16,13 +16,13 @@
     @if (Session.IsSignedIn)
     {
         <div class="segmented" role="group" aria-label="Which shows">
-            <button class="btn @(popular ? "btn-quiet" : "")" @onclick="() => SwitchAsync(false, filmed)" aria-pressed="@(!popular)">Your shows</button>
-            <button class="btn @(popular ? "" : "btn-quiet")" @onclick="() => SwitchAsync(true, filmed)" aria-pressed="@popular">Popular shows</button>
+            <button class="btn @(popular ? "btn-quiet" : "")" @onclick="() => SwitchAsync(false, filmed)" aria-pressed="@(!popular ? "true" : "false")">Your shows</button>
+            <button class="btn @(popular ? "" : "btn-quiet")" @onclick="() => SwitchAsync(true, filmed)" aria-pressed="@(popular ? "true" : "false")">Popular shows</button>
         </div>
     }
     <div class="segmented" role="group" aria-label="Which places">
-        <button class="btn @(filmed ? "btn-quiet" : "")" @onclick="() => SwitchAsync(popular, false)" aria-pressed="@(!filmed)">Set in</button>
-        <button class="btn @(filmed ? "" : "btn-quiet")" @onclick="() => SwitchAsync(popular, true)" aria-pressed="@filmed">Filmed in</button>
+        <button class="btn @(filmed ? "btn-quiet" : "")" @onclick="() => SwitchAsync(popular, false)" aria-pressed="@(!filmed ? "true" : "false")">Set in</button>
+        <button class="btn @(filmed ? "" : "btn-quiet")" @onclick="() => SwitchAsync(popular, true)" aria-pressed="@(filmed ? "true" : "false")">Filmed in</button>
     </div>
 </div>
 

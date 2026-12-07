@@ -25,7 +25,7 @@
 {
     @if (error is null)
     {
-        <p class="muted">Loading…</p>
+        <p class="muted">@(unknown ? "There's no holiday by that name here." : "Loading…")</p>
     }
 }
 else
@@ -38,7 +38,7 @@ else
                 <h2>From your shows</h2>
                 @if (mine is null)
                 {
-                    <p class="muted">Loading…</p>
+                    <p class="muted">@(error is null ? "Loading…" : "Your shows couldn't be checked.")</p>
                 }
                 else if (mine.Count == 0)
                 {
@@ -132,6 +132,7 @@ else
     private List<MyEpisode>? mine;
     private HashSet<Guid> followed = [];
     private string? error;
+    private bool unknown;
 
     /// <summary>
     /// The best known, less the user's own shows, which are listed above.
@@ -145,12 +146,14 @@ else
         error = null;
         holiday = null;
         mine = null;
+        unknown = false;
         error = await ApiCall.TryAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             holidays ??= await Catalog.GetHolidaysAsync();
             var key = Key ?? holidays?.FirstOrDefault()?.Key ?? "halloween";
             holiday = await Catalog.GetHolidayAsync(key);
+            unknown = holiday is null;
             if (holiday is not null && Session.IsSignedIn)
             {
                 await LoadMineAsync(key);

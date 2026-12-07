@@ -19,7 +19,7 @@
         <div class="actions" role="group" aria-label="Window">
             @foreach (var option in Financials.Windows)
             {
-                <button class="btn @(months == option ? "" : "btn-quiet")" aria-pressed="@(months == option)" @onclick="() => SetMonthsAsync(option)">
+                <button class="btn @(months == option ? "" : "btn-quiet")" aria-pressed="@(months == option ? "true" : "false")" @onclick="() => SetMonthsAsync(option)">
                     @($"{option} months")
                 </button>
             }

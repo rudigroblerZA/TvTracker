@@ -183,9 +183,10 @@
     private static string Summary(NameReport r) => r switch
     {
         { Count: 0 } => $"No character in the main casts we know of has {r.Name} as a first name.",
-        { Rank: 1 } => $"{r.Count} characters have {r.Name} as a first name: the most common on TV.",
         { Count: 1 } => $"One character has {r.Name} as a first name.",
-        _ => $"{r.Count} characters have {r.Name} as a first name: the {Ordinal(r.Rank!.Value)} most common on TV."
+        { Rank: 1 } => $"{r.Count} characters have {r.Name} as a first name: the most common on TV.",
+        { Rank: { } rank } => $"{r.Count} characters have {r.Name} as a first name: the {Ordinal(rank)} most common on TV.",
+        _ => $"{r.Count} characters have {r.Name} as a first name."
     };
 
     private static string Ordinal(int n) => (n % 100) switch

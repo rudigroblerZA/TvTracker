@@ -19,7 +19,7 @@
         <div class="actions" role="group" aria-label="Window">
             @foreach (var option in Windows)
             {
-                <button class="btn @(days == option ? "" : "btn-quiet")" aria-pressed="@(days == option)" @onclick="() => SetDaysAsync(option)">
+                <button class="btn @(days == option ? "" : "btn-quiet")" aria-pressed="@(days == option ? "true" : "false")" @onclick="() => SetDaysAsync(option)">
                     @($"{option} days")
                 </button>
             }

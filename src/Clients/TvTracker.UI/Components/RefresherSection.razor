@@ -16,7 +16,7 @@
             <div class="chips" role="group" aria-label="Time for the refresher">
                 @foreach (var (value, label) in Budgets)
                 {
-                    <button type="button" class="chip @(minutes == value ? "active" : null)" aria-pressed="@(minutes == value)"
+                    <button type="button" class="chip @(minutes == value ? "active" : null)" aria-pressed="@(minutes == value ? "true" : "false")"
                             @onclick="() => LoadAsync(value)">@label</button>
                 }
             </div>

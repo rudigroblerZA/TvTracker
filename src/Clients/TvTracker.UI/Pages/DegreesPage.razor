@@ -123,6 +123,8 @@ else if (result is { } r)
         result = null;
         noChain = false;
         a = b = null;
+        // The one before goes at once: it isn't shown beside a new one loading, or one that failed.
+        challenge = null;
         try
         {
             challenge = await Catalog.GetDegreesChallengeAsync();

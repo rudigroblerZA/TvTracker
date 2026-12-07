@@ -35,7 +35,7 @@
             <nav class="chips" aria-label="Sort by">
                 @foreach (var (key, label) in Sorts)
                 {
-                    <button type="button" class="chip @(sort == key ? "active" : "")" aria-pressed="@(sort == key)" @onclick="() => sort = key">@label</button>
+                    <button type="button" class="chip @(sort == key ? "active" : "")" aria-pressed="@(sort == key ? "true" : "false")" @onclick="() => sort = key">@label</button>
                 }
             </nav>
 
@@ -130,6 +130,7 @@
             cards = await Analytics.GetNetworkReportsAsync();
             await directoryTask;
         });
+        error ??= cards is null ? "The report cards aren't available right now." : null;
     }
 
     // Logos, prices and the user's own services are extras: the cards stand without them.

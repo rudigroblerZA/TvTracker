@@ -114,9 +114,14 @@
         {
             error = await ApiCall.TryAsync(async () =>
             {
+                await Session.EnsureLoadedAsync();
                 life = await Analytics.GetTvLifeAsync(year, Session.Profile?.TimeZone);
-                await Platform.SetPreferenceAsync(BornKey, year.ToString());
+                if (life is not null)
+                {
+                    await Platform.SetPreferenceAsync(BornKey, year.ToString());
+                }
             });
+            error ??= life is null ? "Your TV life isn't available right now." : null;
         }
         finally
         {

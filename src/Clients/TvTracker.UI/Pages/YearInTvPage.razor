@@ -191,5 +191,6 @@
             await Session.EnsureLoadedAsync();
             recap = await Analytics.GetYearInTvAsync(Year, Session.Profile?.TimeZone);
         });
+        error ??= recap is null ? "Your year in TV isn't available right now." : null;
     }
 }

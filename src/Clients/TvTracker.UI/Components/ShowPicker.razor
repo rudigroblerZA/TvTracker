@@ -18,10 +18,11 @@
     else
     {
         <input type="search" placeholder="Type a show's title" aria-label="@Label" value="@term" @oninput="OnInput" autocomplete="off" />
-        @if (suggestions is { Count: > 0 })
+        var offered = suggestions?.Where(s => s.Id != Exclude && ExcludeAll?.Contains(s.Id) != true).ToList();
+        @if (offered is { Count: > 0 })
         {
             <ul class="show-picker-suggestions" role="listbox" aria-label="@($"{Label} suggestions")">
-                @foreach (var suggestion in suggestions.Where(s => s.Id != Exclude && ExcludeAll?.Contains(s.Id) != true))
+                @foreach (var suggestion in offered)
                 {
                     <li>
                         <button type="button" role="option" @onclick="() => PickAsync(suggestion)">
@@ -34,6 +35,10 @@
                     </li>
                 }
             </ul>
+        }
+        else if (suggestions is { Count: > 0 })
+        {
+            <p class="muted small">You've already picked that one.</p>
         }
         else if (suggestions is not null && term?.Trim().Length >= 2)
         {

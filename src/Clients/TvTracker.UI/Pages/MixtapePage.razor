@@ -155,14 +155,23 @@ else if (picked.Count >= MinShows)
         try
         {
             Mixtape? result = null;
+            string? failure = null;
             List<ShowSummary> shows;
             HashSet<Guid> follows = [];
             if (ids.Count >= MinShows)
             {
                 await Session.EnsureLoadedAsync();
                 var followsTask = Session.IsSignedIn ? Tracking.GetFollowsAsync() : Task.FromResult<List<Follow>?>(null);
-                result = await Catalog.GetMixtapeAsync(ids);
-                follows = (await followsTask)?.Select(f => f.ShowId).ToHashSet() ?? [];
+                try
+                {
+                    result = await Catalog.GetMixtapeAsync(ids);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+                {
+                    // The mix failed, not the picks: they are looked up below, so the link's shows stay on the page.
+                    failure = ErrorNotice.Describe(ex);
+                }
+                follows = (failure is null ? await followsTask : await ApiCall.OptionalAsync(() => followsTask))?.Select(f => f.ShowId).ToHashSet() ?? [];
             }
             if (result is not null)
             {
@@ -188,10 +197,7 @@ else if (picked.Count >= MinShows)
             excluded = shows.Select(s => s.Id).ToList();
             missing = ids.Count - shows.Count;
             mixtape = result;
-            if (result is null && shows.Count >= MinShows && missing == 0)
-            {
-                error = "Couldn't mix these shows right now.";
-            }
+            error = failure ?? (result is null && shows.Count >= MinShows && missing == 0 ? "Couldn't mix these shows right now." : null);
             followed = follows;
             slots = Math.Min(MaxShows, Math.Max(MinShows, picked.Count + (extraSlot ? 1 : 0)));
         }

@@ -57,7 +57,7 @@
 
             <section aria-labelledby="kept-title">
                 <h2 id="kept-title">Kept up</h2>
-                <p class="muted small">@($"Shows whose new episodes you watch within {streaks.KeptUpDays} days of airing, episode after episode. A whole season dropped at once counts if you watch it within the week.")</p>
+                <p class="muted small">@($"Shows whose new episodes you watch within {(streaks.KeptUpDays == 1 ? "a day" : $"{streaks.KeptUpDays} days")} of airing, episode after episode. A whole season dropped at once counts if you watch it within the week.")</p>
                 @if (streaks.KeptUp.Count == 0)
                 {
                     <p class="muted">None running right now. Watch two new episodes of an airing show within a week of each airing to start one.</p>
@@ -81,7 +81,7 @@
 
             @if (streaks.BulkLeftOut > 0)
             {
-                <p class="muted small">@($"{streaks.BulkLeftOut} episodes marked in bulk (a back catalogue at once) aren't counted.")</p>
+                <p class="muted small">@(streaks.BulkLeftOut == 1 ? "1 episode marked in bulk (a back catalogue at once) isn't counted." : $"{streaks.BulkLeftOut} episodes marked in bulk (a back catalogue at once) aren't counted.")</p>
             }
         }
     </Authorized>
@@ -104,6 +104,7 @@
             await Session.EnsureLoadedAsync();
             streaks = await Analytics.GetStreaksAsync(Session.Profile?.TimeZone);
         });
+        error ??= streaks is null ? "Your streaks aren't available right now." : null;
     }
 
     /// <summary>

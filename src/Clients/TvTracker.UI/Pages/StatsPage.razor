@@ -18,22 +18,25 @@
 
         @if (stats is null)
         {
-            <p class="muted">Loading…</p>
+            @if (error is null)
+            {
+                <p class="muted">Loading…</p>
+            }
         }
         else
         {
             <div class="stat-tiles">
                 <div class="stat"><div class="stat-value">@Format.Duration(stats.MinutesWatched)</div><div class="muted">watched</div></div>
-                <div class="stat"><div class="stat-value">@stats.EpisodesWatched</div><div class="muted">episodes</div></div>
-                <div class="stat"><div class="stat-value">@stats.ShowsFollowed</div><div class="muted">shows followed</div></div>
-                <div class="stat"><div class="stat-value">@stats.ShowsCompleted</div><div class="muted">shows completed</div></div>
+                <div class="stat"><div class="stat-value">@stats.EpisodesWatched</div><div class="muted">@(stats.EpisodesWatched == 1 ? "episode" : "episodes")</div></div>
+                <div class="stat"><div class="stat-value">@stats.ShowsFollowed</div><div class="muted">@(stats.ShowsFollowed == 1 ? "show followed" : "shows followed")</div></div>
+                <div class="stat"><div class="stat-value">@stats.ShowsCompleted</div><div class="muted">@(stats.ShowsCompleted == 1 ? "show completed" : "shows completed")</div></div>
             </div>
 
             @if (stats.TopGenres.Count > 0)
             {
                 <section>
                     <h2>Top genres</h2>
-                    @{ var max = stats.TopGenres.Max(g => g.Episodes); }
+                    @{ var max = Math.Max(1, stats.TopGenres.Max(g => g.Episodes)); }
                     <ul class="bars">
                         @foreach (var genre in stats.TopGenres)
                         {
@@ -137,7 +140,7 @@
                     <div class="columns" aria-label="Time watched per month">
                         @foreach (var month in taste.Months)
                         {
-                            <div class="column" title="@MonthName(month): @month.Episodes episodes, @Format.Duration(month.Minutes)">
+                            <div class="column" title="@MonthName(month): @(month.Episodes == 1 ? "1 episode" : $"{month.Episodes} episodes"), @Format.Duration(month.Minutes)">
                                 <span style="height:@(100 * month.Minutes / most)%"></span>
                                 <span class="column-label">@MonthName(month)[..1]</span>
                             </div>
@@ -210,6 +213,7 @@
         // Your taste is extra: the stats above work without Analytics.
         await ApiCall.OptionalAsync(async () =>
         {
+            await Session.EnsureLoadedAsync();
             taste = await Analytics.GetTasteAsync(Session.Profile?.TimeZone);
             finishing = await Analytics.GetFinishOutlooksAsync();
         });
