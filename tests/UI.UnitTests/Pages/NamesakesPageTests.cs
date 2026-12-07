@@ -139,4 +139,14 @@ public class NamesakesPageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
         Assert.Equal(2, Service.Queries(Path).Count);
     }
+
+    [Fact]
+    public void A_show_with_neither_year_nor_country_is_just_its_title()
+    {
+        Service.Get(Path, new NamesakeLists([new NamesakePair(Show(Ghosts, "Ghosts", null, null), Other("Ghosts", year: 2019))], [], []));
+
+        var cut = Open();
+
+        Assert.Equal("Ghosts", cut.WaitForElement(".namesake-show").TextContent.Trim());
+    }
 }

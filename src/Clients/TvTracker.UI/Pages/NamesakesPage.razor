@@ -61,7 +61,10 @@ else if (error is null)
                         <li @key="show.Id">
                             <div class="namesake-show">
                                 <a class="strong" href="shows/@show.Id">@show.Title</a>
-                                <span class="muted small">@($" · {ShowLine(show)}")</span>
+                                @if (ShowLine(show) is { Length: > 0 } line)
+                                {
+                                    <span class="muted small">@($" · {line}")</span>
+                                }
                             </div>
                             <ol class="length-list">
                                 @foreach (var p in group)

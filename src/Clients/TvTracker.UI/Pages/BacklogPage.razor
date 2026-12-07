@@ -1,6 +1,7 @@
 @page "/backlog"
 @attribute [RequiresFeature(FeatureFlags.BacklogTriage)]
 @inject AnalyticsClient Analytics
+@inject FeatureFlagStore Flags
 
 <PageTitle>Your backlog · @Brand.AppName</PageTitle>
 
@@ -18,7 +19,7 @@
                 <p class="muted">Sorting your list…</p>
             }
         }
-        else if (backlog.Shows.Count == 0 && backlog.Dropped.Count == 0)
+        else if (backlog.Shows.Count == 0 && (backlog.Dropped.Count == 0 || !showDropped))
         {
             <p class="notice">Nothing waiting. Follow shows you mean to start, and they're triaged here.</p>
         }
@@ -78,29 +79,27 @@
                 </section>
             }
 
-            @if (backlog.Dropped.Count > 0)
+            @if (backlog.Dropped.Count > 0 && showDropped)
             {
-                <Feature Flag="@FeatureFlags.WorthGoingBack">
-                    <section class="backlog-group">
-                        <h2>Dropped: worth going back? <span class="muted small">@backlog.Dropped.Count</span></h2>
-                        <p class="muted small">What's left of each, against the stretch where you stopped.</p>
-                        <ul class="backlog-list">
-                            @foreach (var c in backlog.Dropped.OrderBy(d => DroppedOrder(d.Verdict)))
-                            {
-                                <li @key="c.ShowId" class="tone-@ComebackText.Tone(c.Verdict)">
-                                    <a href="shows/@c.ShowId"><Poster Title="@c.Title" Url="@c.PosterUrl" Size="small" /></a>
-                                    <div class="backlog-body">
-                                        <a class="strong" href="shows/@c.ShowId">@c.Title</a>
-                                        <div class="muted small">
-                                            <span>Stopped at @Format.EpisodeCode(c.StoppedAt.SeasonNumber, c.StoppedAt.EpisodeNumber), @Format.Relative(c.LastWatchedAtUtc) · @Format.Hours(c.AheadMinutes) left</span>
-                                        </div>
-                                        <ComebackText Comeback="c" />
+                <section class="backlog-group">
+                    <h2>Dropped: worth going back? <span class="muted small">@backlog.Dropped.Count</span></h2>
+                    <p class="muted small">What's left of each, against the stretch where you stopped.</p>
+                    <ul class="backlog-list">
+                        @foreach (var c in backlog.Dropped.OrderBy(d => DroppedOrder(d.Verdict)))
+                        {
+                            <li @key="c.ShowId" class="tone-@ComebackText.Tone(c.Verdict)">
+                                <a href="shows/@c.ShowId"><Poster Title="@c.Title" Url="@c.PosterUrl" Size="small" /></a>
+                                <div class="backlog-body">
+                                    <a class="strong" href="shows/@c.ShowId">@c.Title</a>
+                                    <div class="muted small">
+                                        <span>Stopped at @Format.EpisodeCode(c.StoppedAt.SeasonNumber, c.StoppedAt.EpisodeNumber), @Format.Relative(c.LastWatchedAtUtc) · @Format.Hours(c.AheadMinutes) left</span>
                                     </div>
-                                </li>
-                            }
-                        </ul>
-                    </section>
-                </Feature>
+                                    <ComebackText Comeback="c" />
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </section>
             }
         }
     </Authorized>
@@ -122,6 +121,11 @@
     private Backlog? backlog;
     private string? error;
 
+    /// <summary>
+    /// Whether the dropped shows have a section here; without it a list of only dropped shows is an empty one.
+    /// </summary>
+    private bool showDropped;
+
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
@@ -129,8 +133,11 @@
         error = null;
         error = await ApiCall.TryAsync(async () =>
         {
+            showDropped = await Flags.IsEnabledAsync(FeatureFlags.WorthGoingBack);
             backlog = await Analytics.GetBacklogAsync();
         });
+        // No answer and no failure: the service has nothing to say (its side of the feature is off).
+        error ??= backlog is null ? "Your backlog isn't available right now." : null;
     }
 
     private static string Tone(string verdict) => verdict switch

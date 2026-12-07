@@ -172,4 +172,16 @@ public class TvLifePageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
         Assert.Equal(["born=1985", "born=1985"], Service.Queries(Path));
     }
+
+    [Fact]
+    public void A_life_the_service_has_no_answer_for_says_so()
+    {
+        SignIn();
+        Device.Preferences[BornKey] = "1985";
+
+        var cut = Render<TvLifePage>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Your TV life isn't available right now.", cut.Find("[role=alert]").TextContent));
+        Assert.Empty(cut.FindAll(".life-facts"));
+    }
 }

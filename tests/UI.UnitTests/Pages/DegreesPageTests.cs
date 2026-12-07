@@ -238,4 +238,32 @@ public class DegreesPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal("Something went wrong on our side. Please try again.", cut.Find("[role=alert] span").TextContent));
         Assert.DoesNotContain("Can you name the actors?", cut.Markup);
     }
+
+    [Fact]
+    public void A_challenge_that_fails_doesnt_leave_the_one_before_on_the_page()
+    {
+        Service.Get(Challenge, new DegreesChallenge(Show(Severance, "Severance"), Show(Office, "The Office"), 2));
+        var cut = Open();
+        Press(cut, "Challenge me");
+        cut.WaitForAssertion(() => Assert.Contains("Can you name the actors?", cut.Markup));
+
+        Service.Fails(HttpMethod.Get, Challenge);
+        Press(cut, "Challenge me");
+
+        cut.WaitForElement("[role=alert]");
+        Assert.DoesNotContain("Can you name the actors?", cut.Markup);
+    }
+
+    [Fact]
+    public void A_title_that_only_matches_the_show_already_picked_says_so()
+    {
+        var cut = Open();
+        Pick(cut, "First show", "Severance");
+        Service.Get($"{Suggest}?q=sever", new ShowSummary[] { new(Severance, "Severance", null, 2022, ShowStatus.Airing, "Apple TV+", []) });
+
+        cut.Find("input[aria-label='Second show']").Input("sever");
+
+        cut.WaitForAssertion(() => Assert.Contains("You've already picked that one.", cut.Markup), Patience);
+        Assert.Empty(cut.FindAll("[role=listbox]"));
+    }
 }

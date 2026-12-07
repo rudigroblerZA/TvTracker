@@ -247,4 +247,18 @@ public partial class CharacterNamesPageTests : PageTests
         Assert.Empty(cut.FindAll("#name-title"));
         Assert.NotEmpty(cut.FindAll("[aria-labelledby=top-title] a.chip"));
     }
+
+    [Theory]
+    // The only one of its name, which also makes it first in a list of one.
+    [InlineData(1, 1, "One character has Jesse as a first name.")]
+    // Counted but not ranked.
+    [InlineData(5, null, "5 characters have Jesse as a first name.")]
+    public void A_name_with_one_character_or_no_rank_is_still_said_rightly(int count, int? rank, string said)
+    {
+        Service.Get(Jesse, Report(count, rank));
+
+        var cut = Open("names?name=Jesse");
+
+        cut.WaitForAssertion(() => Assert.Equal(said, cut.Find("[aria-labelledby=name-title] > p").TextContent));
+    }
 }

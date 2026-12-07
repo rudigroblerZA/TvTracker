@@ -377,4 +377,18 @@ public class MixtapePageTests : PageTests
 
         Assert.StartsWith("Slow down: 20 mixtapes a minute.", cut.WaitForElement("[role=alert]").TextContent, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_shared_mixtape_that_fails_keeps_its_shows_picked_beside_the_error()
+    {
+        Service.Fails(HttpMethod.Get, Mixtapes);
+        Knows(BreakingBad);
+        Knows(Ozark);
+        Knows(Saul);
+
+        var cut = Open(Ids(BreakingBad, Ozark, Saul));
+
+        cut.WaitForElement("[role=alert]");
+        cut.WaitForAssertion(() => Assert.Equal(["Breaking Bad", "Ozark", "Better Call Saul"], Picked(cut)));
+    }
 }

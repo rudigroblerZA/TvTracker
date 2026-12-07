@@ -228,4 +228,13 @@ public class YearInTvPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal("Your 2025 in TV", cut.Find("h1").TextContent));
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
+
+    [Fact]
+    public void A_year_the_service_has_no_answer_for_says_so_and_stops_waiting()
+    {
+        var cut = Open();
+
+        cut.WaitForAssertion(() => Assert.Contains("Your year in TV isn't available right now.", cut.Find("[role=alert]").TextContent));
+        Assert.DoesNotContain("Adding up your year…", cut.Markup);
+    }
 }

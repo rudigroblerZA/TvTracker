@@ -187,4 +187,24 @@ public class StreaksPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal(["2", "0"], Texts(cut, ".stat-value")));
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
+
+    [Fact]
+    public void Streaks_the_service_has_no_answer_for_say_so_and_stop_waiting()
+    {
+        var cut = Open();
+
+        cut.WaitForAssertion(() => Assert.Contains("Your streaks aren't available right now.", cut.Find("[role=alert]").TextContent));
+        Assert.DoesNotContain("Loading…", cut.Markup);
+    }
+
+    [Fact]
+    public void One_day_and_one_episode_are_said_in_the_singular()
+    {
+        Service.Get(Path, Quiet with { KeptUpDays = 1, BulkLeftOut = 1 });
+
+        var cut = Open();
+
+        cut.WaitForAssertion(() => Assert.Contains("within a day of airing", cut.Markup));
+        Assert.Contains("1 episode marked in bulk (a back catalogue at once) isn't counted.", cut.Markup);
+    }
 }

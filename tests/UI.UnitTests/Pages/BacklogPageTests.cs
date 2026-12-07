@@ -192,4 +192,25 @@ public partial class BacklogPageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
         Assert.Equal(2, Service.Queries(Path).Count);
     }
+
+    [Fact]
+    public void A_backlog_the_service_has_no_answer_for_says_so_and_stops_waiting()
+    {
+        // Nothing answers: the client reads the 404 as no backlog at all.
+        var cut = Open();
+
+        cut.WaitForAssertion(() => Assert.Contains("Your backlog isn't available right now.", cut.Find("[role=alert]").TextContent));
+        Assert.DoesNotContain("Sorting your list…", cut.Markup);
+    }
+
+    [Fact]
+    public void Only_dropped_shows_and_no_section_for_them_is_nothing_waiting()
+    {
+        Service.Get(Path, Of([], [Dropped("Lost", "better")]));
+
+        var cut = Open();
+
+        cut.WaitForAssertion(() => Assert.Contains("Nothing waiting.", cut.Markup));
+        Assert.Empty(cut.FindAll(".backlog-totals"));
+    }
 }

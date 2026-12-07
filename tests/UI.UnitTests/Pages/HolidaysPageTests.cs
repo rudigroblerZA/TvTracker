@@ -271,4 +271,30 @@ public partial class HolidaysPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal(["Best known"], Sections(cut)));
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
+
+    [Fact]
+    public void A_holiday_that_isnt_one_says_so_and_stops_waiting()
+    {
+        Service.Get(List, Both);
+
+        var cut = Open("pancake-day");
+
+        cut.WaitForAssertion(() => Assert.Contains("There's no holiday by that name here.", cut.Markup));
+        Assert.Empty(cut.FindAll("[role=alert]"));
+    }
+
+    [Fact]
+    public void When_a_members_shows_cant_be_checked_their_section_says_so_beside_the_error()
+    {
+        SignIn();
+        Service.Get(List, Both);
+        Service.Get(Christmas, Day("Christmas"));
+        Service.Fails(HttpMethod.Get, Follows);
+
+        var cut = Render<HolidaysPage>(p => p.Add(h => h.Key, "christmas"));
+
+        cut.WaitForElement("[role=alert]");
+        cut.WaitForAssertion(() => Assert.Contains("Your shows couldn't be checked.", cut.Markup));
+        Assert.DoesNotContain("Loading…", cut.Markup);
+    }
 }

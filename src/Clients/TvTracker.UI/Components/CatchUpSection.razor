@@ -17,9 +17,9 @@
             @if (p.Cut is { } cut)
             {
                 <div class="chips" role="group" aria-label="Which path">
-                    <button type="button" class="chip @(p.Path == "full" ? "active" : null)" aria-pressed="@(p.Path == "full")"
+                    <button type="button" class="chip @(p.Path == "full" ? "active" : null)" aria-pressed="@(p.Path == "full" ? "true" : "false")"
                             @onclick="() => LoadAsync(false)">Every episode · @Format.Hours(p.Full.Minutes)</button>
-                    <button type="button" class="chip @(p.Path == "cut" ? "active" : null)" aria-pressed="@(p.Path == "cut")"
+                    <button type="button" class="chip @(p.Path == "cut" ? "active" : null)" aria-pressed="@(p.Path == "cut" ? "true" : "false")"
                             @onclick="() => LoadAsync(true)">Essential cut · @Format.Hours(cut.Minutes)</button>
                 </div>
             }

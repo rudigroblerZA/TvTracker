@@ -14,7 +14,7 @@
         <div class="chips" role="group" aria-label="How much time you have">
             @foreach (var (value, label) in Budgets)
             {
-                <button type="button" class="chip @(hours == value ? "active" : null)" aria-pressed="@(hours == value)" @onclick="() => Go(value)">@label</button>
+                <button type="button" class="chip @(hours == value ? "active" : null)" aria-pressed="@(hours == value ? "true" : "false")" @onclick="() => Go(value)">@label</button>
             }
             <label class="inline small">
                 <span class="sr-only">Hours</span>

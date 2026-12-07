@@ -221,4 +221,24 @@ public partial class NetworksPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal(["CBS"], Names(cut)));
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
+
+    [Fact]
+    public void Report_cards_the_service_has_no_answer_for_say_so_and_stop_waiting()
+    {
+        var cut = Open();
+
+        cut.WaitForAssertion(() => Assert.Contains("The report cards aren't available right now.", cut.Find("[role=alert]").TextContent));
+        Assert.DoesNotContain("Loading…", cut.Markup);
+    }
+
+    [Fact]
+    public void The_sort_picked_is_marked_as_pressed_for_a_screen_reader()
+    {
+        var cut = Open(new NetworkReportCards(Catalog, [Scored("Big", 7.0, sticks: 5, renewed: 9, wait: 300)]));
+
+        cut.FindAll(".chips button").Single(b => b.TextContent == "Best endings").Click();
+
+        Assert.Equal("Best endings", cut.Find(".chips [aria-pressed=true]").TextContent);
+        Assert.Equal(cut.FindAll(".chips button").Count - 1, cut.FindAll(".chips [aria-pressed=false]").Count);
+    }
 }

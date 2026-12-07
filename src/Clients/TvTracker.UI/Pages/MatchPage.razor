@@ -137,7 +137,7 @@ else
             @foreach (var show in popular)
             {
                 var picked = picks.Any(p => p.Id == show.Id);
-                <button class="show-card match-tap @(picked ? "picked" : "")" type="button" @key="show.Id" aria-pressed="@picked"
+                <button class="show-card match-tap @(picked ? "picked" : "")" type="button" @key="show.Id" aria-pressed="@(picked ? "true" : "false")"
                         @onclick="() => { if (picked) { Remove(show); } else { Add(show); } }">
                     <Poster Title="@show.Title" Url="@show.PosterUrl" />
                     <span class="show-card-title">@(picked ? "✓ " : "")@show.Title</span>

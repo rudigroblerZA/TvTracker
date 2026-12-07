@@ -235,4 +235,35 @@ public class StatsPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal(["2 days 2 h", "410", "23", "7"], Texts(cut, ".stat-value")));
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
+
+    [Fact]
+    public void Totals_that_cant_be_read_show_the_error_without_still_loading()
+    {
+        SignIn();
+        Service.Fails(HttpMethod.Get, StatsPath);
+
+        var cut = Render<StatsPage>();
+
+        cut.WaitForElement("[role=alert]");
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Loading…", cut.Markup));
+    }
+
+    [Fact]
+    public void One_of_each_is_said_in_the_singular()
+    {
+        var cut = Open(NoTaste, new Stats(1, 45, 1, 1, [], []));
+
+        Assert.Contains(">episode<", cut.Markup);
+        Assert.Contains(">show followed<", cut.Markup);
+        Assert.Contains(">show completed<", cut.Markup);
+    }
+
+    [Fact]
+    public void Genres_with_nothing_watched_are_listed_without_a_bar()
+    {
+        var cut = Open(NoTaste, Totals with { TopGenres = [new GenreCount("Drama", 0), new GenreCount("Comedy", 0)] });
+
+        Assert.Contains("Drama", cut.Markup);
+        Assert.Contains("width:0%", cut.Markup);
+    }
 }
