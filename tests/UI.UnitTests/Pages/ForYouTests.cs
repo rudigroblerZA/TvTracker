@@ -11,11 +11,11 @@ namespace UI.UnitTests.Pages;
 /// </summary>
 public class ForYouTests : PageTests
 {
-    private const string PicksPath = "recommendations/api/v1/for-you";
+    private const string PicksPath = "analytics/api/v1/for-you";
 
     private static readonly Guid Severance = Guid.NewGuid(), Dark = Guid.NewGuid(), Andor = Guid.NewGuid();
 
-    private static string DismissPath(Guid show) => $"recommendations/api/v1/dismissals/{show}";
+    private static string DismissPath(Guid show) => $"analytics/api/v1/dismissals/{show}";
 
     private IRenderedComponent<ForYou> Open()
     {

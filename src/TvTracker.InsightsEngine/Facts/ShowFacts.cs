@@ -24,6 +24,25 @@ public class ShowCopy
     public DateTime StatusAsOfUtc { get; set; }
 
     public List<string> Genres { get; set; } = [];
+
+    /// <summary>
+    /// The catalog's keywords: the show's type and language among them (<see cref="ShowKinds"/>).
+    /// </summary>
+    public List<string> Keywords { get; set; } = [];
+
+    public List<string> CastNames { get; set; } = [];
+
+    /// <summary>
+    /// The catalog provider's "similar shows", most similar first.
+    /// </summary>
+    public List<Guid> SimilarShowIds { get; set; } = [];
+
+    /// <summary>
+    /// False for a show stored before keywords, cast names and similar shows were kept: the catalog is asked to send
+    /// its shows again (CatalogReplayRequester), and until then such a show matches others on its genres alone.
+    /// </summary>
+    public bool FeaturesKnown { get; set; }
+
     public double Popularity { get; set; }
 
     /// <summary>

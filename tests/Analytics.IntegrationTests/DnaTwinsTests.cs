@@ -1,9 +1,8 @@
-﻿using Recommendations.API.Services;
-using Recommendations.Data;
+﻿using Analytics.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
 
-namespace Recommendations.IntegrationTests;
+namespace Analytics.IntegrationTests;
 
 /// <summary>
 /// DNA twins: made like the show, about something else.
@@ -13,12 +12,12 @@ public sealed class DnaTwinsTests(PostgresServer server) : RecommendationsDataba
     // Two traits that set a show apart: it drops all at once, in long seasons.
     private static Dictionary<string, double> Binge() => Dna((DnaTraits.Release, 1), (DnaTraits.SeasonSize, 1));
 
-    private static ShowDna Made(ShowFeatures show, Dictionary<string, double> traits) => new() { ShowId = show.ShowId, Traits = traits };
+    private static ShowDnaRow Made(ShowCopy show, Dictionary<string, double> traits) => new() { ShowId = show.ShowId, Traits = traits };
 
-    private async Task<List<DnaTwin>> TwinsAsync(ShowFeatures show, int limit = 10)
+    private async Task<List<DnaTwin>> TwinsAsync(ShowCopy show, int limit = 10)
     {
         await using var db = Context();
-        return await new RecommendationEngine(db).GetDnaTwinsAsync(show.ShowId, limit, Ct);
+        return await new Recommender(db).DnaTwinsAsync(show.ShowId, limit, Ct);
     }
 
     [Fact]

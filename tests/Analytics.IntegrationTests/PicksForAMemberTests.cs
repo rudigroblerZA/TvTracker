@@ -1,10 +1,9 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
-using Recommendations.API.Services;
-using Recommendations.Data;
+using Analytics.Data;
 using TvTracker.Tests;
 
-namespace Recommendations.IntegrationTests;
+namespace Analytics.IntegrationTests;
 
 /// <summary>
 /// A member's picks: what is left out, what is ranked first and why, and the stored list built from them.
@@ -16,7 +15,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
     private async Task<List<ScoredShow>> PicksAsync(int limit = 10)
     {
         await using var db = Context();
-        return await new RecommendationEngine(db).ComputeForUserAsync(Me, limit, Ct);
+        return await new Recommender(db).ForMemberAsync(Me, limit, Ct);
     }
 
     [Fact]
@@ -25,7 +24,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
         var hit = Show("Hit", ["Drama"], popularity: 90);
         var sleeper = Show("Sleeper", ["Comedy"], popularity: 20);
         var dismissed = Show("Dismissed", ["Drama"], popularity: 99);
-        await SaveAsync(hit, sleeper, dismissed, new Dismissal { UserId = Me, ShowId = dismissed.ShowId });
+        await SaveAsync(hit, sleeper, dismissed, new RecommendationDismissal { UserId = Me, ShowId = dismissed.ShowId });
 
         var picks = await PicksAsync();
 
@@ -41,8 +40,8 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
         var fresh = Show("Scrubs", ["Comedy"]);
         await SaveAsync(followed, watched, dismissed, fresh,
             Follows(Me, followed),
-            new UserShowSignal { UserId = Me, ShowId = watched.ShowId, EpisodesWatched = 3 },
-            new Dismissal { UserId = Me, ShowId = dismissed.ShowId });
+            Watched(Me, watched, 3),
+            new RecommendationDismissal { UserId = Me, ShowId = dismissed.ShowId });
 
         Assert.Equal([fresh.ShowId], (await PicksAsync()).Select(p => p.ShowId));
     }
@@ -66,7 +65,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
     {
         var disliked = Show("Disliked", ["Horror"]);
         var alike = Show("More Horror", ["Horror"]);
-        await SaveAsync(disliked, alike, new UserShowSignal { UserId = Me, ShowId = disliked.ShowId, Followed = true, Rating = 1 });
+        await SaveAsync(disliked, alike, Follows(Me, disliked), Rated(Me, disliked, 1));
 
         // Nothing speaks for it: no taste it fits, nobody else's follows, no popularity.
         Assert.Empty(await PicksAsync());
@@ -113,7 +112,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
 
         await using (var db = Context())
         {
-            var built = await new RecommendationStore(db, new RecommendationEngine(db), time).GetOrBuildAsync(Me, Ct);
+            var built = await new RecommendationStore(db, new Recommender(db), time).GetOrBuildAsync(Me, Ct);
             Assert.Equal([(hit.ShowId, 0), (sleeper.ShowId, 1)], built.Select(r => (r.ShowId, r.Rank)));
             Assert.All(built, r => Assert.Equal(time.GetUtcNow().UtcDateTime, r.ComputedAtUtc));
         }
@@ -123,7 +122,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
         await SaveAsync(newer);
         await using (var db = Context())
         {
-            var store = new RecommendationStore(db, new RecommendationEngine(db), time);
+            var store = new RecommendationStore(db, new Recommender(db), time);
             Assert.Equal([hit.ShowId, sleeper.ShowId], (await store.GetOrBuildAsync(Me, Ct)).Select(r => r.ShowId));
 
             await store.RebuildAsync(Me, Ct);
@@ -135,19 +134,36 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
     }
 
     [Fact]
-    public async Task Marking_a_member_for_a_rebuild_keeps_one_row_with_the_latest_time()
+    public async Task A_member_marked_twice_waits_once_from_the_first_time()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2031, 5, 6, 7, 8, 9, TimeSpan.Zero));
-        for (var i = 0; i < 2; i++)
+        var first = new DateTimeOffset(2031, 5, 6, 7, 8, 9, TimeSpan.Zero);
+        foreach (var at in new[] { first, first.AddMinutes(5) })
         {
             await using var db = Context();
-            await new RecommendationStore(db, new RecommendationEngine(db), time).MarkDirtyAsync(Me, Ct);
-            await db.SaveChangesAsync(Ct);
-            time.Advance(TimeSpan.FromMinutes(5));
+            await db.MarkRecommendationsDueAsync(Me, at, Ct);
         }
 
         await using var read = Context();
-        var dirty = Assert.Single(await read.DirtyUsers.AsNoTracking().ToListAsync(Ct));
-        Assert.Equal(new DateTime(2031, 5, 6, 7, 13, 9, DateTimeKind.Utc), dirty.MarkedAtUtc);
+        Assert.Equal(first.UtcDateTime, Assert.Single(await read.RecommendationsDue.AsNoTracking().ToListAsync(Ct)).MarkedAtUtc);
+    }
+
+    [Fact]
+    public async Task When_a_shows_DNA_or_nanogenres_change_every_stored_list_is_due_and_no_one_elses()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2031, 5, 6, 7, 8, 9, TimeSpan.Zero));
+        await SaveAsync(Show("Hit", ["Drama"], popularity: 90));
+        await using (var db = Context())
+        {
+            await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct);
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            await using var db = Context();
+            await db.MarkAllRecommendationsDueAsync(time.GetUtcNow(), Ct);
+        }
+
+        await using var read = Context();
+        Assert.Equal(Me, Assert.Single(await read.RecommendationsDue.AsNoTracking().ToListAsync(Ct)).UserId);
     }
 }

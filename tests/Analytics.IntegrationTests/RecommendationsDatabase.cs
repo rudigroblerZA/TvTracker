@@ -1,15 +1,13 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Recommendations.Data;
+using Analytics.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
 
-[assembly: AssemblyFixture(typeof(PostgresServer))]
-
-namespace Recommendations.IntegrationTests;
+namespace Analytics.IntegrationTests;
 
 /// <summary>
-/// A test class with a Recommendations database of its own for each test, migrated as the service migrates it: the
-/// engine reads every show there is, so tests can't share one and keep apart.
+/// A test class of recommendations with an Analytics database of its own for each test, migrated as the service
+/// migrates it: a member's picks are made from every show there is, so tests can't share one and keep apart.
 /// </summary>
 public abstract class RecommendationsDatabaseTests(PostgresServer server) : IAsyncLifetime
 {
@@ -30,11 +28,11 @@ public abstract class RecommendationsDatabaseTests(PostgresServer server) : IAsy
         return ValueTask.CompletedTask;
     }
 
-    protected RecommendationsContext Context() => new(new DbContextOptionsBuilder<RecommendationsContext>().UseNpgsql(connectionString).Options);
+    protected AnalyticsContext Context() => new(new DbContextOptionsBuilder<AnalyticsContext>().UseNpgsql(connectionString).Options);
 
     protected static readonly string[] Scripted = ["scripted", "english"];
 
-    protected static ShowFeatures Show(string title, string[] genres, string[]? keywords = null, double popularity = 0, params Guid[] similar) => new()
+    protected static ShowCopy Show(string title, string[] genres, string[]? keywords = null, double popularity = 0, params Guid[] similar) => new()
     {
         ShowId = Guid.NewGuid(),
         Title = title,
@@ -57,12 +55,18 @@ public abstract class RecommendationsDatabaseTests(PostgresServer server) : IAsy
         return dna;
     }
 
-    protected static UserShowSignal Follows(string userId, ShowFeatures show) => new() { UserId = userId, ShowId = show.ShowId, Followed = true };
+    protected static UserFollow Follows(string userId, ShowCopy show) => new() { UserId = userId, ShowId = show.ShowId };
+
+    protected static IEnumerable<UserEpisodeWatch> Watched(string userId, ShowCopy show, int episodes) =>
+        Enumerable.Range(0, episodes).Select(_ => new UserEpisodeWatch { UserId = userId, EpisodeId = Guid.NewGuid(), ShowId = show.ShowId });
+
+    protected static UserShowRating Rated(string userId, ShowCopy show, int stars) => new() { UserId = userId, ShowId = show.ShowId, Stars = stars };
 
     protected async Task SaveAsync(params object[] rows)
     {
         await using var db = Context();
-        db.AddRange(rows);
+        // A row, or several of them (a member's watched episodes).
+        db.AddRange(rows.SelectMany(r => r is System.Collections.IEnumerable many ? many.Cast<object>() : [r]));
         await db.SaveChangesAsync(Ct);
     }
 }

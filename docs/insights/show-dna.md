@@ -10,7 +10,7 @@ The "Show DNA" card in the Insights section ("What the numbers say") of the show
 
 ## Who gets it
 
-- Flag `show-dna`, on by default, every plan. The flag only hides the card; DNA is computed and used by Recommendations either way.
+- Flag `show-dna`, on by default, every plan. The flag only hides the card; DNA is computed and used by recommendations either way.
 - Sign-in needed.
 
 ## What it shows
@@ -53,7 +53,7 @@ Details:
 
 **Example.** Episodes of 45 minutes: (45 − 22) / (60 − 22) = 0.61, in the middle, no label. Eight episodes a season: ln(8/6) / ln(22/6) = 0.22, "Short seasons"; 0.22 is 0.17 from the typical 0.39, so it is not a standout tag. Every season released on one day: release = 1, "Drops all at once", 1.0 from the typical 0, the top standout.
 
-**Comparing two shows** (used by Recommendations): `DnaTraits.Similarity` is the weighted average of 1 − |a − b| over the traits both have; it needs at least `MinSharedTraits` = 5. Weights: episode length, season size, run length and acclaim 1; era and consistency 0.8; release 0.7; trajectory 0.6; pace and completion 0.5; peak and finales 0.4.
+**Comparing two shows** (used by recommendations, `ShowMatching`): `DnaTraits.Similarity` is the weighted average of 1 − |a − b| over the traits both have; it needs at least `MinSharedTraits` = 5. Weights: episode length, season size, run length and acclaim 1; era and consistency 0.8; release 0.7; trajectory 0.6; pace and completion 0.5; peak and finales 0.4.
 
 ## When there's nothing to show
 
@@ -72,12 +72,12 @@ Part of `GET /api/v1/shows/{showId}/insights` (Analytics.API, signed in). `dna` 
 ] }
 ```
 
-Traits come in the order of the table above. After each run, changed DNA is published to Recommendations as `ShowDnaChangedIntegrationEvent`; every show's DNA is sent again after the worker starts and then daily.
+Traits come in the order of the table above. Each run also keeps every show's traits in a table of their own (`show_dna`, written by `DnaList`) for recommendations to compare; when any show's DNA changed, members' stored picks are worked out again.
 
 ## In the code
 
 - `src/TvTracker.InsightsEngine/Shows/DnaInsight.cs`: measures and anchors.
-- `src/TvTracker.IntegrationEvents/DnaTraits.cs`: trait names, ends, weights, typical values, `LabelFor`, `Distinctiveness`, `Similarity` (shared with Recommendations and the UI).
+- `src/TvTracker.IntegrationEvents/DnaTraits.cs`: trait names, ends, weights, typical values, `LabelFor`, `Distinctiveness`, `Similarity` (shared with the UI).
 - `src/TvTracker.InsightsEngine/ShowDna.cs`, `DnaTrait.cs`, `Tags/ShowTagRules.cs` (`DropsAtOnceRule.IsFull`, `IsDrop`).
-- `src/Services/Analytics/Analytics.Worker/Insights/Publications/DnaPublication.cs`.
+- `src/Services/Analytics/Analytics.Worker/Insights/Lists/DnaList.cs`.
 - `src/Clients/TvTracker.UI/Components/ShowDnaPanel.razor`.

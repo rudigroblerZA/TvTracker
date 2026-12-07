@@ -54,6 +54,7 @@ public sealed partial class SnapshotHandlers(AnalyticsContext db, ILogger<Snapsh
         {
             ActivityRepaired(logger,
                 e.UserId, addWatches.Count, watches.Gone.Count, addFollows.Count, follows.Gone.Count);
+            await db.MarkRecommendationsDueAsync(e.UserId, e.TakenAtUtc, ct);
         }
     }
 
@@ -84,6 +85,11 @@ public sealed partial class SnapshotHandlers(AnalyticsContext db, ILogger<Snapsh
         var goneShows = shows.Values.Where(r => r.RatedAtUtc <= takenAt).ToList();
         db.ShowRatings.RemoveRange(goneShows);
         changes += goneShows.Count;
+        if (changes > 0)
+        {
+            // Only the shows' stars weigh in the member's picks.
+            await db.MarkRecommendationsDueAsync(e.UserId, e.TakenAtUtc, ct);
+        }
 
         var episodes = await db.EpisodeRatings.Where(r => r.UserId == e.UserId).ToDictionaryAsync(r => r.EpisodeId, ct);
         var removedEpisodes = await db.RemovedSinceAsync(Removals.EpisodeRating, e.UserId,

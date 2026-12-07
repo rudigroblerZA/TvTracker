@@ -16,13 +16,46 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
     IIntegrationEventHandler<PeopleCastCreditsUpdatedIntegrationEvent>,
     IIntegrationEventHandler<ShowStatusChangedIntegrationEvent>,
     IIntegrationEventHandler<EpisodesScheduledIntegrationEvent>,
-    IIntegrationEventHandler<SeasonAnnouncedIntegrationEvent>
+    IIntegrationEventHandler<SeasonAnnouncedIntegrationEvent>,
+    IIntegrationEventHandler<ShowNanogenresChangedIntegrationEvent>
 {
+    /// <summary>
+    /// Each show's nanogenres replace the ones held. When any changed, every stored "for you" list is due again: any
+    /// member's picks can depend on any show's nanogenres.
+    /// </summary>
+    public Task HandleAsync(ShowNanogenresChangedIntegrationEvent e, CancellationToken ct) =>
+        HandleOnceAsync(e, async () =>
+        {
+            var shows = e.Shows.DistinctBy(s => s.ShowId).ToList();
+            var ids = shows.Select(s => s.ShowId).ToList();
+            var existing = await db.Nanogenres.Where(n => ids.Contains(n.ShowId)).ToDictionaryAsync(n => n.ShowId, ct);
+            var changed = false;
+            foreach (var show in shows)
+            {
+                if (!existing.TryGetValue(show.ShowId, out var row))
+                {
+                    row = new ShowNanogenres { ShowId = show.ShowId };
+                    db.Nanogenres.Add(row);
+                }
+                else if (row.Names.SequenceEqual(show.Nanogenres))
+                {
+                    continue;
+                }
+                row.Names = show.Nanogenres.ToList();
+                changed = true;
+            }
+
+            if (changed)
+            {
+                await db.MarkAllRecommendationsDueAsync(e.CreatedAt, ct);
+            }
+        }, ct);
+
     public Task HandleAsync(ShowAddedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct), ct);
+        HandleOnceAsync(e, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Keywords, e.CastNames, e.SimilarShowIds, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct), ct);
 
     public Task HandleAsync(ShowUpdatedIntegrationEvent e, CancellationToken ct) =>
-        HandleOnceAsync(e, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct), ct);
+        HandleOnceAsync(e, () => UpsertShowAsync(e.CreatedAt.UtcDateTime, e.ShowId, e.Title, e.PosterUrl, e.Status, e.Genres, e.Keywords, e.CastNames, e.SimilarShowIds, e.Popularity, e.ExternalRating, e.Cast, e.Creatives, e.NetworkKnown ? e.Network : null, e.NetworkKnown, ct), ct);
 
     public Task HandleAsync(PeopleCareersUpdatedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, async () =>
@@ -146,7 +179,8 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
         }, ct);
 
     private async Task UpsertShowAsync(
-        DateTime at, Guid showId, string title, string? posterUrl, ShowStatus status, IReadOnlyList<string> genres, double popularity,
+        DateTime at, Guid showId, string title, string? posterUrl, ShowStatus status, IReadOnlyList<string> genres,
+        IReadOnlyList<string> keywords, IReadOnlyList<string> castNames, IReadOnlyList<Guid> similar, double popularity,
         double? externalRating, IReadOnlyList<CastCredit>? cast, IReadOnlyList<CreativeCredit>? creatives, string? network, bool networkKnown,
         CancellationToken ct)
     {
@@ -172,6 +206,11 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
             show.StatusAsOfUtc = at;
         }
         show.Genres = genres.ToList();
+        // What "shows like this" and a member's picks go by, beside the genres.
+        show.Keywords = keywords.ToList();
+        show.CastNames = castNames.ToList();
+        show.SimilarShowIds = similar.ToList();
+        show.FeaturesKnown = true;
         show.Popularity = popularity;
         show.ExternalRating = externalRating;
         show.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;

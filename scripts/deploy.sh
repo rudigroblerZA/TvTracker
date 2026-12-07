@@ -209,6 +209,40 @@ if docker compose --project-name tvtracker --project-directory "$home" exec -T p
     || echo "Couldn't drop researchdb; the next deploy tries again." >&2
 fi
 
+# Recommendations became part of Analytics. Its database held one thing nothing else has: the shows members said they
+# aren't interested in. Those go to Analytics' database once Analytics.API has made their table there (it does as it
+# starts), and then the old database goes. Everything else in it was a copy, or is worked out again. If the move
+# doesn't happen, the old database is kept and the next deploy tries again.
+pg() {
+  docker compose --project-name tvtracker --project-directory "$home" exec -T postgres \
+    sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 "$@"' psql "$@"
+}
+if pg -d postgres -Atc "select 1 from pg_database where datname = 'recommendationsdb'" 2> /dev/null | grep -x 1 > /dev/null; then
+  echo "Moving members' dismissed shows from recommendationsdb to analyticsdb..."
+  moved=
+  for _ in $(seq 60); do
+    if pg -d analyticsdb -Atc "select to_regclass('public.recommendation_dismissals') is not null" 2> /dev/null | grep -x t > /dev/null; then
+      # Through a table of its own, so a deploy run twice (or a show dismissed again since) adds nothing twice.
+      if pg -d recommendationsdb -c 'copy (select "UserId", "ShowId", "DismissedAtUtc" from dismissals) to stdout' \
+          | pg -d analyticsdb -q \
+              -c 'create temp table moved (like recommendation_dismissals)' \
+              -c 'copy moved ("UserId", "ShowId", "DismissedAtUtc") from stdin' \
+              -c 'insert into recommendation_dismissals select * from moved on conflict do nothing'; then
+        moved=yes
+      fi
+      break
+    fi
+    sleep 5
+  done
+  if [[ -n $moved ]]; then
+    echo "Dropping recommendationsdb, the database of the service that is now part of Analytics..."
+    pg -d postgres -c "drop database if exists recommendationsdb with (force)" > /dev/null \
+      || echo "Couldn't drop recommendationsdb; the next deploy tries again." >&2
+  else
+    echo "Couldn't move the dismissed shows (is analytics-api up?); recommendationsdb is kept, and the next deploy tries again." >&2
+  fi
+fi
+
 # Nobody can sign in until Identity.API has set Keycloak up (its realm's secrets, then the admin account), which
 # takes a minute or so after it starts: wait for it, so "Deployed" means it works. A deploy that left Identity.API
 # running finds it long done; its log's line saying so may be gone by then, so one up for ten minutes isn't waited on.

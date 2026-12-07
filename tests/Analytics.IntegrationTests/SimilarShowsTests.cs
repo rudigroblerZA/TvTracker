@@ -1,19 +1,18 @@
-﻿using Recommendations.API.Services;
-using Recommendations.Data;
+﻿using Analytics.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
 
-namespace Recommendations.IntegrationTests;
+namespace Analytics.IntegrationTests;
 
 /// <summary>
 /// "Shows like this": which shows are considered, their order, and the reason each is given.
 /// </summary>
 public sealed class SimilarShowsTests(PostgresServer server) : RecommendationsDatabaseTests(server)
 {
-    private async Task<List<ScoredShow>> SimilarAsync(ShowFeatures show, int limit = 10)
+    private async Task<List<ScoredShow>> SimilarAsync(ShowCopy show, int limit = 10)
     {
         await using var db = Context();
-        return await new RecommendationEngine(db).GetSimilarAsync(show.ShowId, limit, Ct);
+        return await new Recommender(db).SimilarAsync(show.ShowId, limit, Ct);
     }
 
     [Fact]
@@ -62,8 +61,8 @@ public sealed class SimilarShowsTests(PostgresServer server) : RecommendationsDa
         await SaveAsync(friends, other,
             new ShowNanogenres { ShowId = friends.ShowId, Names = ["Sports comedy"] },
             new ShowNanogenres { ShowId = other.ShowId, Names = ["Sports comedy"] },
-            new ShowDna { ShowId = friends.ShowId, Traits = Dna((DnaTraits.Release, 1)) },
-            new ShowDna { ShowId = other.ShowId, Traits = Dna((DnaTraits.Release, 1)) });
+            new ShowDnaRow { ShowId = friends.ShowId, Traits = Dna((DnaTraits.Release, 1)) },
+            new ShowDnaRow { ShowId = other.ShowId, Traits = Dna((DnaTraits.Release, 1)) });
 
         Assert.Equal("Also a sports comedy", Assert.Single(await SimilarAsync(friends)).Reason);
     }
@@ -75,9 +74,9 @@ public sealed class SimilarShowsTests(PostgresServer server) : RecommendationsDa
         var madeAlike = Show("Dark", ["Drama"]);
         var madeOtherwise = Show("ER", ["Drama"]);
         await SaveAsync(target, madeAlike, madeOtherwise,
-            new ShowDna { ShowId = target.ShowId, Traits = Dna((DnaTraits.Release, 1)) },
-            new ShowDna { ShowId = madeAlike.ShowId, Traits = Dna((DnaTraits.Release, 1)) },
-            new ShowDna { ShowId = madeOtherwise.ShowId, Traits = DnaTraits.All.ToDictionary(t => t.Key, t => 1 - t.Typical) });
+            new ShowDnaRow { ShowId = target.ShowId, Traits = Dna((DnaTraits.Release, 1)) },
+            new ShowDnaRow { ShowId = madeAlike.ShowId, Traits = Dna((DnaTraits.Release, 1)) },
+            new ShowDnaRow { ShowId = madeOtherwise.ShowId, Traits = DnaTraits.All.ToDictionary(t => t.Key, t => 1 - t.Typical) });
 
         var similar = await SimilarAsync(target);
 

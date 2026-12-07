@@ -36,7 +36,7 @@ public sealed class InsightsRunStatus(TimeProvider time)
 /// <summary>
 /// Fires when the latest insights run failed ("Computing insights failed"), or when none has finished within two
 /// intervals (and the start's delay) of the worker starting or of the last one: a run that hangs logs nothing. Every
-/// show page's insights, the discovery lists, the tags and DNA sent to the catalog and Recommendations, and the season
+/// show page's insights, the discovery lists, the tags sent to the catalog, the DNA recommendations go by, and the season
 /// verdicts stop moving while it fires. It resolves with the next run that finishes.
 /// </summary>
 public sealed class InsightsRunAlert(InsightsRunStatus status) : IAlertCheck

@@ -1,6 +1,6 @@
 ﻿namespace TvTracker.IntegrationEvents;
 
-// Shared by Analytics (which computes DNA), Recommendations (which compares it) and the UI (which shows it; TvTracker.UI
+// Shared by Analytics (which computes DNA and compares it for recommendations) and the UI (which shows it; TvTracker.UI
 // links this file), so all three use the same traits, weights and labels.
 
 /// <param name="Weight">How much the trait counts when comparing two shows' DNA.</param>
@@ -11,7 +11,7 @@ public record DnaTraitDefinition(string Key, string Name, double Weight, string 
 
 /// <summary>
 /// A show's DNA: traits of its form, rhythm and quality, each 0-1 between two plain-language ends, computed by
-/// Analytics from episodes, ratings and our users' viewing. Shared here because Recommendations compares DNAs and
+/// Analytics from episodes, ratings and our users' viewing. Shared here because recommendations compare DNAs and
 /// explains matches with the same labels.
 /// </summary>
 public static class DnaTraits

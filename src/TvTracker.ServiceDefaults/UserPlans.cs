@@ -48,7 +48,7 @@ public static class PlanRefusal
 /// and OpenFeature's <see cref="IFeatureClient"/> behind it are (as a singleton, every service that registered one failed to start); the cache is the
 /// process-wide <see cref="IMemoryCache"/>.
 /// <list type="bullet">
-/// <item><b>From the service's own copy where it has one</b> (Tracking, Analytics, Social, Recommendations keep
+/// <item><b>From the service's own copy where it has one</b> (Tracking, Analytics and Social keep
 /// <c>user_plans</c> from Identity's events), as their limits already do: no call per request, and no reference to
 /// Identity, which references those services itself (for deletion and export) and so can't be referenced back: Aspire
 /// deadlocked starting the cycle.</item>

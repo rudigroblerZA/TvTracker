@@ -12,12 +12,17 @@ public static class ApiClients
     public const string Catalog = "catalog";
     public const string Tracking = "tracking";
     public const string Ratings = "ratings";
-    public const string Recommendations = "recommendations";
     public const string Notifications = "notifications";
     public const string Analytics = "analytics";
     public const string Social = "social";
     public const string Financials = "financials";
 
     public static readonly IReadOnlyList<string> All =
-        [Identity, Catalog, Tracking, Ratings, Recommendations, Notifications, Analytics, Social, Financials];
+        [Identity, Catalog, Tracking, Ratings, Notifications, Analytics, Social, Financials];
+
+    /// <summary>
+    /// The client to send a change through that was queued, while offline, under <paramref name="name"/>: its own,
+    /// unless the service it named has since been merged into another (Recommendations, now part of Analytics).
+    /// </summary>
+    public static string For(string name) => name == "recommendations" ? Analytics : name;
 }

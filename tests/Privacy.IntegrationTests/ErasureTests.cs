@@ -36,9 +36,6 @@ public sealed class ErasureTests(PostgresServer server)
     public Task Social_forgets_a_deleted_member() => ErasedAsync<Social.Data.SocialContext>(db => new Social.API.IntegrationEvents.ProfileEventHandlers(db, new FakeTimeProvider()));
 
     [Fact]
-    public Task Recommendations_forgets_a_deleted_member() => ErasedAsync<Recommendations.Data.RecommendationsContext>(db => new Recommendations.API.IntegrationEvents.UserDeletedHandler(db));
-
-    [Fact]
     public Task Notifications_forgets_a_deleted_member() => ErasedAsync<Notifications.Data.NotificationsContext>(
         db => new Notifications.API.IntegrationEvents.UserEventHandlers(db,
             // No notification hub is configured, so devices are only forgotten here.
@@ -128,7 +125,7 @@ public sealed class ErasureTests(PostgresServer server)
         DbContext[] models =
         [
             Model<Tracking.Data.TrackingContext>(), Model<Ratings.Data.RatingsContext>(), Model<Social.Data.SocialContext>(),
-            Model<Recommendations.Data.RecommendationsContext>(), Model<Notifications.Data.NotificationsContext>(),
+            Model<Notifications.Data.NotificationsContext>(),
             Model<Analytics.Data.AnalyticsContext>(), Model<Financials.Data.FinancialsContext>()
         ];
 

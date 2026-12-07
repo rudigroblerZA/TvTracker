@@ -43,7 +43,6 @@ public static class InsightsServiceCollectionExtensions
 
         // Parts of the document other services keep a copy of, published when they change.
         services.AddSingleton<IInsightPublication, TagsPublication>();
-        services.AddSingleton<IInsightPublication, DnaPublication>();
         services.AddSingleton<IInsightPublication, SeasonVerdictPublication>();
 
         // Lists built across shows; each sees every show's finished document.
@@ -53,6 +52,7 @@ public static class InsightsServiceCollectionExtensions
         services.AddSingleton<IListInsight, PersonInsightsList>();
         services.AddSingleton<IListInsight, CreatorFingerprintList>();
         services.AddSingleton<IListInsight, NetworkReportList>();
+        services.AddSingleton<IListInsight, DnaList>();
 
         return services;
     }
