@@ -279,4 +279,16 @@ public class AffiliateTests
         Assert.False(AffiliateApi.InFlight(Guid.Parse("0fffffff-ffff-7000-8000-000000000000"), now));
         Assert.False(AffiliateApi.InFlight(Guid.Parse("11111111-2222-4333-8444-555555555555"), now));
     }
+
+    [Fact]
+    public void Two_programs_by_one_name_dont_break_the_report()
+    {
+        var from = new DateOnly(2026, 3, 1);
+        var clicks = new List<ClickGroup> { new(from, Guid.NewGuid(), "Netflix", "netflix-us", "watch-now", "free", 4) };
+        var twin = new AffiliateProgram { Name = "NETFLIX-US", Services = ["Netflix"], Template = Netflix.Template, Currency = "eur" };
+
+        var report = AffiliateReport.Build(from, from.AddDays(6), clicks, [], new Dictionary<Guid, string>(), [Netflix, twin]);
+
+        Assert.Equal(Netflix.Currency.ToUpperInvariant(), Assert.Single(report.Services).Currency);
+    }
 }

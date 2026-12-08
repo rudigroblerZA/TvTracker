@@ -92,7 +92,7 @@ public sealed class WikidataSparql(IHttpClientFactory httpFactory, TimeProvider 
                 }
                 lastAt = time.GetUtcNow();
                 using var request = build();
-                using var response = await httpFactory.CreateClient(HttpClientName).SendAsync(request, ct);
+                using var response = await SendOnceAsync(request, ct);
                 status = response.StatusCode;
                 retryAfter = response.Headers.RetryAfter?.Delta;
                 if (status == HttpStatusCode.NotFound)
@@ -125,6 +125,23 @@ public sealed class WikidataSparql(IHttpClientFactory httpFactory, TimeProvider 
                 continue;
             }
             throw new HttpRequestException($"Wikimedia answered {(int)status}.", null, status);
+        }
+    }
+
+    /// <summary>
+    /// One request. A request that times out is cancelled by the client, not by the caller: it is given as the
+    /// <see cref="HttpRequestException"/> every sync loop skips a show on, since a cancellation nobody asked for would
+    /// end the loop instead.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendOnceAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        try
+        {
+            return await httpFactory.CreateClient(HttpClientName).SendAsync(request, ct);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException("Wikimedia didn't answer in time.", ex, HttpStatusCode.RequestTimeout);
         }
     }
 

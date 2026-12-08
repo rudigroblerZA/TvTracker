@@ -363,8 +363,11 @@ public sealed partial class WikidataCatalogProvider(WikidataSparql wikidata, Tim
 
     private static string Truncate(string text) => text.Length <= 256 ? text : text[..256];
 
+    /// <summary>
+    /// A description as a sentence: Wikidata's start in lower case and mostly end without a full stop.
+    /// </summary>
     private static string? Capitalised(string? text) =>
-        string.IsNullOrWhiteSpace(text) ? null : char.ToUpperInvariant(text[0]) + text[1..] + ".";
+        string.IsNullOrWhiteSpace(text) ? null : char.ToUpperInvariant(text[0]) + text[1..] + (text[^1] is '.' or '!' or '?' ? "" : ".");
 
     /// <summary>
     /// One show item's own statements.

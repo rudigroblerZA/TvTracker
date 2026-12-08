@@ -124,7 +124,8 @@ public sealed partial class KeycloakAdminClient
 
     /// <summary>
     /// Takes away the mail account <see cref="SetMailAccountAsync"/> put on the realm, when the app no longer has
-    /// one, and stops asking new accounts to confirm their address (the mail couldn't be sent). Returns whether
+    /// one, and stops asking new accounts to confirm their address and offering to reset a password (the mail couldn't
+    /// be sent). Returns whether
     /// there was one to take away; a mail account set by hand in Keycloak's console isn't the app's and stays.
     /// </summary>
     private async Task<bool> ClearMailAccountAsync(string token, CancellationToken cancellationToken)
@@ -135,7 +136,13 @@ public sealed partial class KeycloakAdminClient
             return false;
         }
         await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, token,
-            new JsonObject { ["smtpServer"] = new JsonObject(), ["verifyEmail"] = false, ["attributes"] = WithMailMark(realm, false) },
+            new JsonObject
+            {
+                ["smtpServer"] = new JsonObject(),
+                ["verifyEmail"] = false,
+                ["resetPasswordAllowed"] = false,
+                ["attributes"] = WithMailMark(realm, false)
+            },
             cancellationToken);
         return true;
     }

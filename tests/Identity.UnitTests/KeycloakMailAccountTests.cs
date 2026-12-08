@@ -159,7 +159,7 @@ public class KeycloakMailAccountTests
     }
 
     [Fact]
-    public async Task With_no_mail_account_any_more_the_one_the_app_set_is_taken_away_and_confirming_stops()
+    public async Task With_no_mail_account_any_more_the_one_the_app_set_is_taken_away_and_confirming_and_resetting_stop()
     {
         var keycloak = new FakeKeycloak().On(HttpMethod.Get, Realm,
             $$"""{"verifyEmail":true,"smtpServer":{ {{Smtp}} },"attributes":{"tvtracker.mailAccount":"true","frontendUrl":"https://id.example"} }""");
@@ -167,7 +167,7 @@ public class KeycloakMailAccountTests
         await Client(keycloak, MasterAdmin).ApplyMailAccountAsync(null, Ct);
 
         AssertJson("""
-            { "smtpServer": {}, "verifyEmail": false, "attributes": { "tvtracker.mailAccount": "false", "frontendUrl": "https://id.example" } }
+            { "smtpServer": {}, "verifyEmail": false, "resetPasswordAllowed": false, "attributes": { "tvtracker.mailAccount": "false", "frontendUrl": "https://id.example" } }
             """, keycloak.Single(HttpMethod.Put, Realm).Body);
     }
 

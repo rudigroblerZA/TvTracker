@@ -46,7 +46,11 @@ public sealed partial class HistoryResolver(ICatalogProvider provider, CatalogSy
                     continue;
                 }
                 var imported = await synchronizer.ImportShowAsync(externalId, ct);
-                results.Add(new ResolvedShow(show.Key, externalId, imported.Outcome == ImportOutcome.Imported ? "imported" : "found"));
+                // The lookup can name a show the provider then has nothing for (its page gone, or on Wikidata an item
+                // with no English name): the catalog doesn't have it, so it isn't found.
+                results.Add(imported.Outcome == ImportOutcome.NotFound
+                    ? new ResolvedShow(show.Key, null, "not-found")
+                    : new ResolvedShow(show.Key, externalId, imported.Outcome == ImportOutcome.Imported ? "imported" : "found"));
             }
             catch (HttpRequestException ex)
             {

@@ -255,6 +255,17 @@ public class TimeMachinePageTests : PageTests
     }
 
     [Fact]
+    public void A_date_written_another_way_isnt_guessed_at()
+    {
+        Service.Get(Path, ThisWeek());
+
+        var cut = Open("03/04/2008");
+
+        Assert.Equal([""], Service.Queries(Path));
+        Assert.Null(BackLink(cut));
+    }
+
+    [Fact]
     public void A_week_that_cant_be_read_says_so_and_trying_again_reads_it()
     {
         Service.Fails(HttpMethod.Get, Path);

@@ -7,7 +7,14 @@
     <h2>Notifications</h2>
     @if (prefs is null)
     {
-        <p class="muted">Loading…</p>
+        @if (unread)
+        {
+            <p class="muted">Your notification settings couldn't be read just now. <button class="link" type="button" @onclick="RetryAsync">Try again</button></p>
+        }
+        else
+        {
+            <p class="muted">Loading…</p>
+        }
     }
     else
     {
@@ -155,7 +162,24 @@
         public bool SeasonVerdicts { get; set; }
     }
 
-    protected override Task OnInitializedAsync() => Status.LoadAsync(async () =>
+    // The choices couldn't be read, or the service has none for the member: said here, where they would be, with a
+    // way to ask again, and not left as loading.
+    private bool unread;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Status.LoadAsync(ReadAsync);
+        unread = prefs is null;
+    }
+
+    private async Task RetryAsync()
+    {
+        unread = false;
+        await Status.RunAsync(ReadAsync);
+        unread = prefs is null;
+    }
+
+    private async Task ReadAsync()
     {
         if (await Notifications.GetPreferencesAsync() is { } p)
         {
@@ -177,5 +201,5 @@
             };
         }
         devices = await Notifications.GetDevicesAsync();
-    });
+    }
 }

@@ -142,7 +142,7 @@ public class EpisodePageTests : PageTests
     {
         Service.Get(CommentsPath, new CommentsPage(true, 2, []));
         var cut = OpenAsMember(watched: false);
-        Assert.Contains("2 comment(s) hidden to avoid spoilers", cut.Markup);
+        Assert.Contains("2 comments hidden to avoid spoilers", cut.Markup);
         Assert.Empty(cut.FindAll("form.comment-form"));
 
         Comments(Said(Theirs, "Bo", "What a start."));

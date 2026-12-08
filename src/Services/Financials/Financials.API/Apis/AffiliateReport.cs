@@ -18,7 +18,10 @@ internal static class AffiliateReport
     public static AffiliateReportDto Build(DateOnly from, DateOnly to, IReadOnlyList<ClickGroup> clicks, IReadOnlyList<ConversionRow> conversions,
         IReadOnlyDictionary<Guid, string> titles, IReadOnlyList<AffiliateProgram> programs)
     {
-        var currencies = programs.ToDictionary(p => p.Name, p => p.Currency.ToUpperInvariant(), StringComparer.OrdinalIgnoreCase);
+        // Two programs can go by one name (the test network's beside a configured one, or names apart only by case):
+        // the first is the one links are made with, so it is the one whose currency counts.
+        var currencies = programs.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Currency.ToUpperInvariant(), StringComparer.OrdinalIgnoreCase);
 
         var services = clicks.Select(c => (c.Service, c.Program)).Concat(conversions.Select(c => (Service: c.Service, Program: (string?)c.Program))).Distinct()
             .Select(key =>

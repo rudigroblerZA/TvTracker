@@ -155,7 +155,8 @@ public static partial class WikidataMapping
                 null))
             .ToList();
 
-    [GeneratedRegex("^Q[1-9][0-9]{0,11}$")]
+    // \z, not $: $ also matches before a final line break, which would then go into a query.
+    [GeneratedRegex(@"^Q[1-9][0-9]{0,11}\z")]
     private static partial Regex ItemId();
 }
 

@@ -98,7 +98,9 @@
         if (key != loadedFor)
         {
             loadedFor = key;
-            travelled = DateOnly.TryParse(Date, out var d) ? d : null;
+            // As the page writes it, whatever the reader's language: "03/04/2008" is two different days to two readers.
+            travelled = DateOnly.TryParseExact(Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var d) ? d : null;
             picked = travelled?.ToDateTime(TimeOnly.MinValue);
             await LoadAsync();
         }

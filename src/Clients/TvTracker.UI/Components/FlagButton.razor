@@ -16,13 +16,13 @@ else
         <div class="chips">
             @foreach (var (value, label) in Reasons)
             {
-                <button type="button" class="chip small @(reason == value ? "active" : "")" @onclick="() => reason = value">@label</button>
+                <button type="button" class="chip small @(reason == value ? "active" : "")" aria-pressed="@(reason == value ? "true" : "false")" @onclick="() => reason = value">@label</button>
             }
         </div>
         <input type="text" maxlength="500" placeholder="Anything else? (optional)" @bind="note" aria-label="Note for the moderators" />
         <div class="actions">
             <button class="btn small" type="button" disabled="@(reason is null || busy)" @onclick="SendAsync">Flag</button>
-            <button class="btn btn-quiet small" type="button" @onclick="() => open = false">Cancel</button>
+            <button class="btn btn-quiet small" type="button" @onclick="() => (open, error) = (false, null)">Cancel</button>
         </div>
         @if (error is not null)
         {

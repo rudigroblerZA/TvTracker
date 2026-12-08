@@ -45,7 +45,9 @@ public sealed partial class CreativesService(
                     CreativesUpdated(logger, shows, people);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Not only "not an OperationCanceledException": a request that times out is a TaskCanceledException too, and
+            // one escaping here would stop the whole service.
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 UpdateFailed(logger, ex, Round);
             }
@@ -80,6 +82,11 @@ public sealed partial class CreativesService(
                 if (await provider.GetShowAsync(externalId, ct) is { } show)
                 {
                     await synchronizer.RefreshAsync(show, ct);
+                }
+                else
+                {
+                    // The provider no longer has it: nothing is synced, so it would be due again every round.
+                    _failed[externalId] = now + BackfillRetry;
                 }
             }
             catch (HttpRequestException ex)
@@ -127,9 +134,10 @@ public sealed partial class CreativesService(
             {
                 career = await provider.GetCareerAsync(person.ExternalId!, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // One person failing shouldn't lose the round, or come first in every round after.
+                // One person failing shouldn't lose the round, or come first in every round after; a request that
+                // timed out (a TaskCanceledException) is such a failure, and only the worker stopping ends the round.
                 _failedCareers[person.Id] = now + BackfillRetry;
                 CareerRefreshFailed(logger, ex, person.ExternalId, BackfillRetry);
                 continue;

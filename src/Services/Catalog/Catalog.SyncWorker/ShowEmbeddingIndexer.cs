@@ -45,7 +45,9 @@ public sealed partial class ShowEmbeddingIndexer(
             {
                 // The model is still downloading or failed to load (logged by the generator); try again next round.
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Not only "not an OperationCanceledException": a request that times out is a TaskCanceledException too, and
+            // one escaping here would stop the whole service.
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 EmbeddingFailed(logger, ex, Interval);
             }

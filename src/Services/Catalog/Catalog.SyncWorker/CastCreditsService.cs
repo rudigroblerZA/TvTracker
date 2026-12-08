@@ -37,7 +37,9 @@ public sealed partial class CastCreditsService(
                     CreditsRefreshed(logger, people);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Not only "not an OperationCanceledException": a request that times out is a TaskCanceledException too, and
+            // one escaping here would stop the whole service.
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 RefreshFailed(logger, ex, Round);
             }
@@ -124,7 +126,11 @@ public sealed partial class CastCreditsService(
             sent.Add((person, credits.Values.Except(gone).ToList()));
         }
 
-        outbox.Add(CatalogSynchronizer.CastCreditsEvent(sent));
+        // The provider failed everyone: there is nobody to tell of.
+        if (sent.Count > 0)
+        {
+            outbox.Add(CatalogSynchronizer.CastCreditsEvent(sent));
+        }
         await db.SaveChangesAsync(ct);
         await outbox.PublishAddedAsync(ct);
         return refreshed.Count;
