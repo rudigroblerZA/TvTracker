@@ -92,7 +92,7 @@ public class MatchPageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 
-    [Fact(Skip = "BUG: a match that failed to load (a 500, no connection) is shown as 'no longer open: the link has expired or the match was deleted', under an error with no way to try again")]
+    [Fact]
     public void A_match_that_cant_be_loaded_says_so_and_not_that_the_link_has_expired()
     {
         Service.Fails(HttpMethod.Get, Path);
@@ -582,7 +582,7 @@ public class MatchPageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 
-    [Fact(Skip = "BUG: the popular shows are loaded with the match, so when only they fail a guest who can still answer is shown 'Something went wrong'")]
+    [Fact]
     public void Without_the_popular_shows_a_guest_picks_by_title_and_is_told_of_nothing_wrong()
     {
         Service.Fails(HttpMethod.Get, Trending);
@@ -701,7 +701,7 @@ public class MatchPageTests : PageTests
         Assert.DoesNotContain("now on your account", cut.Markup);
     }
 
-    [Fact(Skip = "BUG: 'kept' is set before the claim is sent, so a claim that fails takes the Keep button away and 'Please try again' can't be done")]
+    [Fact]
     public void Keeping_that_fails_says_so_and_can_be_tried_again()
     {
         SignIn("sam");
@@ -714,7 +714,7 @@ public class MatchPageTests : PageTests
         Assert.NotNull(Button(cut, "Keep this match"));
     }
 
-    [Fact(Skip = "BUG: 'This match is now on your account' is only said when the claim comes with picks; with none the Keep panel just vanishes")]
+    [Fact]
     public void A_match_kept_with_no_picks_to_follow_still_says_it_is_on_the_account()
     {
         SignIn("sam");
@@ -725,6 +725,67 @@ public class MatchPageTests : PageTests
 
         cut.WaitForAssertion(() => Assert.Null(Button(cut, "Keep this match")));
         Assert.Contains("This match is now on your account.", cut.Markup);
+    }
+
+    // ---- From one match to another.
+
+    [Fact]
+    public void Going_to_another_match_brings_none_of_the_picks_made_for_the_last()
+    {
+        Service.Get(Trending, new[] { Severance, Lost, Fargo });
+        var cut = Visit(Open());
+        cut.FindAll(".match-tap")[0].Click();
+        Assert.Equal(["Severance ✕"], Chosen(cut));
+        Service.Get("analytics/api/v1/matches/other", Open(inviter: "Kim") with { Token = "other" });
+
+        cut.Render(p => p.Add(x => x.Token, "other"));
+
+        cut.WaitForAssertion(() => Assert.Equal("Kim wants to match TV taste with you", cut.Find("h1").TextContent));
+        Assert.Empty(Chosen(cut));
+        Assert.Empty(Tapped(cut));
+        Assert.True(Button(cut, "Pick 3 more")!.HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_guest_who_answered_one_match_isnt_taken_for_the_one_who_answered_the_next()
+    {
+        Device.Shares = true;
+        Service.Get(Trending, new[] { Severance, Lost, Fargo });
+        var cut = Visit(Open());
+        foreach (var index in Enumerable.Range(0, 3))
+        {
+            cut.FindAll(".match-tap")[index].Click();
+        }
+        Service.On(HttpMethod.Post, Picks, _ => Service.Json(Done(guestKey: "k1")));
+        Button(cut, "See your match")!.Click();
+        cut.WaitForAssertion(() => Assert.NotNull(Button(cut, "Delete this match")));
+        Button(cut, "Share this match")!.Click();
+        cut.WaitForAssertion(() => Assert.NotNull(Button(cut, "Copied")));
+        Service.Get("analytics/api/v1/matches/other", Done() with { Token = "other", InviterName = "Kim", FriendName = "Lee" });
+
+        cut.Render(p => p.Add(x => x.Token, "other"));
+
+        // Someone else's match: not theirs to delete or to take to an account, and not yet shared.
+        cut.WaitForAssertion(() => Assert.Equal("Kim × Lee", Text(cut.Find(".match-names"))));
+        Assert.Null(Button(cut, "Delete this match"));
+        Assert.DoesNotContain("come with you", cut.Markup);
+        Assert.NotNull(Button(cut, "Share this match"));
+    }
+
+    [Fact]
+    public void A_match_kept_doesnt_stop_the_next_one_from_being_kept()
+    {
+        SignIn("sam");
+        var cut = Visit(Done(), key: "k1");
+        Service.On(HttpMethod.Post, Claim, _ => Service.Json(new MatchClaimed(Done("friend"), [Named(Severance)])));
+        Button(cut, "Keep this match")!.Click();
+        cut.WaitForAssertion(() => Assert.Contains("This match is now on your account.", cut.Markup));
+        Service.Get("analytics/api/v1/matches/other", Done() with { Token = "other" });
+
+        cut.Render(p => p.Add(x => x.Token, "other"));
+
+        cut.WaitForAssertion(() => Assert.NotNull(Button(cut, "Keep this match")));
+        Assert.DoesNotContain("now on your account", cut.Markup);
     }
 
     // ---- The Match view of My shows.
@@ -840,7 +901,7 @@ public class MatchPageTests : PageTests
         Assert.False(Button(cut, "Start a match")!.HasAttribute("disabled"));
     }
 
-    [Fact(Skip = "BUG: a start answered with nothing (a 404 or a 204) leaves the Match view as it was, with nothing said")]
+    [Fact]
     public void A_start_the_service_gives_nothing_back_for_says_so()
     {
         // Nothing answers the change: a 204, which the client reads as no match started.

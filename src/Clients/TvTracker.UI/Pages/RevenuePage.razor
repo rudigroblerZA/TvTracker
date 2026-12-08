@@ -73,7 +73,7 @@
                 <p class="muted small">
                     @($"{Share(revenue.CheckoutsCompleted, revenue.CheckoutsStarted)} of checkouts started were paid. ")
                     @($"{revenue.Ended:N0} {(revenue.Ended == 1 ? "subscription" : "subscriptions")} ended. ")
-                    @($"{revenue.OnPaidPlan:N0} accounts are on a paid plan, counting family members and plans an admin set.")
+                    @($"{revenue.OnPaidPlan:N0} {(revenue.OnPaidPlan == 1 ? "account is" : "accounts are")} on a paid plan, counting family members and plans an admin set.")
                 </p>
 
                 @if (revenue.Plans.Count == 0)

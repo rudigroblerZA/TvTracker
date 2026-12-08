@@ -176,6 +176,12 @@
             plan = await planTask;
             features = await featuresTask;
         });
+        // Nothing failed and there is still no plan: the service had none to give, and the page says so
+        // where it would otherwise wait for good.
+        if (error is null && plan is null)
+        {
+            error = "Your plan isn't available right now.";
+        }
     }
 
     private Task BuyAsync(string key, string interval) => RunAsync(async () =>

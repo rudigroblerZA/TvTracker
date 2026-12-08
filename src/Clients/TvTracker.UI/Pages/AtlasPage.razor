@@ -144,7 +144,7 @@ else
         error = null;
         atlas = null;
         selected = null;
-        error = await ApiCall.TryAsync(async () =>
+        (atlas, error) = await ApiCall.LoadAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
             IReadOnlyList<Guid> shows = [];
@@ -152,9 +152,9 @@ else
             {
                 shows = (await Tracking.GetFollowsAsync() ?? []).Select(f => f.ShowId).Take(MaxShows).ToList();
             }
-            atlas = await Catalog.GetAtlasAsync(shows, filmed);
-            selected = atlas?.Places.FirstOrDefault()?.PlaceId;
-        });
+            return await Catalog.GetAtlasAsync(shows, filmed);
+        }, "The atlas isn't available right now.");
+        selected = atlas?.Places.FirstOrDefault()?.PlaceId;
     }
 
     private Task SwitchAsync(bool toPopular, bool toFilmed)
@@ -170,6 +170,6 @@ else
     private void Select(string placeId) => selected = placeId;
 
     private string MapLabel() => atlas is { Places.Count: > 0 } a
-        ? $"World map with {a.Places.Count} places; most shows are {(filmed ? "filmed" : "set")} in {a.Places[0].Name}."
+        ? $"World map with {Format.Count(a.Places.Count, "place")}; most shows are {(filmed ? "filmed" : "set")} in {a.Places[0].Name}."
         : "World map";
 }

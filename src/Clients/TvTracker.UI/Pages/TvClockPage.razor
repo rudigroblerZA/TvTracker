@@ -22,7 +22,7 @@
         }
         else if (!clock.Enough)
         {
-            <p>@($"There's not enough to read a clock from yet: {clock.Episodes} {(clock.Episodes == 1 ? "episode" : "episodes")} marked one at a time in the last year. Mark episodes as you watch them and come back.")</p>
+            <p>@($"There's not enough to read a clock from yet: {Format.Count(clock.Episodes, "episode")} marked one at a time in the last year. Mark episodes as you watch them and come back.")</p>
         }
         else
         {
@@ -41,7 +41,7 @@
                     <p><strong>All-rounder</strong><span class="muted">@(" · no time of day or week stands out.")</span></p>
                 }
                 <div class="life-facts">
-                    <div><strong>@clock.Episodes</strong><span class="muted">@(" episodes")</span></div>
+                    <div><strong>@clock.Episodes</strong><span class="muted">@(clock.Episodes == 1 ? " episode" : " episodes")</span></div>
                     <div><strong>@Format.Hours(clock.Minutes)</strong><span class="muted">@(" watched")</span></div>
                     @if (clock.Peak is { } peak)
                     {
@@ -78,13 +78,13 @@
             {
                 <section aria-labelledby="sittings-title">
                     <h2 id="sittings-title">Your sittings</h2>
-                    <p>@($"{s.Count} sittings, {s.AverageEpisodes:0.#} episodes and {Format.Hours(s.AverageMinutes)} on average. {s.BingeShare:0%} were binges of three or more.")</p>
+                    <p>@($"{Format.Count(s.Count, "sitting")}, {Episodes(s.AverageEpisodes)} and {Format.Hours(s.AverageMinutes)} on average. {s.BingeShare:0%} were binges of three or more.")</p>
                     <div class="afterwards-biggest">
                         <Poster Title="@s.Longest.Title" Url="@s.Longest.PosterUrl" Size="small" />
                         <div>
                             <div class="muted small">Your longest sitting</div>
                             <div>
-                                <span>@($"{s.Longest.Episodes} episodes ({Format.Hours(s.Longest.Minutes)}) of ")</span><a href="shows/@s.Longest.ShowId">@s.Longest.Title</a>
+                                <span>@($"{Format.Count(s.Longest.Episodes, "episode")} ({Format.Hours(s.Longest.Minutes)}) of ")</span><a href="shows/@s.Longest.ShowId">@s.Longest.Title</a>
                                 <span>@(s.Longest.Shows > 1 ? $" and {s.Longest.Shows - 1} more" : "")</span><span>@($" on {s.Longest.Date:ddd d MMM yyyy}.")</span>
                             </div>
                         </div>
@@ -134,11 +134,20 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
+        (clock, error) = await ApiCall.LoadAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
-            clock = await Analytics.GetTvClockAsync(Session.Profile?.TimeZone);
-        });
+            return await Analytics.GetTvClockAsync(Session.Profile?.TimeZone);
+        }, "Your TV clock isn't available right now.");
+    }
+
+    /// <summary>
+    /// An average number of episodes as it is shown, to one decimal: "1 episode", "2.5 episodes".
+    /// </summary>
+    private static string Episodes(double average)
+    {
+        var shown = average.ToString("0.#");
+        return $"{shown} {(shown == "1" ? "episode" : "episodes")}";
     }
 
     private string CellStyle(int minutes)

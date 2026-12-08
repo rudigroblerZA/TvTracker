@@ -95,7 +95,7 @@ else
             <div class="service-total">
                 <div><strong>@stats.Played</strong><span class="muted">@(" played")</span></div>
                 <div><strong>@(stats.Played == 0 ? 0 : stats.Won * 100 / stats.Played)%</strong><span class="muted">@(" solved")</span></div>
-                <div><strong>@stats.Streak</strong><span class="muted">@(" in a row")</span></div>
+                <div><strong>@Streak</strong><span class="muted">@(" in a row")</span></div>
                 <div><strong>@stats.BestStreak</strong><span class="muted">@(" best run")</span></div>
             </div>
             <p class="muted small">Kept on this device.</p>
@@ -137,6 +137,11 @@ else
 
     private bool Over => state.Answer is not null;
     private bool Won => state.Guesses.Any(g => g.Correct);
+
+    // The run as it stands on the page's day: one whose last win is older than yesterday has been broken, though the
+    // stored count only goes back to nothing when the next day is finished.
+    private int Streak => stats.LastWon >= date.AddDays(-1) ? stats.Streak : 0;
+
     private IEnumerable<PuzzleClue> Clues => (state.Clues.Count > 0 ? state.Clues : puzzle!.Clues).OrderBy(c => c.AfterWrong);
 
     private string StateKey => $"puzzle:{date:yyyy-MM-dd}";
@@ -171,6 +176,8 @@ else
         {
             if (await Catalog.GuessPuzzleAsync(date, show.Id, state.Guesses.Count + 1) is not { } guess)
             {
+                // No puzzle for that day any more (it was withdrawn, or the day's has changed): trying again reads today's.
+                error = "That guess couldn't be checked: this puzzle is no longer open.";
                 return;
             }
             state.Guesses.Add(guess);

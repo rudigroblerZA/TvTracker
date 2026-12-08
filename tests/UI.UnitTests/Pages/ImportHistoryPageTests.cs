@@ -199,7 +199,7 @@ public class ImportHistoryPageTests : PageTests
             ,2018,1,1,2024-02-05T21:00:00Z
             """);
 
-        Assert.Equal(["3 episodes watched across 1 shows, from a CSV file", "Dated from 3 Feb 2024 to 3 Feb 2024; 2 without a date (they'll be marked as of today)",
+        Assert.Equal(["3 episodes watched across 1 show, from a CSV file", "Dated from 3 Feb 2024 to 3 Feb 2024; 2 without a date (they'll be marked as of today)",
             "0 shows followed or saved for later", "2 rows skipped (movies, or no show or episode number)"], Lines(cut));
     }
 
@@ -212,7 +212,7 @@ public class ImportHistoryPageTests : PageTests
             Barry,1,2
             """);
 
-        Assert.Equal(["2 episodes watched across 1 shows, from a CSV file", "No dates in the file: every watch will be marked as of today.", "0 shows followed or saved for later"],
+        Assert.Equal(["2 episodes watched across 1 show, from a CSV file", "No dates in the file: every watch will be marked as of today.", "0 shows followed or saved for later"],
             Lines(cut));
     }
 
@@ -230,7 +230,7 @@ public class ImportHistoryPageTests : PageTests
     {
         var cut = Choose(ImdbRatings, "ratings.csv");
 
-        Assert.Equal(["2 shows, from IMDb", "2 shows rated (IMDb's 1 to 10 as 1 to 5 stars: a 7 or 8 is 4 stars)", "1 rows skipped (movies, or no show or episode number)"], Lines(cut));
+        Assert.Equal(["2 shows, from IMDb", "2 shows rated (IMDb's 1 to 10 as 1 to 5 stars: a 7 or 8 is 4 stars)", "1 row skipped (movies, or no show or episode number)"], Lines(cut));
         Assert.Equal(["ratings.csv: 2 series"], cut.FindAll("details li").Select(Text));
     }
 
@@ -259,11 +259,11 @@ public class ImportHistoryPageTests : PageTests
         Button(cut, "Choose another file")!.Click();
         cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText(OneEpisode, "other.csv"));
 
-        cut.WaitForAssertion(() => Assert.Equal(["other.csv: 1 watches, 0 follows"], cut.FindAll("details li").Select(Text)));
+        cut.WaitForAssertion(() => Assert.Equal(["other.csv: 1 watch, 0 follows"], cut.FindAll("details li").Select(Text)));
         Assert.Empty(Service.Sent(HttpMethod.Post, Resolve));
     }
 
-    [Fact(Skip = "BUG: the file's summary says '1 episodes watched across 1 shows' and 'so 1 shows can take a few minutes'")]
+    [Fact]
     public void A_single_episode_of_a_single_show_is_counted_in_the_singular()
     {
         var cut = Choose(OneEpisode);
@@ -272,7 +272,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.Contains("so 1 show can take a few minutes.", cut.Markup);
     }
 
-    [Fact(Skip = "BUG: 'That file couldn't be read…' is set but never shown: the ErrorNotice is only rendered once a file has been read, so the page goes back to the empty file box with nothing said")]
+    [Fact]
     public void A_file_that_isnt_what_its_name_says_is_said_to_be_unreadable()
     {
         var cut = Choose("this is not json", "export.json");
@@ -281,7 +281,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.NotNull(cut.Find("input[type=file]"));
     }
 
-    [Fact(Skip = "BUG: 'That file is over 64 MB.' is set but never shown, for the same reason: no ErrorNotice in the view the page is in when it is set")]
+    [Fact]
     public void A_file_over_64_MB_is_turned_away_with_a_word_why()
     {
         var cut = Choose(InputFileContent.CreateFromBinary(new byte[64 * 1024 * 1024 + 1], "huge.csv"));
@@ -344,7 +344,7 @@ public class ImportHistoryPageTests : PageTests
 
         var cut = Import(TwoShows);
 
-        Assert.Equal(["1 episodes marked watched, with their dates (2 were already marked)", "2 shows matched, 1 of them added to the catalog for you"], Lines(cut));
+        Assert.Equal(["1 episode marked watched, with its date (2 were already marked)", "2 shows matched, 1 of them added to the catalog for you"], Lines(cut));
     }
 
     [Fact]
@@ -357,7 +357,7 @@ public class ImportHistoryPageTests : PageTests
 
         var cut = Import(TwoShows + "\nTom & Jerry,1940,1,1,2024-03-10T20:00:00Z");
 
-        Assert.Equal(["1 episodes marked watched, with their dates", "1 shows matched"], Lines(cut));
+        Assert.Equal(["1 episode marked watched, with its date", "1 show matched"], Lines(cut));
         Assert.Equal("2 shows couldn't be found", cut.Find("h3").TextContent);
         var links = cut.FindAll("h3 ~ ul a");
         Assert.Equal(["Succession", "Tom & Jerry"], links.Select(a => a.TextContent));
@@ -391,8 +391,8 @@ public class ImportHistoryPageTests : PageTests
 
         var cut = Import(TwoShows);
 
-        Assert.Contains("1 watches had no matching episode (specials, or numbering the catalog counts differently)", Lines(cut));
-        Assert.Contains("1 shows couldn't be looked up right now; import the file again later and they'll be tried again.", cut.Markup);
+        Assert.Contains("1 watch had no matching episode (specials, or numbering the catalog counts differently)", Lines(cut));
+        Assert.Contains("1 show couldn't be looked up right now; import the file again later and it'll be tried again.", cut.Markup);
         // Not found is one thing, not looked up another: Barry isn't listed to search for.
         Assert.Empty(cut.FindAll("h3"));
     }
@@ -454,14 +454,27 @@ public class ImportHistoryPageTests : PageTests
         Assert.Empty(Service.Sent(HttpMethod.Post, Watched));
     }
 
-    [Fact(Skip = "BUG: a show the export says is followed ('up_to_date', 'continuing') but has no watches in the file is counted in 'shows followed or saved for later' and then not followed: only planned and stopped shows are sent")]
+    [Fact]
     public void A_show_the_export_says_is_followed_is_followed_though_the_file_has_no_watches_of_it()
     {
         TheCatalogAnswers();
 
-        Import(Statuses, "series.csv");
+        var cut = Import(Statuses, "series.csv");
 
         Assert.Equal("""{"status":0}""", Assert.Single(Service.Sent(HttpMethod.Post, $"{Follows}/{IdOf("Game of Thrones")}")));
+        Assert.Contains("1 show followed", Lines(cut));
+    }
+
+    [Fact]
+    public void A_show_the_export_says_is_followed_that_the_member_follows_already_is_left_as_it_is()
+    {
+        TheCatalogAnswers();
+        Service.Get(Follows, new[] { new Follow(IdOf("Game of Thrones"), "Game of Thrones", null, ShowStatus.Ended, WatchStatus.Paused, 8, 73, DateTime.UtcNow) });
+
+        var cut = Import(Statuses, "series.csv");
+
+        Assert.DoesNotContain(Service.Calls, c => c.Contains($"{Follows}/{IdOf("Game of Thrones")}", StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(cut), line => line.EndsWith("followed", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -481,7 +494,7 @@ public class ImportHistoryPageTests : PageTests
 
         Assert.Equal("""{"status":4}""", Assert.Single(Service.Sent(HttpMethod.Post, $"{Follows}/{IdOf("Lost")}")));
         Assert.DoesNotContain(Service.Calls, c => c.Contains($"{Follows}/{IdOf("Better Call Saul")}", StringComparison.Ordinal));
-        Assert.Equal(["2 episodes marked watched, with their dates", "2 shows matched", "1 shows set to plan to watch or stopped, as they were"], Lines(cut));
+        Assert.Equal(["2 episodes marked watched, with their dates", "2 shows matched", "1 show set to plan to watch or stopped, as it was"], Lines(cut));
     }
 
     [Fact]
@@ -496,7 +509,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.Equal("""{"stars":5}""", Assert.Single(Service.Sent(HttpMethod.Put, $"ratings/api/v1/shows/{IdOf("Breaking Bad")}/rating")));
         Assert.Empty(Service.Sent(HttpMethod.Put, $"ratings/api/v1/shows/{IdOf("The Wire")}/rating"));
         // Only ratings in the file: no line about episodes.
-        Assert.Equal(["2 shows matched", "1 shows rated (1 you'd rated already kept your rating)"], Lines(cut));
+        Assert.Equal(["2 shows matched", "1 show rated (1 you'd rated already kept your rating)"], Lines(cut));
         using var asked = JsonDocument.Parse(Assert.Single(Service.Sent(HttpMethod.Post, Resolve)));
         Assert.Equal(["tt0903747", "tt0306414"], asked.RootElement.GetProperty("shows").EnumerateArray().Select(s => s.GetProperty("imdbId").GetString()));
     }
@@ -511,7 +524,7 @@ public class ImportHistoryPageTests : PageTests
         var cut = Import(ImdbRatings + "\ntt11280740,9,2024-06-14,Severance,TV Series,2022", "ratings.csv");
 
         Assert.Equal("Done", cut.Find("h2").TextContent);
-        Assert.Equal(["2 shows matched", "1 shows rated", "1 ratings couldn't be saved right now; import the file again later to try them again."], Lines(cut));
+        Assert.Equal(["2 shows matched", "1 show rated", "1 rating couldn't be saved right now; import the file again later to try it again."], Lines(cut));
         Assert.Equal(["The Wire"], cut.FindAll("h3 ~ ul a").Select(a => a.TextContent));
         Assert.Equal(2, Service.Calls.Count(c => c.StartsWith("PUT ratings/", StringComparison.Ordinal)));
     }
@@ -540,7 +553,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.Empty(cut.FindAll(".tool-links"));
     }
 
-    [Fact(Skip = "BUG: the import's summary says '1 episodes marked watched, with their dates' and '1 shows matched'")]
+    [Fact]
     public void One_episode_of_one_show_imported_is_counted_in_the_singular()
     {
         TheCatalogAnswers();
@@ -551,7 +564,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.Equal(["1 episode marked watched, with its date", "1 show matched"], Lines(cut));
     }
 
-    [Fact(Skip = "BUG: the import's summary says '(1 were already marked)' and '1 shows couldn't be found'")]
+    [Fact]
     public void One_episode_already_marked_and_one_show_not_found_are_each_counted_in_the_singular()
     {
         TheCatalogAnswers();
@@ -579,7 +592,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.NotNull(Button(cut, "Import another file"));
     }
 
-    [Fact(Skip = "BUG: an import that fails sets the error and then the summary, and the summary view has no ErrorNotice: the member sees 'Stopped' and counts, never why")]
+    [Fact]
     public void An_import_that_fails_says_what_went_wrong()
     {
         TheCatalogAnswers();
@@ -590,7 +603,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.Contains("Something went wrong on our side. Please try again.", cut.Find("[role=alert]").TextContent);
     }
 
-    [Fact(Skip = "BUG: as above: with no connection the import ends on 'Stopped' with all zeros and no word of what happened")]
+    [Fact]
     public void An_import_without_a_connection_says_so()
     {
         var cut = Choose(TwoShows);

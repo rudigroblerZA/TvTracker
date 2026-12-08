@@ -16,10 +16,11 @@
             <span class="lp-fine">Or try</span>
             @foreach (var example in SearchExamples)
             {
-                <button type="button" class="lp-tag lp-example @(example == searched ? "lp-example-on" : "")" @onclick="() => SearchAsync(example)">@example</button>
+                <button type="button" class="lp-tag lp-example @(example == searched ? "lp-example-on" : "")" aria-pressed="@(example == searched ? "true" : "false")"
+                        @onclick="() => SearchAsync(example)">@example</button>
             }
         </div>
-        <div class="lp-search-results" aria-live="polite" aria-busy="@searching">
+        <div class="lp-search-results" aria-live="polite" aria-busy="@(searching ? "true" : "false")">
             @if (searchFailed)
             {
                 <p class="lp-fine">Search isn't answering right now. <a href="@($"search?q={Uri.EscapeDataString(searched ?? "")}")">Try it on the search page</a>.</p>

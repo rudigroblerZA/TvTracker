@@ -74,4 +74,38 @@ public class ApiCallTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => ApiCall.OptionalAsync(Task<string?> () => throw new InvalidOperationException("A bug.")));
     }
+
+    [Fact]
+    public async Task What_a_page_is_about_comes_with_nothing_to_say_when_it_loads()
+    {
+        var (value, error) = await ApiCall.LoadAsync(() => Task.FromResult<string?>("the page"), "Not available.");
+
+        Assert.Equal("the page", value);
+        Assert.Null(error);
+    }
+
+    [Fact]
+    public async Task A_service_with_nothing_to_give_is_said_and_not_waited_on()
+    {
+        var (value, error) = await ApiCall.LoadAsync(() => Task.FromResult<string?>(null), "Not available.");
+
+        Assert.Null(value);
+        Assert.Equal("Not available.", error);
+    }
+
+    [Fact]
+    public async Task A_load_that_fails_gives_the_reason_and_no_answer()
+    {
+        var (value, error) = await ApiCall.LoadAsync<string>(() => throw new HttpRequestException("No route to host."), "Not available.");
+
+        Assert.Null(value);
+        Assert.Equal("Can't connect right now. Check your connection.", error);
+    }
+
+    [Fact]
+    public async Task A_bug_in_a_load_is_thrown_on()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ApiCall.LoadAsync<string>(() => throw new InvalidOperationException("A bug."), "Not available."));
+    }
 }

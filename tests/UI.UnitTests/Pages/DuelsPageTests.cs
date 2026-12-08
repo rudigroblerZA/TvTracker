@@ -282,7 +282,7 @@ public class DuelsPageTests : PageTests
         Assert.False(Button(cut, "Start over").HasAttribute("disabled"));
     }
 
-    [Fact(Skip = "BUG: a read of the duels answered 404 leaves the page on 'Loading…' for good, with nothing said")]
+    [Fact]
     public void Duels_the_service_has_no_answer_for_stop_waiting()
     {
         // Nothing answers: the client reads the 404 as no duels at all.
@@ -295,7 +295,7 @@ public class DuelsPageTests : PageTests
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading…", cut.Markup), TimeSpan.FromSeconds(2));
     }
 
-    [Fact(Skip = "BUG: an answer that comes back empty sets the state to null, and the page goes back to 'Loading…' for good")]
+    [Fact]
     public void An_answer_the_service_takes_without_sending_the_next_pair_stops_waiting()
     {
         // Nothing answers the change: a 204, which the client reads as no state.
@@ -307,7 +307,7 @@ public class DuelsPageTests : PageTests
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading…", cut.Markup), TimeSpan.FromSeconds(2));
     }
 
-    [Fact(Skip = "BUG: 'Show all' loads the episodes outside ApiCall.TryAsync, so a failed read is an unhandled exception instead of the notice")]
+    [Fact]
     public void The_rest_of_a_ranking_that_cant_be_loaded_says_so()
     {
         var season = Enumerable.Range(1, 12).Select(n => Of(3, n, $"Chapter {n}")).ToArray();
@@ -320,7 +320,7 @@ public class DuelsPageTests : PageTests
         cut.WaitForElement("[role=alert]");
     }
 
-    [Fact(Skip = "BUG: the title is kept from the first show (title ??=), so another show's duels are headed with the first show's name")]
+    [Fact]
     public void Going_to_another_shows_duels_names_that_show()
     {
         var other = Guid.NewGuid();
@@ -335,7 +335,7 @@ public class DuelsPageTests : PageTests
         Assert.Contains("Watch at least two episodes of Lost to start ranking them.", cut.Markup);
     }
 
-    [Fact(Skip = "BUG: an episode of the pair the catalog answers 404 for stays 'Loading…' in its button for good")]
+    [Fact]
     public void An_episode_the_catalog_no_longer_has_doesnt_wait_for_ever_in_the_pair()
     {
         var gone = Of(1, 5, "Removed");

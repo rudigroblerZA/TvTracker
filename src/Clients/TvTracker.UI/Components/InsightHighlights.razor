@@ -84,7 +84,7 @@
         if (i.NextPremiere is { } premiere)
         {
             var catchUp = premiere.CatchUpEpisodes > 0
-                ? $" · catch up: {premiere.CatchUpEpisodes} episodes, {Format.Duration(premiere.CatchUpRuntimeMinutes)}"
+                ? $" · catch up: {Format.Count(premiere.CatchUpEpisodes, "episode")}, {Format.Duration(premiere.CatchUpRuntimeMinutes)}"
                 : "";
             list.Add(new($"Season {premiere.SeasonNumber}", Capitalize(Format.Relative(premiere.PremieresAtUtc)),
                 $"{Session.ToLocal(premiere.PremieresAtUtc):d MMM yyyy}{catchUp}", "info"));

@@ -25,7 +25,7 @@ public static partial class AffiliateApi
             return TypedResults.NotFound();
         }
 
-        var problem = !decimal.TryParse(amount ?? "0", NumberStyles.Number, CultureInfo.InvariantCulture, out var value) || value < 0 || value > 100_000
+        var problem = !decimal.TryParse(amount ?? "0", NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value < 0 || value > 100_000
                 ? "amount is a commission of 0 to 100000, with a dot for decimals."
             : currency is { Length: > 0 } && !string.Equals(currency, found.Currency, StringComparison.OrdinalIgnoreCase)
                 ? $"This program is paid in {found.Currency}."

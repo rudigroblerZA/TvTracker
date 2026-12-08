@@ -43,7 +43,7 @@ public static partial class AffiliateApi
             : name == AffiliateNetworks.TestNetworkName ? "That name is the test network's own."
             : request.New && existing is not null ? $"There's a program named {name} already: edit that one, or pick another name."
             : services.Count == 0 || services.Any(s => s.Length > 128) ? "Give at least one service, as where-to-watch names it (or * for all)."
-            : regions.Any(r => r.Length != 2) ? "A region is a two-letter country code."
+            : regions.Any(r => r.Length != 2 || !r.All(char.IsAsciiLetterUpper)) ? "A region is a two-letter country code."
             : currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper) ? "A currency is three letters, like USD."
             : request.Test ? null
             : template.Length > 1024 ? "The link is at most 1,024 characters."

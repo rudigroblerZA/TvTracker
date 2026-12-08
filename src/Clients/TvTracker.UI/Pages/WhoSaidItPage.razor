@@ -92,11 +92,11 @@ else
         round = null;
         index = score = 0;
         picked = null;
-        error = await ApiCall.TryAsync(async () =>
+        (round, error) = await ApiCall.LoadAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
-            round = await Catalog.GetWhoSaidItAsync(Session.IsSignedIn ? await WatchedAsync() : []);
-        }) ?? error;
+            return await Catalog.GetWhoSaidItAsync(Session.IsSignedIn ? await WatchedAsync() : []);
+        }, "The quiz isn't available right now.");
     }
 
     /// <summary>

@@ -229,7 +229,7 @@ public class TvClockPageTests : PageTests
         Assert.Equal(["Your week"], Texts(cut, "h2"));
     }
 
-    [Fact(Skip = "BUG: one sitting is counted as \"1 sittings\"")]
+    [Fact]
     public void One_sitting_is_a_sitting()
     {
         var cut = Open(Plain with { Sittings = Sat(count: 1, average: 10) });
@@ -237,7 +237,7 @@ public class TvClockPageTests : PageTests
         Assert.Contains("1 sitting, 10 episodes", Text(cut.Find("section[aria-labelledby=sittings-title]")));
     }
 
-    [Fact(Skip = "BUG: a longest sitting of one episode is \"1 episodes\", and an average of one \"1 episodes\" too")]
+    [Fact]
     public void A_longest_sitting_of_one_episode_is_an_episode()
     {
         // Ten episodes, each watched on its own.
@@ -321,7 +321,7 @@ public class TvClockPageTests : PageTests
         Assert.Contains("Can't connect right now", cut.WaitForElement("[role=alert]").TextContent);
     }
 
-    [Fact(Skip = "BUG: when the service has no clock to give (its flag is off there) the page says \"Loading…\" for good")]
+    [Fact]
     public void A_clock_the_service_has_no_answer_for_says_so_and_stops_waiting()
     {
         SignIn();

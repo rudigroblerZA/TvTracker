@@ -25,7 +25,7 @@
                     <p class="muted small">
                         @if (page.CanSee)
                         {
-                            <span>@person.Followers follower@(person.Followers == 1 ? "" : "s") · @person.Following following</span>
+                            <span>@Format.Count(person.Followers, "follower") · @person.Following following</span>
                         }
                         @if (person.Private)
                         {
@@ -37,7 +37,7 @@
                         }
                     </p>
                 </div>
-                <FollowButton Person="person" />
+                <FollowButton Person="person" OnChanged="FollowChangedAsync" />
             </section>
 
             @if (!person.IsYou)
@@ -102,7 +102,7 @@
                                 <li class="person-row" @key="list.ListId">
                                     <div class="feed-body">
                                         <a class="strong" href="users/@person.UserId/lists/@list.ListId">@list.Name</a>
-                                        <div class="muted small">@(list.Shows == 1 ? "1 show" : $"{list.Shows} shows")@(string.IsNullOrEmpty(list.Description) ? "" : " · " + list.Description)</div>
+                                        <div class="muted small">@Format.Count(list.Shows, "show")@(string.IsNullOrEmpty(list.Description) ? "" : " · " + list.Description)</div>
                                     </div>
                                 </li>
                             }
@@ -162,6 +162,25 @@
                 together = await Social.GetTogetherAsync(UserId);
             }
         }) ?? error;
+    }
+
+    /// <summary>
+    /// The member followed them, asked to, or undid either: the count, the tags and the notice go by the person as
+    /// they are now.
+    /// </summary>
+    private async Task FollowChangedAsync(SocialPerson person)
+    {
+        if (page is null)
+        {
+            return;
+        }
+        if (page.Person is { Private: true, IsFollowing: true } && !person.IsFollowing)
+        {
+            // No longer following a private profile: what the member may see of it has changed, so read it again.
+            await LoadAsync();
+            return;
+        }
+        page = page with { Person = person };
     }
 
     private async Task BlockAsync()

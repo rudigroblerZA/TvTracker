@@ -8,8 +8,8 @@
     @if (known is { People.Count: > 0 })
     {
         <div class="chips known-filter">
-            <button type="button" class="chip @(onlyKnown ? "" : "active")" @onclick="() => onlyKnown = false">Everyone</button>
-            <button type="button" class="chip @(onlyKnown ? "active" : "")" @onclick="() => onlyKnown = true">@KnownLabel</button>
+            <button type="button" class="chip @(onlyKnown ? "" : "active")" aria-pressed="@(onlyKnown ? "false" : "true")" @onclick="() => onlyKnown = false">Everyone</button>
+            <button type="button" class="chip @(onlyKnown ? "active" : "")" aria-pressed="@(onlyKnown ? "true" : "false")" @onclick="() => onlyKnown = true">@KnownLabel</button>
         </div>
     }
     <ul class="cast">

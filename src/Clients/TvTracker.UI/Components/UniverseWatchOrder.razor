@@ -86,7 +86,7 @@ else
             <button type="button" class="watch-order-year-head" aria-expanded="@(isOpen ? "true" : "false")" @onclick="() => Toggle(year.Key)">
                 <span class="strong">@year.Key</span>
                 <span class="muted small">
-                    @list.Count episodes@(watched is null ? "" : $" · {watchedInYear} watched")@(list.Any(e => e.Crossover is not null) ? " · crossover" : "")
+                    @Format.Count(list.Count, "episode")@(watched is null ? "" : $" · {watchedInYear} watched")@(list.Any(e => e.Crossover is not null) ? " · crossover" : "")
                 </span>
                 <span class="watch-order-chevron" aria-hidden="true">@(isOpen ? "▾" : "▸")</span>
             </button>
@@ -162,6 +162,10 @@ else
         if (ShowId != loadedFor)
         {
             loadedFor = ShowId;
+            // Another universe: the order before, and the member's place in it, aren't left up under this one.
+            order = null;
+            watched = null;
+            open.Clear();
             await LoadAsync();
         }
     }
@@ -180,6 +184,7 @@ else
             }
             OpenWhereYouAre();
         });
+        error ??= order is null ? "This universe's watch order isn't available right now." : null;
     }
 
     /// <summary>

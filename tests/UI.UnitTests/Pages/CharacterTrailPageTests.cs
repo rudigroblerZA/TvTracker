@@ -109,7 +109,7 @@ public class CharacterTrailPageTests : PageTests
         Assert.Equal(["One Season 2019 · Cancelled", "Still On 2015 · Airing", "Dated By Year 2027 · Upcoming · voice", "Nothing Known Renewed"], Rows(cut));
     }
 
-    [Fact(Skip = "BUG: a show of one episode is said to have \"1 episodes\"")]
+    [Fact]
     public void One_episode_is_not_episodes()
     {
         var cut = Open(Of(Show(Camino, "El Camino", year: 2019, episodes: 1)));
@@ -253,7 +253,7 @@ public class CharacterTrailPageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 
-    [Fact(Skip = "BUG: when the member's follows can't be read, shows already on their list are offered to be added")]
+    [Fact]
     public void When_the_members_shows_cant_be_read_nothing_is_offered_to_be_added()
     {
         Service.Fails(HttpMethod.Get, Follows);

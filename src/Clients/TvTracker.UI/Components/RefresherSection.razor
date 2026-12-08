@@ -73,9 +73,13 @@
 
     private async Task LoadAsync(int budget)
     {
-        minutes = budget;
-        // Optional on the show page; the rest of it works without.
-        await ApiCall.OptionalAsync(async () => refresher = await Analytics.GetRefresherAsync(ShowId, budget));
+        // Optional on the show page; the rest of it works without. The time marked is the one the plan shown was made
+        // for: a plan that can't be read leaves both as they were.
+        await ApiCall.OptionalAsync(async () =>
+        {
+            refresher = await Analytics.GetRefresherAsync(ShowId, budget);
+            minutes = budget;
+        });
     }
 
     /// <summary>

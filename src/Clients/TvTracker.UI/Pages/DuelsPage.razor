@@ -34,7 +34,16 @@
                 {
                     var other = id == state.Pair.First ? state.Pair.Second : state.Pair.First;
                     <button type="button" class="duel-option" disabled="@busy" @key="id" @onclick="() => DecideAsync(id, other)">
-                        @if (episodes.TryGetValue(id, out var episode))
+                        @if (!episodes.TryGetValue(id, out var episode))
+                        {
+                            @* Not read yet, or not readable: the notice above says which. *@
+                            <span class="muted">@(error is null ? "Loading…" : "")</span>
+                        }
+                        else if (episode is null)
+                        {
+                            <span class="muted">An episode the catalog no longer has</span>
+                        }
+                        else
                         {
                             <span class="duel-code">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)</span>
                             <strong>@episode.Title</strong>
@@ -42,10 +51,6 @@
                             {
                                 <span class="muted small">@aired.ToString("MMMM yyyy")</span>
                             }
-                        }
-                        else
-                        {
-                            <span class="muted">Loading…</span>
                         }
                     </button>
                 }
@@ -64,7 +69,7 @@
                     @foreach (var rank in state.Ranking.Take(shown))
                     {
                         <li @key="rank.EpisodeId">
-                            @if (episodes.TryGetValue(rank.EpisodeId, out var episode))
+                            @if (episodes.TryGetValue(rank.EpisodeId, out var episode) && episode is not null)
                             {
                                 <a href="episodes/@episode.Id">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)</a>
                                 <span>@($" {episode.Title}")</span>
@@ -103,52 +108,64 @@
     private string? error;
     private bool busy;
     private int shown = FirstShown;
-    private readonly Dictionary<Guid, Episode> episodes = [];
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    // The show the title and the duels are of.
+    private Guid? showing;
 
-    private async Task LoadAsync()
+    // Each episode asked about, by id: null for one the catalog no longer has.
+    private readonly Dictionary<Guid, Episode?> episodes = [];
+
+    protected override Task OnParametersSetAsync()
     {
-        error = null;
-        error = await ApiCall.TryAsync(async () =>
+        if (ShowId != showing)
         {
-            await Session.EnsureLoadedAsync();
-            title ??= (await Catalog.GetShowAsync(ShowId, Session.Region))?.Title;
-            state = await Ratings.GetDuelsAsync(ShowId);
-            await LoadEpisodesAsync();
-        });
+            // Another show: the last one's name, duels and how much of its ranking was open aren't this one's.
+            (showing, title, state, shown) = (ShowId, null, null, FirstShown);
+        }
+        return LoadAsync();
     }
 
-    private async Task DecideAsync(Guid winner, Guid loser) =>
-        await RunAsync(async () => state = await Ratings.DecideDuelAsync(ShowId, winner, loser));
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        await Session.EnsureLoadedAsync();
+        title ??= (await Catalog.GetShowAsync(ShowId, Session.Region))?.Title;
+        return await Ratings.GetDuelsAsync(ShowId);
+    });
+
+    private Task DecideAsync(Guid winner, Guid loser) => RunAsync(() => Ratings.DecideDuelAsync(ShowId, winner, loser));
 
     // A new pair comes with every read, so skipping is just asking again.
-    private async Task SkipAsync() => await RunAsync(async () => state = await Ratings.GetDuelsAsync(ShowId));
+    private Task SkipAsync() => RunAsync(() => Ratings.GetDuelsAsync(ShowId));
 
-    private async Task ResetAsync() => await RunAsync(async () =>
+    private Task ResetAsync() => RunAsync(async () =>
     {
         await Ratings.ResetDuelsAsync(ShowId);
-        state = await Ratings.GetDuelsAsync(ShowId);
         shown = FirstShown;
+        return await Ratings.GetDuelsAsync(ShowId);
     });
 
     private async Task ShowMoreAsync()
     {
         shown = int.MaxValue;
-        await LoadEpisodesAsync();
+        error = await ApiCall.TryAsync(LoadEpisodesAsync);
     }
 
-    private async Task RunAsync(Func<Task> action)
+    /// <summary>
+    /// Shows the duels <paramref name="read"/> answers with, and their episodes. When it fails or answers with nothing
+    /// the page says so and keeps what it had, so it is never left waiting on duels that aren't coming.
+    /// </summary>
+    private async Task RunAsync(Func<Task<DuelState?>> read)
     {
         busy = true;
         error = null;
         try
         {
-            error = await ApiCall.TryAsync(async () =>
+            (var answer, error) = await ApiCall.LoadAsync(read, "Your duels aren't available right now.");
+            if (answer is not null)
             {
-                await action();
-                await LoadEpisodesAsync();
-            });
+                state = answer;
+                error = await ApiCall.TryAsync(LoadEpisodesAsync);
+            }
         }
         finally
         {
@@ -171,9 +188,9 @@
             .Distinct()
             .ToList();
         var loaded = await Task.WhenAll(wanted.Select(id => Catalog.GetEpisodeAsync(id)));
-        foreach (var episode in loaded.OfType<Episode>())
+        foreach (var (id, episode) in wanted.Zip(loaded))
         {
-            episodes[episode.Id] = episode;
+            episodes[id] = episode;
         }
     }
 }

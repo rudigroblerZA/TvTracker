@@ -149,7 +149,7 @@ public class FarFromHomePageTests : PageTests
         Assert.Empty(cut.FindAll("section"));
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Loading…\" for good and says nothing")]
+    [Fact]
     public void Lists_the_service_has_no_answer_for_say_so_and_stop_loading()
     {
         // Nothing answers: the client reads the 404 as no lists at all.

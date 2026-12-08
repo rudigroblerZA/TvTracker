@@ -3,7 +3,7 @@
 {
     <p class="muted small">
         Too far apart tonight:
-        @string.Join(", ", Shows.Select(s => $"{s.Title} ({(s.Ahead == "you" ? "you're" : Name + " is")} {s.Gap} episodes ahead)")).
+        @string.Join(", ", Shows.Select(s => $"{s.Title} ({(s.Ahead == "you" ? "you're" : Name + " is")} {Format.Count(s.Gap, "episode")} ahead)")).
     </p>
 }
 

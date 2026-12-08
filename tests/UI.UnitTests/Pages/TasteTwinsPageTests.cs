@@ -127,7 +127,7 @@ public class TasteTwinsPageTests : PageTests
         Assert.StartsWith("Can't connect right now. Check your connection.", Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Comparing ratings…\" for good and says nothing")]
+    [Fact]
     public void Twins_the_service_has_no_answer_for_say_so_and_stop_the_comparing()
     {
         // Nothing answers: the client reads the 404 as no twins at all.

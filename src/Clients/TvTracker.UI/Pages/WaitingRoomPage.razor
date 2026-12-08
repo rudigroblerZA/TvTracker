@@ -2,6 +2,7 @@
 @attribute [RequiresFeature(FeatureFlags.WaitingRoom)]
 @inject AnalyticsClient Analytics
 @inject TimeProvider Time
+@inject UserSession Session
 
 <PageTitle>Waiting room · @Brand.AppName</PageTitle>
 
@@ -61,10 +62,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
+        (room, error) = await ApiCall.LoadAsync(async () =>
         {
-            room = await Analytics.GetWaitingRoomAsync();
-        });
+            await Session.EnsureLoadedAsync();
+            return await Analytics.GetWaitingRoomAsync();
+        }, "Your waiting room isn't available right now.");
     }
 
     private string When(WaitingShow show) => show.Kind switch
@@ -76,9 +78,13 @@
         _ => "No word on more yet"
     };
 
+    /// <summary>
+    /// "today", "tomorrow", the weekday or the date, as the days fall in the member's time zone.
+    /// </summary>
     private string Day(DateTimeOffset at)
     {
-        var days = (at.Date - Time.GetUtcNow().UtcDateTime.Date).Days;
-        return days switch { 0 => "today", 1 => "tomorrow", < 7 => $"on {at:dddd}", _ => $"on {at:d MMMM yyyy}" };
+        var day = Session.ToLocal(at);
+        var days = (day.Date - Session.ToLocal(Time.GetUtcNow()).Date).Days;
+        return days switch { 0 => "today", 1 => "tomorrow", < 7 => $"on {day:dddd}", _ => $"on {day:d MMMM yyyy}" };
     }
 }

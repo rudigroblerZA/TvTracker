@@ -223,7 +223,7 @@ public class PeoplePageTests : PageTests
         Assert.Equal(["Kim 0 followers · 0 following Following"], Rows(Section(cut, "Following")));
     }
 
-    [Fact(Skip = "BUG: \"Try again\" after a search that failed reads the member's people again and never searches again")]
+    [Fact]
     public void Trying_again_after_a_search_that_failed_searches_again()
     {
         Service.Fails(HttpMethod.Get, Search);

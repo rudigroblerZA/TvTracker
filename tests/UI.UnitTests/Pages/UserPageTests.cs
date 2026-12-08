@@ -180,7 +180,7 @@ public class UserPageTests : PageTests
         Assert.Equal("Follow", Words(cut.Find(".user-hero button")));
     }
 
-    [Fact(Skip = "BUG: after asking to follow a private profile the page still says to request to follow, beside a button that says Requested")]
+    [Fact]
     public void Asking_to_follow_a_private_profile_says_the_request_is_waiting()
     {
         Service.On(HttpMethod.Post, Follow, _ => Service.Json(new FollowState(false, true)));
@@ -192,7 +192,7 @@ public class UserPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal("Sam's profile is private. Your request is waiting for their approval.", Words(cut.Find(".notice"))));
     }
 
-    [Fact(Skip = "BUG: following someone leaves their follower count as it was, beside a button that says Following")]
+    [Fact]
     public void Following_someone_counts_the_member_among_their_followers()
     {
         Service.On(HttpMethod.Post, Follow, _ => Service.Json(new FollowState(true, false)));
@@ -355,7 +355,7 @@ public class UserPageTests : PageTests
             "Watched Severance 1 episode · 2 h ago", "Watched Severance 5 episodes · 2 h ago"], Activity(cut));
     }
 
-    [Fact(Skip = "BUG: a one-star rating is read out as \"1 stars\"")]
+    [Fact]
     public void One_star_is_read_out_as_one_star()
     {
         var cut = Open(Of(activity: Did("rated", stars: 1)));

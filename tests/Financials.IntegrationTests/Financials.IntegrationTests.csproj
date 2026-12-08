@@ -4,7 +4,10 @@
        test of its date arithmetic doesn't reach. Needs Docker. -->
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <!-- Sign-in and flags for the API on an in-memory server (FinancialsApp). -->
+    <Compile Include="..\Shared\Api\*.cs" LinkBase="Shared" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="System.Formats.Cbor" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\Services\Financials\Financials.API\Financials.API.csproj" />

@@ -27,6 +27,19 @@ public static class ApiCall
     }
 
     /// <summary>
+    /// Loads what a page is about. The answer and nothing to say when there is one; otherwise no answer and what
+    /// to say in the page's notice: why the call failed (as <see cref="TryAsync"/> puts it), or
+    /// <paramref name="unavailable"/> when the service had nothing to give (a 404 the clients read as null, as when
+    /// its side of the feature is off). So a page is never left waiting on an answer that isn't coming.
+    /// </summary>
+    public static async Task<(T? Value, string? Error)> LoadAsync<T>(Func<Task<T?>> load, string unavailable) where T : class
+    {
+        T? value = null;
+        var error = await TryAsync(async () => value = await load());
+        return error is not null ? (null, error) : (value, value is null ? unavailable : null);
+    }
+
+    /// <summary>
     /// Runs <paramref name="call"/> for something the page works without (an extra section, a hint, a filter): true
     /// when it went through. When it fails as a service call does (no connection, a refusal, a session that has
     /// ended), false, and nothing is said: the page carries on without it, and its own calls say what is wrong.

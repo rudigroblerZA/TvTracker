@@ -41,7 +41,7 @@
                     <li>
                         <a href="people/@coStar.PersonId"><strong>@coStar.Name</strong></a>
                         @* Spaces inside the span: Blazor drops text nodes that are only whitespace. *@
-                        <span class="muted"> · @coStar.SharedShows.Count shows together: </span>
+                        <span class="muted"> · @Format.Count(coStar.SharedShows.Count, "show") together: </span>
                         @for (var i = 0; i < coStar.SharedShows.Count; i++)
                         {
                             var show = coStar.SharedShows[i];

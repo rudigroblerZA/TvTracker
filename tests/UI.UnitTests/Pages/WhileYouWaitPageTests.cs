@@ -134,7 +134,7 @@ public class WhileYouWaitPageTests : PageTests
         Assert.EndsWith($"done around 14 February, {said}", Text(cut.Find(".backlog-body > .muted")), StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "BUG: the time zone is read before the session is loaded, so the waits are asked for with no tz")]
+    [Fact]
     public void The_waits_are_asked_for_in_the_members_time_zone()
     {
         Service.Get("identity/api/v1/profile", new Profile("ann", "Ann", null, null, "Africa/Johannesburg", "ZA", "en"));
@@ -161,7 +161,7 @@ public class WhileYouWaitPageTests : PageTests
         Assert.Equal(2, Service.Queries(Path).Count);
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Working out what fits…\" for good and says nothing")]
+    [Fact]
     public void Waits_the_service_has_no_answer_for_say_so_and_stop_the_working_out()
     {
         // Nothing answers: the client reads the 404 as no answer at all.

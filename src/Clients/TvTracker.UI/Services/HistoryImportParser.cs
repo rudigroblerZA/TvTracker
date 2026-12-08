@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using TvTracker.UI.Components;
 
 namespace TvTracker.UI.Services;
 
@@ -71,7 +72,7 @@ public static partial class HistoryImportParser
             var (w, f, n, kind) = lower.EndsWith(".json", StringComparison.Ordinal) ? ReadJson(content) : lower.EndsWith(".csv", StringComparison.Ordinal) ? ReadCsv(content) : (0, 0, 0, null);
             if (w > 0 || f > 0)
             {
-                files.Add(kind == "IMDb" ? $"{Path.GetFileName(name)}: {f} series" : $"{Path.GetFileName(name)}: {w} watches, {f} follows");
+                files.Add(kind == "IMDb" ? $"{Path.GetFileName(name)}: {f} series" : $"{Path.GetFileName(name)}: {Format.Count(w, "watch", "watches")}, {Format.Count(f, "follow")}");
                 source = kind ?? source;
             }
             skipped += n;

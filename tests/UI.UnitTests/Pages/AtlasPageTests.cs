@@ -195,7 +195,7 @@ public class AtlasPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal("World map with 2 places; most shows are filmed in Chicago.", cut.Find("svg.world-map").GetAttribute("aria-label")));
     }
 
-    [Fact(Skip = "BUG: a map of one place is described to a screen reader as \"World map with 1 places\"")]
+    [Fact]
     public void A_map_of_one_place_is_described_as_one_place()
     {
         var cut = Open(Of(false, London));
@@ -448,7 +448,7 @@ public class AtlasPageTests : PageTests
         Assert.Contains("Can't connect right now", cut.WaitForElement("[role=alert]").TextContent);
     }
 
-    [Fact(Skip = "BUG: when the service has no atlas to give (its flag is off there) the page says \"Loading…\" for good")]
+    [Fact]
     public void An_atlas_the_service_has_no_answer_for_says_so_and_stops_waiting()
     {
         var cut = Render<AtlasPage>();

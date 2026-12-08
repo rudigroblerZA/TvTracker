@@ -30,8 +30,8 @@ else
                     {
                         <span class="tag">Prolific @(career.Created > 0 ? "creator" : "producer")</span>
                     }
-                    @* The space is inside the span: Blazor drops text nodes that are only whitespace. *@
-                    <span> @CareerText(career)</span>
+                    @* The space after the tag is inside the expression: Blazor drops text nodes that are only whitespace. *@
+                    <span>@((career.Prolific ? " " : "") + CareerText(career))</span>
                 </p>
                 @if (career.NotableShows.Count > 0)
                 {
@@ -39,7 +39,7 @@ else
                 }
             }
             <p class="muted small">
-                In @(person.Credits.Count + (person.Made?.Count ?? 0)) @(person.Credits.Count + (person.Made?.Count ?? 0) == 1 ? "show" : "shows") in the catalog.
+                In @Format.Count(ShowCount(), "show") in the catalog.
                 Details from <CatalogCredits />.
             </p>
         </div>
@@ -89,6 +89,9 @@ else
     private async Task LoadAsync()
     {
         error = null;
+        // Whoever was here before isn't who is asked for now: they go, whether or not this one can be read.
+        person = null;
+        notFound = false;
         error = await ApiCall.TryAsync(async () =>
         {
             person = await Catalog.GetPersonAsync(Id);
@@ -96,12 +99,17 @@ else
         });
     }
 
+    /// <summary>
+    /// Their shows, each once: one they both made and appear in is in both lists.
+    /// </summary>
+    private int ShowCount() => person!.Credits.Select(c => c.Show.Id).Concat((person.Made ?? []).Select(c => c.Show.Id)).Distinct().Count();
+
     private string CareerText(Career career)
     {
         var parts = new List<string>();
         if (career.Created > 0) parts.Add($"created {career.Created}");
         if (career.ExecutiveProduced > 0) parts.Add($"executive producer on {career.ExecutiveProduced}");
-        return $"Behind the camera on {career.Shows} shows on {Brand.Catalog.Name}" + (parts.Count > 0 ? $": {string.Join(", ", parts)}." : ".");
+        return $"Behind the camera on {Format.Count(career.Shows, "show")} on {Brand.Catalog.Name}" + (parts.Count > 0 ? $": {string.Join(", ", parts)}." : ".");
     }
 
     /// <summary>

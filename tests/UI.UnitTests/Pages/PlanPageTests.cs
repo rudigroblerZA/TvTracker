@@ -319,7 +319,7 @@ public class PlanPageTests : PageTests
         Assert.Single(Service.Sent(HttpMethod.Post, Checkout));
     }
 
-    [Fact(Skip = "BUG: the service's reason for refusing a second subscription (a 409 with the words alone) is lost; the page says \"Something went wrong on our side\".")]
+    [Fact]
     public void A_checkout_refused_because_a_subscription_is_running_says_so()
     {
         var cut = OpenPaying(Free, Sold);
@@ -556,7 +556,7 @@ public class PlanPageTests : PageTests
         Assert.Empty(Alerts(cut));
     }
 
-    [Fact(Skip = "BUG: a plan the service has no answer for leaves the page on \"Loading…\" for good, with nothing said and nothing to try.")]
+    [Fact]
     public void A_plan_the_service_has_no_answer_for_doesnt_leave_the_page_loading()
     {
         SignIn();

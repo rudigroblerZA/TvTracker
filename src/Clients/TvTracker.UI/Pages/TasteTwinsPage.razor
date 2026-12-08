@@ -83,9 +83,6 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
-        {
-            twins = await Analytics.GetTasteTwinsAsync();
-        });
+        (twins, error) = await ApiCall.LoadAsync(() => Analytics.GetTasteTwinsAsync(), "Your taste twins aren't available right now.");
     }
 }

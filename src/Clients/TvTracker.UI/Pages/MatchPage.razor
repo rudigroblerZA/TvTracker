@@ -9,11 +9,15 @@
 
 <PageTitle>@(match?.Result is { } r ? $"{r.Score}% match" : "Taste Match") · @Brand.AppName</PageTitle>
 
-<ErrorNotice Message="@error" />
+@* A match that couldn't be read can be tried again here; once it is shown, what failed has its own button to press again. *@
+<ErrorNotice Message="@error" OnRetry="@(loaded ? default : EventCallback.Factory.Create(this, LoadAsync))" />
 
 @if (!loaded)
 {
-    <p class="muted">Loading…</p>
+    @if (error is null)
+    {
+        <p class="muted">Loading…</p>
+    }
 }
 else if (match is null)
 {
@@ -36,7 +40,11 @@ else if (match.Result is { } result)
         </div>
     }
 
-    @if (claimed is { Count: > 0 })
+    @if (claimed is { Count: 0 })
+    {
+        <p class="panel"><strong>This match is now on your account.</strong></p>
+    }
+    else if (claimed is not null)
     {
         <div class="panel">
             <p><strong>This match is now on your account.</strong> Follow the shows you picked, so @Brand.AppName keeps your place in them?</p>
@@ -173,6 +181,9 @@ else
     private bool followedPicks;
     private bool kept;
 
+    // The link the fields above are about.
+    private string? shown;
+
     // Back to this match after signing in or up, with the key that lets a guest keep it.
     private string AfterSignIn => guestKey is null ? "/" + MyShows.MatchHref : $"/match/{Token}?key={Uri.EscapeDataString(guestKey)}";
 
@@ -188,18 +199,36 @@ else
     // Which of the two is looking, when that's known: a member the match names, or the guest who just answered.
     private string? You => match?.You ?? (guestKey is not null ? "friend" : null);
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync()
     {
+        if (Token != shown)
+        {
+            // Another match: what was picked, kept, claimed or copied for the last one isn't this one's.
+            shown = Token;
+            (match, loaded, popular, guestKey, claimed) = (null, false, null, null, null);
+            (kept, followedPicks, copied) = (false, false, false);
+            picks.Clear();
+            unnamed.Clear();
+        }
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var token = Token;
         await Session.EnsureLoadedAsync();
         await RunAsync(async () =>
         {
-            match = await Analytics.GetMatchAsync(Token);
-            if (match is { Result: null } && !Session.IsSignedIn)
+            var found = await Analytics.GetMatchAsync(token);
+            // The shows to tap are an extra: without them a guest still picks by title.
+            var tap = found is { Result: null } && !Session.IsSignedIn ? await ApiCall.OptionalAsync(() => Catalog.GetTrendingAsync()) : null;
+            // Unless the page has moved on to another link meanwhile. A match that isn't there (null) is an answer too:
+            // only a read that failed leaves the page not loaded.
+            if (token == Token)
             {
-                popular = await Catalog.GetTrendingAsync() ?? [];
+                (match, popular, loaded) = (found, tap ?? popular, true);
             }
         });
-        loaded = true;
     }
 
     private void Add(ShowSummary? show)
@@ -224,8 +253,10 @@ else
 
     private Task KeepAsync() => RunAsync(async () =>
     {
+        var mine = await Analytics.ClaimMatchAsync(Token, Key!);
+        // Answered, either way: asking again would get the same. A claim that failed can be made again.
         kept = true;
-        if (await Analytics.ClaimMatchAsync(Token, Key!) is { } mine)
+        if (mine is not null)
         {
             (match, claimed) = (mine.Match, mine.Picks);
         }

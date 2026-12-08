@@ -291,7 +291,7 @@ public class ModerationPageTests : PageTests
             "Ann rejected a correction · 4 h ago", "Ann reverted a correction · 5 h ago", "Ann pin a comment · 6 h ago"], cut.FindAll(".moderation-log li").Select(Text));
     }
 
-    [Fact(Skip = "BUG: the log names a tip by the service's word for it, with the wrong article: \"removed a insight\"")]
+    [Fact]
     public void The_log_calls_a_tip_a_tip_as_the_queue_does()
     {
         var cut = Open(Nothing with { Log = [new ModerationLogItem("Mo", "remove", "insight", Guid.NewGuid(), null, HoursAgo(2))] });
@@ -314,7 +314,7 @@ public class ModerationPageTests : PageTests
         cut.WaitForAssertion(() => Assert.Contains("Flagged and held 1", Headings(cut)));
     }
 
-    [Fact(Skip = "BUG: the notice that the queue couldn't be read stays above the queue once Try again has read it")]
+    [Fact]
     public void Once_the_queue_is_read_again_the_notice_that_it_couldnt_be_goes()
     {
         Service.Fails(HttpMethod.Get, Path);

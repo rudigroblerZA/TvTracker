@@ -31,11 +31,13 @@
 
     /// <summary>
     /// The reason a service gave, from the problem details in the exception's message: the first validation error,
-    /// else the detail. Null when there's none to show.
+    /// else the detail. A service that answers with the sentence alone, as a JSON string, is taken at its word.
+    /// Null when there's none to show.
     /// </summary>
     private static string? ProblemText(HttpRequestException ex)
     {
-        var start = ex.Message.IndexOf('{');
+        // Where the body starts, after the status: an object's brace or a string's quote, whichever is first.
+        var start = ex.Message.IndexOfAny(['{', '"']);
         if (start < 0)
         {
             return null;
@@ -43,6 +45,10 @@
         try
         {
             using var json = System.Text.Json.JsonDocument.Parse(ex.Message[start..]);
+            if (json.RootElement.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                return json.RootElement.GetString() is { Length: > 0 } words ? words : null;
+            }
             if (json.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Object)
             {
                 foreach (var field in errors.EnumerateObject())

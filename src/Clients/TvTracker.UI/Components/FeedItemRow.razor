@@ -15,7 +15,7 @@
             <a href="shows/@Item.ShowId">@(Item.ShowTitle ?? "a show")</a>
             @if (Item.Kind == "rated" && Item.Stars is { } stars)
             {
-                <span class="feed-stars" aria-label="@stars stars">@(" " + new string('★', stars) + new string('☆', 5 - stars))</span>
+                <span class="feed-stars" aria-label="@Format.Count(stars, "star")">@(" " + new string('★', stars) + new string('☆', 5 - stars))</span>
             }
         </div>
         <div class="muted small">
@@ -56,7 +56,7 @@
         ({ } first, { } last) when item.Episodes == 2 =>
             $"{Format.EpisodeCode(first.SeasonNumber, first.EpisodeNumber)} and {Format.EpisodeCode(last.SeasonNumber, last.EpisodeNumber)}",
         ({ } first, { } last) => $"{Format.EpisodeCode(first.SeasonNumber, first.EpisodeNumber)}–{Format.EpisodeCode(last.SeasonNumber, last.EpisodeNumber)} · {item.Episodes} episodes",
-        _ => item.Episodes == 1 ? "1 episode" : $"{item.Episodes} episodes"
+        _ => Format.Count(item.Episodes, "episode")
     };
 
     private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];

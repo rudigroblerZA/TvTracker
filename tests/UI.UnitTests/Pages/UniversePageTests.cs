@@ -147,7 +147,7 @@ public class UniversePageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 
-    [Fact(Skip = "BUG: going on to a universe that can't be read leaves the one before on the page, under the error")]
+    [Fact]
     public void Going_on_to_a_universe_that_cant_be_read_doesnt_leave_the_one_before_in_its_place()
     {
         var cut = Open(Chicago);
@@ -220,7 +220,7 @@ public class UniversePageTests : PageTests
         Assert.Equal("3 shows, 2012–2019, linked by name and by 2 characters played by the same actors.", Summary(cut));
     }
 
-    [Fact(Skip = "BUG: one shared character is counted as \"1 characters played by the same actors\"")]
+    [Fact]
     public void One_shared_character_is_not_characters()
     {
         var cut = Open(Chicago);
@@ -228,7 +228,7 @@ public class UniversePageTests : PageTests
         Assert.Equal("2 shows, 2012–2019, linked by 1 character played by the same actor.", Summary(cut));
     }
 
-    [Fact(Skip = "BUG: with no year known for any show the summary reads \"2 shows, , one franchise…\"")]
+    [Fact]
     public void With_no_years_known_the_summary_leaves_them_out()
     {
         var law = Show("Law & Order");
@@ -239,7 +239,7 @@ public class UniversePageTests : PageTests
         Assert.Equal("2 shows, one franchise by name and makers.", Summary(cut));
     }
 
-    [Fact(Skip = "BUG: the tabs carry aria-selected with no value (and none at all when not selected), where \"true\" and \"false\" are meant")]
+    [Fact]
     public void The_tabs_say_which_view_is_selected()
     {
         var cut = Open(Chicago);
@@ -466,7 +466,7 @@ public class UniversePageTests : PageTests
         Assert.Equal(["Chicago P.D. S01E01 · Stepping Stone 8 Jan 2014 · 45 min Crossover: Infection", "Chicago Fire S02E01 · A Problem House 15 Jan 2014 Crossover: Infection"], Listed(cut));
     }
 
-    [Fact(Skip = "BUG: a year with one episode is headed \"1 episodes\"")]
+    [Fact]
     public void A_year_with_one_episode_says_episode()
     {
         var cut = OpenOrder(InOrder(0, Pilot, Stepping), signedIn: false);
@@ -701,7 +701,7 @@ public class UniversePageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 
-    [Fact(Skip = "BUG: a universe whose watch order the catalog doesn't have says \"Loading…\" for good")]
+    [Fact]
     public void A_universe_with_no_watch_order_doesnt_stay_loading()
     {
         Service.Get(Path, Chicago);

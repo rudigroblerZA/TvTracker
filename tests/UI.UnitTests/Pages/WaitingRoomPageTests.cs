@@ -158,7 +158,7 @@ public class WaitingRoomPageTests : PageTests
         Assert.All(cut.Find("ol.discovery li").QuerySelectorAll("a"), a => Assert.Equal($"shows/{severance.ShowId}", a.GetAttribute("href")));
     }
 
-    [Fact(Skip = "BUG: today, tomorrow and the weekday are worked out on UTC days, not the member's")]
+    [Fact]
     public void The_day_an_episode_is_back_is_the_members_own()
     {
         // Three in the morning UTC on Wednesday is Tuesday evening in Los Angeles, where now is early on Monday.
@@ -209,7 +209,7 @@ public class WaitingRoomPageTests : PageTests
         Assert.Equal(2, Service.Queries(Path).Count);
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Loading…\" for good and says nothing")]
+    [Fact]
     public void A_room_the_service_has_no_answer_for_says_so_and_stops_loading()
     {
         // Nothing answers: the client reads the 404 as no room at all.

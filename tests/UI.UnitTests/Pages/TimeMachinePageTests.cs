@@ -242,7 +242,7 @@ public class TimeMachinePageTests : PageTests
         Assert.Equal("noopener", source.GetAttribute("rel"));
     }
 
-    [Fact(Skip = "BUG: a date in the address that isn't a date shows this week and still offers \"Back to this week in TV history\"")]
+    [Fact]
     public void A_date_that_isnt_one_is_this_week_with_no_way_back_offered()
     {
         Service.Get(Path, ThisWeek());
@@ -272,7 +272,7 @@ public class TimeMachinePageTests : PageTests
         Assert.Equal(["date=2008-10-23", "date=2008-10-23"], Service.Queries(Path));
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Loading…\" for good and says nothing")]
+    [Fact]
     public void A_week_the_service_has_no_answer_for_says_so_and_stops_loading()
     {
         // Nothing answers: the client reads the 404 as no week at all.

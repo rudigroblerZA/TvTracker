@@ -91,10 +91,7 @@
     {
         error = null;
         result = null;
-        error = await ApiCall.TryAsync(async () =>
-        {
-            result = await Analytics.GetTimeOffAsync(hours);
-        });
+        (result, error) = await ApiCall.LoadAsync(() => Analytics.GetTimeOffAsync(hours), "Shows that fit your time off aren't available right now.");
     }
 
     private RenderFragment Item(TimeOffShow show) =>
