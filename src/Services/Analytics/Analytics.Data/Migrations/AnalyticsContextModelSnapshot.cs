@@ -199,6 +199,9 @@ namespace Analytics.Data.Migrations
                     b.Property<DateTime>("MarkedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
                     b.HasKey("UserId");
 
                     b.ToTable("recommendations_due", (string)null);
@@ -277,6 +280,9 @@ namespace Analytics.Data.Migrations
                 {
                     b.Property<Guid>("ShowId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AsOfUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.PrimitiveCollection<List<string>>("Names")
                         .IsRequired()

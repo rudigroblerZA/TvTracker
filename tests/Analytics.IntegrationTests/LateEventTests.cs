@@ -44,6 +44,7 @@ public sealed class LateEventTests(AnalyticsDatabase database) : IClassFixture<A
                 ShowStatusChangedIntegrationEvent x => new CatalogEventHandlers(db, new FakeTimeProvider()).HandleAsync(x, Ct),
                 EpisodesScheduledIntegrationEvent x => new CatalogEventHandlers(db, new FakeTimeProvider()).HandleAsync(x, Ct),
                 SeasonAnnouncedIntegrationEvent x => new CatalogEventHandlers(db, new FakeTimeProvider()).HandleAsync(x, Ct),
+                ShowNanogenresChangedIntegrationEvent x => new CatalogEventHandlers(db, new FakeTimeProvider()).HandleAsync(x, Ct),
                 UserDeletedIntegrationEvent x => new UserDeletedHandler(db).HandleAsync(x, Ct),
                 _ => throw new NotSupportedException(e.GetType().Name)
             });
@@ -186,6 +187,20 @@ public sealed class LateEventTests(AnalyticsDatabase database) : IClassFixture<A
         await using var after = database.Context();
         var newest = await after.Shows.AsNoTracking().SingleAsync(s => s.ShowId == show, Ct);
         Assert.Equal(("Newest title", ShowStatus.Ended), (newest.Title, newest.Status));
+    }
+
+    [Fact]
+    public async Task Older_nanogenres_that_arrive_late_do_not_replace_newer_ones()
+    {
+        var other = Guid.NewGuid();
+        await ApplyAsync(
+            At(new ShowNanogenresChangedIntegrationEvent([new ShowNanogenreNames(show, ["Sports comedy"])]), 2),
+            // Sent before, arriving after: stale for this show, news for the other.
+            At(new ShowNanogenresChangedIntegrationEvent([new ShowNanogenreNames(show, ["Workplace comedy"]), new ShowNanogenreNames(other, ["Nordic noir"])]), 1));
+
+        await using var db = database.Context();
+        Assert.Equal(["Sports comedy"], (await db.Nanogenres.AsNoTracking().SingleAsync(n => n.ShowId == show, Ct)).Names);
+        Assert.Equal(["Nordic noir"], (await db.Nanogenres.AsNoTracking().SingleAsync(n => n.ShowId == other, Ct)).Names);
     }
 
     [Fact]

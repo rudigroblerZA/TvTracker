@@ -31,4 +31,17 @@ public class ForYouWeightTests
         Assert.Equal(0, ForYou.Weight(Signal(followed: true, rating: 2)), 6);
         Assert.True(ForYou.Weight(Signal(followed: true, rating: 1)) < 0);
     }
+
+    [Fact]
+    public void A_show_the_member_only_rated_is_not_picked_for_them()
+    {
+        static ShowCopy Show(string title) => new() { ShowId = Guid.NewGuid(), Title = title, Genres = ["Comedy"], Keywords = ["scripted"], Popularity = 50 };
+        var (followed, rated, unseen) = (Show("Friends"), Show("Frasier"), Show("Cheers"));
+        ShowSignal[] signals = [new(followed.ShowId, true, 0, null), new(rated.ShowId, false, 0, 5)];
+
+        var picks = ForYou.Pick(signals, [followed, rated, unseen], new HashSet<Guid>(), new Dictionary<Guid, int>(),
+            new ShowExtras(new Dictionary<Guid, Dictionary<string, double>>(), new Dictionary<Guid, List<string>>()), 10);
+
+        Assert.Equal([unseen.ShowId], picks.Select(p => p.ShowId));
+    }
 }

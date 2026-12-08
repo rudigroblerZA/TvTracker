@@ -5,8 +5,9 @@ namespace Analytics.Worker;
 
 /// <summary>
 /// Works out again the "for you" lists that are due (<see cref="RecommendationsDue"/>), so that a request only reads
-/// stored rows. A member's row is taken away before their list is worked out: what changes meanwhile puts a new one
-/// there, and a list that fails is put back for the next round.
+/// stored rows. A member's row is taken away only once their list is stored, and only if nothing marked them again
+/// meanwhile: a change that came while it was worked out, a list that failed and a worker stopped halfway all leave
+/// the row for the next round.
 /// </summary>
 public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFactory, ILogger<RecommendationRefresher> logger) : BackgroundService
 {
@@ -47,22 +48,17 @@ public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFa
         var rebuilt = 0;
         foreach (var member in due)
         {
-            if (await db.RecommendationsDue.Where(d => d.UserId == member.UserId).ExecuteDeleteAsync(ct) == 0)
-            {
-                // Gone since the round read it: another copy of the worker took it, or the member was deleted.
-                continue;
-            }
-
             try
             {
                 await store.RebuildAsync(member.UserId, ct);
+
+                // Waits for a handler that marked the member again and hasn't finished, then finds its version.
+                await db.RecommendationsDue.Where(d => d.UserId == member.UserId && d.Version == member.Version).ExecuteDeleteAsync(ct);
                 rebuilt++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 RebuildFailed(logger, ex);
-                db.ChangeTracker.Clear();
-                await db.MarkRecommendationsDueAsync(member.UserId, member.MarkedAtUtc, ct);
             }
             db.ChangeTracker.Clear();
         }

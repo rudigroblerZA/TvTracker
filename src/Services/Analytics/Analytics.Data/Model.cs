@@ -274,6 +274,11 @@ public class ShowNanogenres
 {
     public Guid ShowId { get; set; }
     public List<string> Names { get; set; } = [];
+
+    /// <summary>
+    /// When the newest event applied to the row was sent; an older one that arrives late is left out.
+    /// </summary>
+    public DateTime AsOfUtc { get; set; }
 }
 
 /// <summary>
@@ -311,8 +316,9 @@ public class UserRecommendation
 }
 
 /// <summary>
-/// A member whose list is to be worked out again. The worker takes the row away before it starts, so a change that
-/// comes while it works puts a new one here and the list is worked out once more.
+/// A member whose list is to be worked out again. The worker takes the row away once the list is stored, and only
+/// if nothing marked the member again meanwhile (<see cref="Version"/>): a change that comes while it works, or a
+/// worker that stops halfway, leaves the row for the next round.
 /// </summary>
 public class RecommendationsDue
 {
@@ -322,4 +328,9 @@ public class RecommendationsDue
     /// When what made it due was sent; the longest-waiting member goes first.
     /// </summary>
     public DateTime MarkedAtUtc { get; set; }
+
+    /// <summary>
+    /// Goes up each time a member already waiting is marked again.
+    /// </summary>
+    public long Version { get; set; }
 }
