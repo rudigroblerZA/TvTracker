@@ -84,6 +84,7 @@
     private void Open()
     {
         open = true;
+        error = null;
         field = Fields[0].Key;
         value = Prefill(field);
     }
@@ -106,6 +107,11 @@
                 sent = await Ratings.SuggestCorrectionAsync(ShowId, EpisodeId, field, Current.GetValueOrDefault(field), value!.Trim(),
                     string.IsNullOrWhiteSpace(note) ? null : note.Trim(), Context);
             });
+            if (error is null && sent is null)
+            {
+                // No such thing any more (corrections were switched off while the page was open): say so, not nothing.
+                error = "Corrections aren't being taken right now.";
+            }
         }
         finally
         {

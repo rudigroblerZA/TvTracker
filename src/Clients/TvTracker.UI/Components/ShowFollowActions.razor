@@ -101,11 +101,22 @@
     {
         var muted = e.Value is true;
         await MutedChanged.InvokeAsync(muted);
-        await Notifications.SetShowMutedAsync(Show.Id, muted);
+        try
+        {
+            await Notifications.SetShowMutedAsync(Show.Id, muted);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        {
+            // Not taken: the page goes back to what the service has, and says why as it does any refusal.
+            await MutedChanged.InvokeAsync(!muted);
+            throw;
+        }
     });
 
     private Task AddToListAsync(ChangeEventArgs e) => Run(async () =>
     {
+        // What the last one said goes: this one may be refused.
+        notice = null;
         if (Guid.TryParse(e.Value?.ToString(), out var listId))
         {
             await Tracking.AddToListAsync(listId, Show.Id);

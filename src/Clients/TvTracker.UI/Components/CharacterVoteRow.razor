@@ -4,9 +4,10 @@
 <span class="who"><strong>@(Member.Character is { Length: > 0 } character ? character : Member.Name)</strong>
     @if (Member.Character is { Length: > 0 })
     {
-        <span class="muted small">@Member.Name</span>
+        @* The spaces are for whoever hears the row read out: its parts are set apart by styles alone. *@
+        @(" ")<span class="muted small">@Member.Name</span>
     }
-</span>
+</span>@(" ")
 @if (Votes > 0)
 {
     <span class="count">@($"{Share}%")<span class="muted small">@($" · {Votes}")</span></span>

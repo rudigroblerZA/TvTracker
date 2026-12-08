@@ -79,7 +79,7 @@ else
                 var feed = await Social.GetFeedAsync(before);
                 items!.AddRange(feed?.Items ?? []);
                 nextBefore = feed?.NextBefore;
-            }) ?? error;
+            });
         }
         finally
         {

@@ -12,7 +12,7 @@
             <summary @onclick="() => ToggleSeasonAsync(season.Number)" @onclick:preventDefault>
                 <span>@season.Name</span>
                 <span class="muted small">
-                    @(season.EpisodeCount == 0 ? (season.PremieresAtUtc is { } p ? $"Premieres {Session.ToLocal(p):d MMM yyyy}" : "Announced") : $"{season.EpisodeCount} episodes")
+                    @(season.EpisodeCount == 0 ? (season.PremieresAtUtc is { } p ? $"Premieres {Session.ToLocal(p):d MMM yyyy}" : "Announced") : Format.Count(season.EpisodeCount, "episode"))
                     @if (seasonProgress is { WatchedCount: > 0 })
                     {
                         <text> · @seasonProgress.WatchedCount watched</text>
@@ -61,6 +61,10 @@
                     }
                 </ul>
             }
+            else if (unread.Contains(season.Number))
+            {
+                <p class="muted">This season's episodes couldn't be read just now. <button class="link" type="button" @onclick="() => LoadSeasonAsync(season.Number)">Try again</button></p>
+            }
             else if (season.EpisodeCount > 0)
             {
                 <p class="muted">Loading…</p>
@@ -100,6 +104,9 @@
     [Parameter] public EventCallback<string?> OnError { get; set; }
 
     private readonly Dictionary<int, SeasonDetail> seasons = [];
+
+    // The seasons asked for that didn't come (a failure, or nothing in the catalog), so they don't stay as loading.
+    private readonly HashSet<int> unread = [];
     private Guid showId;
     private int? opened;
     private int? openSeason;
@@ -110,6 +117,7 @@
         {
             showId = Show.Id;
             seasons.Clear();
+            unread.Clear();
             opened = openSeason = null;
         }
         if (Open != opened)
@@ -138,6 +146,7 @@
         {
             return;
         }
+        unread.Remove(number);
         var asked = Show.Id;
         var problem = await ApiCall.TryAsync(async () =>
         {
@@ -150,6 +159,10 @@
         if (asked != Show.Id)
         {
             return;
+        }
+        if (!seasons.ContainsKey(number) && Show.Seasons.Any(s => s.Number == number && s.EpisodeCount > 0))
+        {
+            unread.Add(number);
         }
         if (problem is not null || failed)
         {

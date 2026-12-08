@@ -21,8 +21,8 @@
     else if (comments.HiddenUntilWatched)
     {
         <div class="panel">
-            <p>@comments.TotalCount comment(s) hidden to avoid spoilers until you've watched this episode.</p>
-            <button class="btn btn-quiet" @onclick="() => LoadCommentsAsync(reveal: true)">Show anyway</button>
+            <p>@Format.Count(comments.TotalCount, "comment") hidden to avoid spoilers until you've watched this episode.</p>
+            <button class="btn btn-quiet" @onclick="() => RunAsync(() => LoadCommentsAsync(reveal: true))">Show anyway</button>
         </div>
     }
     else
@@ -45,7 +45,7 @@
                 </div>
                 @if (comments.Gifs is not null)
                 {
-                    <button class="btn btn-quiet small" type="button" aria-expanded="@gifPickerOpen" @onclick="ToggleGifPicker">GIF</button>
+                    <button class="btn btn-quiet small" type="button" aria-expanded="@(gifPickerOpen ? "true" : "false")" @onclick="ToggleGifPicker">GIF</button>
                 }
             </div>
             @if (gifPickerOpen && comments.Gifs is { } gifSettings)
@@ -58,7 +58,7 @@
 
         @if (comments.Comments.Any(c => c.IsSpoiler && c.Text is null))
         {
-            <button class="btn btn-quiet small" @onclick="() => LoadCommentsAsync(reveal: true, includeSpoilers: true)">Show spoilers</button>
+            <button class="btn btn-quiet small" @onclick="() => RunAsync(() => LoadCommentsAsync(reveal: true, includeSpoilers: true))">Show spoilers</button>
         }
 
         <ul class="comments">

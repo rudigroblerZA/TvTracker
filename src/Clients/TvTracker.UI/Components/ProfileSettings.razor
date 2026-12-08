@@ -10,7 +10,14 @@
     <h2>Profile</h2>
     @if (profile is null)
     {
-        <p class="muted">Loading…</p>
+        @if (unread)
+        {
+            <p class="muted">Your profile couldn't be read just now. <button class="link" type="button" @onclick="RetryAsync">Try again</button></p>
+        }
+        else
+        {
+            <p class="muted">Loading…</p>
+        }
     }
     else
     {
@@ -21,7 +28,7 @@
                 <div class="stack">
                     <div class="avatar-actions">
                         @* The real file input is hidden; this label is its button. *@
-                        <label class="btn btn-quiet small" aria-disabled="@uploading">
+                        <label class="btn btn-quiet small" aria-disabled="@(uploading ? "true" : "false")">
                             @(uploading ? "Uploading…" : profile.AvatarUploaded ? "Change picture" : "Upload a picture")
                             <input type="file" accept="image/jpeg,image/png,image/webp" @ref="avatarFile" @onchange="UploadAvatarAsync" disabled="@uploading" />
                         </label>
@@ -150,7 +157,24 @@
         Status.Say("Profile saved.");
     }, "Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https://.");
 
-    protected override Task OnInitializedAsync() => Status.LoadAsync(async () =>
+    // The profile couldn't be read, or Identity has none for the member: said here, where it would be, with a way
+    // to ask again, and not left as loading.
+    private bool unread;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Status.LoadAsync(ReadAsync);
+        unread = profile is null;
+    }
+
+    private async Task RetryAsync()
+    {
+        unread = false;
+        await Status.RunAsync(ReadAsync);
+        unread = profile is null;
+    }
+
+    private async Task ReadAsync()
     {
         profile = await Identity.GetProfileAsync();
         if (profile is not null)
@@ -161,7 +185,7 @@
             region = profile.Region;
             language = profile.Language;
         }
-    });
+    }
 
     public async ValueTask DisposeAsync()
     {

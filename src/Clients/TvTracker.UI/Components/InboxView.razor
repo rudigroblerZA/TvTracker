@@ -6,7 +6,10 @@
 
 @if (page is null)
 {
-    <p class="muted">Loading…</p>
+    @if (error is null)
+    {
+        <p class="muted">Loading…</p>
+    }
 }
 else
 {
@@ -57,8 +60,9 @@ else
         error = null;
         error = await ApiCall.TryAsync(async () =>
         {
-            page = await Notifications.GetInboxAsync();
-            await UnreadChanged.InvokeAsync(page?.UnreadCount ?? 0);
+            // A member the service has nothing for has an empty inbox, not one still on its way.
+            page = await Notifications.GetInboxAsync() ?? new InboxPage([], 0);
+            await UnreadChanged.InvokeAsync(page.UnreadCount);
         });
     }
 
@@ -66,14 +70,18 @@ else
     {
         if (!item.IsRead)
         {
-            await Notifications.MarkReadAsync(item.Id);
+            // Opened whether or not the mark went through: it is still unread the next time, and can be marked then.
+            await ApiCall.OptionalAsync(() => Notifications.MarkReadAsync(item.Id));
         }
         Navigation.NavigateTo((item.Link ?? $"/shows/{item.ShowId}").TrimStart('/'));
     }
 
     private async Task MarkAllReadAsync()
     {
-        await Notifications.MarkAllReadAsync();
-        await LoadAsync();
+        error = await ApiCall.TryAsync(() => Notifications.MarkAllReadAsync());
+        if (error is null)
+        {
+            await LoadAsync();
+        }
     }
 }

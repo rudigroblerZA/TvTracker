@@ -46,6 +46,9 @@
     private string? gifError;
     private List<GifPicture>? gifResults;
 
+    // How many searches were started: an answer to one a later search has overtaken isn't shown in its place.
+    private int searches;
+
     protected override Task OnInitializedAsync() => SearchGifsAsync();
 
     private async Task OnGifKeyAsync(KeyboardEventArgs e)
@@ -60,15 +63,23 @@
 
     private async Task SearchGifsAsync()
     {
+        var search = ++searches;
         (gifError, gifResults) = (null, null);
         try
         {
             giphy ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/gifs.js");
-            gifResults = await giphy.InvokeAsync<List<GifPicture>>("search", Settings.ApiKey, Settings.Rating, gifQuery?.Trim() ?? "");
+            var found = await giphy.InvokeAsync<List<GifPicture>>("search", Settings.ApiKey, Settings.Rating, gifQuery?.Trim() ?? "");
+            if (search == searches)
+            {
+                gifResults = found;
+            }
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException)
         {
-            gifError = "GIPHY isn't answering right now. Try again in a moment.";
+            if (search == searches)
+            {
+                gifError = "GIPHY isn't answering right now. Try again in a moment.";
+            }
         }
     }
 
