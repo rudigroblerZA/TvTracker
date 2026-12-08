@@ -28,12 +28,8 @@ public class PersonPageTests : PageTests
 
     private static string FingerprintPath(Guid id) => $"analytics/api/v1/people/{id}/fingerprint";
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
     // An element's parts, one to a child, as they sit one under another on the page.
     private static string Lines(AngleSharp.Dom.IElement element) => string.Join(" | ", element.Children.Select(Text).Where(t => t.Length > 0));
-
-    private static List<string> Texts(IRenderedComponent<PersonPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
 
     private sealed class Clock(DateOnly today) : TimeProvider
     {

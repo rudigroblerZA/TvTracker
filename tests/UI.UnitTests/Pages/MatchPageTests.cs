@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -17,7 +16,7 @@ namespace UI.UnitTests.Pages;
 /// guest picking a few, and both see a score, what they share and what to watch together. Also the Match view of
 /// My shows, where a match is started and the member's matches are listed.
 /// </summary>
-public partial class MatchPageTests : PageTests
+public class MatchPageTests : PageTests
 {
     private const string Token = "abc123";
 
@@ -48,11 +47,6 @@ public partial class MatchPageTests : PageTests
     private static MatchView Open(string? you = null, string? inviter = "Ann", IReadOnlyList<MatchShow>? nameable = null, int min = 3, int max = 8) =>
         new(Token, "open", inviter, null, you, null, nameable, null, null, min, max);
 
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
-
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
 
     /// <summary>
@@ -68,13 +62,6 @@ public partial class MatchPageTests : PageTests
         var cut = Render<MatchPage>(p => p.Add(x => x.Token, Token));
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading…", cut.Markup));
         return cut;
-    }
-
-    private Sharing Shares()
-    {
-        var sharing = new Sharing(Device);
-        Services.AddSingleton<IPlatformServices>(sharing);
-        return sharing;
     }
 
     private static IElement? Button(IRenderedComponent<IComponent> cut, string text) => cut.FindAll("button").SingleOrDefault(b => Text(b) == text);
@@ -233,13 +220,13 @@ public partial class MatchPageTests : PageTests
     [Fact]
     public void Sharing_a_result_gives_its_score_and_the_links_public_address()
     {
-        var sharing = Shares();
+        Device.Shares = true;
         var cut = Visit(Done());
 
         Button(cut, "Share this match")!.Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(Button(cut, "Copied")));
-        Assert.Equal(("82% TV taste match on Couch Club", "https://tv.example/match/abc123"), Assert.Single(sharing.Shared));
+        Assert.Equal(("82% TV taste match on Couch Club", "https://tv.example/match/abc123"), Assert.Single(Device.Shared));
     }
 
     [Fact]
@@ -337,13 +324,13 @@ public partial class MatchPageTests : PageTests
     public void Sharing_the_link_of_a_waiting_match_invites_and_says_it_was_copied()
     {
         SignIn();
-        var sharing = Shares();
+        Device.Shares = true;
         var cut = Visit(Open("inviter"));
 
         Button(cut, "Share link")!.Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(Button(cut, "Copied")));
-        Assert.Equal(("Match your TV taste with mine on Couch Club", "https://tv.example/match/abc123"), Assert.Single(sharing.Shared));
+        Assert.Equal(("Match your TV taste with mine on Couch Club", "https://tv.example/match/abc123"), Assert.Single(Device.Shared));
     }
 
     [Fact]
@@ -783,7 +770,7 @@ public partial class MatchPageTests : PageTests
     public void Starting_a_match_gives_its_link_to_send_and_lists_it_with_the_others()
     {
         SignIn();
-        var sharing = Shares();
+        Device.Shares = true;
         Service.Get(Mine, Array.Empty<MyMatch>());
         var cut = Render<MatchStartView>();
         Service.On(HttpMethod.Post, Mine, _ => Service.Json(new MatchStarted(Token, [TheWire, Andor])));
@@ -800,7 +787,7 @@ public partial class MatchPageTests : PageTests
         Button(cut, "Share link")!.Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(Button(cut, "Copied")));
-        Assert.Equal(("Match your TV taste with mine on Couch Club", "https://tv.example/match/abc123"), Assert.Single(sharing.Shared));
+        Assert.Equal(("Match your TV taste with mine on Couch Club", "https://tv.example/match/abc123"), Assert.Single(Device.Shared));
     }
 
     [Fact]
@@ -864,33 +851,5 @@ public partial class MatchPageTests : PageTests
 
         cut.WaitForAssertion(() => Assert.Contains($"POST {Mine}", Service.Calls));
         cut.WaitForElement("[role=alert]", TimeSpan.FromSeconds(2));
-    }
-
-    /// <summary>
-    /// A device that shares what it is given, and is the stand-in device for the rest.
-    /// </summary>
-    private sealed class Sharing(Device device) : IPlatformServices
-    {
-        public List<(string Title, string Url)> Shared { get; } = [];
-
-        public bool SupportsPush => device.SupportsPush;
-
-        public string PublicWebAddress => device.PublicWebAddress;
-
-        public Task<string?> GetDeviceTimeZoneAsync() => device.GetDeviceTimeZoneAsync();
-
-        public Task<bool> EnablePushAsync() => device.EnablePushAsync();
-
-        public Task SaveTextFileAsync(string fileName, string content) => device.SaveTextFileAsync(fileName, content);
-
-        public Task<string?> GetPreferenceAsync(string key) => device.GetPreferenceAsync(key);
-
-        public Task SetPreferenceAsync(string key, string? value) => device.SetPreferenceAsync(key, value);
-
-        public Task<bool> ShareLinkAsync(string title, string url)
-        {
-            Shared.Add((title, url));
-            return Task.FromResult(true);
-        }
     }
 }

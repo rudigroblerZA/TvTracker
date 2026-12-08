@@ -33,13 +33,7 @@ public class PlanPageTests : PageTests
     private static readonly PlanSubscription Running =
         new("plus", "month", true, false, new DateTime(2027, 1, 5, 0, 0, 0, DateTimeKind.Utc), null, "stripe", null);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<PlanPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     private static IElement Button(IRenderedComponent<PlanPage> cut, string text) => cut.FindAll("button").Single(b => Text(b) == text);
-
-    private static List<string> Alerts(IRenderedComponent<PlanPage> cut) => Texts(cut, "[role=alert] span");
 
     /// <summary>
     /// The sentence that says which plan the member is on.
@@ -472,7 +466,7 @@ public class PlanPageTests : PageTests
     public void In_the_phone_app_the_plans_are_shown_with_nothing_to_buy_and_no_link_to_billing()
     {
         // The stores don't allow sending people to another checkout.
-        Services.AddSingleton<IPlatformServices>(new StoreApp());
+        Device.SellsPlans = false;
         var cut = OpenPaying(Pro, Sold, Running with { ManageUrl = "https://billing.stripe.com/p/login/abc" });
 
         Assert.StartsWith("Pro by the month, renews on 5 Jan 2027 .", Text(Paying(cut)!));
@@ -484,7 +478,7 @@ public class PlanPageTests : PageTests
     [Fact]
     public void In_the_phone_app_a_free_member_is_offered_nothing_to_buy()
     {
-        Services.AddSingleton<IPlatformServices>(new StoreApp());
+        Device.SellsPlans = false;
         var cut = OpenPaying(Free, Sold);
 
         cut.WaitForAssertion(() => Assert.Contains($"GET {Prices}", Service.Calls));
@@ -571,22 +565,6 @@ public class PlanPageTests : PageTests
 
         cut.WaitForAssertion(() => Assert.Contains($"GET {MyPlan}", Service.Calls));
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading…", cut.Markup));
-    }
-
-    /// <summary>
-    /// The phone app as the stores have it: nothing to buy outside their own billing.
-    /// </summary>
-    private sealed class StoreApp : IPlatformServices
-    {
-        public bool SellsPlans => false;
-        public bool SupportsPush => false;
-        public string PublicWebAddress => "https://tv.example/";
-        public Task<string?> GetDeviceTimeZoneAsync() => Task.FromResult<string?>(null);
-        public Task<bool> EnablePushAsync() => Task.FromResult(false);
-        public Task SaveTextFileAsync(string fileName, string content) => Task.CompletedTask;
-        public Task<string?> GetPreferenceAsync(string key) => Task.FromResult<string?>(null);
-        public Task SetPreferenceAsync(string key, string? value) => Task.CompletedTask;
-        public Task<bool> ShareLinkAsync(string title, string url) => Task.FromResult(false);
     }
 
     /// <summary>

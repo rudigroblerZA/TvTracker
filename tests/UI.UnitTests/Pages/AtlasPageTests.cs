@@ -27,10 +27,6 @@ public class AtlasPageTests : PageTests
 
     private static Follow Following(Guid show) => new(show, "A show", null, ShowStatus.Airing, WatchStatus.Watching, 0, 10, DateTime.UtcNow);
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<AtlasPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// What the atlas answers whatever it is asked.
     /// </summary>

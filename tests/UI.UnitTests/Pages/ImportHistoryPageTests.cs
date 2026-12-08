@@ -2,7 +2,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components.Forms;
@@ -18,7 +17,7 @@ namespace UI.UnitTests.Pages;
 /// the catalog, marks the episodes watched with their dates, sets what was planned or stopped and rates what was
 /// rated, then says what was done.
 /// </summary>
-public partial class ImportHistoryPageTests : PageTests
+public class ImportHistoryPageTests : PageTests
 {
     private const string Resolve = "catalog/api/v1/history/resolve", Watched = "tracking/api/v1/watched/import", Follows = "tracking/api/v1/follows";
 
@@ -65,11 +64,6 @@ public partial class ImportHistoryPageTests : PageTests
 
     private Guid IdOf(string title, int season, int number) =>
         EpisodeIds.TryGetValue((title, season, number), out var id) ? id : EpisodeIds[(title, season, number)] = Guid.NewGuid();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     /// <summary>
     /// The catalog, answering for the shows of an export as <see cref="Outcomes"/> says.

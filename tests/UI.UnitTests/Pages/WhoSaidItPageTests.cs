@@ -28,8 +28,6 @@ public class WhoSaidItPageTests : PageTests
 
     private static ShowProgress Watched(Guid show, params Guid[] episodes) => new(show, WatchStatus.Watching, 10, 10, episodes.Length, 0, null, [], episodes);
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
     /// <summary>
     /// What the quiz answers whatever episodes it is sent.
     /// </summary>

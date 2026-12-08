@@ -24,10 +24,6 @@ public class StreaksPageTests : PageTests
     /// </summary>
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<StreaksPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     private IRenderedComponent<StreaksPage> Open()
     {
         SignIn();

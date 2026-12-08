@@ -27,8 +27,6 @@ public class ModerationPageTests : PageTests
         string? context = "Severance", Guid? episode = null) =>
         new(Guid.NewGuid(), Show, episode, field, current, suggested, note, context, "Bo", "pending", null, null, HoursAgo(3));
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
     private IRenderedComponent<ModerationPage> Open(ModerationQueue? queue = null)
     {
         SignIn();

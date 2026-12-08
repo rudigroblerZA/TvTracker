@@ -1,5 +1,4 @@
 ﻿using System.Text.Json;
-using System.Text.RegularExpressions;
 using Bunit;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
@@ -10,7 +9,7 @@ namespace UI.UnitTests.Pages;
 /// From the makers you love: who created the member's favourite shows, and what else those people have made that
 /// the member hasn't seen. Analytics says what the member loves, the catalog who made it.
 /// </summary>
-public partial class MakersPageTests : PageTests
+public class MakersPageTests : PageTests
 {
     private const string Loved = "analytics/api/v1/me/loved", Makers = "catalog/api/v1/makers/for-you";
 
@@ -25,11 +24,6 @@ public partial class MakersPageTests : PageTests
     private static readonly MakerCredit ByVince = new(Vince, "Vince Gilligan", new ShowRef(BreakingBad, "Breaking Bad"));
 
     private static readonly MakerCredit ByPeter = new(Peter, "Peter Gould", new ShowRef(BetterCallSaul, "Better Call Saul"));
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(AngleSharp.Dom.IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     private static MadeShow Made(string title, Guid? showId = null, int? from = 2020, int? to = null, ShowStatus status = ShowStatus.Ended, double? rating = null, bool isNew = false) =>
         new(showId, $"tvmaze:{title}", title, null, from, to, status, rating, 0, isNew);

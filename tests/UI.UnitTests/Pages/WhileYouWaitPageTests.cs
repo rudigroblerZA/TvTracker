@@ -21,10 +21,6 @@ public class WhileYouWaitPageTests : PageTests
 
     private static WhileYouWait Of(params Wait[] waits) => new(420, false, null, waits);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<WhileYouWaitPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page, opened by a member once the waits are in or have failed.
     /// </summary>

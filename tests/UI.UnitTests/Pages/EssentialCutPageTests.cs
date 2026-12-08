@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +11,7 @@ namespace UI.UnitTests.Pages;
 /// A show's essential cut: what watching only the episodes worth it saves, at one of three levels held in the
 /// address, with where the member is in it, the longest runs to skip, and each season's episodes marked.
 /// </summary>
-public partial class EssentialCutPageTests : PageTests
+public class EssentialCutPageTests : PageTests
 {
     private static readonly Guid Show = Guid.NewGuid();
 
@@ -27,11 +26,6 @@ public partial class EssentialCutPageTests : PageTests
 
     private static EssentialCut Cut(string level = "lean", IReadOnlyList<CutSeason>? seasons = null, IReadOnlyList<SkipRun>? skips = null, CutProgress? progress = null) =>
         new(Show, "Severance", level, true, null, new CutTotals(60, 2700), new CutTotals(40, 1800), seasons ?? [], skips ?? [], progress);
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
 

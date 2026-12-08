@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +12,7 @@ namespace UI.UnitTests.Pages;
 /// One of a member's own lists: its shows, and what they can do with it — rename it, take a show out, delete it,
 /// share it on their profile or by a link.
 /// </summary>
-public partial class ListDetailPageTests : PageTests
+public class ListDetailPageTests : PageTests
 {
     private const string Limits = "tracking/api/v1/lists/limits";
 
@@ -28,11 +27,6 @@ public partial class ListDetailPageTests : PageTests
 
     private static ListDetail Of(string name = "Weekend", string? description = null, bool shared = false, string? token = null, params ListItem[] items) =>
         new(Id, name, description, items, DateTime.UtcNow, shared, token);
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
 
@@ -54,8 +48,6 @@ public partial class ListDetailPageTests : PageTests
     private static IElement? Button(IRenderedComponent<ListDetailPage> cut, string text) => cut.FindAll("button").FirstOrDefault(b => Text(b) == text);
 
     private static List<string> Cards(IRenderedComponent<ListDetailPage> cut) => [.. cut.FindAll(".show-card-title").Select(t => t.TextContent)];
-
-    private static List<string> Alerts(IRenderedComponent<ListDetailPage> cut) => [.. cut.FindAll("[role=alert] span").Select(Text)];
 
     [Fact]
     public void A_visitor_is_asked_to_sign_in_and_shown_no_list()

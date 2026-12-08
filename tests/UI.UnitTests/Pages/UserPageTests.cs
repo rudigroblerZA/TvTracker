@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +12,7 @@ namespace UI.UnitTests.Pages;
 /// Someone's page on Feed: who they are, whether the member follows them, the shows the two have in common, the
 /// lists they share and what they have been watching — as much of it as the member may see.
 /// </summary>
-public partial class UserPageTests : PageTests
+public class UserPageTests : PageTests
 {
     private const string Path = "social/api/v1/people/sam", Shared = "social/api/v1/people/sam/together", Follow = "social/api/v1/people/sam/follow",
         Block = "social/api/v1/people/sam/block";
@@ -32,17 +31,6 @@ public partial class UserPageTests : PageTests
     private static PeerProgress At(int season, int episode, int watched, int aired) => new(watched, aired, new EpisodeCode(season, episode), false);
 
     private static readonly PeerProgress NotStarted = new(0, 10, null, false), Done = new(10, 10, new EpisodeCode(1, 10), true);
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    /// <summary>
-    /// What is read of an element: its pieces of text a space apart, without the initials a picture stands in with.
-    /// </summary>
-    private static string Text(IElement element) => string.Join(' ', element.Descendants<IText>()
-        .Where(t => t.ParentElement!.Closest("[aria-hidden=true], .poster") is null)
-        .Select(t => Spaces().Replace(t.Data, " ").Trim())
-        .Where(t => t.Length > 0));
 
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
 
@@ -65,11 +53,11 @@ public partial class UserPageTests : PageTests
         return cut;
     }
 
-    private static IElement? Button(IRenderedComponent<UserPage> cut, string text) => cut.FindAll("button").FirstOrDefault(b => Text(b) == text);
+    private static IElement? Button(IRenderedComponent<UserPage> cut, string text) => cut.FindAll("button").FirstOrDefault(b => Words(b) == text);
 
-    private static string Header(IRenderedComponent<UserPage> cut) => Text(cut.Find(".user-hero p"));
+    private static string Header(IRenderedComponent<UserPage> cut) => Words(cut.Find(".user-hero p"));
 
-    private static List<string> Activity(IRenderedComponent<UserPage> cut) => [.. cut.FindAll(".feed-item .feed-body").Select(Text)];
+    private static List<string> Activity(IRenderedComponent<UserPage> cut) => [.. cut.FindAll(".feed-item .feed-body").Select(Words)];
 
     [Fact]
     public void A_visitor_is_asked_to_sign_in_and_shown_nobody()
@@ -119,8 +107,8 @@ public partial class UserPageTests : PageTests
             activity: Did("finished")));
 
         Assert.Equal("Private", Header(cut));
-        Assert.Equal("Sam's profile is private. Request to follow to see what they watch and their lists.", Text(cut.Find(".notice")));
-        Assert.Equal("Request to follow", Text(cut.Find(".user-hero button")));
+        Assert.Equal("Sam's profile is private. Request to follow to see what they watch and their lists.", Words(cut.Find(".notice")));
+        Assert.Equal("Request to follow", Words(cut.Find(".user-hero button")));
         Assert.Empty(cut.FindAll("h2"));
         Assert.Empty(cut.FindAll(".feed-item"));
         Assert.DoesNotContain("Weekend", cut.Markup);
@@ -132,9 +120,9 @@ public partial class UserPageTests : PageTests
     {
         var cut = Open(Of(Sam with { Private = true, Requested = true }, shares: false, canSee: false));
 
-        Assert.Equal("Sam's profile is private. Your request is waiting for their approval.", Text(cut.Find(".notice")));
+        Assert.Equal("Sam's profile is private. Your request is waiting for their approval.", Words(cut.Find(".notice")));
         var button = cut.Find(".user-hero button");
-        Assert.Equal("Requested", Text(button));
+        Assert.Equal("Requested", Words(button));
         Assert.Equal("Withdraw request to follow Sam", button.GetAttribute("aria-label"));
     }
 
@@ -157,12 +145,12 @@ public partial class UserPageTests : PageTests
         Service.On(HttpMethod.Post, Follow, _ => Service.Json(new FollowState(true, false)));
         var cut = Open(Of());
         var button = cut.Find(".user-hero button");
-        Assert.Equal("Follow", Text(button));
+        Assert.Equal("Follow", Words(button));
         Assert.Equal("Follow Sam", button.GetAttribute("aria-label"));
 
         button.Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Following", Text(cut.Find(".user-hero button"))));
+        cut.WaitForAssertion(() => Assert.Equal("Following", Words(cut.Find(".user-hero button"))));
         Assert.Equal("Unfollow Sam", cut.Find(".user-hero button").GetAttribute("aria-label"));
         Assert.Contains($"POST {Follow}", Service.Calls);
     }
@@ -171,11 +159,11 @@ public partial class UserPageTests : PageTests
     public void Unfollowing_someone_asks_the_service_and_the_button_offers_to_follow_again()
     {
         var cut = Open(Of(Sam with { IsFollowing = true }));
-        Assert.Equal("Following", Text(cut.Find(".user-hero button")));
+        Assert.Equal("Following", Words(cut.Find(".user-hero button")));
 
         cut.Find(".user-hero button").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Follow", Text(cut.Find(".user-hero button"))));
+        cut.WaitForAssertion(() => Assert.Equal("Follow", Words(cut.Find(".user-hero button"))));
         Assert.Contains($"DELETE {Follow}", Service.Calls);
     }
 
@@ -189,7 +177,7 @@ public partial class UserPageTests : PageTests
 
         cut.WaitForAssertion(() => Assert.Contains($"POST {Follow}", Service.Calls));
         cut.WaitForAssertion(() => Assert.False(cut.Find(".user-hero button").HasAttribute("disabled")));
-        Assert.Equal("Follow", Text(cut.Find(".user-hero button")));
+        Assert.Equal("Follow", Words(cut.Find(".user-hero button")));
     }
 
     [Fact(Skip = "BUG: after asking to follow a private profile the page still says to request to follow, beside a button that says Requested")]
@@ -200,8 +188,8 @@ public partial class UserPageTests : PageTests
 
         cut.Find(".user-hero button").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Requested", Text(cut.Find(".user-hero button"))));
-        cut.WaitForAssertion(() => Assert.Equal("Sam's profile is private. Your request is waiting for their approval.", Text(cut.Find(".notice"))));
+        cut.WaitForAssertion(() => Assert.Equal("Requested", Words(cut.Find(".user-hero button"))));
+        cut.WaitForAssertion(() => Assert.Equal("Sam's profile is private. Your request is waiting for their approval.", Words(cut.Find(".notice"))));
     }
 
     [Fact(Skip = "BUG: following someone leaves their follower count as it was, beside a button that says Following")]
@@ -214,7 +202,7 @@ public partial class UserPageTests : PageTests
 
         cut.Find(".user-hero button").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Following", Text(cut.Find(".user-hero button"))));
+        cut.WaitForAssertion(() => Assert.Equal("Following", Words(cut.Find(".user-hero button"))));
         cut.WaitForAssertion(() => Assert.Equal("13 followers · 3 following", Header(cut)));
     }
 
@@ -225,7 +213,7 @@ public partial class UserPageTests : PageTests
 
         Button(cut, "Block")!.Click();
 
-        Assert.Contains("Block Sam? Neither of you will see the other, and any follows between you end.", Text(Button(cut, "Cancel")!.ParentElement!));
+        Assert.Contains("Block Sam? Neither of you will see the other, and any follows between you end.", Words(Button(cut, "Cancel")!.ParentElement!));
         Button(cut, "Cancel")!.Click();
         Assert.DoesNotContain("Block Sam?", cut.Markup);
         Assert.NotNull(Button(cut, "Block"));
@@ -272,7 +260,7 @@ public partial class UserPageTests : PageTests
 
         var rows = cut.FindAll(".together .person-row");
         Assert.Equal(["Severance You: Up to S01E04 · 4 of 19 Sam: Up to S02E03 · 12 of 19 Sam is ahead", "Andor You: Finished Sam: Following, not started You're ahead",
-            "Slow Horses You: Up to S01E02 · 2 of 6 Sam: Up to S01E02 · 2 of 6 Level", "A show You: Following, not started Sam: Following, not started"], rows.Select(Text));
+            "Slow Horses You: Up to S01E02 · 2 of 6 Sam: Up to S01E02 · 2 of 6 Level", "A show You: Following, not started Sam: Following, not started"], rows.Select(Words));
         Assert.All(rows[0].QuerySelectorAll("a"), a => Assert.Equal($"shows/{Severance}", a.GetAttribute("href")));
         Assert.Empty(rows[3].QuerySelectorAll(".tag"));
     }
@@ -305,7 +293,7 @@ public partial class UserPageTests : PageTests
 
         var cut = Open(Of(), together);
 
-        Assert.Contains("Shows you both follow or have started.", Text(cut.Find(".together p")));
+        Assert.Contains("Shows you both follow or have started.", Words(cut.Find(".together p")));
         Assert.Empty(cut.FindAll(".together p a"));
     }
 
@@ -317,7 +305,7 @@ public partial class UserPageTests : PageTests
         var cut = Open(Of(), new Together(Sam, [new TogetherShow(Severance, "Severance", null, NotStarted, NotStarted, null)]));
 
         var link = cut.WaitForElement(".together p a");
-        Assert.Equal("Plan tonight with Sam", Text(link));
+        Assert.Equal("Plan tonight with Sam", Words(link));
         Assert.Equal("tonight?with=sam", link.GetAttribute("href"));
     }
 
@@ -329,9 +317,9 @@ public partial class UserPageTests : PageTests
         var cut = Open(Of(lists: [new SharedListSummary(weekend, "Weekend", "For slow Sundays", 4, DateTime.UtcNow),
             new SharedListSummary(one, "The one", "", 1, DateTime.UtcNow), new SharedListSummary(none, "Soon", null, 0, DateTime.UtcNow)]));
 
-        Assert.Contains("Lists", cut.FindAll("h2").Select(Text));
+        Assert.Contains("Lists", cut.FindAll("h2").Select(Words));
         var lists = cut.FindAll("section:not(.together):not(.user-hero) .person-row");
-        Assert.Equal(["Weekend 4 shows · For slow Sundays", "The one 1 show", "Soon 0 shows"], lists.Select(Text));
+        Assert.Equal(["Weekend 4 shows · For slow Sundays", "The one 1 show", "Soon 0 shows"], lists.Select(Words));
         Assert.Equal([$"users/sam/lists/{weekend}", $"users/sam/lists/{one}", $"users/sam/lists/{none}"], lists.Select(l => l.QuerySelector("a")!.GetAttribute("href")));
     }
 
@@ -340,7 +328,7 @@ public partial class UserPageTests : PageTests
     {
         var cut = Open(Of(lists: []));
 
-        Assert.Equal(["Activity"], cut.FindAll("h2").Select(Text));
+        Assert.Equal(["Activity"], cut.FindAll("h2").Select(Words));
         Assert.Contains("Nothing yet.", cut.Markup);
         Assert.Empty(cut.FindAll(".feed-item"));
     }

@@ -162,7 +162,29 @@ public sealed class Device : IPlatformServices
         return Task.CompletedTask;
     }
 
-    public Task<bool> ShareLinkAsync(string title, string url) => Task.FromResult(false);
+    /// <summary>
+    /// Whether the device can share a link; it can't unless the test says so.
+    /// </summary>
+    public bool Shares { get; set; }
+
+    /// <summary>
+    /// The links the page shared, in order.
+    /// </summary>
+    public List<(string Title, string Url)> Shared { get; } = [];
+
+    public Task<bool> ShareLinkAsync(string title, string url)
+    {
+        if (Shares)
+        {
+            Shared.Add((title, url));
+        }
+        return Task.FromResult(Shares);
+    }
+
+    /// <summary>
+    /// False in an app whose store doesn't let it sell plans itself.
+    /// </summary>
+    public bool SellsPlans { get; set; } = true;
 }
 
 /// <summary>

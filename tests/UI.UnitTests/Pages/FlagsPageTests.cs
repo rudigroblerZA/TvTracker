@@ -19,8 +19,6 @@ public class FlagsPageTests : PageTests
 
     private static readonly FeatureFlagSetting Blend = new("blend", "Two shows mixed into one list.", false, true, true, true);
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
     // An element's parts, one to a child, as they sit one under another on the page.
     private static string Lines(AngleSharp.Dom.IElement element) => string.Join(" | ", element.Children.Select(Text).Where(t => t.Length > 0));
 

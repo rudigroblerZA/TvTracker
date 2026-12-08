@@ -1,5 +1,4 @@
 ﻿using System.Text.Json;
-using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +12,7 @@ namespace UI.UnitTests.Pages;
 /// Guess the show: one show a day by the device's date, each guess answered with how close it is and one more clue,
 /// and the day's guesses and the running record kept on the device.
 /// </summary>
-public partial class PuzzlePageTests : PageTests
+public class PuzzlePageTests : PageTests
 {
     private const string Suggest = "catalog/api/v1/shows/suggest";
 
@@ -50,11 +49,6 @@ public partial class PuzzlePageTests : PageTests
 
     private static PuzzleGuess Right(ShowSummary guess) =>
         new(true, Feedback(guess, "same", "same", "same") with { YearClose = false, SameKind = true, SameStatus = true, SharedCast = ["Adam Scott"] }, [Decade, Genre, Star], Of(guess));
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     /// <summary>
     /// What the device holds of the day: the guesses made, the clues the last of them gave and the answer once it's over.
@@ -430,28 +424,26 @@ public partial class PuzzlePageTests : PageTests
     [Fact]
     public void Sharing_a_win_gives_the_number_the_turns_and_the_squares_but_not_the_show()
     {
-        var sharing = new Sharing(Device);
-        Services.AddSingleton<IPlatformServices>(sharing);
+        Device.Shares = true;
         Played(Wrong(Lost), Right(Severance));
         var cut = Open();
 
         cut.FindAll("button").Single(b => b.TextContent == "Share result").Click();
 
         cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("button"), b => b.TextContent == "Copied"));
-        Assert.Equal(("Couch Club · Guess the show #42 · 2/6 ⬛🟩", "https://tv.example/puzzle"), Assert.Single(sharing.Shared));
+        Assert.Equal(("Couch Club · Guess the show #42 · 2/6 ⬛🟩", "https://tv.example/puzzle"), Assert.Single(Device.Shared));
     }
 
     [Fact]
     public void Sharing_a_loss_gives_an_x_for_the_turns()
     {
-        var sharing = new Sharing(Device);
-        Services.AddSingleton<IPlatformServices>(sharing);
+        Device.Shares = true;
         Played(Wrong(Lost), Wrong(Fringe, answer: Of(Severance)));
         var cut = Open(maxGuesses: 2);
 
         cut.FindAll("button").Single(b => b.TextContent == "Share result").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal(("Couch Club · Guess the show #42 · X/2 ⬛⬛", "https://tv.example/puzzle"), Assert.Single(sharing.Shared)));
+        cut.WaitForAssertion(() => Assert.Equal(("Couch Club · Guess the show #42 · X/2 ⬛⬛", "https://tv.example/puzzle"), Assert.Single(Device.Shared)));
     }
 
     [Fact]
@@ -465,33 +457,5 @@ public partial class PuzzlePageTests : PageTests
 
         Assert.Contains(cut.FindAll("button"), b => b.TextContent == "Share result");
         Assert.DoesNotContain("Copied", cut.Markup);
-    }
-
-    /// <summary>
-    /// A device that shares what it is given, and is the stand-in device for the rest.
-    /// </summary>
-    private sealed class Sharing(Device device) : IPlatformServices
-    {
-        public List<(string Title, string Url)> Shared { get; } = [];
-
-        public bool SupportsPush => device.SupportsPush;
-
-        public string PublicWebAddress => device.PublicWebAddress;
-
-        public Task<string?> GetDeviceTimeZoneAsync() => device.GetDeviceTimeZoneAsync();
-
-        public Task<bool> EnablePushAsync() => device.EnablePushAsync();
-
-        public Task SaveTextFileAsync(string fileName, string content) => device.SaveTextFileAsync(fileName, content);
-
-        public Task<string?> GetPreferenceAsync(string key) => device.GetPreferenceAsync(key);
-
-        public Task SetPreferenceAsync(string key, string? value) => device.SetPreferenceAsync(key, value);
-
-        public Task<bool> ShareLinkAsync(string title, string url)
-        {
-            Shared.Add((title, url));
-            return Task.FromResult(true);
-        }
     }
 }

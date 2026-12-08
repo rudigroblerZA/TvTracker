@@ -40,12 +40,8 @@ public class TvClockPageTests : PageTests
     private static Sittings Sat(int count = 12, double average = 2.5, LongestSitting? longest = null) =>
         new(count, average, 110, 0.25, longest ?? new LongestSitting(new DateOnly(2026, 3, 14), 6, 300, Severance, "Severance", null, 1));
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
     // An element's parts, one to a child, as they sit one under another on the page.
     private static string Lines(AngleSharp.Dom.IElement element) => string.Join(" | ", element.Children.Select(Text).Where(t => t.Length > 0));
-
-    private static List<string> Texts(IRenderedComponent<TvClockPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
 
     private IRenderedComponent<TvClockPage> Open(TvClock? clock = null)
     {

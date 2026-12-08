@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using TvTracker;
 using TvTracker.UI.Models;
@@ -11,7 +10,7 @@ namespace UI.UnitTests.Pages;
 /// Your backlog: the shows a member follows and hasn't started, grouped by what to do about each, with what the
 /// whole list costs in time, and the dropped ones with whether to go back.
 /// </summary>
-public partial class BacklogPageTests : PageTests
+public class BacklogPageTests : PageTests
 {
     private const string Path = "analytics/api/v1/me/backlog";
 
@@ -24,11 +23,6 @@ public partial class BacklogPageTests : PageTests
 
     private static Backlog Of(IReadOnlyList<BacklogShow> shows, IReadOnlyList<Comeback>? dropped = null, int minutes = 3000, int perWeek = 0, int? weeks = null,
         int letGo = 0, int cutSaves = 0) => new(minutes, perWeek, weeks, letGo, cutSaves, shows, dropped ?? []);
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     /// <summary>
     /// The page, opened by a member once their backlog is in or has failed.

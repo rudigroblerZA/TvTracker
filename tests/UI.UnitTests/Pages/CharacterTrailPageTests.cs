@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
@@ -10,7 +9,7 @@ namespace UI.UnitTests.Pages;
 /// A character's trail: every show an actor played the same character in, in the order they first aired, with the
 /// member's place in each and a button to put the ones they don't follow on their watchlist.
 /// </summary>
-public partial class CharacterTrailPageTests : PageTests
+public class CharacterTrailPageTests : PageTests
 {
     private const string Follows = "tracking/api/v1/follows";
 
@@ -31,17 +30,6 @@ public partial class CharacterTrailPageTests : PageTests
     private void Watched(Guid show, int watched, int aired) =>
         Service.Get($"tracking/api/v1/progress/{show}", new ShowProgress(show, WatchStatus.Watching, aired, aired, watched, 0, null, [], []));
 
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    /// <summary>
-    /// What is read of an element: its pieces of text a space apart, without the initials a picture stands in with.
-    /// </summary>
-    private static string Text(IElement element) => string.Join(' ', element.Descendants<IText>()
-        .Where(t => t.ParentElement!.Closest("[aria-hidden=true], .poster") is null)
-        .Select(t => Spaces().Replace(t.Data, " ").Trim())
-        .Where(t => t.Length > 0));
-
     /// <summary>
     /// The trail, once it is in or has failed; opened by a member unless <paramref name="signedIn"/> says not.
     /// </summary>
@@ -60,9 +48,9 @@ public partial class CharacterTrailPageTests : PageTests
         return cut;
     }
 
-    private static List<string> Rows(IRenderedComponent<CharacterTrailPage> cut) => [.. cut.FindAll(".trail > li").Select(Text)];
+    private static List<string> Rows(IRenderedComponent<CharacterTrailPage> cut) => [.. cut.FindAll(".trail > li").Select(Words)];
 
-    private static IElement? Add(IRenderedComponent<CharacterTrailPage> cut) => cut.FindAll("button.btn").FirstOrDefault(b => Text(b).StartsWith("Add ", StringComparison.Ordinal));
+    private static IElement? Add(IRenderedComponent<CharacterTrailPage> cut) => cut.FindAll("button.btn").FirstOrDefault(b => Words(b).StartsWith("Add ", StringComparison.Ordinal));
 
     [Fact]
     public void A_visitor_sees_the_trail_without_a_place_in_it_or_anything_to_add()
@@ -84,7 +72,7 @@ public partial class CharacterTrailPageTests : PageTests
 
         Assert.Equal("Frank Castle", cut.Find("h1").TextContent);
         var by = cut.Find("h1").NextElementSibling!;
-        Assert.Equal("Played by Giancarlo Esposito in 2 shows, in the order they first aired.", Text(by));
+        Assert.Equal("Played by Giancarlo Esposito in 2 shows, in the order they first aired.", Words(by));
         Assert.Equal($"people/{Giancarlo}", by.QuerySelector("a")!.GetAttribute("href"));
     }
 
@@ -93,7 +81,7 @@ public partial class CharacterTrailPageTests : PageTests
     {
         var cut = Open(Of(Show(BreakingBad, "Breaking Bad")));
 
-        Assert.Equal("Played by Giancarlo Esposito in 1 show, in the order they first aired.", Text(cut.Find("h1").NextElementSibling!));
+        Assert.Equal("Played by Giancarlo Esposito in 1 show, in the order they first aired.", Words(cut.Find("h1").NextElementSibling!));
     }
 
     [Fact]
@@ -185,14 +173,14 @@ public partial class CharacterTrailPageTests : PageTests
 
         var cut = Open(Of(Show(BreakingBad, "Breaking Bad"), Show(Saul, "Better Call Saul"), Show(null, "Not In The Catalog")));
 
-        Assert.Equal("Add it to your watchlist", Text(Add(cut)!));
+        Assert.Equal("Add it to your watchlist", Words(Add(cut)!));
     }
 
     [Fact]
     public void Adding_them_all_follows_each_as_to_watch_and_then_there_is_nothing_left_to_add()
     {
         var cut = Open(Of(Show(BreakingBad, "Breaking Bad"), Show(Saul, "Better Call Saul"), Show(null, "Not In The Catalog")));
-        Assert.Equal("Add all 2 to your watchlist", Text(Add(cut)!));
+        Assert.Equal("Add all 2 to your watchlist", Words(Add(cut)!));
 
         Add(cut)!.Click();
 
@@ -214,7 +202,7 @@ public partial class CharacterTrailPageTests : PageTests
 
         cut.WaitForElement("[role=alert]");
         Assert.Equal(["Breaking Bad Ended On your list, not started", "Better Call Saul Ended"], Rows(cut));
-        Assert.Equal("Add it to your watchlist", Text(Add(cut)!));
+        Assert.Equal("Add it to your watchlist", Words(Add(cut)!));
         Assert.False(Add(cut)!.HasAttribute("disabled"));
 
         Service.On(HttpMethod.Post, $"{Follows}/{Saul}", _ => new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
@@ -229,7 +217,7 @@ public partial class CharacterTrailPageTests : PageTests
     {
         var cut = Open();
 
-        Assert.StartsWith("That character isn't in the catalog.", Text(cut.Find("[role=alert]")), StringComparison.Ordinal);
+        Assert.StartsWith("That character isn't in the catalog.", Words(cut.Find("[role=alert]")), StringComparison.Ordinal);
         Assert.Empty(cut.FindAll("h1"));
         Assert.Empty(cut.FindAll(".trail"));
     }
@@ -240,7 +228,7 @@ public partial class CharacterTrailPageTests : PageTests
         Service.Fails(HttpMethod.Get, Path);
         var cut = Open();
         var alert = cut.WaitForElement("[role=alert]");
-        Assert.StartsWith("Something went wrong on our side. Please try again.", Text(alert), StringComparison.Ordinal);
+        Assert.StartsWith("Something went wrong on our side. Please try again.", Words(alert), StringComparison.Ordinal);
         Assert.Empty(cut.FindAll(".trail"));
 
         Service.Get(Path, Of(Show(BreakingBad, "Breaking Bad")));

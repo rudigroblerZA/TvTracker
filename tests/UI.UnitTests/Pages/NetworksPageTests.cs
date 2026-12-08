@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using System.Text.RegularExpressions;
 using Bunit;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
@@ -10,7 +9,7 @@ namespace UI.UnitTests.Pages;
 /// Network report cards: how each network's shows rate, end and come back against the whole catalog, in the order
 /// the member picks, with the price of the service behind each where the directory knows it.
 /// </summary>
-public partial class NetworksPageTests : PageTests
+public class NetworksPageTests : PageTests
 {
     private const string Path = "analytics/api/v1/insights/networks", Directory = "analytics/api/v1/networks/services", Mine = "analytics/api/v1/me/services";
 
@@ -23,11 +22,6 @@ public partial class NetworksPageTests : PageTests
 
     private static NetworkReport Scored(string network, double rating, int sticks, int renewed, int? wait) =>
         Bare(network) with { AverageRating = rating, Endings = new NetworkEndings(10, sticks, 0, 0, 0), Renewals = new NetworkRenewals(10, renewed), MedianWaitDays = wait };
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(AngleSharp.Dom.IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     private IRenderedComponent<NetworksPage> Open(NetworkReportCards? cards = null, bool signedIn = true)
     {

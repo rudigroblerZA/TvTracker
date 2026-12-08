@@ -23,10 +23,6 @@ public class ReunionsPageTests : PageTests
     private static Reunion Of(ReunionShow show, bool isNew = false, params ReunionPerson[] people) =>
         new(show, Lost, people.Length > 0 ? people : [Person("Jorge Garcia"), Person("Daniel Dae Kim")], 1, isNew);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<Reunions> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page, opened by a member once the radar is in or has failed.
     /// </summary>

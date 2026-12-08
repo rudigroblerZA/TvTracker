@@ -20,10 +20,6 @@ public class TimeOffPageTests : PageTests
 
     private static TimeOff Of(IReadOnlyList<TimeOffShow> fits, TimeOffMix? mix = null, int hours = 20) => new(hours * 60, fits, mix);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<TimeOffPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
 
     /// <summary>
