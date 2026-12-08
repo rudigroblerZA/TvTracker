@@ -177,9 +177,10 @@ public sealed partial class BulkImportRunner(
                     }
                 });
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // One bad show shouldn't end the job; the hourly sync or a rerun picks it up.
+                // One bad show shouldn't end the job; the hourly sync or a rerun picks it up. A request that timed out
+                // is a TaskCanceledException, and is one bad show too: only the job being cancelled stops it.
                 ItemFailed(logger, ex, job.Id, item.Value);
                 job.Update(j =>
                 {

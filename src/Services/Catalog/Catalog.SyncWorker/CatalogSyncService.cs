@@ -60,7 +60,9 @@ public sealed partial class CatalogSyncService(IServiceScopeFactory scopeFactory
                     }
                 });
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Not only "not an OperationCanceledException": a request that times out is a TaskCanceledException too, and
+            // one escaping here would stop the whole service.
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 SyncFailed(logger, ex);
             }

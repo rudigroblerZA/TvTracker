@@ -52,7 +52,9 @@ public sealed partial class QuotesService(IServiceScopeFactory scopeFactory, Wik
                 await LookUpAsync(stoppingToken);
                 await ReadNextAsync(stoppingToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Not only "not an OperationCanceledException": a request that times out is a TaskCanceledException too, and
+            // one escaping here would stop the whole service.
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 RoundFailed(logger, ex, Round);
             }
