@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using Bunit;
 using TvTracker.UI.Models;
@@ -11,7 +10,7 @@ namespace UI.UnitTests.Pages;
 /// Episode duels: two watched episodes of a show at a time, the member picks the better, and their own ranking of
 /// the show builds from the answers.
 /// </summary>
-public partial class DuelsPageTests : PageTests
+public class DuelsPageTests : PageTests
 {
     private static readonly Guid Show = Guid.NewGuid();
 
@@ -30,11 +29,6 @@ public partial class DuelsPageTests : PageTests
         new(watched, duels, first is null || second is null ? null : new DuelPair(first.Id, second.Id), ranking);
 
     private static DuelRank Rank(Episode episode, int wins, int losses) => new(episode.Id, 1500 + 16 * (wins - losses), wins, losses);
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     private void Knows(params Episode[] episodes)
     {

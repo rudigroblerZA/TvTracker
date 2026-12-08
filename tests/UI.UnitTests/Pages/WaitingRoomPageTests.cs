@@ -34,10 +34,6 @@ public class WaitingRoomPageTests : PageTests
     private static WaitingShow Unknown(string title, double? renewal = null) =>
         new(Guid.NewGuid(), title, null, null, "unknown", null, null, null, null, null, false, renewal, null);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<WaitingRoomPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// Each show as its title and the lines under it.
     /// </summary>

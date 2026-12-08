@@ -27,10 +27,6 @@ public class TimeMachinePageTests : PageTests
     private static TimeMachine WeekOf(DateOnly date, List<TimeMachineEpisode>? premieres = null, List<TimeMachineEpisode>? finales = null, List<TimeMachineEpisode>? best = null,
         List<TimeMachineShow>? onAir = null) => new(date, false, premieres ?? [], finales ?? [], best ?? [], onAir ?? []);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<TimeMachinePage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
 
     /// <summary>

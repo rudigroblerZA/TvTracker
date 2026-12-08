@@ -1,5 +1,4 @@
 ﻿using System.Text.Json;
-using System.Text.RegularExpressions;
 using Bunit;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
@@ -10,7 +9,7 @@ namespace UI.UnitTests.Pages;
 /// Holiday episodes: the best known episodes made for a holiday, and for a member the ones from the shows they
 /// follow, each placed against how far they have watched.
 /// </summary>
-public partial class HolidaysPageTests : PageTests
+public class HolidaysPageTests : PageTests
 {
     private const string List = "catalog/api/v1/holidays", Christmas = "catalog/api/v1/holidays/christmas", Halloween = "catalog/api/v1/holidays/halloween";
 
@@ -19,11 +18,6 @@ public partial class HolidaysPageTests : PageTests
     private static readonly Guid Office = Guid.NewGuid(), Community = Guid.NewGuid(), Lost = Guid.NewGuid(), Frasier = Guid.NewGuid(), MadMen = Guid.NewGuid();
 
     private static readonly List<HolidaySummary> Both = [new("christmas", "Christmas", new DateOnly(2026, 12, 25), 18), new("halloween", "Halloween", new DateOnly(2027, 10, 31), 328)];
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    private static string Text(AngleSharp.Dom.IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     private static Holiday Day(string name, int daysAway = 18, IReadOnlyList<HolidayEpisode>? episodes = null, IReadOnlyList<HolidayShow>? shows = null) =>
         new(name.ToLowerInvariant(), name, name == "Christmas" ? new DateOnly(2026, 12, 25) : new DateOnly(2027, 10, 31), daysAway, episodes ?? [], shows ?? []);

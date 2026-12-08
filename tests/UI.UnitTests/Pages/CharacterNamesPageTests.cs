@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using Bunit;
+﻿using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using TvTracker.UI.Models;
@@ -11,7 +10,7 @@ namespace UI.UnitTests.Pages;
 /// Characters' names: the most common first names on TV, and for a name in the address, the characters who have
 /// it and how common it was in each decade.
 /// </summary>
-public partial class CharacterNamesPageTests : PageTests
+public class CharacterNamesPageTests : PageTests
 {
     private const string Top = "catalog/api/v1/character-names";
     private const string Jesse = "catalog/api/v1/character-names/Jesse";
@@ -22,14 +21,6 @@ public partial class CharacterNamesPageTests : PageTests
         [new(1990, 4000, [new("Kate", 30)], [new("Jack", 45), new("Mike", 40)]), new(2000, 6000, [new("Emma", 50)], [new("Sam", 60)])]);
 
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    /// <summary>
-    /// What an element reads as, whatever the markup's line breaks.
-    /// </summary>
-    private static string Text(AngleSharp.Dom.IElement element) => Spaces().Replace(element.TextContent, " ").Trim();
 
     private static NameReport Report(int count, int? rank, IReadOnlyList<NamedCharacter>? characters = null, IReadOnlyList<NamedCharacter>? surnames = null,
         IReadOnlyList<NameDecade>? decades = null) => new("Jesse", count, rank, characters ?? [], surnames ?? [], decades ?? []);

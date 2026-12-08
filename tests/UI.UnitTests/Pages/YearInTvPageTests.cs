@@ -23,10 +23,6 @@ public class YearInTvPageTests : PageTests
 
     private static YearShow Show(Guid id, string title, int episodes = 10, int minutes = 450) => new(id, title, null, episodes, minutes);
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<YearInTvPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     private IRenderedComponent<YearInTvPage> Open(string address = "year")
     {
         SignIn();

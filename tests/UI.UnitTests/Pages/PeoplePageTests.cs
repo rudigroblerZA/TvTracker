@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
@@ -10,7 +9,7 @@ namespace UI.UnitTests.Pages;
 /// The member's people: who they follow and who follows them, the requests waiting on them, who they have blocked,
 /// and a search for others by name.
 /// </summary>
-public partial class PeoplePageTests : PageTests
+public class PeoplePageTests : PageTests
 {
     private const string Me = "social/api/v1/me/social", Following = "social/api/v1/people/ann/following", Followers = "social/api/v1/people/ann/followers",
         Requests = "social/api/v1/me/follow-requests", Blocks = "social/api/v1/me/blocks", Search = "social/api/v1/people";
@@ -20,17 +19,6 @@ public partial class PeoplePageTests : PageTests
     private static SocialPerson Person(string id, string name, int followers = 0, int following = 0) => new(id, name, followers, following, false, false, false);
 
     private static MySocial Ann(int requests = 0) => new("ann", "Ann", true, 0, 0, false, requests);
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    /// <summary>
-    /// What is read of an element: its pieces of text a space apart, without the initials a picture stands in with.
-    /// </summary>
-    private static string Text(IElement element) => string.Join(' ', element.Descendants<IText>()
-        .Where(t => t.ParentElement!.Closest("[aria-hidden=true], .poster") is null)
-        .Select(t => Spaces().Replace(t.Data, " ").Trim())
-        .Where(t => t.Length > 0));
 
     /// <summary>
     /// The page, opened by Ann once her people are in or have failed. What a test doesn't give is nobody.
@@ -53,11 +41,11 @@ public partial class PeoplePageTests : PageTests
     /// The section under a heading that starts with <paramref name="heading"/> (a count follows it).
     /// </summary>
     private static IElement Section(IRenderedComponent<PeoplePage> cut, string heading) =>
-        cut.FindAll("section").Single(s => Text(s.QuerySelector("h2")!).StartsWith(heading, StringComparison.Ordinal));
+        cut.FindAll("section").Single(s => Words(s.QuerySelector("h2")!).StartsWith(heading, StringComparison.Ordinal));
 
-    private static List<string> Headings(IRenderedComponent<PeoplePage> cut) => [.. cut.FindAll("h2").Select(Text)];
+    private static List<string> Headings(IRenderedComponent<PeoplePage> cut) => [.. cut.FindAll("h2").Select(Words)];
 
-    private static List<string> Rows(IElement section) => [.. section.QuerySelectorAll(".person-row").Select(Text)];
+    private static List<string> Rows(IElement section) => [.. section.QuerySelectorAll(".person-row").Select(Words)];
 
     private static void SearchFor(IRenderedComponent<PeoplePage> cut, string name)
     {
@@ -94,8 +82,8 @@ public partial class PeoplePageTests : PageTests
         var cut = Open();
 
         Assert.Equal(["Following 0", "Followers 0"], Headings(cut));
-        Assert.Equal("Following 0 You don't follow anyone yet. Search for friends above.", Text(Section(cut, "Following")));
-        Assert.Equal("Followers 0 No followers yet.", Text(Section(cut, "Followers")));
+        Assert.Equal("Following 0 You don't follow anyone yet. Search for friends above.", Words(Section(cut, "Following")));
+        Assert.Equal("Followers 0 No followers yet.", Words(Section(cut, "Followers")));
         // Nobody waiting, so the requests aren't asked for.
         Assert.DoesNotContain($"GET {Requests}", Service.Calls);
         Assert.Empty(cut.FindAll("[role=alert]"));
@@ -107,7 +95,7 @@ public partial class PeoplePageTests : PageTests
         var cut = Open(requests: [Sam, Kim]);
 
         var requests = Section(cut, "Follow requests");
-        Assert.Equal("Follow requests 2", Text(requests.QuerySelector("h2")!));
+        Assert.Equal("Follow requests 2", Words(requests.QuerySelector("h2")!));
         Assert.Equal(["Sam Approve Decline", "Kim Approve Decline"], Rows(requests));
         Assert.Equal(["Approve Sam", "Decline Sam", "Approve Kim", "Decline Kim"], requests.QuerySelectorAll("button").Select(b => b.GetAttribute("aria-label")));
         Assert.Equal("users/sam", requests.QuerySelector("a.strong")!.GetAttribute("href"));
@@ -161,7 +149,7 @@ public partial class PeoplePageTests : PageTests
     {
         var cut = Open(blocked: [Sam, Kim]);
         var blocked = cut.WaitForElement("section:last-of-type");
-        Assert.Equal("Blocked 2", Text(blocked.QuerySelector("h2")!));
+        Assert.Equal("Blocked 2", Words(blocked.QuerySelector("h2")!));
         Assert.Equal(["Sam Unblock", "Kim Unblock"], Rows(blocked));
         Assert.Empty(blocked.QuerySelectorAll("a"));
         Service.Get(Blocks, new[] { Kim });
@@ -205,7 +193,7 @@ public partial class PeoplePageTests : PageTests
 
         SearchFor(cut, "zed");
 
-        cut.WaitForAssertion(() => Assert.Equal("Results Nobody by that name.", Text(Section(cut, "Results"))));
+        cut.WaitForAssertion(() => Assert.Equal("Results Nobody by that name.", Words(Section(cut, "Results"))));
     }
 
     [Fact]
@@ -261,7 +249,7 @@ public partial class PeoplePageTests : PageTests
         cut.Find("button[aria-label='Follow Sam']").Click();
 
         var following = cut.WaitForElement("button[aria-label='Unfollow Sam']");
-        Assert.Equal("Following", Text(following));
+        Assert.Equal("Following", Words(following));
         Assert.Contains("POST social/api/v1/people/sam/follow", Service.Calls);
     }
 
@@ -270,12 +258,12 @@ public partial class PeoplePageTests : PageTests
     {
         Service.On(HttpMethod.Post, "social/api/v1/people/sam/follow", _ => Service.Json(new FollowState(false, true)));
         var cut = Open(followers: [Sam with { Private = true }]);
-        Assert.Equal("Request to follow", Text(cut.Find("button[aria-label='Follow Sam']")));
+        Assert.Equal("Request to follow", Words(cut.Find("button[aria-label='Follow Sam']")));
 
         cut.Find("button[aria-label='Follow Sam']").Click();
 
         var requested = cut.WaitForElement("button[aria-label='Withdraw request to follow Sam']");
-        Assert.Equal("Requested", Text(requested));
+        Assert.Equal("Requested", Words(requested));
 
         requested.Click();
 
@@ -320,6 +308,6 @@ public partial class PeoplePageTests : PageTests
 
         var cut = Render<PeoplePage>();
 
-        Assert.StartsWith("Can't connect right now. Check your connection.", Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
+        Assert.StartsWith("Can't connect right now. Check your connection.", Words(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
 }

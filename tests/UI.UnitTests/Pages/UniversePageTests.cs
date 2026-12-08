@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using AngleSharp.Dom;
+﻿using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +12,7 @@ namespace UI.UnitTests.Pages;
 /// the order it aired with the member's place in it, and which shows are linked to which and by whom. The view, and
 /// the shows left out of the watch order, are held in the address.
 /// </summary>
-public partial class UniversePageTests : PageTests
+public class UniversePageTests : PageTests
 {
     private const string Watched = "tracking/api/v1/watched";
 
@@ -61,17 +60,6 @@ public partial class UniversePageTests : PageTests
     private void Seen(ShowSummary show, params WatchOrderEpisode[] episodes) =>
         Service.Get($"tracking/api/v1/progress/{show.Id}", new ShowProgress(show.Id, WatchStatus.Watching, 0, 0, episodes.Length, 0, null, [], [.. episodes.Select(e => e.Id)]));
 
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
-
-    /// <summary>
-    /// What is read of an element: its pieces of text a space apart, without the initials a picture stands in with.
-    /// </summary>
-    private static string Text(IElement element) => string.Join(' ', element.Descendants<IText>()
-        .Where(t => t.ParentElement!.Closest("[aria-hidden=true], .poster") is null)
-        .Select(t => Spaces().Replace(t.Data, " ").Trim())
-        .Where(t => t.Length > 0));
-
     private NavigationManager Address => Services.GetRequiredService<NavigationManager>();
 
     /// <summary>
@@ -108,30 +96,30 @@ public partial class UniversePageTests : PageTests
         return Open(Chicago, "?view=order" + (hide.Length > 0 ? $"&hide={hide}" : ""));
     }
 
-    private static IElement Tab(IRenderedComponent<UniversePage> cut, string name) => cut.FindAll("[role=tab]").Single(t => Text(t) == name);
+    private static IElement Tab(IRenderedComponent<UniversePage> cut, string name) => cut.FindAll("[role=tab]").Single(t => Words(t) == name);
 
-    private static string Summary(IRenderedComponent<UniversePage> cut) => Text(cut.Find("h1").NextElementSibling!);
+    private static string Summary(IRenderedComponent<UniversePage> cut) => Words(cut.Find("h1").NextElementSibling!);
 
-    private static List<string> Timeline(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".timeline-label").Select(Text)];
+    private static List<string> Timeline(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".timeline-label").Select(Words)];
 
-    private static List<string> Map(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".universe-row").Select(r => $"{Text(r)}{(r.GetAttribute("aria-pressed") == "true" ? ", chosen" : "")}")];
+    private static List<string> Map(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".universe-row").Select(r => $"{Words(r)}{(r.GetAttribute("aria-pressed") == "true" ? ", chosen" : "")}")];
 
     /// <summary>
     /// Each year of the watch order as its heading and whether it is open.
     /// </summary>
     private static List<string> Years(IRenderedComponent<UniversePage> cut) =>
-        [.. cut.FindAll(".watch-order-year-head").Select(h => $"{Text(h)}{(h.GetAttribute("aria-expanded") == "true" ? ", open" : "")}")];
+        [.. cut.FindAll(".watch-order-year-head").Select(h => $"{Words(h)}{(h.GetAttribute("aria-expanded") == "true" ? ", open" : "")}")];
 
-    private static List<string> YearNames(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".watch-order-year-head .strong").Select(Text)];
+    private static List<string> YearNames(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".watch-order-year-head .strong").Select(Words)];
 
     /// <summary>
     /// What the timeline says of the shows being on at once, if it says anything.
     /// </summary>
-    private static string? Together(IRenderedComponent<UniversePage> cut) => cut.FindAll("p.small").Select(Text).FirstOrDefault(t => t.Contains("on air together", StringComparison.Ordinal));
+    private static string? Together(IRenderedComponent<UniversePage> cut) => cut.FindAll("p.small").Select(Words).FirstOrDefault(t => t.Contains("on air together", StringComparison.Ordinal));
 
-    private static List<string> Listed(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".watch-order-row").Select(Text)];
+    private static List<string> Listed(IRenderedComponent<UniversePage> cut) => [.. cut.FindAll(".watch-order-row").Select(Words)];
 
-    private static IElement? Button(IRenderedComponent<UniversePage> cut, string text) => cut.FindAll("button").FirstOrDefault(b => Text(b) == text);
+    private static IElement? Button(IRenderedComponent<UniversePage> cut, string text) => cut.FindAll("button").FirstOrDefault(b => Words(b) == text);
 
     [Fact]
     public void A_show_in_no_universe_is_said_to_be_in_none()
@@ -190,7 +178,7 @@ public partial class UniversePageTests : PageTests
 
         Assert.Equal("One Chicago universe", cut.Find("h1").TextContent);
         Assert.Equal("universes", cut.Find("a").GetAttribute("href"));
-        Assert.Equal("← All universes", Text(cut.Find("a")));
+        Assert.Equal("← All universes", Words(cut.Find("a")));
     }
 
     [Fact]
@@ -256,7 +244,7 @@ public partial class UniversePageTests : PageTests
     {
         var cut = Open(Chicago);
 
-        Assert.Equal(["Timeline", "Watch order", "Links"], cut.FindAll("[role=tab]").Select(Text));
+        Assert.Equal(["Timeline", "Watch order", "Links"], cut.FindAll("[role=tab]").Select(Words));
         Assert.Equal(["true", "false", "false"], cut.FindAll("[role=tab]").Select(t => t.GetAttribute("aria-selected")));
     }
 
@@ -407,9 +395,9 @@ public partial class UniversePageTests : PageTests
         Assert.Equal("Chicago Fire", detail.QuerySelector("h2")!.TextContent);
         Assert.Equal($"shows/{Fire.Id}", detail.QuerySelector(".section-head a")!.GetAttribute("href"));
         // The link that shares the most first, and not the link between the other two.
-        Assert.Equal(["Crossover with Chicago P.D. (2014)", "Crossover with Chicago Med"], detail.QuerySelectorAll("h3").Select(Text));
+        Assert.Equal(["Crossover with Chicago P.D. (2014)", "Crossover with Chicago Med"], detail.QuerySelectorAll("h3").Select(Words));
         Assert.Equal([$"shows/{Pd.Id}", $"shows/{Med.Id}"], detail.QuerySelectorAll("h3 a").Select(a => a.GetAttribute("href")));
-        Assert.Equal(["Matthew Casey Jesse Spencer", "Hank Voight Jason Beghe", "Matthew Casey Jesse Spencer"], detail.QuerySelectorAll(".universe-characters li").Select(Text));
+        Assert.Equal(["Matthew Casey Jesse Spencer", "Hank Voight Jason Beghe", "Matthew Casey Jesse Spencer"], detail.QuerySelectorAll(".universe-characters li").Select(Words));
         Assert.Equal($"people/{Jesse}", detail.QuerySelector(".universe-characters a")!.GetAttribute("href"));
     }
 
@@ -438,16 +426,16 @@ public partial class UniversePageTests : PageTests
         var cut = Open(Of([new UniverseShow(Fire, 0), new UniverseShow(sequel, 0), new UniverseShow(revival, 0), new UniverseShow(cousin, 0)],
             Link(Fire, sequel, "continuation"), Link(Fire, revival, "revival"), Link(Fire, cousin, "franchise")), "?view=map");
         Assert.Equal(["Continues in Chicago Fire: Next Shift (2020)", "Revived as Chicago Fire Returns (2024)", "Same franchise as Chicago Law (2016)"],
-            cut.FindAll(".universe-detail h3").Select(Text));
+            cut.FindAll(".universe-detail h3").Select(Words));
 
         cut.FindAll(".universe-row")[1].Click();
-        Assert.Equal(["Continues from Chicago Fire (2012)"], cut.FindAll(".universe-detail h3").Select(Text));
+        Assert.Equal(["Continues from Chicago Fire (2012)"], cut.FindAll(".universe-detail h3").Select(Words));
 
         cut.FindAll(".universe-row")[2].Click();
-        Assert.Equal(["Revival of Chicago Fire (2012)"], cut.FindAll(".universe-detail h3").Select(Text));
+        Assert.Equal(["Revival of Chicago Fire (2012)"], cut.FindAll(".universe-detail h3").Select(Words));
 
         cut.FindAll(".universe-row")[3].Click();
-        Assert.Equal(["Same franchise as Chicago Fire (2012)"], cut.FindAll(".universe-detail h3").Select(Text));
+        Assert.Equal(["Same franchise as Chicago Fire (2012)"], cut.FindAll(".universe-detail h3").Select(Words));
     }
 
     [Fact]
@@ -495,7 +483,7 @@ public partial class UniversePageTests : PageTests
 
         Assert.DoesNotContain("Sign in to keep your place", cut.Markup);
         // Stepping Stone's 45 minutes; the length of the last isn't known.
-        Assert.Equal("2 of 4 aired episodes watched · 45 min left Next up Chicago P.D. S01E01 · Stepping Stone Mark watched Show in list", Text(cut.Find(".watch-order-next")));
+        Assert.Equal("2 of 4 aired episodes watched · 45 min left Next up Chicago P.D. S01E01 · Stepping Stone Mark watched Show in list", Words(cut.Find(".watch-order-next")));
         Assert.Equal($"episodes/{Stepping.Id}", cut.Find(".watch-order-next a").GetAttribute("href"));
         var bar = cut.Find(".watch-order-next progress");
         Assert.Equal(("2", "4"), (bar.GetAttribute("value"), bar.GetAttribute("max")));
@@ -510,7 +498,7 @@ public partial class UniversePageTests : PageTests
         var cut = OpenOrder();
 
         Assert.Equal(["2012 2 episodes · 0 watched, open", "2014 2 episodes · 0 watched · crossover"], Years(cut));
-        Assert.StartsWith("0 of 4 aired episodes watched · 2 h left Next up Chicago Fire S01E01 · Pilot", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal);
+        Assert.StartsWith("0 of 4 aired episodes watched · 2 h left Next up Chicago Fire S01E01 · Pilot", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -521,7 +509,7 @@ public partial class UniversePageTests : PageTests
 
         Button(cut, "Mark watched")!.Click();
 
-        cut.WaitForAssertion(() => Assert.StartsWith("2 of 4 aired episodes watched · 45 min left Next up Chicago P.D. S01E01 · Stepping Stone", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.StartsWith("2 of 4 aired episodes watched · 45 min left Next up Chicago P.D. S01E01 · Stepping Stone", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal));
         var sent = Assert.Single(Service.Sent(HttpMethod.Post, Watched));
         Assert.StartsWith($$"""{"episodeIds":["{{Mon.Id}}"],"showId":null,"seasonNumber":null,"upToEpisodeId":null,"watchedAtUtc":"20""", sent, StringComparison.Ordinal);
         Assert.Equal(["2012 2 episodes · 2 watched, open", "2014 2 episodes · 0 watched · crossover"], Years(cut));
@@ -534,7 +522,7 @@ public partial class UniversePageTests : PageTests
         Seen(Fire, Pilot);
         var cut = OpenOrder();
         Button(cut, "Mark watched")!.Click();
-        cut.WaitForAssertion(() => Assert.Contains("Stepping Stone", Text(cut.Find(".watch-order-next"))));
+        cut.WaitForAssertion(() => Assert.Contains("Stepping Stone", Words(cut.Find(".watch-order-next"))));
 
         Button(cut, "Show in list")!.Click();
 
@@ -554,7 +542,7 @@ public partial class UniversePageTests : PageTests
 
         cut.FindAll(".watch-order-upto")[1].Click();
 
-        cut.WaitForAssertion(() => Assert.StartsWith("3 of 4 aired episodes watched", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.StartsWith("3 of 4 aired episodes watched", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal));
         var sent = Assert.Single(Service.Sent(HttpMethod.Post, Watched));
         Assert.StartsWith($$"""{"episodeIds":["{{Pilot.Id}}","{{Stepping.Id}}"],""", sent, StringComparison.Ordinal);
         Assert.Single(cut.FindAll(".watch-order-upto"));
@@ -568,12 +556,12 @@ public partial class UniversePageTests : PageTests
 
         cut.Find($"input[aria-label='Watched Chicago Fire S01E02']").Change(true);
 
-        cut.WaitForAssertion(() => Assert.StartsWith("2 of 4 aired episodes watched", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.StartsWith("2 of 4 aired episodes watched", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal));
         Assert.StartsWith($$"""{"episodeIds":["{{Mon.Id}}"],""", Assert.Single(Service.Sent(HttpMethod.Post, Watched)), StringComparison.Ordinal);
 
         cut.Find($"input[aria-label='Watched Chicago Fire S01E01']").Change(false);
 
-        cut.WaitForAssertion(() => Assert.StartsWith("1 of 4 aired episodes watched · 1 h 27 min left Next up Chicago Fire S01E01 · Pilot", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.StartsWith("1 of 4 aired episodes watched · 1 h 27 min left Next up Chicago Fire S01E01 · Pilot", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal));
         Assert.Contains($"DELETE {Watched}/{Pilot.Id}", Service.Calls);
         Assert.Single(Service.Sent(HttpMethod.Post, Watched));
     }
@@ -587,7 +575,7 @@ public partial class UniversePageTests : PageTests
         Button(cut, "Mark watched")!.Click();
 
         cut.WaitForElement("[role=alert]");
-        Assert.StartsWith("0 of 4 aired episodes watched", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal);
+        Assert.StartsWith("0 of 4 aired episodes watched", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal);
         Assert.False(Button(cut, "Mark watched")!.HasAttribute("disabled"));
     }
 
@@ -599,7 +587,7 @@ public partial class UniversePageTests : PageTests
 
         var cut = OpenOrder();
 
-        Assert.Equal("4 of 4 aired episodes watched · 0 min left You're caught up on all of it.", Text(cut.Find(".watch-order-next")));
+        Assert.Equal("4 of 4 aired episodes watched · 0 min left You're caught up on all of it.", Words(cut.Find(".watch-order-next")));
         Assert.Equal(["2012 2 episodes · 2 watched", "2014 2 episodes · 2 watched · crossover, open"], Years(cut));
         Assert.Empty(cut.FindAll(".watch-order-upto"));
         Assert.Null(Button(cut, "Mark watched"));
@@ -614,7 +602,7 @@ public partial class UniversePageTests : PageTests
 
         var cut = OpenOrder(InOrder(0, Pilot, soon));
 
-        Assert.Equal("1 of 1 aired episodes watched · 0 min left You're caught up on all of it.", Text(cut.Find(".watch-order-next")));
+        Assert.Equal("1 of 1 aired episodes watched · 0 min left You're caught up on all of it.", Words(cut.Find(".watch-order-next")));
         cut.FindAll(".watch-order-year-head")[0].Click();
         Assert.Equal(["Chicago Fire S01E01 · Pilot 10 Oct 2012 · 42 min", $"Chicago Fire S03E01 · Not Yet Airs 4 Mar {airs.Year} · 42 min"], Listed(cut));
         Assert.Equal(["Watched Chicago Fire S01E01"], cut.FindAll(".watch-order-row input").Select(i => i.GetAttribute("aria-label")));
@@ -624,11 +612,11 @@ public partial class UniversePageTests : PageTests
     public void Episodes_without_an_air_date_are_counted_under_the_list()
     {
         var one = OpenOrder(InOrder(1, Pilot), signedIn: false);
-        Assert.Equal("1 episode has no air date yet and aren't listed.", Text(one.FindAll("p.muted.small")[^1]));
+        Assert.Equal("1 episode has no air date yet and aren't listed.", Words(one.FindAll("p.muted.small")[^1]));
 
         Service.Get(Order, InOrder(3, Pilot));
         var some = Open(Chicago, "?view=order");
-        Assert.Equal("3 episodes have no air date yet and aren't listed.", Text(some.FindAll("p.muted.small")[^1]));
+        Assert.Equal("3 episodes have no air date yet and aren't listed.", Words(some.FindAll("p.muted.small")[^1]));
 
         Service.Get(Order, InOrder(0, Pilot));
         var none = Open(Chicago, "?view=order");
@@ -640,7 +628,7 @@ public partial class UniversePageTests : PageTests
     {
         var cut = OpenOrder(signedIn: false);
         var shows = cut.FindAll("[aria-label='Shows to include'] label");
-        Assert.Equal(["Chicago Fire", "Chicago P.D."], shows.Select(Text));
+        Assert.Equal(["Chicago Fire", "Chicago P.D."], shows.Select(Words));
         Assert.All(shows, s => Assert.True(s.QuerySelector("input")!.HasAttribute("checked")));
 
         shows[0].QuerySelector("input")!.Change(false);
@@ -662,7 +650,7 @@ public partial class UniversePageTests : PageTests
         Seen(Pd, Stepping);
         var cut = OpenOrder(hide: $"{Pd.Id},not-a-show");
         // P.D.'s episode is neither listed nor counted.
-        Assert.StartsWith("1 of 3 aired episodes watched", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal);
+        Assert.StartsWith("1 of 3 aired episodes watched", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal);
         Assert.Equal(["2012", "2014"], YearNames(cut));
         cut.FindAll(".watch-order-year-head")[1].Click();
         Assert.DoesNotContain(Listed(cut), r => r.StartsWith("Chicago P.D.", StringComparison.Ordinal));
@@ -682,7 +670,7 @@ public partial class UniversePageTests : PageTests
 
         cut.FindAll(".watch-order-upto")[^1].Click();
 
-        cut.WaitForAssertion(() => Assert.StartsWith("3 of 3 aired episodes watched", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.StartsWith("3 of 3 aired episodes watched", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal));
         Assert.StartsWith($$"""{"episodeIds":["{{Pilot.Id}}","{{Mon.Id}}","{{Tonight.Id}}"],""", Assert.Single(Service.Sent(HttpMethod.Post, Watched)), StringComparison.Ordinal);
     }
 
@@ -737,7 +725,7 @@ public partial class UniversePageTests : PageTests
         Seen(Fire, Pilot);
         alert.QuerySelector("button")!.Click();
 
-        cut.WaitForAssertion(() => Assert.StartsWith("1 of 4 aired episodes watched", Text(cut.Find(".watch-order-next")), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.StartsWith("1 of 4 aired episodes watched", Words(cut.Find(".watch-order-next")), StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 }

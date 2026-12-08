@@ -19,10 +19,6 @@ public class FarFromHomePageTests : PageTests
 
     private static SettingCountry Country(string country, int shows, int cast, int home, params BirthplaceCount[] bornIn) => new(country, shows, cast, home, bornIn);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<FarFromHomePage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page, once its lists are in or have failed.
     /// </summary>

@@ -30,11 +30,6 @@ public class CallsPageTests : PageTests
     private static SeasonCallInfo ToCall(string title, int season, DateTimeOffset? premieres = null) =>
         new(Guid.NewGuid(), title, null, season, 0, null, null, "open", null, premieres);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts<T>(IRenderedComponent<T> cut, string selector) where T : Microsoft.AspNetCore.Components.IComponent =>
-        [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page, opened by a member once their calls are in or have failed.
     /// </summary>

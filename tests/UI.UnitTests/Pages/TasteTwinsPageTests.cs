@@ -17,10 +17,6 @@ public class TasteTwinsPageTests : PageTests
 
     private static TwinPick Pick(string title, int loved = 6, double stars = 4.6, double? rating = 8.4) => new(Guid.NewGuid(), title, null, loved, stars, rating);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<TasteTwinsPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page, opened by a member once their twins are in or have failed.
     /// </summary>

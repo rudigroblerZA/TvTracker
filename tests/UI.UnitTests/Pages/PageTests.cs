@@ -1,8 +1,10 @@
 ﻿using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
+using AngleSharp.Dom;
 using Bunit;
 using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using TvTracker.Tests;
 using TvTracker.UI.Services;
@@ -56,6 +58,29 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
     protected ConnectionState Connection => Services.GetRequiredService<ConnectionState>();
 
     protected void SignIn(string userId = "ann") => auth.SetAuthorized(userId).SetClaims(new Claim("sub", userId));
+
+    /// <summary>
+    /// What an element says, as a reader takes it in: its text with every run of white space as one space.
+    /// </summary>
+    protected static string Text(IElement element) =>
+        string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// <see cref="Text"/> without what is there for the eye alone: posters and anything hidden from a screen reader.
+    /// </summary>
+    protected static string Words(IElement element) => string.Join(' ', element.Descendants<IText>()
+        .Where(t => t.ParentElement!.Closest("[aria-hidden=true], .poster") is null)
+        .Select(t => string.Join(' ', t.Data.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+        .Where(t => t.Length > 0));
+
+    protected static List<string> Texts<TPage>(IRenderedComponent<TPage> cut, string selector) where TPage : IComponent =>
+        [.. cut.FindAll(selector).Select(Text)];
+
+    /// <summary>
+    /// The error notices on the page.
+    /// </summary>
+    protected static List<string> Alerts<TPage>(IRenderedComponent<TPage> cut) where TPage : IComponent =>
+        Texts(cut, "[role=alert] span");
 
     /// <summary>
     /// Renders as the phone app does, with its offline store; called before the page is rendered.

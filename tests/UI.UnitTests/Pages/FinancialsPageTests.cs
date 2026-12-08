@@ -39,10 +39,6 @@ public class FinancialsPageTests : PageTests
     private static PaymentSettings Payments(string provider = "", string from = "configuration", string secretKey = "", string webhookSecret = "") =>
         new(provider, from, ["stripe", "polar", "test"], secretKey, webhookSecret, null, "", null, [], new Dictionary<string, string>(), true, false, null, null);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<FinancialsPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The costs listed, each as its cells' texts: a cost's notes sit under its name, and its buttons side by side.
     /// </summary>
@@ -51,8 +47,6 @@ public class FinancialsPageTests : PageTests
             string.Join(' ', cell.ChildNodes.Select(n => n.TextContent.Trim()).Where(t => t.Length > 0)))))];
 
     private static IElement Button(IRenderedComponent<FinancialsPage> cut, string text) => cut.FindAll("button").Single(b => Text(b) == text);
-
-    private static List<string> Alerts(IRenderedComponent<FinancialsPage> cut) => Texts(cut, "[role=alert] span");
 
     private static IElement CostForm(IRenderedComponent<FinancialsPage> cut) => cut.Find("form[aria-label='Add a cost'], form[aria-label='Change a cost']");
 

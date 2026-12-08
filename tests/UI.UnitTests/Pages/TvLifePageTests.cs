@@ -19,10 +19,6 @@ public class TvLifePageTests : PageTests
 
     private static TvLifeShow Show(Guid id, string title, bool watched = false) => new(id, title, null, null, watched);
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<TvLifePage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page as a member who gave their birth year on an earlier visit finds it, once their life is in.
     /// </summary>

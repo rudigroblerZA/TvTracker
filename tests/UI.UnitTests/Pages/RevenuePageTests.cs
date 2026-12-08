@@ -38,13 +38,7 @@ public class RevenuePageTests : PageTests
 
     private static AffiliateProgramInfo Program(string name, bool valid = true, bool test = false) => new(name, ["Netflix"], [], "USD", valid, Test: test);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<RevenuePage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     private static IElement Button(IRenderedComponent<RevenuePage> cut, string text) => cut.FindAll("button").Single(b => Text(b) == text);
-
-    private static List<string> Alerts(IRenderedComponent<RevenuePage> cut) => Texts(cut, "[role=alert] span");
 
     /// <summary>
     /// A section of the page by its heading.

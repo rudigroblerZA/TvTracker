@@ -24,10 +24,6 @@ public class SpoilerWatchPageTests : PageTests
         DateTimeOffset? calms = null, bool started = true, int season = 2, int episode = 7) =>
         new(Guid.NewGuid(), title, null, level, 1, unseen, new SpoilerEpisode(season, episode, TwoDaysAgo, kind), behind, behindMinutes, calms, started);
 
-    private static string Text(IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<SpoilerWatchPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page, opened by a member once the risks are in or have failed.
     /// </summary>

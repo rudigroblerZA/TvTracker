@@ -21,10 +21,6 @@ public class StatsPageTests : PageTests
 
     private static readonly Taste NoTaste = new(null, [], [], new TasteProgress(0, 0, 0, []));
 
-    private static string Text(AngleSharp.Dom.IElement element) => string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static List<string> Texts(IRenderedComponent<StatsPage> cut, string selector) => [.. cut.FindAll(selector).Select(Text)];
-
     /// <summary>
     /// The page as a member finds it once both their totals and their taste are in.
     /// </summary>
