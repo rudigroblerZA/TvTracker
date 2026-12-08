@@ -42,6 +42,21 @@ public sealed class SimilarShowsTests(PostgresServer server) : RecommendationsDa
     }
 
     [Fact]
+    public async Task With_more_shows_sharing_a_genre_than_are_compared_the_providers_and_the_best_known_are()
+    {
+        var listed = Show("Seinfeld", ["Sitcom"]);
+        var bestKnown = Show("Frasier", ["Comedy", "Romance"], popularity: 90);
+        var friends = Show("Friends", ["Comedy", "Romance"], similar: listed.ShowId);
+        await SaveAsync(friends, listed, bestKnown);
+        // More than are compared with one show, each less like it than Frasier and less known.
+        await SaveAsync([.. Enumerable.Range(0, 520).Select(i => Show($"Sketch {i}", ["Comedy", "Sketch"], popularity: 1))]);
+
+        var similar = await SimilarAsync(friends, limit: 2);
+
+        Assert.Equal([listed.ShowId, bestKnown.ShowId], similar.Select(s => s.ShowId));
+    }
+
+    [Fact]
     public async Task Only_as_many_as_asked_for_come_back_best_first()
     {
         var friends = Show("Friends", ["Comedy", "Romance"]);

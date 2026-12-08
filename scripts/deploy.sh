@@ -223,11 +223,15 @@ if pg -d postgres -Atc "select 1 from pg_database where datname = 'recommendatio
   for _ in $(seq 60); do
     if pg -d analyticsdb -Atc "select to_regclass('public.recommendation_dismissals') is not null" 2> /dev/null | grep -x t > /dev/null; then
       # Through a table of its own, so a deploy run twice (or a show dismissed again since) adds nothing twice.
+      # Analytics.API is up by now and may have stored a list that picks one of these shows: the show leaves the
+      # list, and the member's list is due to be worked out again.
       if pg -d recommendationsdb -c 'copy (select "UserId", "ShowId", "DismissedAtUtc" from dismissals) to stdout' \
           | pg -d analyticsdb -q \
               -c 'create temp table moved (like recommendation_dismissals)' \
               -c 'copy moved ("UserId", "ShowId", "DismissedAtUtc") from stdin' \
-              -c 'insert into recommendation_dismissals select * from moved on conflict do nothing'; then
+              -c 'insert into recommendation_dismissals select * from moved on conflict do nothing' \
+              -c 'delete from user_recommendations r using moved m where r."UserId" = m."UserId" and r."ShowId" = m."ShowId"' \
+              -c 'insert into recommendations_due ("UserId", "MarkedAtUtc", "Version") select distinct "UserId", now(), 0 from moved on conflict ("UserId") do update set "Version" = recommendations_due."Version" + 1'; then
         moved=yes
       fi
       break

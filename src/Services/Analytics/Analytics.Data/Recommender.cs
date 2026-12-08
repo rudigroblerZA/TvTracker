@@ -25,13 +25,16 @@ public sealed class Recommender(AnalyticsContext db)
             return [];
         }
 
-        // Shows sharing a genre, plus the provider's similar shows.
+        // The provider's similar shows, all of them, then the best-known shows sharing a genre: the same ones each
+        // time, whatever order the database happens to read them in.
         var similarIds = target.SimilarShowIds;
         var genres = target.Genres;
-        var candidates = await db.Shows.AsNoTracking()
-            .Where(s => similarIds.Contains(s.ShowId) || s.Genres.Any(g => genres.Contains(g)))
-            .Take(MaxCandidates)
-            .ToListAsync(ct);
+        var candidates = await db.Shows.AsNoTracking().Where(s => similarIds.Contains(s.ShowId)).ToListAsync(ct);
+        candidates.AddRange(await db.Shows.AsNoTracking()
+            .Where(s => !similarIds.Contains(s.ShowId) && s.Genres.Any(g => genres.Contains(g)))
+            .OrderByDescending(s => s.Popularity).ThenBy(s => s.ShowId)
+            .Take(Math.Max(0, MaxCandidates - candidates.Count))
+            .ToListAsync(ct));
 
         return SimilarShows.Of(target, candidates, await ExtrasAsync(candidates.Select(c => c.ShowId).Append(showId), ct), limit);
     }
@@ -128,17 +131,59 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
     public const int ListSize = 30;
 
     /// <summary>
-    /// The member's list; worked out on the spot for one who has none yet.
+    /// The member's stored list, best first; empty for one who has none.
     /// </summary>
-    public async Task<List<UserRecommendation>> GetOrBuildAsync(string userId, CancellationToken ct)
-    {
-        var existing = await db.UserRecommendations.AsNoTracking()
+    public Task<List<UserRecommendation>> GetAsync(string userId, CancellationToken ct) =>
+        db.UserRecommendations.AsNoTracking()
             .Where(r => r.UserId == userId)
             .OrderBy(r => r.Rank)
             .ToListAsync(ct);
 
-        return existing.Count > 0 ? existing : await RebuildAsync(userId, ct);
-    }
+    /// <summary>
+    /// The member's list; worked out on the spot for one who has none yet.
+    /// </summary>
+    public async Task<List<UserRecommendation>> GetOrBuildAsync(string userId, CancellationToken ct) =>
+        await GetAsync(userId, ct) is { Count: > 0 } existing ? existing : await RebuildAsync(userId, ct);
+
+    /// <summary>
+    /// Records that the member isn't interested in a show: it leaves their stored list at once, and the list is due
+    /// to be worked out again. Dismissing it twice, even at the same moment, is dismissing it once. Nothing is
+    /// written for a member whose deletion is on record. One transaction under the member's lock, as
+    /// <see cref="RebuildAsync"/> is.
+    /// </summary>
+    public Task DismissAsync(string userId, Guid showId, CancellationToken ct) =>
+        ChangeDismissalsAsync(userId, async now =>
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO recommendation_dismissals ("UserId", "ShowId", "DismissedAtUtc") VALUES ({userId}, {showId}, {now.UtcDateTime})
+                ON CONFLICT DO NOTHING;
+                """, ct);
+            await db.UserRecommendations.Where(r => r.UserId == userId && r.ShowId == showId).ExecuteDeleteAsync(ct);
+        }, ct);
+
+    /// <summary>
+    /// Takes a dismissal back; the show can be picked again when the list is next worked out.
+    /// </summary>
+    public Task UndismissAsync(string userId, Guid showId, CancellationToken ct) =>
+        ChangeDismissalsAsync(userId, _ => db.Dismissals.Where(d => d.UserId == userId && d.ShowId == showId).ExecuteDeleteAsync(ct), ct);
+
+    /// <summary>
+    /// A change a member made to their dismissals, with their list marked due, unless their deletion is on record.
+    /// </summary>
+    private Task ChangeDismissalsAsync(string userId, Func<DateTimeOffset, Task> change, CancellationToken ct) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (await db.IsErasedAsync(userId, ct))
+            {
+                return;
+            }
+
+            var now = time.GetUtcNow();
+            await change(now);
+            await db.MarkRecommendationsDueAsync(userId, now, ct);
+            await transaction.CommitAsync(ct);
+        });
 
     /// <summary>
     /// Works the member's list out and puts it in place of the stored one: the old rows go and the new ones come in
@@ -184,13 +229,16 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
 public static class RecommendationsDueExtensions
 {
     /// <summary>
-    /// Marks the member's list to be worked out again. A member already waiting keeps their place. One statement that
-    /// adds nothing where there is a row, so two events about a member applied at the same moment don't collide; in a
-    /// handler's <c>apply</c> it is part of that transaction.
+    /// Marks the member's list to be worked out again. A member already waiting keeps their place, and their row's
+    /// version goes up. That update is what makes the worker wait: it holds the row until the caller's transaction
+    /// ends, so the worker can't take the mark away while the change that made it isn't yet there to be read, and
+    /// once it can, it finds a version it didn't work from and leaves the mark. One statement, so two events about a
+    /// member applied at the same moment don't collide; in a handler's <c>apply</c> it is part of that transaction.
     /// </summary>
     public static Task MarkRecommendationsDueAsync(this AnalyticsContext db, string userId, DateTimeOffset at, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"""
-            INSERT INTO recommendations_due ("UserId", "MarkedAtUtc") VALUES ({userId}, {at.UtcDateTime}) ON CONFLICT DO NOTHING;
+            INSERT INTO recommendations_due ("UserId", "MarkedAtUtc", "Version") VALUES ({userId}, {at.UtcDateTime}, 0)
+            ON CONFLICT ("UserId") DO UPDATE SET "Version" = recommendations_due."Version" + 1;
             """, ct);
 
     /// <summary>
@@ -199,8 +247,8 @@ public static class RecommendationsDueExtensions
     /// </summary>
     public static Task MarkAllRecommendationsDueAsync(this AnalyticsContext db, DateTimeOffset at, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"""
-            INSERT INTO recommendations_due ("UserId", "MarkedAtUtc")
-            SELECT DISTINCT "UserId", {at.UtcDateTime} FROM user_recommendations
-            ON CONFLICT DO NOTHING;
+            INSERT INTO recommendations_due ("UserId", "MarkedAtUtc", "Version")
+            SELECT DISTINCT "UserId", {at.UtcDateTime}, 0 FROM user_recommendations
+            ON CONFLICT ("UserId") DO UPDATE SET "Version" = recommendations_due."Version" + 1;
             """, ct);
 }

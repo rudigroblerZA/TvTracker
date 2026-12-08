@@ -20,24 +20,33 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
     IIntegrationEventHandler<ShowNanogenresChangedIntegrationEvent>
 {
     /// <summary>
-    /// Each show's nanogenres replace the ones held. When any changed, every stored "for you" list is due again: any
-    /// member's picks can depend on any show's nanogenres.
+    /// Each show's nanogenres replace the ones held, unless a newer event already said what they are. When any
+    /// changed, every stored "for you" list is due again: any member's picks can depend on any show's nanogenres.
     /// </summary>
     public Task HandleAsync(ShowNanogenresChangedIntegrationEvent e, CancellationToken ct) =>
         HandleOnceAsync(e, async () =>
         {
             var shows = e.Shows.DistinctBy(s => s.ShowId).ToList();
             var ids = shows.Select(s => s.ShowId).ToList();
+            var at = e.CreatedAt.UtcDateTime;
             var existing = await db.Nanogenres.Where(n => ids.Contains(n.ShowId)).ToDictionaryAsync(n => n.ShowId, ct);
             var changed = false;
             foreach (var show in shows)
             {
-                if (!existing.TryGetValue(show.ShowId, out var row))
+                var held = existing.TryGetValue(show.ShowId, out var row);
+                if (row is null)
                 {
                     row = new ShowNanogenres { ShowId = show.ShowId };
                     db.Nanogenres.Add(row);
                 }
-                else if (row.Names.SequenceEqual(show.Nanogenres))
+                else if (row.AsOfUtc > at)
+                {
+                    // A newer event already said what this show's are.
+                    continue;
+                }
+
+                row.AsOfUtc = at;
+                if (held && row.Names.SequenceEqual(show.Nanogenres))
                 {
                     continue;
                 }

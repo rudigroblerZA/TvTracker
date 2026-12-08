@@ -23,6 +23,14 @@ public static class RecommendationsApi
 {
     private static readonly HybridCacheEntryOptions ShowCache = new() { Expiration = TimeSpan.FromMinutes(30), LocalCacheExpiration = TimeSpan.FromMinutes(30) };
 
+    // Kept in this process only: the key names a member.
+    private static readonly HybridCacheEntryOptions JustBuilt = new()
+    {
+        Expiration = TimeSpan.FromMinutes(2),
+        LocalCacheExpiration = TimeSpan.FromMinutes(2),
+        Flags = HybridCacheEntryFlags.DisableDistributedCache
+    };
+
     public static IEndpointRouteBuilder MapRecommendationsApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api/v1");
@@ -77,10 +85,31 @@ public static class RecommendationsApi
         return TypedResults.Ok(twins);
     }
 
+    /// <summary>
+    /// The member's stored list. One with nothing stored has theirs worked out on the spot, and not again for a few
+    /// minutes when that leaves nothing stored either (no show to pick): otherwise every request would work it out.
+    /// </summary>
     private static async Task<Ok<List<RecommendedShowDto>>> GetForYouAsync(
-        ClaimsPrincipal user, RecommendationStore store, AnalyticsContext db, int limit = 20, CancellationToken ct = default)
+        ClaimsPrincipal user, RecommendationStore store, AnalyticsContext db, HybridCache cache, int limit = 20, CancellationToken ct = default)
     {
-        var rows = await store.GetOrBuildAsync(user.GetUserId(), ct);
+        var userId = user.GetUserId();
+        var rows = await store.GetAsync(userId, ct);
+        if (rows.Count == 0)
+        {
+            List<UserRecommendation>? built = null;
+            await cache.GetOrCreateAsync(
+                $"recs:for-you-built:{userId}",
+                async token =>
+                {
+                    built = await store.RebuildAsync(userId, token);
+                    return true;
+                },
+                JustBuilt, cancellationToken: ct);
+
+            // Not built by this request: by one alongside it, whose rows are stored by now, or lately with none.
+            rows = built ?? await store.GetAsync(userId, ct);
+        }
+
         var picks = rows
             .Take(Math.Clamp(limit, 1, RecommendationStore.ListSize))
             .Select(r => new ScoredShow(r.ShowId, r.Score, r.Reason))
@@ -89,30 +118,15 @@ public static class RecommendationsApi
         return TypedResults.Ok(await ToDtosAsync(picks, db, ct));
     }
 
-    private static async Task<NoContent> DismissAsync(
-        Guid showId, ClaimsPrincipal user, AnalyticsContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<NoContent> DismissAsync(Guid showId, ClaimsPrincipal user, RecommendationStore store, CancellationToken ct)
     {
-        var userId = user.GetUserId();
-        var now = time.GetUtcNow();
-        if (await db.Dismissals.FindAsync([userId, showId], ct) is null)
-        {
-            db.Dismissals.Add(new RecommendationDismissal { UserId = userId, ShowId = showId, DismissedAtUtc = now.UtcDateTime });
-        }
-
-        // Gone from the stored list straight away; the worker works the whole list out again.
-        await db.SaveChangesAsync(ct);
-        await db.UserRecommendations.Where(r => r.UserId == userId && r.ShowId == showId).ExecuteDeleteAsync(ct);
-        await db.MarkRecommendationsDueAsync(userId, now, ct);
-
+        await store.DismissAsync(user.GetUserId(), showId, ct);
         return TypedResults.NoContent();
     }
 
-    private static async Task<NoContent> UndismissAsync(Guid showId, ClaimsPrincipal user, AnalyticsContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<NoContent> UndismissAsync(Guid showId, ClaimsPrincipal user, RecommendationStore store, CancellationToken ct)
     {
-        var userId = user.GetUserId();
-        await db.Dismissals.Where(d => d.UserId == userId && d.ShowId == showId).ExecuteDeleteAsync(ct);
-        await db.MarkRecommendationsDueAsync(userId, time.GetUtcNow(), ct);
-
+        await store.UndismissAsync(user.GetUserId(), showId, ct);
         return TypedResults.NoContent();
     }
 

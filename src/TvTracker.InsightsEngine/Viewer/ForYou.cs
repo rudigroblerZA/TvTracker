@@ -7,7 +7,7 @@
 public sealed record ShowSignal(Guid ShowId, bool Followed, int EpisodesWatched, int? Rating);
 
 /// <summary>
-/// A member's picks ("For you"): shows they neither follow, watch nor dismissed, scored against their taste.
+/// A member's picks ("For you"): shows they neither follow, watch, rated nor dismissed, scored against their taste.
 /// <list type="bullet">
 /// <item><b>Taste:</b> the genres and keywords of their shows, each weighted by how much they engage with it
 /// (<see cref="Weight"/>).</item>
@@ -28,7 +28,8 @@ public static class ForYou
     {
         var engaged = Engaged(signals);
         var showsById = shows.ToDictionary(s => s.ShowId);
-        var candidates = shows.Where(s => !engaged.Contains(s.ShowId) && !dismissed.Contains(s.ShowId)).ToList();
+        var rated = signals.Where(s => s.Rating is not null).Select(s => s.ShowId).ToHashSet();
+        var candidates = shows.Where(s => !engaged.Contains(s.ShowId) && !rated.Contains(s.ShowId) && !dismissed.Contains(s.ShowId)).ToList();
 
         if (signals.Count == 0)
         {

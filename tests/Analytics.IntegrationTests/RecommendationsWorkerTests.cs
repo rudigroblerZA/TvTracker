@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
+using TvTracker.Persistence;
 using TvTracker.Tests;
 
 namespace Analytics.IntegrationTests;
@@ -57,7 +58,9 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
     /// <summary>
     /// One round of the worker's refresher, with the services it takes from its scope.
     /// </summary>
-    private async Task<int> RefreshAsync()
+    private Task<int> RefreshAsync() => RoundAsync(Ct);
+
+    private async Task<int> RoundAsync(CancellationToken ct)
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => Context());
@@ -66,7 +69,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         services.AddSingleton<TimeProvider>(time);
         await using var provider = services.BuildServiceProvider();
         using var refresher = new RecommendationRefresher(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<RecommendationRefresher>.Instance);
-        return await refresher.RefreshAsync(Ct);
+        return await refresher.RefreshAsync(ct);
     }
 
     [Fact]
@@ -164,6 +167,87 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         var pick = await db.UserRecommendations.AsNoTracking().SingleAsync(r => r.UserId == Me, Ct);
         Assert.Equal((alike.ShowId, "Because you watch Friends", Start.UtcDateTime), (pick.ShowId, pick.Reason, pick.ComputedAtUtc));
         Assert.Equal(0, await RefreshAsync());
+    }
+
+    [Fact]
+    public async Task A_member_marked_again_while_their_list_is_worked_out_stays_due()
+    {
+        var friends = Show("Friends", ["Comedy", "Romance"]);
+        await SaveAsync(friends, Show("Frasier", ["Comedy", "Romance"]));
+        await ApplyAsync(new ShowFollowedIntegrationEvent(Me, friends.ShowId));
+
+        // A handler in the middle of its change: the member is marked again, and what changed isn't there to read yet.
+        await using var handler = Context();
+        await using (var change = await handler.Database.BeginTransactionAsync(Ct))
+        {
+            await handler.MarkRecommendationsDueAsync(Me, Start.AddMinutes(1), Ct);
+
+            var round = Task.Run(RefreshAsync, Ct);
+
+            // The round works the list out, then waits for the handler before it takes the mark away.
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+            Assert.False(round.IsCompleted);
+            await change.CommitAsync(Ct);
+            await round;
+        }
+
+        // The mark it finds isn't the one it worked from, so the next round works the list out again.
+        Assert.Equal([Me], await DueAsync());
+        Assert.Equal(1, await RefreshAsync());
+        Assert.Empty(await DueAsync());
+    }
+
+    [Fact]
+    public async Task A_round_stopped_halfway_leaves_the_member_due()
+    {
+        var friends = Show("Friends", ["Comedy", "Romance"]);
+        await SaveAsync(friends, Show("Frasier", ["Comedy", "Romance"]));
+        await ApplyAsync(new ShowFollowedIntegrationEvent(Me, friends.ShowId));
+
+        // The member's lock is held (their deletion is being recorded, say), so the round can't store the list;
+        // the worker is then stopped.
+        await using var holder = Context();
+        await using (await holder.Database.BeginTransactionAsync(Ct))
+        {
+            await holder.IsErasedAsync(Me, Ct);
+            using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            var round = Task.Run(() => RoundAsync(stopping.Token), Ct);
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+            await stopping.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => round);
+        }
+
+        Assert.Equal([Me], await DueAsync());
+    }
+
+    [Fact]
+    public async Task A_show_dismissed_twice_at_once_is_dismissed_once_and_not_at_all_by_a_deleted_member()
+    {
+        var show = Show("Friends", ["Comedy"]);
+        await SaveAsync(show);
+
+        async Task DismissAsync(string member)
+        {
+            await using var db = Context();
+            await new RecommendationStore(db, new Recommender(db), time).DismissAsync(member, show.ShowId, Ct);
+        }
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => DismissAsync(Me), Ct)));
+
+        await using (var db = Context())
+        {
+            Assert.Equal(1, await db.Dismissals.CountAsync(d => d.UserId == Me, Ct));
+        }
+        Assert.Equal([Me], await DueAsync());
+
+        // A request that was on its way when the member was deleted writes nothing, and neither does taking one back.
+        await ApplyAsync(new UserDeletedIntegrationEvent(Me));
+        await DismissAsync(Me);
+        await using (var db = Context())
+        {
+            await new RecommendationStore(db, new Recommender(db), time).UndismissAsync(Me, show.ShowId, Ct);
+            Assert.False(await db.Dismissals.AnyAsync(Ct) || await db.RecommendationsDue.AnyAsync(Ct));
+        }
     }
 
     [Fact]
