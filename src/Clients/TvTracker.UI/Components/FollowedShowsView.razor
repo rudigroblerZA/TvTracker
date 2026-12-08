@@ -6,10 +6,10 @@
     <ToolLink Href="lists" Title="Lists">Your own lists of shows, to keep or share.</ToolLink>
 </div>
 <div class="tabs" role="tablist">
-    <button role="tab" class="@(filter is null ? "active" : "")" @onclick="() => SetFilterAsync(null)">All</button>
+    <button role="tab" aria-selected="@(filter is null ? "true" : "false")" class="@(filter is null ? "active" : "")" @onclick="() => SetFilterAsync(null)">All</button>
     @foreach (var status in Enum.GetValues<WatchStatus>())
     {
-        <button role="tab" class="@(filter == status ? "active" : "")" @onclick="() => SetFilterAsync(status)">@Format.WatchStatusLabel(status)</button>
+        <button role="tab" aria-selected="@(filter == status ? "true" : "false")" class="@(filter == status ? "active" : "")" @onclick="() => SetFilterAsync(status)">@Format.WatchStatusLabel(status)</button>
     }
 </div>
 
@@ -17,7 +17,10 @@
 
 @if (follows is null)
 {
-    <p class="muted">Loading…</p>
+    @if (error is null)
+    {
+        <p class="muted">Loading…</p>
+    }
 }
 else if (follows.Count == 0)
 {
@@ -60,5 +63,10 @@ else
         {
             follows = await Tracking.GetFollowsAsync(filter) ?? [];
         });
+        if (error is not null)
+        {
+            // What was listed was read for another status than the tab now chosen.
+            follows = null;
+        }
     }
 }

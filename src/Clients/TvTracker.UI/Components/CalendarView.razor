@@ -14,7 +14,10 @@
 
 @if (items is null)
 {
-    <p class="muted">Loading…</p>
+    @if (error is null)
+    {
+        <p class="muted">Loading…</p>
+    }
 }
 else if (items.Count == 0)
 {
@@ -77,5 +80,10 @@ else
 
             items = (await Tracking.GetCalendarAsync(from, to) ?? []).Where(i => i.Episode.AirsAtUtc is not null).ToList();
         });
+        if (error is not null)
+        {
+            // What was listed was read for other weeks than the ones now named above it.
+            items = null;
+        }
     }
 }

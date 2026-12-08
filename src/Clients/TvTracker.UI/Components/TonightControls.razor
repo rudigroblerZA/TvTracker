@@ -20,7 +20,8 @@
         <div class="chips">
             @foreach (var (value, label) in Times)
             {
-                <button type="button" class="chip @(Minutes == value ? "active" : null)" @onclick="() => Go(value, Mood, OneShow, With)">@label</button>
+                <button type="button" class="chip @(Minutes == value ? "active" : null)" aria-pressed="@(Minutes == value ? "true" : "false")"
+                        @onclick="() => Go(value, Mood, OneShow, With)">@label</button>
             }
             <label class="inline small">
                 <input type="number" min="15" max="600" step="15" value="@Minutes" aria-label="Minutes"
@@ -33,10 +34,12 @@
     <div class="tonight-field">
         <span class="small strong">Mood</span>
         <div class="chips">
-            <button type="button" class="chip @(string.IsNullOrEmpty(Mood) ? "active" : null)" @onclick="() => Go(Minutes, null, OneShow, With)">Anything</button>
+            <button type="button" class="chip @(string.IsNullOrEmpty(Mood) ? "active" : null)" aria-pressed="@(string.IsNullOrEmpty(Mood) ? "true" : "false")"
+                    @onclick="() => Go(Minutes, null, OneShow, With)">Anything</button>
             @foreach (var (label, text) in TonightMoods.All)
             {
-                <button type="button" class="chip @(Mood == text ? "active" : null)" @onclick="() => Go(Minutes, text, OneShow, With)">@label</button>
+                <button type="button" class="chip @(Mood == text ? "active" : null)" aria-pressed="@(Mood == text ? "true" : "false")"
+                        @onclick="() => Go(Minutes, text, OneShow, With)">@label</button>
             }
         </div>
         <form class="inline" @onsubmit="() => Go(Minutes, customMood, OneShow, With)">
@@ -48,8 +51,8 @@
     <div class="tonight-field">
         <span class="small strong">Shows</span>
         <div class="chips">
-            <button type="button" class="chip @(!OneShow ? "active" : null)" @onclick="() => Go(Minutes, Mood, false, With)">Mix it up</button>
-            <button type="button" class="chip @(OneShow ? "active" : null)" @onclick="() => Go(Minutes, Mood, true, With)">One show</button>
+            <button type="button" class="chip @(!OneShow ? "active" : null)" aria-pressed="@(OneShow ? "false" : "true")" @onclick="() => Go(Minutes, Mood, false, With)">Mix it up</button>
+            <button type="button" class="chip @(OneShow ? "active" : null)" aria-pressed="@(OneShow ? "true" : "false")" @onclick="() => Go(Minutes, Mood, true, With)">One show</button>
         </div>
     </div>
 </div>

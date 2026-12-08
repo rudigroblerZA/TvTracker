@@ -6,7 +6,7 @@
     <section aria-labelledby="afterwards-title">
         <h2 id="afterwards-title">@(a.Ended ? "Where the cast went next" : "What the cast has done since")</h2>
         <p class="muted small">
-            @($"{a.WentOn} of {a.CastCount} {(a.Ended ? $"went on to another main role after the finale ({a.Since:MMMM yyyy})" : $"have taken another main role since it started ({a.Since:yyyy})")}.")
+            @($"{a.WentOn} of {a.CastCount} {(a.Ended ? $"went on to another main role after the finale ({a.Since:MMMM yyyy})" : $"{(a.WentOn == 1 ? "has" : "have")} taken another main role since it started ({a.Since:yyyy})")}.")
             @if (a.CreditsPending > 0)
             {
                 <span>@($" {a.CreditsPending} {(a.CreditsPending == 1 ? "member's credits aren't" : "members' credits aren't")} in yet.")</span>

@@ -4,7 +4,7 @@
 <section class="community-insights">
     <h2>From viewers @if (insights is { Total: > 0 }) { <span class="muted small">@insights.Total</span> }</h2>
     <p class="muted small">@(EpisodeId is null ? "Tips about this show from people who watched it" : "Tips about this episode") · the most helpful first.</p>
-    <ErrorNotice Message="@error" />
+    <ErrorNotice Message="@error" OnRetry="LoadAsync" />
 
     @if (insights is { Insights.Count: > 0 })
     {
@@ -91,7 +91,7 @@
         error = await ApiCall.TryAsync(async () =>
         {
             insights = await Ratings.GetCommunityInsightsAsync(ShowId, EpisodeId);
-        }) ?? error;
+        });
     }
 
     private async Task PostAsync() => await RunAsync(async () =>
