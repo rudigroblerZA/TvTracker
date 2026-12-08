@@ -1,4 +1,4 @@
-@page "/year"
+﻿@page "/year"
 @attribute [RequiresFeature(FeatureFlags.YearInTv)]
 @inject AnalyticsClient Analytics
 @inject UserSession Session
@@ -186,11 +186,10 @@
     {
         error = null;
         recap = null;
-        error = await ApiCall.TryAsync(async () =>
+        (recap, error) = await ApiCall.LoadAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
-            recap = await Analytics.GetYearInTvAsync(Year, Session.Profile?.TimeZone);
-        });
-        error ??= recap is null ? "Your year in TV isn't available right now." : null;
+            return await Analytics.GetYearInTvAsync(Year, Session.Profile?.TimeZone);
+        }, "Your year in TV isn't available right now.");
     }
 }

@@ -1,4 +1,4 @@
-@page "/streaks"
+﻿@page "/streaks"
 @attribute [RequiresFeature(FeatureFlags.Streaks)]
 @inject AnalyticsClient Analytics
 @inject UserSession Session
@@ -99,12 +99,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
+        (streaks, error) = await ApiCall.LoadAsync(async () =>
         {
             await Session.EnsureLoadedAsync();
-            streaks = await Analytics.GetStreaksAsync(Session.Profile?.TimeZone);
-        });
-        error ??= streaks is null ? "Your streaks aren't available right now." : null;
+            return await Analytics.GetStreaksAsync(Session.Profile?.TimeZone);
+        }, "Your streaks aren't available right now.");
     }
 
     /// <summary>
