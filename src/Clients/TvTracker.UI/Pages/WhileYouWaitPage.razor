@@ -84,10 +84,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
+        (result, error) = await ApiCall.LoadAsync(async () =>
         {
-            result = await Analytics.GetWhileYouWaitAsync(Session.Profile?.TimeZone);
-        });
+            await Session.EnsureLoadedAsync();
+            return await Analytics.GetWhileYouWaitAsync(Session.Profile?.TimeZone);
+        }, "What to watch while you wait isn't available right now.");
     }
 
     private static string When(Wait wait)

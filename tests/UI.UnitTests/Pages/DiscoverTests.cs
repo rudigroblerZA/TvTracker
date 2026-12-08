@@ -67,10 +67,23 @@ public class DiscoverTests : PageTests
 
         var cut = Open();
 
-        Assert.Equal("Hidden gems", cut.Find("[role=tab][aria-selected]").TextContent);
+        Assert.Equal("Hidden gems", cut.Find("[role=tab][aria-selected=true]").TextContent);
         Assert.Equal($"shows/{Severance}", cut.Find("ol.discovery a").GetAttribute("href"));
         Assert.Contains("Show rated", cut.Find("ol.discovery .muted").TextContent);
         Assert.Equal("limit=30", Assert.Single(Service.Queries($"{Lists}/hidden-gems")));
+    }
+
+    [Fact]
+    public void The_tabs_say_which_list_is_selected()
+    {
+        Service.Get($"{Lists}/bingeable", Array.Empty<DiscoveryItem>());
+
+        var cut = Open("discover?list=bingeable");
+
+        // "true" on the one chosen and "false" on each of the rest, as a screen reader is told it.
+        var tabs = cut.FindAll("[role=tab]");
+        Assert.Equal(["Bingeable"], tabs.Where(t => t.GetAttribute("aria-selected") == "true").Select(t => t.TextContent));
+        Assert.All(tabs.Where(t => t.TextContent != "Bingeable"), t => Assert.Equal("false", t.GetAttribute("aria-selected")));
     }
 
     [Fact]
@@ -94,7 +107,7 @@ public class DiscoverTests : PageTests
 
         var cut = Open("discover?list=bingeable&genre=Drama");
 
-        Assert.Equal("Bingeable", cut.Find("[role=tab][aria-selected]").TextContent);
+        Assert.Equal("Bingeable", cut.Find("[role=tab][aria-selected=true]").TextContent);
         Assert.Contains("9 h to watch it all", cut.Find("ol.discovery .muted").TextContent);
         Assert.Equal("limit=30&genre=Drama", Assert.Single(Service.Queries($"{Lists}/bingeable")));
         Assert.Equal(["All genres", "Comedy", "Drama"], cut.FindAll("select option").Select(o => o.TextContent));
@@ -105,7 +118,7 @@ public class DiscoverTests : PageTests
     {
         var cut = Open("discover?list=great-endings");
 
-        Assert.Equal("Hidden gems", cut.Find("[role=tab][aria-selected]").TextContent);
+        Assert.Equal("Hidden gems", cut.Find("[role=tab][aria-selected=true]").TextContent);
         Assert.DoesNotContain(Service.Calls, c => c == $"GET {Lists}/great-endings");
     }
 

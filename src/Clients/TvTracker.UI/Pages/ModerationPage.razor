@@ -136,7 +136,7 @@
                     <ul class="small moderation-log">
                         @foreach (var item in queue.Log)
                         {
-                            <li><span class="strong">@item.Moderator</span>@(" " + Past(item.Action) + " a " + item.TargetKind)<span class="muted">@(item.Summary is { } s ? $" · {s}" : "")@(" · " + Format.Relative(item.AtUtc))</span></li>
+                            <li><span class="strong">@item.Moderator</span>@(" " + Past(item.Action) + " " + Target(item.TargetKind))<span class="muted">@(item.Summary is { } s ? $" · {s}" : "")@(" · " + Format.Relative(item.AtUtc))</span></li>
                         }
                     </ul>
                 </section>
@@ -169,13 +169,18 @@
         _ => action
     };
 
+    /// <summary>
+    /// What a logged action was done to, in the page's words: the service's "insight" is a tip here.
+    /// </summary>
+    private static string Target(string kind) => kind == "insight" ? "a tip" : "a " + kind;
+
     private async Task LoadAsync()
     {
         error = await ApiCall.TryAsync(async () =>
         {
             queue = await Ratings.GetModerationQueueAsync();
             notModerator = queue is null;
-        }) ?? error;
+        });
     }
 
     private Task SettleAsync(ModeratedPost post, bool restore) => RunAsync(() => Ratings.SettlePostAsync(post.Kind, post.Id, restore));
@@ -189,6 +194,7 @@
         error = null;
         try
         {
+            // What reading the queue again said stands, unless the action itself failed.
             error = await ApiCall.TryAsync(async () =>
             {
                 await action();

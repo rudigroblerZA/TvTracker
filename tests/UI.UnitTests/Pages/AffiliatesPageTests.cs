@@ -195,7 +195,7 @@ public class AffiliatesPageTests : PageTests
         Assert.DoesNotContain("Worth a program", Text(Section(cut, "By service")));
     }
 
-    [Fact(Skip = "BUG: a service that sent one click without a program is said to have sent \"1 clicks\".")]
+    [Fact]
     public void A_service_that_sent_one_click_without_a_program_is_said_in_the_singular()
     {
         var cut = Open(Busy with { Services = [Uncovered("Mubi", 1)] });
@@ -220,7 +220,7 @@ public class AffiliatesPageTests : PageTests
         Assert.Equal(["Signed out | 1,000 | 5", "Signed in (plans off) | 4 | 0", "Free | 1,300 | 20"], Rows(tables[1]));
     }
 
-    [Fact(Skip = "BUG: the paid plan is listed under its key, \"Plus\", not the name it has everywhere else, \"Pro\".")]
+    [Fact]
     public void A_viewers_plan_goes_by_the_name_it_has_everywhere_else()
     {
         var cut = Open(Busy with { Plans = [new AffiliateBreakdown("plus", 90, 5), new AffiliateBreakdown("family", 10, 0)] });
@@ -238,7 +238,7 @@ public class AffiliatesPageTests : PageTests
         Assert.Equal([$"shows/{Severance}", $"shows/{TheBear}"], shows.QuerySelectorAll("a").Select(a => a.GetAttribute("href")));
     }
 
-    [Fact(Skip = "BUG: a show that sent one click is said to have sent \"1 clicks\".")]
+    [Fact]
     public void A_show_that_sent_one_click_is_said_in_the_singular()
     {
         var cut = Open(Busy with { Shows = [new AffiliateShowRow(Severance, "Severance", 1, 0)] });
@@ -294,7 +294,7 @@ public class AffiliatesPageTests : PageTests
         Assert.DoesNotContain("Loading…", cut.Markup);
     }
 
-    [Fact(Skip = "BUG: a window that can't be read leaves the last window's numbers under the new window's button.")]
+    [Fact]
     public void A_window_that_cant_be_read_doesnt_leave_the_last_windows_numbers_under_its_button()
     {
         var cut = Open(Busy);
@@ -543,7 +543,7 @@ public class AffiliatesPageTests : PageTests
         Assert.Empty(Section(cut, "Programs").QuerySelectorAll("[role=status]"));
     }
 
-    [Fact(Skip = "BUG: a program saved without a name is sent anyway, to the address of the whole list.")]
+    [Fact]
     public void A_program_without_a_name_isnt_sent()
     {
         var cut = Open(Quiet, Set(testNetwork: false));

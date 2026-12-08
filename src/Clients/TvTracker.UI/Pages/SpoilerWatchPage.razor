@@ -64,10 +64,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
+        (watch, error) = await ApiCall.LoadAsync(async () =>
         {
-            watch = await Analytics.GetSpoilerWatchAsync();
-        });
+            await Session.EnsureLoadedAsync();
+            return await Analytics.GetSpoilerWatchAsync();
+        }, "Your spoiler watch isn't available right now.");
     }
 
     private static string Label(string level) => level switch

@@ -202,14 +202,20 @@
     private static List<string> Split(string text) =>
         text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
 
-    private Task SaveAsync() => ChangeAsync(async () =>
+    private Task SaveAsync()
     {
         var name = form!.Name.Trim().ToLowerInvariant();
-        return await Books.SaveAffiliateProgramAsync(name, new SaveAffiliateProgram(Split(form.Services), Split(form.Regions), form.Template,
+        // The name is the program's address: with none, or only dots, the save would go to another address.
+        if (name.Trim('.').Length == 0)
+        {
+            (error, notice) = ("A program needs a name: lower-case letters, digits and hyphens.", null);
+            return Task.CompletedTask;
+        }
+        return ChangeAsync(async () => await Books.SaveAffiliateProgramAsync(name, new SaveAffiliateProgram(Split(form.Services), Split(form.Regions), form.Template,
             string.IsNullOrWhiteSpace(form.PostbackKey) ? null : form.PostbackKey, form.Currency, form.Test, form.Enabled, New: !editing))
             ? $"Saved {name}."
-            : null;
-    }, closeForm: true);
+            : null, closeForm: true);
+    }
 
     private Task DeleteAsync(AffiliateProgramSettings program) => ChangeAsync(async () =>
         await Books.DeleteAffiliateProgramAsync(program.Name)

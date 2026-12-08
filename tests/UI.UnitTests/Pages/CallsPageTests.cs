@@ -187,7 +187,7 @@ public class CallsPageTests : PageTests
         Assert.DoesNotContain("to call next", cut.Markup);
     }
 
-    [Fact(Skip = "BUG: the page never loads the session, so opened on its own its premiere dates are UTC days, not the member's")]
+    [Fact]
     public void A_premiere_is_given_on_the_members_own_day()
     {
         // 20:00 UTC on the 14th is the morning of the 15th in Auckland.
@@ -216,7 +216,7 @@ public class CallsPageTests : PageTests
         Assert.Equal(2, Service.Queries(Path).Count);
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Loading…\" for good and says nothing")]
+    [Fact]
     public void Calls_the_service_has_no_answer_for_say_so_and_stop_loading()
     {
         // Nothing answers: the client reads the 404 as no calls at all.
@@ -338,7 +338,7 @@ public class CallsPageTests : PageTests
         Assert.Empty(Service.Sent(HttpMethod.Put, CallPath));
     }
 
-    [Fact(Skip = "BUG: Cancel keeps the abandoned slider value, so the next Change opens on it instead of on the call")]
+    [Fact]
     public void A_change_cancelled_is_forgotten_when_the_call_is_changed_again()
     {
         Service.Get(CallPath, new ShowCall(3, Premiere, 8.5, null, null, []));
@@ -367,6 +367,24 @@ public class CallsPageTests : PageTests
         Assert.Equal("8.0", cut.Find(".call-value").TextContent);
         Assert.Equal(["Call it"], Texts(cut, "button"));
         Assert.DoesNotContain("the model says", cut.Markup);
+    }
+
+    [Fact]
+    public void A_call_taken_back_is_gone_even_when_the_call_cant_be_read_afterwards()
+    {
+        Service.Get(CallPath, new ShowCall(3, Premiere, 8.5, new CallRange(8.2, 7.9, 8.5), null, []));
+        var cut = OpenPanel();
+        cut.WaitForElement(".call-it");
+        Service.Fails(HttpMethod.Get, CallPath);
+
+        Button(cut, "Take back").Click();
+
+        cut.WaitForElement("input[type=range]");
+        Assert.Contains($"DELETE {CallPath}", Service.Calls);
+        Assert.StartsWith("What will season 3 rate", Text(cut.Find(".call-it > p")), StringComparison.Ordinal);
+        Assert.DoesNotContain("the model says", cut.Markup);
+        Assert.Equal("8.0", cut.Find(".call-value").TextContent);
+        Assert.Equal(["Call it"], Texts(cut, "button"));
     }
 
     [Fact]

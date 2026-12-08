@@ -58,6 +58,11 @@ else
     private Task StartAsync() => RunAsync(async () =>
     {
         started = await Analytics.StartMatchAsync();
+        if (started is null)
+        {
+            error = "The match couldn't be started. Please try again.";
+            return;
+        }
         matches = await Analytics.GetMyMatchesAsync() ?? [];
     });
 
@@ -74,10 +79,8 @@ else
         busy = true;
         try
         {
-            error = await ApiCall.TryAsync(async () =>
-            {
-                await action();
-            });
+            // An action may set a message of its own (a match that wasn't started): that stays unless the call failed.
+            error = await ApiCall.TryAsync(action) ?? error;
         }
         finally
         {

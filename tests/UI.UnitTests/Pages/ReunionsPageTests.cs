@@ -218,7 +218,7 @@ public class ReunionsPageTests : PageTests
         Assert.StartsWith("Can't connect right now. Check your connection.", Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Scanning…\" for good and says nothing")]
+    [Fact]
     public void A_radar_the_service_has_no_answer_for_says_so_and_stops_scanning()
     {
         // Nothing answers: the client reads the 404 as no radar at all.

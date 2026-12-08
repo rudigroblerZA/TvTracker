@@ -98,7 +98,7 @@
                     @if (Unmonetised is { Count: > 0 } open)
                     {
                         <p class="muted small">
-                            @($"Worth a program: {string.Join(", ", open.Select(r => $"{r.Service} ({r.Clicks:N0} clicks)"))} sent people on without one.")
+                            @($"Worth a program: {string.Join(", ", open.Select(r => $"{r.Service} ({Clicks(r.Clicks)})"))} sent people on without one.")
                         </p>
                     }
                 </section>
@@ -134,7 +134,7 @@
                         {
                             <li>
                                 <a href="shows/@show.ShowId">@show.Title</a>
-                                <span class="muted">@($" · {show.Clicks:N0} clicks{(show.Conversions > 0 ? $", {show.Conversions} sold" : "")}")</span>
+                                <span class="muted">@($" · {Clicks(show.Clicks)}{(show.Conversions > 0 ? $", {show.Conversions} sold" : "")}")</span>
                             </li>
                         }
                     </ol>
@@ -154,6 +154,11 @@
 @code {
     private AffiliateReport? report;
     private int days = 30;
+
+    /// <summary>
+    /// The window the report on the page is for.
+    /// </summary>
+    private int reportDays;
     private bool loaded;
     private string? error;
 
@@ -175,19 +180,37 @@
 
     private async Task LoadAsync()
     {
+        var window = days;
         error = null;
         try
         {
-            error = await ApiCall.TryAsync(async () =>
+            var failed = await ApiCall.TryAsync(async () =>
             {
-                report = await Books.GetAffiliateReportAsync(days);
+                var answer = await Books.GetAffiliateReportAsync(window);
+                // The window asked for last wins: an earlier answer arriving late is dropped.
+                if (window == days)
+                {
+                    (report, reportDays) = (answer, window);
+                }
             });
+            if (window == days && failed is not null)
+            {
+                error = failed;
+                // A report already on the page stays under the error when it is this window's (a reload after a
+                // change to a program); another window's numbers don't stay under this window's button.
+                if (reportDays != window)
+                {
+                    report = null;
+                }
+            }
         }
         finally
         {
             loaded = true;
         }
     }
+
+    private static string Clicks(int count) => count == 1 ? "1 click" : $"{count:N0} clicks";
 
     private static string SurfaceName(string key) => key switch
     {
@@ -200,6 +223,8 @@
     {
         "signed-out" => "Signed out",
         "unknown" => "Signed in (plans off)",
+        // A plan goes by its name, not its key: "plus" is Pro.
+        _ when Plans.All.Contains(key) => Plans.Name(key),
         _ => char.ToUpperInvariant(key[0]) + key[1..]
     };
 }

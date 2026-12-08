@@ -11,6 +11,12 @@
 @code {
     [Parameter, EditorRequired] public SocialPerson Person { get; set; } = null!;
 
+    /// <summary>
+    /// Told the person as they are once a follow, a request or its undoing went through (whether the member follows
+    /// them or has asked to, and their followers), so what is shown beside the button can keep up with it.
+    /// </summary>
+    [Parameter] public EventCallback<SocialPerson> OnChanged { get; set; }
+
     private enum State { None, Following, Requested }
 
     private State state;
@@ -26,6 +32,7 @@
     private async Task ToggleAsync()
     {
         busy = true;
+        var before = state;
         try
         {
             if (state == State.None)
@@ -46,6 +53,13 @@
         finally
         {
             busy = false;
+        }
+
+        if (state != before)
+        {
+            // A request isn't a follow yet, so only a follow made or ended changes the count.
+            var followers = Person.Followers + (state == State.Following ? 1 : before == State.Following ? -1 : 0);
+            await OnChanged.InvokeAsync(Person with { IsFollowing = state == State.Following, Requested = state == State.Requested, Followers = Math.Max(0, followers) });
         }
     }
 }

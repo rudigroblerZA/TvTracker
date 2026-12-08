@@ -100,10 +100,11 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
+        (calls, error) = await ApiCall.LoadAsync(async () =>
         {
-            calls = await Analytics.GetMyCallsAsync();
-        });
+            await Session.EnsureLoadedAsync();
+            return await Analytics.GetMyCallsAsync();
+        }, "Your calls aren't available right now.");
     }
 
     /// <summary>

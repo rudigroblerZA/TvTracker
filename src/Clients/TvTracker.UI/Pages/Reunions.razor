@@ -74,10 +74,7 @@
     private async Task LoadAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
-        {
-            radar = await Analytics.GetReunionsAsync();
-        });
+        (radar, error) = await ApiCall.LoadAsync(() => Analytics.GetReunionsAsync(), "The reunion radar isn't available right now.");
     }
 
     // Shows not in the catalog go through search, which imports them from the provider.

@@ -37,7 +37,7 @@
                     <button class="btn small" type="button" disabled="@saving" @onclick="SaveAsync">@(call.Mine is null ? "Call it" : "Save")</button>
                     @if (editing)
                     {
-                        <button class="link small" type="button" @onclick="() => editing = false">Cancel</button>
+                        <button class="link small" type="button" @onclick="Cancel">Cancel</button>
                     }
                 </div>
                 <p class="muted small">@Locks(call.PremieresAtUtc)</p>
@@ -65,6 +65,8 @@
         // Extra: the rest of the insights don't depend on it.
         if (!await ApiCall.OptionalAsync(async () =>
         {
+            // The day it locks is the member's own.
+            await Session.EnsureLoadedAsync();
             call = await Analytics.GetShowCallAsync(ShowId);
             draft = call?.Mine ?? 8.0;
         }))
@@ -75,6 +77,13 @@
 
     private string Locks(DateTimeOffset? premieres) =>
         premieres is { } p ? $"Locks when it premieres on {Session.ToLocal(p):d MMMM yyyy}." : "No premiere date yet; it locks when one airs.";
+
+    // The slider goes back to the call, so the next change starts from it and not from what was abandoned.
+    private void Cancel()
+    {
+        editing = false;
+        draft = call?.Mine ?? 8.0;
+    }
 
     private async Task SaveAsync()
     {
@@ -97,11 +106,16 @@
     private async Task TakeBackAsync()
     {
         error = null;
-        error = await ApiCall.TryAsync(async () =>
+        error = await ApiCall.TryAsync(() => Analytics.DeleteShowCallAsync(ShowId));
+        if (error is null && call is not null)
         {
-            await Analytics.DeleteShowCallAsync(ShowId);
-            call = await Analytics.GetShowCallAsync(ShowId);
+            // The call is gone whether or not the panel can be read again: the model's and everyone's show only beside one.
+            call = call with { Mine = null, Model = null, Crowd = null };
             draft = 8.0;
-        });
+            await ApiCall.OptionalAsync(async () =>
+            {
+                call = await Analytics.GetShowCallAsync(ShowId);
+            });
+        }
     }
 }

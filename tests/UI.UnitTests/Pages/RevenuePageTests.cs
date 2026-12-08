@@ -153,7 +153,7 @@ public class RevenuePageTests : PageTests
         Assert.Contains(" 1 subscription ended. ", Text(Section(cut, "Subscriptions")));
     }
 
-    [Fact(Skip = "BUG: one account on a paid plan is said as \"1 accounts are on a paid plan\".")]
+    [Fact]
     public void One_account_on_a_paid_plan_is_said_in_the_singular()
     {
         var cut = Open(Busy with { OnPaidPlan = 1 });

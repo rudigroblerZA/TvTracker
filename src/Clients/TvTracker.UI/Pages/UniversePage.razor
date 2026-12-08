@@ -21,9 +21,9 @@ else
     <p class="muted">@Summary</p>
 
     <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="@(view == "timeline")" class="@(view == "timeline" ? "active" : "")" @onclick='() => SetView("timeline")'>Timeline</button>
-        <button role="tab" aria-selected="@(view == "order")" class="@(view == "order" ? "active" : "")" @onclick='() => SetView("order")'>Watch order</button>
-        <button role="tab" aria-selected="@(view == "map")" class="@(view == "map" ? "active" : "")" @onclick='() => SetView("map")'>Links</button>
+        <button role="tab" aria-selected="@(view == "timeline" ? "true" : "false")" class="@(view == "timeline" ? "active" : "")" @onclick='() => SetView("timeline")'>Timeline</button>
+        <button role="tab" aria-selected="@(view == "order" ? "true" : "false")" class="@(view == "order" ? "active" : "")" @onclick='() => SetView("order")'>Watch order</button>
+        <button role="tab" aria-selected="@(view == "map" ? "true" : "false")" class="@(view == "map" ? "active" : "")" @onclick='() => SetView("map")'>Links</button>
     </div>
 
     @if (view == "timeline")
@@ -66,7 +66,7 @@ else
                     <span class="universe-row-text">
                         <span class="strong">@show.Title</span>
                         <span class="muted small">@(string.Join(" · ", new[] { show.Year?.ToString(), show.Network, Format.Status(show.Status) }.Where(s => !string.IsNullOrEmpty(s))))</span>
-                        <span class="small">@(item.Characters == 0 ? "same franchise" : item.Characters == 1 ? "1 shared character" : $"{item.Characters} shared characters")</span>
+                        <span class="small">@(item.Characters == 0 ? "same franchise" : Format.Count(item.Characters, "shared character"))</span>
                     </span>
                 </button>
             }
@@ -127,18 +127,20 @@ else
         }), replace: true);
 
     /// <summary>
-    /// "3 shows, 2012–2026, linked by 20 characters played by the same actors" or "… by their franchise name".
+    /// "3 shows, 2012–2026, linked by 20 characters played by the same actors" or "… one franchise by name and makers";
+    /// without the years when none is known.
     /// </summary>
     private string Summary
     {
         get
         {
+            var characters = CharacterCount == 1 ? "1 character played by the same actor" : $"{CharacterCount} characters played by the same actors";
             var how = CharacterCount == 0
                 ? "one franchise by name and makers"
                 : universe!.Links.Any(l => l.Kind == "franchise")
-                    ? $"linked by name and by {CharacterCount} characters played by the same actors"
-                    : $"linked by {CharacterCount} characters played by the same actors";
-            return $"{universe!.Shows.Count} shows, {Years}, {how}.";
+                    ? $"linked by name and by {characters}"
+                    : $"linked by {characters}";
+            return $"{string.Join(", ", new[] { Format.Count(universe!.Shows.Count, "show"), Years, how }.Where(s => s.Length > 0))}.";
         }
     }
 
@@ -156,7 +158,8 @@ else
     private int CharacterCount => universe?.Links.SelectMany(l => l.Characters).Select(c => (c.PersonId, c.Character.ToLowerInvariant())).Distinct().Count() ?? 0;
 
     /// <summary>
-    /// "2012–now" while any show is still running, else first premiere to last episode ("2006–2025").
+    /// "2012–now" while any show is still running, else first premiere to last episode ("2006–2025"). Empty when
+    /// no show has a year.
     /// </summary>
     private string Years
     {
@@ -175,6 +178,10 @@ else
         if (Id != loadedFor)
         {
             loadedFor = Id;
+            // Another show's universe: the one before isn't left up while this one is read, or when it can't be.
+            universe = null;
+            notFound = false;
+            selected = null;
             await LoadAsync();
         }
     }

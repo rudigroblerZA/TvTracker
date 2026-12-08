@@ -368,7 +368,7 @@ public class FlagsPageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 
-    [Fact(Skip = "BUG: setting a flag the service no longer has (a 404) changes nothing and says nothing: the row stays as it was")]
+    [Fact]
     public void A_flag_the_service_no_longer_has_says_it_couldnt_be_set()
     {
         var cut = Open(Streaks, Atlas);

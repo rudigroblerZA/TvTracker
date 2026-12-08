@@ -175,7 +175,7 @@ public class PersonPageTests : PageTests
         Assert.DoesNotContain("Show 9", cut.Find(".show-hero-body").TextContent);
     }
 
-    [Fact(Skip = "BUG: a career of one show reads \"Behind the camera on 1 shows\"")]
+    [Fact]
     public void A_career_of_one_show_is_one_show()
     {
         var cut = Open(Scott with { Career = new Career(1, 1, 0, false, []) });
@@ -183,7 +183,7 @@ public class PersonPageTests : PageTests
         Assert.Contains("Behind the camera on 1 show on TVmaze: created 1.", Text(cut.Find(".show-hero-body")));
     }
 
-    [Fact(Skip = "BUG: \"Prolific creator\" runs straight into the sentence after it, \"Prolific creatorBehind the camera\": the space meant to part them is dropped")]
+    [Fact]
     public void The_prolific_tag_is_set_apart_from_the_sentence_after_it()
     {
         var cut = Open(Scott with { Career = new Career(12, 3, 9, true, []) });
@@ -254,7 +254,7 @@ public class PersonPageTests : PageTests
         Assert.Equal(["Shows"], Texts(cut, "h2"));
     }
 
-    [Fact(Skip = "BUG: a show they both made and appear in is counted twice in \"In N shows in the catalog\"")]
+    [Fact]
     public void A_show_they_made_and_appear_in_is_counted_once()
     {
         var severance = Show("Severance", 2022, Severance);
@@ -440,7 +440,7 @@ public class PersonPageTests : PageTests
         Assert.Empty(cut.FindAll("h1"));
     }
 
-    [Fact(Skip = "BUG: when the next person can't be read, the person before stays on the page under the notice, as though they were the one asked for")]
+    [Fact]
     public void Going_on_to_someone_who_cant_be_read_doesnt_leave_the_person_before_on_the_page()
     {
         var cut = Open(Scott);

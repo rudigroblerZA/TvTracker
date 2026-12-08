@@ -292,7 +292,7 @@ public class PuzzlePageTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal(["7 played", "85% solved", "1 in a row", "5 best run"], RecordShown(cut)));
     }
 
-    [Fact(Skip = "BUG: the record shows the stored run (\"5 in a row\") however long ago the last win was; it only resets when the next day is finished")]
+    [Fact]
     public void A_run_broken_by_a_day_missed_isnt_shown_as_still_going()
     {
         Record(played: 6, won: 5, streak: 5, best: 5, lastPlayed: Today.AddDays(-3), lastWon: Today.AddDays(-3));
@@ -408,7 +408,7 @@ public class PuzzlePageTests : PageTests
         Assert.All(Service.Sent(HttpMethod.Post, Guesses), sent => Assert.EndsWith("\"attempt\":1}", sent, StringComparison.Ordinal));
     }
 
-    [Fact(Skip = "BUG: a guess answered 404 (no puzzle for that day any more) is dropped without a word: the pick vanishes and nothing is said")]
+    [Fact]
     public void A_guess_the_service_has_no_answer_for_says_so()
     {
         // The day turned over on the server, or the puzzle was withdrawn: a 404, which the client reads as nothing.

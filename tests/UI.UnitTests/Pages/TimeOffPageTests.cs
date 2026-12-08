@@ -206,7 +206,7 @@ public class TimeOffPageTests : PageTests
         Assert.Equal(["hours=12", "hours=12"], Service.Queries(Path));
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Finding shows that fit…\" for good and says nothing")]
+    [Fact]
     public void Shows_the_service_has_no_answer_for_say_so_and_stop_the_looking()
     {
         // Nothing answers: the client reads the 404 as no answer at all.

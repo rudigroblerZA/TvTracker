@@ -112,7 +112,7 @@ public class ListDetailPageTests : PageTests
         Assert.Empty(cut.FindAll("[role=alert]"));
     }
 
-    [Fact(Skip = "BUG: a list that failed to load says \"Loading…\" under the error for good")]
+    [Fact]
     public void A_list_that_cant_be_read_isnt_said_to_be_loading_still()
     {
         Service.Fails(HttpMethod.Get, Path);
@@ -228,7 +228,7 @@ public class ListDetailPageTests : PageTests
         Assert.Equal(["Severance"], Cards(cut));
     }
 
-    [Fact(Skip = "BUG: when the list can't be read again after a change, nothing says so and the list as it was stays up")]
+    [Fact]
     public void A_list_that_cant_be_read_again_after_a_show_is_removed_says_so()
     {
         var cut = Open(Of(items: [Item(Severance, "Severance"), Item(Andor, "Andor")]));

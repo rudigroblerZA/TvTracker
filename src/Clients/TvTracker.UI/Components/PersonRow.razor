@@ -1,19 +1,32 @@
 @* A person in a list (search results, followers, following) with a follow button. *@
 <li class="person-row">
-    <Avatar Name="@Person.DisplayName" Src="@Person.Avatar" UserId="@Person.UserId" />
+    <Avatar Name="@person.DisplayName" Src="@person.Avatar" UserId="@person.UserId" />
     <div class="feed-body">
-        <a class="strong" href="users/@Person.UserId">@Person.DisplayName</a>
+        <a class="strong" href="users/@person.UserId">@person.DisplayName</a>
         <div class="muted small">
-            <span>@Person.Followers follower@(Person.Followers == 1 ? "" : "s") · @Person.Following following</span>
-            @if (Person.FollowsYou)
+            <span>@Format.Count(person.Followers, "follower") · @person.Following following</span>
+            @if (person.FollowsYou)
             {
                 <span class="tag">Follows you</span>
             }
         </div>
     </div>
-    <FollowButton Person="Person" />
+    <FollowButton Person="person" OnChanged="p => person = p" />
 </li>
 
 @code {
     [Parameter, EditorRequired] public SocialPerson Person { get; set; } = null!;
+
+    // The person as the list gave them, and as they are since the member followed or unfollowed them here: the
+    // list drawing itself again with what it read before doesn't undo that.
+    private SocialPerson? given;
+    private SocialPerson person = null!;
+
+    protected override void OnParametersSet()
+    {
+        if (Person != given)
+        {
+            given = person = Person;
+        }
+    }
 }

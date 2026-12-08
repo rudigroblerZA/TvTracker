@@ -122,7 +122,7 @@ public class SpoilerWatchPageTests : PageTests
             Texts(cut, ".spoiler-row .small.muted"));
     }
 
-    [Fact(Skip = "BUG: the page never loads the session, so opened on its own the day the talk calms down is the UTC day")]
+    [Fact]
     public void When_the_talk_calms_down_is_given_on_the_members_own_day()
     {
         // Two in the morning UTC on Saturday is still Friday in Los Angeles.
@@ -162,7 +162,7 @@ public class SpoilerWatchPageTests : PageTests
         Assert.DoesNotContain("You're safe", cut.Markup);
     }
 
-    [Fact(Skip = "BUG: with no answer from the service (a 404 the client reads as nothing) the page stays on \"Loading…\" for good and says nothing")]
+    [Fact]
     public void A_watch_the_service_has_no_answer_for_says_so_and_stops_loading()
     {
         // Nothing answers: the client reads the 404 as no watch at all.

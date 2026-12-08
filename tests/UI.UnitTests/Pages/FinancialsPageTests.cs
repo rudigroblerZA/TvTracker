@@ -309,7 +309,7 @@ public class FinancialsPageTests : PageTests
         Assert.Empty(cut.FindAll("#cost-ends"));
     }
 
-    [Fact(Skip = "BUG: an end date typed and then hidden by choosing \"once\" is still sent with the cost.")]
+    [Fact]
     public void An_end_date_hidden_by_choosing_once_isnt_sent()
     {
         var cut = Open(Statement());
@@ -324,7 +324,7 @@ public class FinancialsPageTests : PageTests
         Assert.Null(Sent<SaveCostItem>(Service.Sent(HttpMethod.Post, Costs)[0]).EndsOn);
     }
 
-    [Fact(Skip = "BUG: the new cost's currency is chosen before the costs are read, so it is USD whatever the last cost was in.")]
+    [Fact]
     public void A_new_cost_starts_in_the_currency_of_the_last_one()
     {
         var cut = Open(Statement(), Server, Logo);
@@ -549,7 +549,7 @@ public class FinancialsPageTests : PageTests
         Assert.NotEmpty(cut.FindAll("section[aria-label='Financials in USD']"));
     }
 
-    [Fact(Skip = "BUG: a window that can't be read leaves the last window's figures under the new window's button.")]
+    [Fact]
     public void A_window_that_cant_be_read_doesnt_leave_the_last_windows_figures_under_its_button()
     {
         var cut = Open(Statement(Book("USD", Row(12, 100, 0, 0, 0))));

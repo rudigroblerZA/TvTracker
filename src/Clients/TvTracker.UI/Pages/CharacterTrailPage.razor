@@ -20,7 +20,7 @@ else
     <h1>@Plain(trail.Character)</h1>
     <p class="muted">
         <span>@("Played by ")</span><a href="people/@trail.PersonId">@trail.PersonName</a>
-        <span>@($" in {trail.Shows.Count} {(trail.Shows.Count == 1 ? "show" : "shows")}, in the order they first aired.")</span>
+        <span>@($" in {Format.Count(trail.Shows.Count, "show")}, in the order they first aired.")</span>
     </p>
 
     @if (Session.IsSignedIn && Unfollowed.Count > 0)
@@ -60,7 +60,7 @@ else
                                 <span class="muted">@($" {p.WatchedCount} of {p.AiredCount} watched")</span>
                             </div>
                         }
-                        else if (followed.Contains(showId))
+                        else if (followed?.Contains(showId) == true)
                         {
                             <div class="muted">On your list, not started</div>
                         }
@@ -87,11 +87,13 @@ else
 
     private CharacterTrail? trail;
     private Dictionary<Guid, ShowProgress> progress = [];
-    private HashSet<Guid> followed = [];
+    // The shows on the trail the member follows; null until that is known, and when it couldn't be read.
+    private HashSet<Guid>? followed;
     private bool following;
     private string? error;
 
-    private List<Guid> Unfollowed => trail?.Shows.Where(s => s.ShowId is { } id && !followed.Contains(id)).Select(s => s.ShowId!.Value).ToList() ?? [];
+    // Nothing while what they follow isn't known: a show already on their list isn't one to offer.
+    private List<Guid> Unfollowed => followed is null ? [] : trail?.Shows.Where(s => s.ShowId is { } id && !followed.Contains(id)).Select(s => s.ShowId!.Value).ToList() ?? [];
 
     protected override Task OnParametersSetAsync() => LoadAsync();
 
@@ -100,7 +102,7 @@ else
         error = null;
         trail = null;
         progress = [];
-        followed = [];
+        followed = null;
         try
         {
             await Session.EnsureLoadedAsync();
@@ -143,7 +145,7 @@ else
                 foreach (var id in Unfollowed)
                 {
                     await Tracking.FollowAsync(id, WatchStatus.PlanToWatch);
-                    followed.Add(id);
+                    followed!.Add(id);
                 }
             }) ?? error;
         }
@@ -177,7 +179,7 @@ else
         parts.Add(Format.Status(show.Status));
         if (show.Episodes is > 0 and var episodes)
         {
-            parts.Add($"{episodes} episodes");
+            parts.Add(Format.Count(episodes, "episode"));
         }
         if (show.Voice)
         {

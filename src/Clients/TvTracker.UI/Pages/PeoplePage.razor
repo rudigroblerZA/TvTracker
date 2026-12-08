@@ -15,7 +15,7 @@
             <button class="btn" type="submit">Search</button>
         </form>
 
-        <ErrorNotice Message="@error" OnRetry="LoadAsync" />
+        <ErrorNotice Message="@error" OnRetry="RetryAsync" />
 
         @if (requests is { Count: > 0 })
         {
@@ -120,11 +120,17 @@
     private List<SocialPerson>? blocked;
     private string? error;
 
+    // The error on the page is a search's, so "Try again" searches again rather than reading the member's people.
+    private bool searchFailed;
+
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task RetryAsync() => searchFailed ? SearchAsync() : LoadAsync();
 
     private async Task LoadAsync()
     {
         error = null;
+        searchFailed = false;
         error = await ApiCall.TryAsync(async () =>
         {
             if (await Social.GetMeAsync() is { } me)
@@ -166,15 +172,23 @@
 
     private async Task SearchAsync()
     {
+        // A search's error goes when the next search is made; one about the member's people stays.
+        if (searchFailed)
+        {
+            error = null;
+            searchFailed = false;
+        }
         if (query.Trim().Length < 2)
         {
             results = null;
             return;
         }
 
-        error = await ApiCall.TryAsync(async () =>
+        var failed = await ApiCall.TryAsync(async () =>
         {
             results = await Social.SearchAsync(query.Trim()) ?? [];
-        }) ?? error;
+        });
+        searchFailed = failed is not null;
+        error = failed ?? error;
     }
 }

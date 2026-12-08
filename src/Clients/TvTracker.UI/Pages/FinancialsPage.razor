@@ -256,6 +256,11 @@
 
 @code {
     private int months = 12;
+
+    /// <summary>
+    /// The window the statement on the page is for.
+    /// </summary>
+    private int statementMonths;
     private int loads;
     private bool loaded;
     private bool busy;
@@ -267,12 +272,9 @@
     private CostItem? editing;
     private Guid? deleting;
     private CostForm form = new();
+    private bool formReady;
 
-    protected override async Task OnInitializedAsync()
-    {
-        Reset();
-        await LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => LoadAsync();
 
     private Task SetMonthsAsync(int value)
     {
@@ -294,16 +296,28 @@
             var items = report is null ? [] : await costsTask;
             if (load == loads)
             {
-                (statement, costs) = (report, items);
+                (statement, statementMonths, costs) = (report, window, items);
+                // The form comes onto the page with the first statement, so that is when it is set up: once the
+                // costs are in, for the currency of the last one.
+                if (!formReady && report is not null)
+                {
+                    Reset();
+                    formReady = true;
+                }
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
             if (load == loads)
             {
-                // A statement already on the page stays, under the error: a reload that fails (after a change to a
-                // cost or the fee rate, say) shouldn't take the page and its forms away.
+                // A statement already on the page stays, under the error, when it is this window's: a reload that
+                // fails (after a change to a cost or the fee rate, say) shouldn't take the page and its forms away.
+                // Another window's figures don't stay under this window's button.
                 error = ErrorNotice.Describe(ex);
+                if (statementMonths != window)
+                {
+                    statement = null;
+                }
             }
         }
         finally
@@ -335,7 +349,7 @@
         try
         {
             var saved = await Books.SaveCostAsync(editing?.Id, new SaveCostItem(form.Name, form.Category, form.Amount ?? 0, form.Currency,
-                form.Recurrence, form.StartsOn, form.EndsOn, form.Notes));
+                form.Recurrence, form.StartsOn, form.Recurrence == "once" ? null : form.EndsOn, form.Notes));
             if (saved is null)
             {
                 formError = "That didn't go through: only admins can change costs, or it was deleted meanwhile.";

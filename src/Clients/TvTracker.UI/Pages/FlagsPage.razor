@@ -112,16 +112,22 @@
     {
         busy = true;
         error = null;
+        var gone = false;
         try
         {
             error = await ApiCall.TryAsync(async () =>
             {
-                if (await Identity.SetFeatureFlagAsync(flag.Key, on, plans) is { } updated && flags is not null)
+                var updated = await Identity.SetFeatureFlagAsync(flag.Key, on, plans);
+                gone = updated is null;
+                if (updated is not null && flags is not null)
                 {
                     flags[flags.IndexOf(flag)] = updated;
                 }
                 Flags.Clear();
             });
+            // No answer is a 404: the flag has gone from flagd.json, or the caller is no longer an admin. Try again
+            // reads the flags as they now are.
+            error ??= gone ? $"{flag.Key} couldn't be set: it's no longer a flag here, or you're no longer an admin." : null;
         }
         finally
         {

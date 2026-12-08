@@ -13,7 +13,10 @@
 
         @if (list is null)
         {
-            <p class="muted">@(notFound ? "This list doesn't exist." : "Loading…")</p>
+            @if (error is null)
+            {
+                <p class="muted">@(notFound ? "This list doesn't exist." : "Loading…")</p>
+            }
         }
         else
         {
@@ -117,6 +120,11 @@
             limits = await limitsTask;
             notFound = list is null;
         });
+        if (error is not null)
+        {
+            // Not the list as it was before a change, or the one before this: only what was just read is shown.
+            list = null;
+        }
     }
 
     private void StartEdit()
@@ -173,6 +181,7 @@
     private async Task RunAsync(Func<Task> action)
     {
         error = null;
-        error = await ApiCall.TryAsync(action);
+        // The change may have gone through and reading the list again failed: LoadAsync has said so, and that stays.
+        error = await ApiCall.TryAsync(action) ?? error;
     }
 }
