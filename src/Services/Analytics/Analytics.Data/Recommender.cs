@@ -164,8 +164,8 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
     /// <summary>
     /// A change a member made to their dismissals, with their list marked due.
     /// </summary>
-    private Task<bool> ChangeDismissalsAsync(string userId, Func<DateTimeOffset, Task> change, CancellationToken ct) =>
-        UnlessErasedAsync(userId, false, async () =>
+    private async Task ChangeDismissalsAsync(string userId, Func<DateTimeOffset, Task> change, CancellationToken ct) =>
+        await UnlessErasedAsync(userId, false, async () =>
         {
             var now = time.GetUtcNow();
             await change(now);

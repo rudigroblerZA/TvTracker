@@ -73,13 +73,17 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
     }
 
     /// <summary>
-    /// Returns once something in this test's database is waiting for a lock.
+    /// Returns once something in this test's database is waiting for a lock; fails if the round ends, or ten
+    /// seconds pass, without that.
     /// </summary>
-    private async Task WaitingAsync()
+    private async Task WaitingAsync(Task round)
     {
         await using var db = Context();
+        var patience = System.Diagnostics.Stopwatch.StartNew();
         while (await db.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").SingleAsync(Ct) == 0)
         {
+            Assert.False(round.IsCompleted, "The round ended without waiting for the lock.");
+            Assert.True(patience.Elapsed < TimeSpan.FromSeconds(10), "Nothing waited for the lock.");
             await Task.Delay(20, Ct);
         }
     }
@@ -197,7 +201,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
             var round = Task.Run(RefreshAsync, Ct);
 
             // The round works the list out, then waits for the handler before it takes the mark away.
-            await WaitingAsync();
+            await WaitingAsync(round);
             Assert.False(round.IsCompleted);
             await change.CommitAsync(Ct);
             await round;
@@ -224,7 +228,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
             await holder.IsErasedAsync(Me, Ct);
             using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
             var round = Task.Run(() => RoundAsync(stopping.Token), Ct);
-            await WaitingAsync();
+            await WaitingAsync(round);
             await stopping.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => round);
         }

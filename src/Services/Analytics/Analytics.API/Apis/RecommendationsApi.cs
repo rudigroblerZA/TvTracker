@@ -96,10 +96,14 @@ public static class RecommendationsApi
         var rows = await store.GetAsync(userId, ct);
         if (rows.Count == 0)
         {
-            // What is kept is only that it was done; the list is what is stored by then.
+            // What is kept is only that it was done; the list is what is stored by then, at the cost of reading it.
             await cache.GetOrCreateAsync(
                 $"recs:for-you-built:{userId}",
-                async token => (await store.RebuildAsync(userId, token)).Count,
+                async token =>
+                {
+                    await store.RebuildAsync(userId, token);
+                    return true;
+                },
                 JustBuilt, cancellationToken: ct);
             rows = await store.GetAsync(userId, ct);
         }
