@@ -17,8 +17,6 @@ namespace Catalog.UnitTests;
 public sealed class WikidataProviderTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 9, 12, 0, 0, TimeSpan.Zero);
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly FakeTimeProvider time = new(Now);
     private readonly FakeWikimedia wikimedia;
     private readonly WikidataCatalogProvider provider;

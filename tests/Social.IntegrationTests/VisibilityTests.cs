@@ -10,8 +10,6 @@ namespace Social.IntegrationTests;
 /// </summary>
 public sealed class VisibilityTests(SocialDatabase database) : IClassFixture<SocialDatabase>
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly string me = $"me-{Guid.NewGuid():N}";
 
     private static string NewUser() => $"user-{Guid.NewGuid():N}";

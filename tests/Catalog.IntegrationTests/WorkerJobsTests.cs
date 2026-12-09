@@ -33,8 +33,6 @@ public abstract class WorkerJobTests(PostgresServer server) : IAsyncLifetime
 
     protected StagedCatalogProvider Provider => Worker.Provider;
 
-    protected static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await Database.InitializeAsync();

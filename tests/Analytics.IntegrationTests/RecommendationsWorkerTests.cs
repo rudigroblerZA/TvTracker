@@ -156,7 +156,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         await SaveAsync(show);
         await using (var db = Context())
         {
-            await new RecommendationStore(db, new Recommender(db), time).RebuildAsync("someone-else", Ct);
+            await Store(db, time).RebuildAsync("someone-else", Ct);
         }
         var changed = new ShowNanogenresChangedIntegrationEvent([new ShowNanogenreNames(show.ShowId, ["Sports comedy"])]);
 
@@ -237,7 +237,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
             round = Task.Run(async () =>
             {
                 await using var db = Context();
-                return await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct);
+                return await Store(db, time).RebuildAsync(Me, Ct);
             }, Ct);
             await WaitingAsync(round);
             await change.CommitAsync(Ct);
@@ -261,7 +261,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
             dismissal = Task.Run(async () =>
             {
                 await using var db = Context();
-                await new RecommendationStore(db, new Recommender(db), time).DismissAsync(Me, show.ShowId, Ct);
+                await Store(db, time).DismissAsync(Me, show.ShowId, Ct);
             }, Ct);
             await WaitingAsync(dismissal);
             await held.CommitAsync(Ct);
@@ -304,7 +304,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         async Task DismissAsync(string member)
         {
             await using var db = Context();
-            await new RecommendationStore(db, new Recommender(db), time).DismissAsync(member, show.ShowId, Ct);
+            await Store(db, time).DismissAsync(member, show.ShowId, Ct);
         }
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => DismissAsync(Me), Ct)));
@@ -320,7 +320,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         await DismissAsync(Me);
         await using (var db = Context())
         {
-            await new RecommendationStore(db, new Recommender(db), time).UndismissAsync(Me, show.ShowId, Ct);
+            await Store(db, time).UndismissAsync(Me, show.ShowId, Ct);
             Assert.False(await db.Dismissals.AnyAsync(Ct) || await db.RecommendationsDue.AnyAsync(Ct));
         }
     }
@@ -347,11 +347,11 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         await ApplyAsync(new UserDeletedIntegrationEvent(Me));
 
         await using var db = Context();
-        Assert.Empty(await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct));
+        Assert.Empty(await Store(db, time).RebuildAsync(Me, Ct));
         Assert.False(await db.UserRecommendations.AnyAsync(Ct));
 
         // Someone else still gets the cold-start pick.
-        Assert.Single(await new RecommendationStore(db, new Recommender(db), time).RebuildAsync("someone-else", Ct));
+        Assert.Single(await Store(db, time).RebuildAsync("someone-else", Ct));
     }
 
     [Fact]
@@ -362,7 +362,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         async Task<int> RebuildAsync()
         {
             await using var db = Context();
-            return (await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct)).Count;
+            return (await Store(db, time).RebuildAsync(Me, Ct)).Count;
         }
 
         var counts = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(RebuildAsync, Ct)));
@@ -380,7 +380,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         await SaveAsync(show, without);
         await using (var db = Context())
         {
-            await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct);
+            await Store(db, time).RebuildAsync(Me, Ct);
         }
 
         async Task RunAsync(double release)

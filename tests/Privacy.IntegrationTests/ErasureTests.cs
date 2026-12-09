@@ -24,8 +24,6 @@ namespace Privacy.IntegrationTests;
 /// </summary>
 public sealed class ErasureTests(PostgresServer server)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public Task Tracking_forgets_a_deleted_member() => ErasedAsync<Tracking.Data.TrackingContext>(db => new Tracking.API.IntegrationEvents.UserDeletedHandler(db));
 

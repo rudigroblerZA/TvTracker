@@ -32,8 +32,6 @@ public sealed class CatalogSynchronizerTests(CatalogDatabase database) : IClassF
     /// </summary>
     private readonly string tag = Guid.NewGuid().ToString("N")[..8];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     // --- Importing ----------------------------------------------------------------------------------------------------
 
     [Fact]

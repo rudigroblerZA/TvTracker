@@ -15,6 +15,9 @@
     <!-- Adds the coverage option to every test run; nothing is measured unless a run asks (CI does). -->
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <Using Include="Xunit" />
+    <!-- Ct, the test run's cancellation token, in every test. -->
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/Run/TestRun.cs" LinkBase="Shared" />
+    <Using Include="TvTracker.Tests.TestRun" Static="true" />
   </ItemGroup>
 
 </Project>

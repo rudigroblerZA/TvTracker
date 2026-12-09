@@ -27,8 +27,6 @@ public sealed class AffiliateReportApiTests : IClassFixture<FinancialsApp>, IAsy
         admin = app.Admin();
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using (var db = app.Context())

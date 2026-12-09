@@ -21,8 +21,6 @@ public sealed class HistoryResolverTests(CatalogDatabase database) : IClassFixtu
     /// </summary>
     private readonly string tag = Guid.NewGuid().ToString("N")[..8];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private StagedCatalogProvider Provider => worker.Provider;
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
@@ -224,8 +222,6 @@ public sealed class HistoryResolverTests(CatalogDatabase database) : IClassFixtu
 public sealed class CatalogEventHandlerTests(CatalogDatabase database) : IClassFixture<CatalogDatabase>, IAsyncLifetime
 {
     private readonly WorkerServices worker = new(database);
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 

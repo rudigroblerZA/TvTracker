@@ -38,8 +38,6 @@ public class CatalogLookupTests
     // As Catalog.API sends a show: the cast among much else.
     private static Stub TheShow() => Says(new { id = Show, title = "x", cast = new[] { new { name = "A", personId = InCast } } });
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task Someone_in_the_cast_is_and_someone_else_is_not()
     {

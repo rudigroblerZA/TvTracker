@@ -11,8 +11,6 @@ namespace Catalog.UnitTests;
 /// </summary>
 public sealed class JustWatchClientTests : IDisposable
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly FakeJustWatch justWatch = new();
     private readonly HttpClient http;
     private readonly JustWatchClient client;

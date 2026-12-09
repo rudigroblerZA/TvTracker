@@ -21,8 +21,6 @@ namespace Ratings.IntegrationTests;
 /// </summary>
 public sealed class CharacterVotesTests(RatingsDatabase database) : IClassFixture<RatingsDatabase>, IDisposable
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly Guid show = Guid.NewGuid();
     private readonly Guid episode = Guid.NewGuid();
     private readonly Guid athena = Guid.NewGuid();

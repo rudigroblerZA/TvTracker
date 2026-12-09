@@ -26,8 +26,6 @@ public sealed class RenewalReminderTests(FinancialsDatabase database) : IClassFi
     private readonly RecordingEventBus bus = new();
     private readonly string userId = $"user-{Guid.NewGuid():N}";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task A_yearly_plan_is_announced_six_weeks_ahead_and_again_two_weeks_ahead_once_each()
     {

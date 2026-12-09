@@ -30,8 +30,6 @@ public sealed class PaymentsApiTests : IClassFixture<FinancialsApp>, IDisposable
         (app.Outside.Region, app.Outside.IdentityDown) = ("DE", false);
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public void Dispose() => member.Dispose();
 
     private Task<HttpResponseMessage> CheckoutAsync(string plan = Plans.Plus, string interval = PlanPrices.Month, HttpClient? buyer = null) =>

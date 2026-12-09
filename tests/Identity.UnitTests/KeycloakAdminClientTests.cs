@@ -14,8 +14,6 @@ public class KeycloakAdminClientTests
     private const string Clients = $"{Realm}/clients";
     private const string Google = $"{Realm}/identity-provider/instances/google";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     // --- The token ---------------------------------------------------------------------------------------------------
 
     [Fact]

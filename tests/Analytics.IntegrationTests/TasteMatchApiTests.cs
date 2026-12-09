@@ -44,8 +44,6 @@ public sealed class TasteMatchApiTests(AnalyticsDatabase database) : IClassFixtu
 
     private static readonly ILoggerFactory Log = NullLoggerFactory.Instance;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = database.Context();

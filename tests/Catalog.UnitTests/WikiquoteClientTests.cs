@@ -9,8 +9,6 @@ namespace Catalog.UnitTests;
 /// </summary>
 public class WikiquoteClientTests
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static string Binding(string tvmaze, string page) =>
         $$$"""{"tvmaze":{"value":"{{{tvmaze}}}"},"page":{"value":"https://en.wikiquote.org/wiki/{{{page}}}"}}""";
 

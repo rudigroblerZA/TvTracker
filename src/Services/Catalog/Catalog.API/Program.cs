@@ -40,10 +40,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // Search asks the sync worker to import provider matches first; the worker owns provider calls and writes.
 // No retries: when the worker is down, search should answer from the catalog straight away.
-#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
 builder.Services.AddServiceToken("Internal", IdentitySettings.InternalClient);
 builder.Services.AddHttpClient<CatalogImportClient>(http => http.BaseAddress = new Uri("https+http://catalog-sync/"))
-    .RemoveAllResilienceHandlers()
+    .WithoutResilience()
     .AddHttpMessageHandler<ServiceTokenHandler>();
 // For the ops dashboard: the other services' stats, asked for as the internal client and skipped quickly when a
 // service is down.
@@ -52,16 +51,15 @@ builder.Services.AddHttpClient("analytics", http =>
         http.BaseAddress = new Uri("https+http://analytics-api/");
         http.Timeout = TimeSpan.FromSeconds(3);
     })
-    .RemoveAllResilienceHandlers()
+    .WithoutResilience()
     .AddHttpMessageHandler<ServiceTokenHandler>();
 builder.Services.AddHttpClient("catalog-sync", http =>
     {
         http.BaseAddress = new Uri("https+http://catalog-sync/");
         http.Timeout = TimeSpan.FromSeconds(3);
     })
-    .RemoveAllResilienceHandlers()
+    .WithoutResilience()
     .AddHttpMessageHandler<ServiceTokenHandler>();
-#pragma warning restore EXTEXP0001
 builder.Services.AddSearchRateLimiting(builder.Configuration);
 
 // Search also lists shows similar in meaning to the term, by comparing its vector with the sync worker's show vectors.

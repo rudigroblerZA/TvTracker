@@ -16,8 +16,6 @@ namespace Catalog.UnitTests;
 public class TvMazeProviderTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     /// <summary>
     /// TVmaze, as far as these tests go: an answer per path (the last one wins), 404 for any other, and what was asked.
     /// </summary>

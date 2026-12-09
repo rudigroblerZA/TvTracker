@@ -19,8 +19,6 @@ public sealed class ViewerInsightsApiTests(AnalyticsWorld world) : IClassFixture
     private readonly HttpClient ana = world.App.ClientFor(AnalyticsWorld.Ana);
     private readonly HttpClient ben = world.App.ClientFor(AnalyticsWorld.Ben);
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task Streaks_count_the_members_own_days_and_weeks_in_a_row()
     {

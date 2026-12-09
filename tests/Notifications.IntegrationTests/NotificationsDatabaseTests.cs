@@ -19,8 +19,6 @@ public abstract class NotificationsDatabaseTests(PostgresServer server) : IAsync
 
     protected FakeTimeProvider Time { get; } = new(Now);
 
-    protected static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         ConnectionString = await server.CreateDatabaseAsync();

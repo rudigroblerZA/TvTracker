@@ -20,8 +20,6 @@ public sealed class CatalogApiTests(CatalogApp app) : IClassFixture<CatalogApp>,
 
     private static readonly string[] WatchedTitles = ["Harbour Lights"];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = app.Context();

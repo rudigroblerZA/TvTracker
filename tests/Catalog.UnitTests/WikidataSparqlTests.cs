@@ -11,8 +11,6 @@ namespace Catalog.UnitTests;
 /// </summary>
 public class WikidataSparqlTests
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private const string Empty = """{"results":{"bindings":[]}}""";
     private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 11, 9, 12, 0, 0, TimeSpan.Zero));
 

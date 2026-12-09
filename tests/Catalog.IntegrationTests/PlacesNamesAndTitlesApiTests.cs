@@ -21,8 +21,6 @@ public sealed class PlacesNamesAndTitlesApiTests(CatalogApp app) : IClassFixture
     private static readonly Guid TrickOrTreat = Guid.NewGuid(), HalloweenNight = Guid.NewGuid(), TheParty = Guid.NewGuid();
     private static readonly string[] BothMaras = ["Dr. Mara Quinn", "Mara Lopez"];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = app.Context();

@@ -19,8 +19,6 @@ public sealed class CastConnectionsApiTests(CatalogApp app) : IClassFixture<Cata
     private static readonly Guid BlackoutOne = Guid.NewGuid(), BlackoutTwo = Guid.NewGuid();
     private static readonly string[] EitherCarriedOver = ["Ana Ruiz", "Ben Okoye"];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = app.Context();

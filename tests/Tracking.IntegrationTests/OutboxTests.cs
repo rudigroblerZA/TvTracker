@@ -15,8 +15,6 @@ namespace Tracking.IntegrationTests;
 /// </summary>
 public sealed class OutboxTests(TrackingDatabase database) : IClassFixture<TrackingDatabase>, IAsyncLifetime
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
     private readonly Bus bus = new();
 

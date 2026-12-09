@@ -5,8 +5,6 @@ namespace Analytics.IntegrationTests;
 
 public sealed class TimeMachineQueryTests(AnalyticsDatabase database) : IClassFixture<AnalyticsDatabase>
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
 
     private async Task<Guid> ShowAsync(ShowStatus status = ShowStatus.Ended)

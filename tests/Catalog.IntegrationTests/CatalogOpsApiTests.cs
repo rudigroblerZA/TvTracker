@@ -27,8 +27,6 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
     private static readonly DateTime Today = CatalogOpsApp.Now.UtcDateTime;
     private static readonly string?[] TwoToTrackingAndOneFromNowhere = [Tracking, null, Tracking];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = app.Context();

@@ -18,8 +18,6 @@ public sealed class ShowPatternsApiTests(CatalogApp app) : IClassFixture<Catalog
     private static readonly Guid MapleStreet = Guid.NewGuid(), SlowBurn = Guid.NewGuid(), Unaired = Guid.NewGuid();
     private static readonly Guid Child = Guid.NewGuid();
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = app.Context();

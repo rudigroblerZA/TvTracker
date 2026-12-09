@@ -37,8 +37,6 @@ public sealed class PaymentSettingsApiTests : IClassFixture<StripeWithoutKeysApp
         member = app.ClientFor(memberId, "Ines");
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using (var db = app.Context())

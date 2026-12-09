@@ -15,8 +15,6 @@ public sealed class CallItApiTests(AnalyticsWorld world) : IClassFixture<Analyti
 {
     private readonly AnalyticsApp app = world.App;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static string CallOf(Guid showId) => $"/api/v1/shows/{showId}/call";
 
     private async Task<ShowCallDto> CallAsync(string userId, Guid showId, double rating)

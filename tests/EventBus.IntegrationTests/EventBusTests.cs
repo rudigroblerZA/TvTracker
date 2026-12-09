@@ -14,8 +14,6 @@ public sealed class EventBusTests(RabbitMqServer server) : IAsyncLifetime
 {
     private string connectionString = "";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync() => connectionString = await server.CreateVirtualHostAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

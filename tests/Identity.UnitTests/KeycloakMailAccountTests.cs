@@ -32,8 +32,6 @@ public class KeycloakMailAccountTests
         ("Keycloak:Smtp:Password", "mail-password"), ("Branding:AppName", "Couch Club")
     ];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static KeycloakAdminClient Client(FakeKeycloak keycloak, (string Key, string? Value)[] settings, params (string Key, string? Value)[] more) =>
         keycloak.Client([.. settings, .. more]);
 

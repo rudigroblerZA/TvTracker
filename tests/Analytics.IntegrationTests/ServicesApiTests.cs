@@ -19,8 +19,6 @@ public sealed class ServicesApiTests(AnalyticsWorld world) : IClassFixture<Analy
 
     private readonly AnalyticsApp app = world.App;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private async Task<HttpClient> PlusMemberAsync(string userId)
     {
         await app.PutOnPlusAsync(userId);
@@ -123,8 +121,6 @@ public sealed class ServicesOnEveryPlanTests : IClassFixture<AnalyticsApp>
         this.app = app;
         app.OpenToEveryPlan.Add(FeatureFlags.YourServices);
     }
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task A_member_on_free_is_told_keeping_services_isnt_on_their_plan()

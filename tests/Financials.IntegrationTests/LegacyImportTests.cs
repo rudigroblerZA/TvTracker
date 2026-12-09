@@ -15,8 +15,6 @@ namespace Financials.IntegrationTests;
 /// </summary>
 public sealed class LegacyImportTests(PostgresServer server)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     /// <summary>
     /// Configuration that names the old databases, as a deployment's does.
     /// </summary>

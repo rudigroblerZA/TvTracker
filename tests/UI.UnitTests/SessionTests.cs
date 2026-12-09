@@ -11,8 +11,6 @@ namespace UI.UnitTests;
 /// </summary>
 public class SessionTests
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static HttpResponseMessage ProfileOf(string id, string timeZone = "Africa/Johannesburg", string region = "ZA") =>
         StandInHttp.Json($$"""{"userId":"{{id}}","displayName":"{{id}}","timeZone":"{{timeZone}}","region":"{{region}}","language":"en"}""");
 
