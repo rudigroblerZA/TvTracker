@@ -63,14 +63,26 @@ public sealed class Recommender(AnalyticsContext db)
     /// <summary>
     /// A member's picks, best first, from what they follow, watched and rated.
     /// </summary>
-    public async Task<List<ScoredShow>> ForMemberAsync(string userId, int limit, CancellationToken ct)
+    public async Task<List<ScoredShow>> ForMemberAsync(string userId, int limit, CancellationToken ct) =>
+        await ForMemberAsync(userId, await EveryShowAsync(ct), limit, ct);
+
+    /// <summary>
+    /// Every show with its DNA and nanogenres: the part of a member's picks that isn't about the member, and the
+    /// bulk of the reading.
+    /// </summary>
+    public async Task<EveryShow> EveryShowAsync(CancellationToken ct) =>
+        new(await db.Shows.AsNoTracking().ToListAsync(ct), await ExtrasAsync(null, ct));
+
+    /// <summary>
+    /// A member's picks from shows already read (<see cref="EveryShowAsync"/>): only what is theirs is read here.
+    /// </summary>
+    public async Task<List<ScoredShow>> ForMemberAsync(string userId, EveryShow all, int limit, CancellationToken ct)
     {
         var signals = await SignalsAsync(userId, ct);
         var dismissed = (await db.Dismissals.AsNoTracking().Where(d => d.UserId == userId).Select(d => d.ShowId).ToListAsync(ct)).ToHashSet();
-        var shows = await db.Shows.AsNoTracking().ToListAsync(ct);
         var coFollows = await CoFollowCountsAsync(userId, ForYou.Engaged(signals), ct);
 
-        return ForYou.Pick(signals, shows, dismissed, coFollows, await ExtrasAsync(null, ct), limit);
+        return ForYou.Pick(signals, all.Shows, dismissed, coFollows, all.Extras, limit);
     }
 
     /// <summary>
@@ -119,6 +131,11 @@ public sealed class Recommender(AnalyticsContext db)
             await db.Nanogenres.AsNoTracking().Where(n => ids == null || ids.Contains(n.ShowId)).ToDictionaryAsync(n => n.ShowId, n => n.Names, ct));
     }
 }
+
+/// <summary>
+/// Every show, with what sits beside them for matching.
+/// </summary>
+public sealed record EveryShow(List<ShowCopy> Shows, ShowExtras Extras);
 
 /// <summary>
 /// The stored "for you" lists: read, worked out again, and marked as due for it.
@@ -200,11 +217,16 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
     /// list empty in between. Nothing is stored for a member whose deletion is on record, which the same lock makes
     /// sure of: the deletion waits for this, or this sees it.
     /// </summary>
-    public Task<List<UserRecommendation>> RebuildAsync(string userId, CancellationToken ct) =>
-        UnlessErasedAsync(userId, [], async () =>
+    public async Task<List<UserRecommendation>> RebuildAsync(string userId, CancellationToken ct)
+    {
+        // Before the lock: the shows aren't the member's, and reading them all is most of the work. Nothing else
+        // about the member waits for it.
+        var all = await recommender.EveryShowAsync(ct);
+
+        return await UnlessErasedAsync(userId, [], async () =>
         {
             // Under the lock, so what the member dismisses meanwhile waits and takes its show off the list after.
-            var picks = await recommender.ForMemberAsync(userId, ListSize, ct);
+            var picks = await recommender.ForMemberAsync(userId, all, ListSize, ct);
             var now = time.GetUtcNow().UtcDateTime;
             await db.UserRecommendations.Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
 
@@ -222,6 +244,7 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
             await db.SaveChangesAsync(ct);
             return rows;
         }, ct);
+    }
 }
 
 public static class RecommendationsDueExtensions
