@@ -224,7 +224,8 @@ if pg -d postgres -Atc "select 1 from pg_database where datname = 'recommendatio
     if pg -d analyticsdb -Atc "select to_regclass('public.recommendation_dismissals') is not null" 2> /dev/null | grep -x t > /dev/null; then
       # Through a table of its own, so a deploy run twice (or a show dismissed again since) adds nothing twice.
       # Analytics.API is up by now and may have stored a list that picks one of these shows: the show leaves the
-      # list, and the member's list is due to be worked out again.
+      # list, and the member's list is due to be worked out again (the mark is MarkRecommendationsDueAsync's, in
+      # Analytics.Data/Recommender.cs: keep the two alike).
       if pg -d recommendationsdb -c 'copy (select "UserId", "ShowId", "DismissedAtUtc" from dismissals) to stdout' \
           | pg -d analyticsdb -q \
               -c 'create temp table moved (like recommendation_dismissals)' \

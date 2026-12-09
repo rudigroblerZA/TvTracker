@@ -39,8 +39,7 @@ public class ForYouWeightTests
         var (followed, rated, unseen) = (Show("Friends"), Show("Frasier"), Show("Cheers"));
         ShowSignal[] signals = [new(followed.ShowId, true, 0, null), new(rated.ShowId, false, 0, 5)];
 
-        var picks = ForYou.Pick(signals, [followed, rated, unseen], new HashSet<Guid>(), new Dictionary<Guid, int>(),
-            new ShowExtras(new Dictionary<Guid, Dictionary<string, double>>(), new Dictionary<Guid, List<string>>()), 10);
+        var picks = ForYou.Pick(signals, [followed, rated, unseen], new HashSet<Guid>(), new Dictionary<Guid, int>(), ShowExtras.None, 10);
 
         Assert.Equal([unseen.ShowId], picks.Select(p => p.ShowId));
     }

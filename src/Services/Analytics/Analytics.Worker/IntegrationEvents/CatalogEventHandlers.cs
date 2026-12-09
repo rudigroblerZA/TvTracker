@@ -33,8 +33,7 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
             var changed = false;
             foreach (var show in shows)
             {
-                var held = existing.TryGetValue(show.ShowId, out var row);
-                if (row is null)
+                if (!existing.TryGetValue(show.ShowId, out var row))
                 {
                     row = new ShowNanogenres { ShowId = show.ShowId };
                     db.Nanogenres.Add(row);
@@ -46,7 +45,7 @@ public sealed class CatalogEventHandlers(AnalyticsContext db, TimeProvider time)
                 }
 
                 row.AsOfUtc = at;
-                if (held && row.Names.SequenceEqual(show.Nanogenres))
+                if (row.Names.SequenceEqual(show.Nanogenres))
                 {
                     continue;
                 }
