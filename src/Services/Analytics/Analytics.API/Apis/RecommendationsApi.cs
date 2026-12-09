@@ -47,13 +47,13 @@ public static class RecommendationsApi
     }
 
     private static async Task<Ok<List<RecommendedShowDto>>> GetSimilarAsync(
-        Guid showId, Recommender recommender, AnalyticsContext db, HybridCache cache, int limit = 10, CancellationToken ct = default)
+        Guid showId, IServiceScopeFactory scopes, HybridCache cache, int limit = 10, CancellationToken ct = default)
     {
         limit = Math.Clamp(limit, 1, 30);
 
         var similar = await cache.GetOrCreateAsync(
             $"recs:similar:{showId}:{limit}",
-            async token => await ToDtosAsync(await recommender.SimilarAsync(showId, limit, token), db, token),
+            token => OnItsOwnAsync(scopes, async (recommender, db) => await ToDtosAsync(await recommender.SimilarAsync(showId, limit, token), db, token)),
             ShowCache, cancellationToken: ct);
 
         return TypedResults.Ok(similar);
@@ -63,13 +63,13 @@ public static class RecommendationsApi
     /// Shows made like this one but about something else; empty when the show has no DNA yet.
     /// </summary>
     private static async Task<Ok<List<DnaTwinDto>>> GetDnaTwinsAsync(
-        Guid showId, Recommender recommender, AnalyticsContext db, HybridCache cache, int limit = 6, CancellationToken ct = default)
+        Guid showId, IServiceScopeFactory scopes, HybridCache cache, int limit = 6, CancellationToken ct = default)
     {
         limit = Math.Clamp(limit, 1, 20);
 
         var twins = await cache.GetOrCreateAsync(
             $"recs:dna-twins:{showId}:{limit}",
-            async token =>
+            token => OnItsOwnAsync(scopes, async (recommender, db) =>
             {
                 var found = await recommender.DnaTwinsAsync(showId, limit, token);
                 var ids = found.Select(t => t.ShowId).ToList();
@@ -79,7 +79,7 @@ public static class RecommendationsApi
                     .Where(t => shows.ContainsKey(t.ShowId))
                     .Select(t => new DnaTwinDto(t.ShowId, shows[t.ShowId].Title, shows[t.ShowId].PosterUrl, t.Similarity, t.SharedTraits, t.OtherGenres))
                     .ToList();
-            },
+            }),
             ShowCache, cancellationToken: ct);
 
         return TypedResults.Ok(twins);
@@ -98,8 +98,7 @@ public static class RecommendationsApi
         if (rows.Count == 0)
         {
             // What is kept is only that it was done; the list is what is stored by then, at the cost of reading it.
-            // Requests for the same member at once share one run of this, so it works with services of its own: the
-            // request that started it may be gone before the others have their answer.
+            // Requests for the same member at once share one run of this: see OnItsOwnAsync.
             await cache.GetOrCreateAsync(
                 $"recs:for-you-built:{userId}",
                 async token =>
@@ -130,6 +129,16 @@ public static class RecommendationsApi
     {
         await store.UndismissAsync(user.GetUserId(), showId, ct);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// What a cache entry is made by, with services of its own. Requests for the same entry at once share one run of
+    /// it, and the request that started it may be gone, its services with it, before the others have their answer.
+    /// </summary>
+    private static async ValueTask<T> OnItsOwnAsync<T>(IServiceScopeFactory scopes, Func<Recommender, AnalyticsContext, Task<T>> make)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await make(scope.ServiceProvider.GetRequiredService<Recommender>(), scope.ServiceProvider.GetRequiredService<AnalyticsContext>());
     }
 
     private static async Task<List<RecommendedShowDto>> ToDtosAsync(List<ScoredShow> picks, AnalyticsContext db, CancellationToken ct)

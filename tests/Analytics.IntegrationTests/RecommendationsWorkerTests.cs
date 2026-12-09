@@ -231,7 +231,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         await using (var change = await dismissing.Database.BeginTransactionAsync(Ct))
         {
             await dismissing.IsErasedAsync(Me, Ct);
-            dismissing.Dismissals.Add(new RecommendationDismissal { UserId = Me, ShowId = hit.ShowId });
+            dismissing.Dismissals.Add(new RecommendationDismissal { UserId = Me, ShowId = hit.ShowId, DismissedAtUtc = Start.UtcDateTime });
             await dismissing.SaveChangesAsync(Ct);
 
             round = Task.Run(async () =>
@@ -244,6 +244,32 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         }
 
         Assert.DoesNotContain(hit.ShowId, (await round).Select(r => r.ShowId));
+    }
+
+    [Fact]
+    public async Task A_dismissal_waits_for_whatever_holds_the_members_lock()
+    {
+        // What the test above stands on: a dismissal takes the member's lock, as working their list out does.
+        var show = Show("Friends", ["Comedy"]);
+        await SaveAsync(show);
+
+        await using var holder = Context();
+        Task dismissal;
+        await using (var held = await holder.Database.BeginTransactionAsync(Ct))
+        {
+            await holder.IsErasedAsync(Me, Ct);
+            dismissal = Task.Run(async () =>
+            {
+                await using var db = Context();
+                await new RecommendationStore(db, new Recommender(db), time).DismissAsync(Me, show.ShowId, Ct);
+            }, Ct);
+            await WaitingAsync(dismissal);
+            await held.CommitAsync(Ct);
+        }
+
+        await dismissal;
+        await using var check = Context();
+        Assert.True(await check.Dismissals.AnyAsync(d => d.UserId == Me && d.ShowId == show.ShowId, Ct));
     }
 
     [Fact]
