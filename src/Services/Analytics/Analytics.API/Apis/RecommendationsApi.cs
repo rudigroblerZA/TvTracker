@@ -96,18 +96,16 @@ public static class RecommendationsApi
         var rows = await store.GetAsync(userId, ct);
         if (rows.Count == 0)
         {
-            List<UserRecommendation>? built = null;
+            // What is kept is only that it was done; the list is what is stored by then, at the cost of reading it.
             await cache.GetOrCreateAsync(
                 $"recs:for-you-built:{userId}",
                 async token =>
                 {
-                    built = await store.RebuildAsync(userId, token);
+                    await store.RebuildAsync(userId, token);
                     return true;
                 },
                 JustBuilt, cancellationToken: ct);
-
-            // Not built by this request: by one alongside it, whose rows are stored by now, or lately with none.
-            rows = built ?? await store.GetAsync(userId, ct);
+            rows = await store.GetAsync(userId, ct);
         }
 
         var picks = rows

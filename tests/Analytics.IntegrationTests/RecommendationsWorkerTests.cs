@@ -72,6 +72,22 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         return await refresher.RefreshAsync(ct);
     }
 
+    /// <summary>
+    /// Returns once something in this test's database is waiting for a lock; fails if the round ends, or ten
+    /// seconds pass, without that.
+    /// </summary>
+    private async Task WaitingAsync(Task round)
+    {
+        await using var db = Context();
+        var patience = System.Diagnostics.Stopwatch.StartNew();
+        while (await db.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").SingleAsync(Ct) == 0)
+        {
+            Assert.False(round.IsCompleted, "The round ended without waiting for the lock.");
+            Assert.True(patience.Elapsed < TimeSpan.FromSeconds(10), "Nothing waited for the lock.");
+            await Task.Delay(20, Ct);
+        }
+    }
+
     [Fact]
     public async Task A_shows_event_keeps_what_shows_are_matched_by()
     {
@@ -185,7 +201,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
             var round = Task.Run(RefreshAsync, Ct);
 
             // The round works the list out, then waits for the handler before it takes the mark away.
-            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+            await WaitingAsync(round);
             Assert.False(round.IsCompleted);
             await change.CommitAsync(Ct);
             await round;
@@ -212,7 +228,7 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
             await holder.IsErasedAsync(Me, Ct);
             using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
             var round = Task.Run(() => RoundAsync(stopping.Token), Ct);
-            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+            await WaitingAsync(round);
             await stopping.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => round);
         }
@@ -272,11 +288,11 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         await ApplyAsync(new UserDeletedIntegrationEvent(Me));
 
         await using var db = Context();
-        Assert.Empty(await new RecommendationStore(db, new Recommender(db), time).GetOrBuildAsync(Me, Ct));
+        Assert.Empty(await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct));
         Assert.False(await db.UserRecommendations.AnyAsync(Ct));
 
         // Someone else still gets the cold-start pick.
-        Assert.Single(await new RecommendationStore(db, new Recommender(db), time).GetOrBuildAsync("someone-else", Ct));
+        Assert.Single(await new RecommendationStore(db, new Recommender(db), time).RebuildAsync("someone-else", Ct));
     }
 
     [Fact]

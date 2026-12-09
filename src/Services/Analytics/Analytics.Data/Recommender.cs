@@ -140,12 +140,6 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
             .ToListAsync(ct);
 
     /// <summary>
-    /// The member's list; worked out on the spot for one who has none yet.
-    /// </summary>
-    public async Task<List<UserRecommendation>> GetOrBuildAsync(string userId, CancellationToken ct) =>
-        await GetAsync(userId, ct) is { Count: > 0 } existing ? existing : await RebuildAsync(userId, ct);
-
-    /// <summary>
     /// Records that the member isn't interested in a show: it leaves their stored list at once, and the list is due
     /// to be worked out again. Dismissing it twice, even at the same moment, is dismissing it once. Nothing is
     /// written for a member whose deletion is on record. One transaction under the member's lock, as
@@ -168,21 +162,35 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
         ChangeDismissalsAsync(userId, _ => db.Dismissals.Where(d => d.UserId == userId && d.ShowId == showId).ExecuteDeleteAsync(ct), ct);
 
     /// <summary>
-    /// A change a member made to their dismissals, with their list marked due, unless their deletion is on record.
+    /// A change a member made to their dismissals, with their list marked due.
     /// </summary>
-    private Task ChangeDismissalsAsync(string userId, Func<DateTimeOffset, Task> change, CancellationToken ct) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+    private async Task ChangeDismissalsAsync(string userId, Func<DateTimeOffset, Task> change, CancellationToken ct) =>
+        await UnlessErasedAsync(userId, false, async () =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (await db.IsErasedAsync(userId, ct))
-            {
-                return;
-            }
-
             var now = time.GetUtcNow();
             await change(now);
             await db.MarkRecommendationsDueAsync(userId, now, ct);
+            return true;
+        }, ct);
+
+    /// <summary>
+    /// A change to what is held about a member, in one transaction under their lock; not made, with
+    /// <paramref name="erased"/> for an answer, when their deletion is on record. The lock makes sure of that: the
+    /// deletion waits for this, or this sees it.
+    /// </summary>
+    private Task<T> UnlessErasedAsync<T>(string userId, T erased, Func<Task<T>> change, CancellationToken ct) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (await db.IsErasedAsync(userId, ct))
+            {
+                return erased;
+            }
+
+            var result = await change();
             await transaction.CommitAsync(ct);
+            return result;
         });
 
     /// <summary>
@@ -197,15 +205,8 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
         var picks = await recommender.ForMemberAsync(userId, ListSize, ct);
         var now = time.GetUtcNow().UtcDateTime;
 
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await UnlessErasedAsync(userId, [], async () =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (await db.IsErasedAsync(userId, ct))
-            {
-                return [];
-            }
-
             await db.UserRecommendations.Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
 
             var rows = picks.Select((p, i) => new UserRecommendation
@@ -220,9 +221,8 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
 
             db.UserRecommendations.AddRange(rows);
             await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
             return rows;
-        });
+        }, ct);
     }
 }
 
