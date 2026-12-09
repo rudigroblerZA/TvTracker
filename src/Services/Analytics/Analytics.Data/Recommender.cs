@@ -200,13 +200,12 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
     /// list empty in between. Nothing is stored for a member whose deletion is on record, which the same lock makes
     /// sure of: the deletion waits for this, or this sees it.
     /// </summary>
-    public async Task<List<UserRecommendation>> RebuildAsync(string userId, CancellationToken ct)
-    {
-        var picks = await recommender.ForMemberAsync(userId, ListSize, ct);
-        var now = time.GetUtcNow().UtcDateTime;
-
-        return await UnlessErasedAsync(userId, [], async () =>
+    public Task<List<UserRecommendation>> RebuildAsync(string userId, CancellationToken ct) =>
+        UnlessErasedAsync(userId, [], async () =>
         {
+            // Under the lock, so what the member dismisses meanwhile waits and takes its show off the list after.
+            var picks = await recommender.ForMemberAsync(userId, ListSize, ct);
+            var now = time.GetUtcNow().UtcDateTime;
             await db.UserRecommendations.Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
 
             var rows = picks.Select((p, i) => new UserRecommendation
@@ -223,7 +222,6 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
             await db.SaveChangesAsync(ct);
             return rows;
         }, ct);
-    }
 }
 
 public static class RecommendationsDueExtensions
