@@ -90,18 +90,22 @@ public static class RecommendationsApi
     /// minutes when that leaves nothing stored either (no show to pick): otherwise every request would work it out.
     /// </summary>
     private static async Task<Ok<List<RecommendedShowDto>>> GetForYouAsync(
-        ClaimsPrincipal user, RecommendationStore store, AnalyticsContext db, HybridCache cache, int limit = 20, CancellationToken ct = default)
+        ClaimsPrincipal user, RecommendationStore store, AnalyticsContext db, HybridCache cache, IServiceScopeFactory scopes,
+        int limit = 20, CancellationToken ct = default)
     {
         var userId = user.GetUserId();
         var rows = await store.GetAsync(userId, ct);
         if (rows.Count == 0)
         {
             // What is kept is only that it was done; the list is what is stored by then, at the cost of reading it.
+            // Requests for the same member at once share one run of this, so it works with services of its own: the
+            // request that started it may be gone before the others have their answer.
             await cache.GetOrCreateAsync(
                 $"recs:for-you-built:{userId}",
                 async token =>
                 {
-                    await store.RebuildAsync(userId, token);
+                    await using var scope = scopes.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<RecommendationStore>().RebuildAsync(userId, token);
                     return true;
                 },
                 JustBuilt, cancellationToken: ct);

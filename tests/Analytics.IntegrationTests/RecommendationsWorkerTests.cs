@@ -82,7 +82,13 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         var patience = System.Diagnostics.Stopwatch.StartNew();
         while (await db.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").SingleAsync(Ct) == 0)
         {
-            Assert.False(round.IsCompleted, "The round ended without waiting for the lock.");
+            if (round.IsCompleted)
+            {
+                // Its own failure first, if it had one.
+                await round;
+                Assert.Fail("The round ended without waiting for the lock.");
+            }
+
             Assert.True(patience.Elapsed < TimeSpan.FromSeconds(10), "Nothing waited for the lock.");
             await Task.Delay(20, Ct);
         }
@@ -211,6 +217,33 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         Assert.Equal([Me], await DueAsync());
         Assert.Equal(1, await RefreshAsync());
         Assert.Empty(await DueAsync());
+    }
+
+    [Fact]
+    public async Task A_show_dismissed_while_the_list_is_worked_out_is_not_on_it()
+    {
+        var hit = Show("Friends", ["Comedy"], popularity: 90);
+        await SaveAsync(hit, Show("Frasier", ["Comedy"], popularity: 50));
+
+        // The member's dismissal is in the middle of being stored when their list is worked out.
+        Task<List<UserRecommendation>> round;
+        await using var dismissing = Context();
+        await using (var change = await dismissing.Database.BeginTransactionAsync(Ct))
+        {
+            await dismissing.IsErasedAsync(Me, Ct);
+            dismissing.Dismissals.Add(new RecommendationDismissal { UserId = Me, ShowId = hit.ShowId });
+            await dismissing.SaveChangesAsync(Ct);
+
+            round = Task.Run(async () =>
+            {
+                await using var db = Context();
+                return await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct);
+            }, Ct);
+            await WaitingAsync(round);
+            await change.CommitAsync(Ct);
+        }
+
+        Assert.DoesNotContain(hit.ShowId, (await round).Select(r => r.ShowId));
     }
 
     [Fact]
