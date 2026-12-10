@@ -102,6 +102,12 @@ if (( ${#missing[@]} )); then
   echo "Set these and run again: ${missing[*]}" >&2
   exit 1
 fi
+# The deploy before this one, whose images are kept so that going back to it (deploying that commit again) builds
+# nothing. A deploy of the same commit again doesn't count as one before.
+was=$(grep '^IMPORT_CLI_IMAGE=' "$env_file" 2> /dev/null | sed 's/.*://' || true)
+previous_tag=$(grep '^PREVIOUS_TAG=' "$env_file" 2> /dev/null | cut -d= -f2 || true)
+[[ -z $was || $was == "$tag" ]] || previous_tag=$was
+echo "PREVIOUS_TAG=$previous_tag" >> "$new_env"
 # The import tool's image, for scripts/deploy-import.sh; not part of the compose file.
 echo "IMPORT_CLI_IMAGE=tvtracker/import-cli:$tag" >> "$new_env"
 # This script's own setting, likewise: the port a reverse proxy of your own sends the site to (empty for none).
@@ -270,12 +276,13 @@ if [[ -n $started ]] && (( $(date +%s) - $(date -d "$started" +%s) < 600 )); the
 fi
 
 # Every deploy builds its own images (tvtracker/<service>:<commit>), and the ones before it stay on the disk until
-# they are taken off: the earlier deploys' go now, with the layers nothing names any more. Only ours, and only those
-# no container uses (docker refuses the rest, which is left at that): other images on this machine aren't touched.
+# they are taken off: the earlier deploys' go now, but for the one before this (PREVIOUS_TAG), with the layers nothing
+# names any more. Only ours, and only those no container uses (docker refuses the rest, which is left at that):
+# other images on this machine aren't touched.
 echo "Removing images of earlier deploys..."
 before=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
 while read -r old; do
-  [[ -z $old || $old == *":$tag" ]] || docker image rm "$old" > /dev/null 2>&1 || true
+  [[ -z $old || $old == *":$tag" || ( -n $previous_tag && $old == *":$previous_tag" ) ]] || docker image rm "$old" > /dev/null 2>&1 || true
 done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 'tvtracker/*' 2> /dev/null || true)
 docker image prune -f > /dev/null 2>&1 || true
 after=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
