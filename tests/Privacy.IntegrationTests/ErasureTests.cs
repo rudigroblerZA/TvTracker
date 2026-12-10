@@ -25,10 +25,7 @@ namespace Privacy.IntegrationTests;
 public sealed class ErasureTests(PostgresServer server)
 {
     [Fact]
-    public Task Tracking_forgets_a_deleted_member() => ErasedAsync<Tracking.Data.TrackingContext>(db => new Tracking.API.IntegrationEvents.UserDeletedHandler(db));
-
-    [Fact]
-    public Task Ratings_forgets_a_deleted_member() => ErasedAsync<Ratings.Data.RatingsContext>(db => new Ratings.API.IntegrationEvents.UserDeletedHandler(db));
+    public Task Catalog_forgets_a_deleted_member() => ErasedAsync<Catalog.Data.CatalogContext>(db => new Catalog.API.IntegrationEvents.UserDeletedHandler(db));
 
     [Fact]
     public Task Social_forgets_a_deleted_member() => ErasedAsync<Social.Data.SocialContext>(db => new Social.API.IntegrationEvents.ProfileEventHandlers(db, new FakeTimeProvider()));
@@ -57,15 +54,15 @@ public sealed class ErasureTests(PostgresServer server)
     /// that they reviewed, without their id or name.
     /// </summary>
     [Fact]
-    public async Task Ratings_keeps_a_former_moderators_work_without_their_name()
+    public async Task Catalog_keeps_a_former_moderators_work_without_their_name()
     {
-        var options = new DbContextOptionsBuilder<Ratings.Data.RatingsContext>().UseNpgsql(await server.CreateDatabaseAsync()).Options;
+        var options = new DbContextOptionsBuilder<Catalog.Data.CatalogContext>().UseNpgsql(await server.CreateDatabaseAsync(), WithVectors).Options;
         var (moderator, member) = (Member("moderator"), Member("member"));
         var correction = Guid.NewGuid();
-        await using (var db = new Ratings.Data.RatingsContext(options))
+        await using (var db = new Catalog.Data.CatalogContext(options))
         {
             await db.Database.MigrateAsync(Ct);
-            db.Corrections.Add(new Ratings.Data.Correction
+            db.Corrections.Add(new Catalog.Data.Correction
             {
                 Id = correction,
                 ShowId = Guid.NewGuid(),
@@ -78,7 +75,7 @@ public sealed class ErasureTests(PostgresServer server)
                 ReviewedAtUtc = DateTime.UtcNow,
                 CreatedAtUtc = DateTime.UtcNow
             });
-            db.ModerationActions.Add(new Ratings.Data.ModerationAction
+            db.ModerationActions.Add(new Catalog.Data.ModerationAction
             {
                 Id = Guid.NewGuid(),
                 ModeratorId = moderator,
@@ -91,12 +88,12 @@ public sealed class ErasureTests(PostgresServer server)
             await db.SaveChangesAsync(Ct);
         }
 
-        await using (var db = new Ratings.Data.RatingsContext(options))
+        await using (var db = new Catalog.Data.CatalogContext(options))
         {
-            await new Ratings.API.IntegrationEvents.UserDeletedHandler(db).HandleAsync(new UserDeletedIntegrationEvent(moderator), Ct);
+            await new Catalog.API.IntegrationEvents.UserDeletedHandler(db).HandleAsync(new UserDeletedIntegrationEvent(moderator), Ct);
         }
 
-        await using var after = new Ratings.Data.RatingsContext(options);
+        await using var after = new Catalog.Data.CatalogContext(options);
         Assert.Empty(await MemberData.MentionsAsync(after, moderator, Ct));
         var kept = await after.Corrections.SingleAsync(Ct);
         Assert.Equal((member, "accepted", "a former moderator"), (kept.UserId, kept.Status, kept.ReviewedBy));
@@ -122,7 +119,7 @@ public sealed class ErasureTests(PostgresServer server)
         ];
         DbContext[] models =
         [
-            Model<Tracking.Data.TrackingContext>(), Model<Ratings.Data.RatingsContext>(), Model<Social.Data.SocialContext>(),
+            Model<Catalog.Data.CatalogContext>(), Model<Social.Data.SocialContext>(),
             Model<Notifications.Data.NotificationsContext>(),
             Model<Analytics.Data.AnalyticsContext>(), Model<Financials.Data.FinancialsContext>()
         ];
@@ -137,13 +134,18 @@ public sealed class ErasureTests(PostgresServer server)
             + string.Join("\n  ", notText));
     }
 
+    /// <summary>
+    /// Catalog's database has vectors in it (its shows' embeddings); the other services' contexts are none the worse for knowing the type.
+    /// </summary>
+    internal static void WithVectors(Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder npgsql) => npgsql.UseVector();
+
     // The model only: nothing is connected to.
-    private static TContext Model<TContext>() where TContext : DbContext => MemberData.Create(new DbContextOptionsBuilder<TContext>().UseNpgsql("Host=unused").Options);
+    private static TContext Model<TContext>() where TContext : DbContext => MemberData.Create(new DbContextOptionsBuilder<TContext>().UseNpgsql("Host=unused", WithVectors).Options);
 
     private async Task ErasedAsync<TContext>(Func<TContext, IIntegrationEventHandler<UserDeletedIntegrationEvent>> handler)
         where TContext : DbContext, IIntegrationEventLogDbContext
     {
-        var options = new DbContextOptionsBuilder<TContext>().UseNpgsql(await server.CreateDatabaseAsync()).Options;
+        var options = new DbContextOptionsBuilder<TContext>().UseNpgsql(await server.CreateDatabaseAsync(), WithVectors).Options;
         var (leaving, staying) = (Member("leaving"), Member("staying"));
         await using (var db = MemberData.Create(options))
         {

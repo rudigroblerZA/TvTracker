@@ -177,6 +177,17 @@ done
 # And the import tool's, which isn't a service: scripts/deploy-import.sh runs it on demand.
 build_image import-cli "$repo/src/Tools/Catalog.ImportCli/Catalog.ImportCli.csproj" "$(current IMPORT_CLI_IMAGE)"
 
+# Tracking and Ratings became part of Catalog, which brings their rows into its own database as it starts. They stop
+# first, so nothing is written to the old databases behind that copy. Neither is in the compose file any more, so
+# they are found by their labels; on a deployment that never had them, or has already lost them, there is nothing.
+for merged in tracking-api ratings-api; do
+  while read -r container; do
+    [[ -n $container ]] || continue
+    echo "Stopping $merged, which is now part of catalog-api..."
+    docker stop "$container" > /dev/null
+  done < <(docker ps -q --filter label=com.docker.compose.project=tvtracker --filter "label=com.docker.compose.service=$merged" || true)
+done
+
 echo "Starting..."
 docker compose --project-name tvtracker --project-directory "$home" up -d --remove-orphans
 # A Caddy that was already running keeps the routes it started with until told otherwise.
@@ -253,6 +264,29 @@ if pg -d postgres -Atc "select 1 from pg_database where datname = 'recommendatio
     echo "Couldn't move the dismissed shows (is analytics-api up?); recommendationsdb is kept, and the next deploy tries again." >&2
   fi
 fi
+
+# Tracking and Ratings became part of Catalog. Catalog.API copies members' rows out of their databases as it starts,
+# before it answers anything (Catalog.Data/MergedDatabases.cs), and records each database it has brought across in
+# moved_databases, in the same transaction as the rows. An old database goes once that record is there, and not
+# before: if Catalog.API isn't up, or the copy failed, the database is kept and the next deploy looks again.
+for merged in trackingdb ratingsdb; do
+  if pg -d postgres -Atc "select 1 from pg_database where datname = '$merged'" 2> /dev/null | grep -x 1 > /dev/null; then
+    echo "Waiting for catalog-api to bring $merged's rows into catalogdb..."
+    rows=
+    for _ in $(seq 60); do
+      rows=$(pg -d catalogdb -Atc "select \"Rows\" from moved_databases where \"Name\" = '$merged'" 2> /dev/null || true)
+      [[ -n $rows ]] && break
+      sleep 5
+    done
+    if [[ -n $rows ]]; then
+      echo "Dropping $merged: its $rows rows are in catalogdb now."
+      pg -d postgres -c "drop database if exists $merged with (force)" > /dev/null \
+        || echo "Couldn't drop $merged; the next deploy tries again." >&2
+    else
+      echo "catalog-api hasn't brought $merged across after five minutes (docker compose -p tvtracker logs catalog-api); $merged is kept, and the next deploy looks again." >&2
+    fi
+  fi
+done
 
 # Nobody can sign in until Identity.API has set Keycloak up (its realm's secrets, then the admin account), which
 # takes a minute or so after it starts: wait for it, so "Deployed" means it works. A deploy that left Identity.API

@@ -39,7 +39,7 @@ public static partial class ProfileApi
     /// <summary>
     /// Services that hold per-user data and expose GET api/v1/me/export; each is an HttpClient of that name.
     /// </summary>
-    internal static readonly string[] ExportSources = ["tracking", "ratings", "notifications", "social", "analytics", "financials"];
+    internal static readonly string[] ExportSources = ["catalog", "notifications", "social", "analytics", "financials"];
 
     public static RouteGroupBuilder MapProfileApi(this IEndpointRouteBuilder app)
     {

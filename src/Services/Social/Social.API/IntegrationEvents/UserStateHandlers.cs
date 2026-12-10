@@ -8,7 +8,7 @@ namespace Social.API.IntegrationEvents;
 
 /// <summary>
 /// Keeps each user's followed shows, ratings and watched episodes: what "people you follow" on a show page and "watching
-/// together" read. Tracking's and Ratings' daily snapshots fill it for users from before Social, and repair it after a
+/// together" read. Catalog's daily snapshots fill it for users from before Social, and repair it after a
 /// lost event, as Analytics does: anything recorded after the snapshot was taken is kept.
 /// </summary>
 public sealed class UserStateHandlers(SocialContext db) :

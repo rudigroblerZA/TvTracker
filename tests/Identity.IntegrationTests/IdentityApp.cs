@@ -167,7 +167,7 @@ public sealed class OutsideWorld
     private readonly List<(HttpMethod Method, Uri Url)> asked = [];
 
     /// <summary>
-    /// Services (by the export's name for them: "tracking", "ratings", …) that answer with an error.
+    /// Services (by the export's name for them: "catalog", "social", …) that answer with an error.
     /// </summary>
     public HashSet<string> Down { get; } = [];
 

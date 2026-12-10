@@ -24,7 +24,7 @@ public record BacklogShowDto(Guid ShowId, string Title, string? PosterUrl, int E
 
 /// <summary>
 /// Backlog triage: the followed shows the user hasn't started, ranked by how much they're likely worth the user's time,
-/// with a plain verdict each, plus the shows they dropped and whether to go back. Analytics doesn't know Tracking's
+/// with a plain verdict each, plus the shows they dropped and whether to go back. Analytics doesn't know Catalog's
 /// "plan to watch" status, so the backlog is followed shows with nothing watched, which is what that status mostly means.
 /// Computed on request from the caller's own data.
 /// </summary>

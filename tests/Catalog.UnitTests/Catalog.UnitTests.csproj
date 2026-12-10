@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Unit tests of the catalog's pure rules: title keys, character and franchise matching, crossovers, Wikiquote
-       parsing, overrides, where-to-watch links and the presumed-ended status. No database or network. -->
+       parsing, overrides, where-to-watch links and the presumed-ended status; and of what members write: blocked
+       terms, held links, who moderates, comment edits, GIF settings and how character votes rank. No database or network. -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />

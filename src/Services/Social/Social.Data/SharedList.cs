@@ -1,7 +1,7 @@
 ﻿namespace Social.Data;
 
 /// <summary>
-/// A list its owner shares, copied from Tracking. Who can see it follows Social's rules (blocks, private profiles).
+/// A list its owner shares, copied from Catalog. Who can see it follows Social's rules (blocks, private profiles).
 /// </summary>
 public class SharedList
 {

@@ -26,6 +26,8 @@ public sealed class CatalogDatabase(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A context of its own, as each job run and request has.
     /// </summary>
-    public CatalogContext Context() =>
-        new(new DbContextOptionsBuilder<CatalogContext>().UseNpgsql(connectionString, npgsql => npgsql.UseVector()).Options);
+    /// <param name="services">The service's own services, for what a context asks them for (its clock); none as a rule.</param>
+    public CatalogContext Context(IServiceProvider? services = null) =>
+        new(new DbContextOptionsBuilder<CatalogContext>().UseNpgsql(connectionString, npgsql => npgsql.UseVector())
+            .UseApplicationServiceProvider(services).Options);
 }

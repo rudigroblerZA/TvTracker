@@ -50,8 +50,6 @@ postgres.WithVolume(VolumeNameGenerator.Generate(postgres, "data"), "/var/lib/po
 // One database per service: no service reads another's tables.
 var identityDb = postgres.AddDatabase("identitydb");
 var catalogDb = postgres.AddDatabase("catalogdb");
-var trackingDb = postgres.AddDatabase("trackingdb");
-var ratingsDb = postgres.AddDatabase("ratingsdb");
 var financialsDb = postgres.AddDatabase("financialsdb");
 var notificationsDb = postgres.AddDatabase("notificationsdb");
 var analyticsDb = postgres.AddDatabase("analyticsdb");
@@ -148,22 +146,6 @@ var catalogApi = Project("catalog-api", "../Services/Catalog/Catalog.API/Catalog
     .WithEnvironment("Identity__Url", keycloakUrl)
     .WithHttpHealthCheck("/health");
 
-var trackingApi = Project("tracking-api", "../Services/Tracking/Tracking.API/Tracking.API.csproj")
-    .WithReference(trackingDb).WaitFor(trackingDb)
-    .WithReference(flagd)
-    .WithReference(eventBus).WaitFor(eventBus)
-    .WithReference(redis).WaitFor(redis)
-    .WithEnvironment("Identity__Url", keycloakUrl)
-    .WithHttpHealthCheck("/health");
-
-var ratingsApi = Project("ratings-api", "../Services/Ratings/Ratings.API/Ratings.API.csproj")
-    .WithReference(ratingsDb).WaitFor(ratingsDb)
-    .WithReference(eventBus).WaitFor(eventBus)
-    .WithReference(redis).WaitFor(redis)
-    .WithReference(flagd)
-    .WithEnvironment("Identity__Url", keycloakUrl)
-    .WithHttpHealthCheck("/health");
-
 var notificationsApi = Project("notifications-api", "../Services/Notifications/Notifications.API/Notifications.API.csproj")
     // For the app's name as an admin set it in Settings (BrandingRefresher).
     .WithReference(identityApi)
@@ -224,12 +206,13 @@ var financialsApi = Project("financials-api", "../Services/Financials/Financials
     .WithHttpHealthCheck("/health");
 
 // The data export collects each service's data for the user.
-// Moderators (Ratings.API's moderation page): admins and Moderation:Users. Moderation:BlockedTerms are refused in posts.
+// Catalog.API's admin pages are for Admin:Users. Its moderation page is for them and Moderation:Users;
+// Moderation:BlockedTerms are refused in posts.
 foreach (var section in new[] { "Admin:Users", "Moderation:Users", "Moderation:BlockedTerms" })
 {
     foreach (var item in builder.Configuration.GetSection(section).GetChildren())
     {
-        ratingsApi.WithEnvironment($"{section.Replace(":", "__")}__{item.Key}", item.Value);
+        catalogApi.WithEnvironment($"{section.Replace(":", "__")}__{item.Key}", item.Value);
     }
 }
 
@@ -239,8 +222,6 @@ foreach (var section in new[] { "Admin:Users", "Moderation:Users", "Moderation:B
 foreach (var admin in builder.Configuration.GetSection("Admin:Users").GetChildren())
 {
     identityApi.WithEnvironment($"Admin__Users__{admin.Key}", admin.Value);
-    // ...and Catalog.API's admin pages.
-    catalogApi.WithEnvironment($"Admin__Users__{admin.Key}", admin.Value);
     // ...and the financials: the books, revenue, payment settings and the affiliate programs and report.
     financialsApi.WithEnvironment($"Admin__Users__{admin.Key}", admin.Value);
 }
@@ -249,8 +230,7 @@ identityApi
     .WithEnvironment("Admin__Account__Password", appAdminPassword);
 
 identityApi
-    .WithReference(trackingApi)
-    .WithReference(ratingsApi)
+    .WithReference(catalogApi)
     .WithReference(notificationsApi)
     .WithReference(socialApi)
     .WithReference(analyticsApi)
@@ -263,7 +243,6 @@ var catalogSync = Project("catalog-sync", "../Services/Catalog/Catalog.SyncWorke
     .WithReference(eventBus)
     .WithReference(redis)
     .WaitFor(catalogApi)
-    .WaitFor(trackingApi)
     .WaitFor(notificationsApi)
     .WaitFor(analyticsWorker)
     .WaitFor(socialApi)
@@ -284,7 +263,7 @@ if (catalogProvider is not null)
 // are no GIFs. A deployment always has the parameter, empty until there is a key (GIPHY_API_KEY).
 if (builder.ExecutionContext.IsPublishMode || builder.Configuration["Parameters:giphy-api-key"] is { Length: > 0 })
 {
-    ratingsApi.WithEnvironment("Giphy__ApiKey", builder.AddParameter("giphy-api-key"));
+    catalogApi.WithEnvironment("Giphy__ApiKey", builder.AddParameter("giphy-api-key"));
 }
 // JustWatch's Partner API, for where to watch country by country: a secret parameter (locally, user secrets:
 // Parameters:justwatch-token). The token comes with a contract with JustWatch; without one the catalog keeps its own
@@ -310,7 +289,7 @@ if (catalogProvider == "tvdb")
 }
 
 // The sync worker's callers sign in as the internal client; the worker accepts nothing else on its internal APIs.
-foreach (var caller in new[] { catalogApi, ratingsApi, analyticsApi, analyticsWorker, socialApi })
+foreach (var caller in new[] { catalogApi, analyticsApi, analyticsWorker, socialApi })
 {
     caller.WithEnvironment("Internal__ClientSecret", internalClientSecret);
 }
@@ -358,13 +337,9 @@ else
     catalogSync.WithEnvironment("Embeddings__Endpoint", endpoint).WaitFor(modelRunner);
 }
 
-// Search asks the sync worker to import matches from the provider. Until the worker is up, search uses what the catalog has.
+// Search asks the sync worker to import matches from the provider. Until the worker is up, search uses what the
+// catalog has. Moderators' accepted corrections are applied to the catalog by the sync worker too.
 catalogApi.WithReference(catalogSync);
-
-// Moderators' accepted corrections are applied to the catalog by the sync worker.
-ratingsApi.WithReference(catalogSync);
-// Favourite-character votes are checked against the show's cast.
-ratingsApi.WithReference(catalogApi);
 
 // The ops dashboard (/ops on Catalog.API) includes Analytics' stats.
 catalogApi.WithReference(analyticsApi);
@@ -386,8 +361,6 @@ var mobileBff = Project("mobile-bff", "../ApiGateways/Mobile.Bff/Mobile.Bff.cspr
     .WithReference(flagd.GetEndpoint("ofrep"))
     .WithReference(identityApi)
     .WithReference(catalogApi)
-    .WithReference(trackingApi)
-    .WithReference(ratingsApi)
     .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)
@@ -432,8 +405,6 @@ var webApp = Project("webapp", "../Clients/WebApp/WebApp.csproj")
     .WaitFor(keycloak)
     .WithReference(identityApi)
     .WithReference(catalogApi).WaitFor(catalogApi)
-    .WithReference(trackingApi).WaitFor(trackingApi)
-    .WithReference(ratingsApi)
     .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)

@@ -10,7 +10,7 @@ namespace Analytics.Data;
 public static class CopyRules
 {
     /// <summary>
-    /// Aired regular episodes: specials (season 0) left out, as Tracking's progress counts.
+    /// Aired regular episodes: specials (season 0) left out, as Catalog's progress counts.
     /// </summary>
     public static IQueryable<EpisodeCopy> AiredRegular(this IQueryable<EpisodeCopy> episodes, DateTimeOffset now) =>
         episodes.Where(e => e.SeasonNumber > 0 && e.AirsAtUtc != null && e.AirsAtUtc <= now);

@@ -3,7 +3,7 @@ using TvTracker.Persistence;
 
 namespace Catalog.Data;
 
-public class CatalogContext(DbContextOptions<CatalogContext> options) : DbContext(options), IIntegrationEventLogDbContext
+public class CatalogContext(DbContextOptions<CatalogContext> options) : DbContext(options), IIntegrationEventLogDbContext, IUserPlanCopies
 {
     public DbSet<Show> Shows => Set<Show>();
     public DbSet<Season> Seasons => Set<Season>();
@@ -27,6 +27,26 @@ public class CatalogContext(DbContextOptions<CatalogContext> options) : DbContex
     public DbSet<PersonMadeShow> MadeShows => Set<PersonMadeShow>();
 
     public DbSet<AffiliateProgramsCopy> AffiliatePrograms => Set<AffiliateProgramsCopy>();
+
+    public DbSet<Follow> Follows => Set<Follow>();
+    public DbSet<WatchedEpisode> WatchedEpisodes => Set<WatchedEpisode>();
+    public DbSet<UserList> Lists => Set<UserList>();
+    public DbSet<UserListItem> ListItems => Set<UserListItem>();
+    public DbSet<UserPlanCopy> Plans => Set<UserPlanCopy>();
+
+    public DbSet<ShowRating> ShowRatings => Set<ShowRating>();
+    public DbSet<EpisodeRating> EpisodeRatings => Set<EpisodeRating>();
+    public DbSet<Comment> Comments => Set<Comment>();
+    public DbSet<Reaction> Reactions => Set<Reaction>();
+    public DbSet<CharacterVote> CharacterVotes => Set<CharacterVote>();
+    public DbSet<EpisodeDuel> Duels => Set<EpisodeDuel>();
+    public DbSet<ContentFlag> Flags => Set<ContentFlag>();
+    public DbSet<CommunityInsight> Insights => Set<CommunityInsight>();
+    public DbSet<InsightVote> InsightVotes => Set<InsightVote>();
+    public DbSet<Correction> Corrections => Set<Correction>();
+    public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
+
+    public DbSet<MovedDatabase> MovedDatabases => Set<MovedDatabase>();
 
     public DbSet<IntegrationEventLogEntry> IntegrationEventLogs => Set<IntegrationEventLogEntry>();
     public DbSet<ProcessedIntegrationEvent> ProcessedIntegrationEvents => Set<ProcessedIntegrationEvent>();
@@ -271,6 +291,171 @@ public class CatalogContext(DbContextOptions<CatalogContext> options) : DbContex
             entity.Property(e => e.Embedding).HasColumnType($"vector({ShowEmbedding.Dimensions})");
             // Approximate nearest-neighbour index for cosine distance (the vectors are normalized).
             entity.HasIndex(e => e.Embedding).HasMethod("hnsw").HasOperators("vector_cosine_ops");
+        });
+
+        // What members follow, watch and keep in lists. No foreign keys to shows or episodes: a show the catalog
+        // drops leaves what members did with it.
+        modelBuilder.Entity<Follow>(entity =>
+        {
+            entity.ToTable("follows");
+            entity.HasKey(f => new { f.UserId, f.ShowId });
+            entity.HasIndex(f => f.ShowId);
+            entity.Property(f => f.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<WatchedEpisode>(entity =>
+        {
+            entity.ToTable("watched_episodes");
+            entity.HasKey(w => new { w.UserId, w.EpisodeId });
+            entity.HasIndex(w => new { w.UserId, w.ShowId });
+            entity.Property(w => w.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<UserList>(entity =>
+        {
+            entity.ToTable("lists");
+            entity.HasIndex(l => l.UserId);
+            entity.Property(l => l.UserId).HasMaxLength(64);
+            entity.Property(l => l.Name).HasMaxLength(100);
+            entity.Property(l => l.Description).HasMaxLength(1000);
+            entity.Property(l => l.LinkToken).HasMaxLength(32);
+            entity.HasIndex(l => l.LinkToken).IsUnique().HasFilter("\"LinkToken\" IS NOT NULL");
+            entity.HasMany(l => l.Items).WithOne().HasForeignKey(i => i.ListId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserListItem>(entity =>
+        {
+            entity.ToTable("list_items");
+            entity.HasKey(i => new { i.ListId, i.ShowId });
+        });
+
+        modelBuilder.AddUserPlanCopies();
+
+        // Ratings, comments and the rest of what members say about shows and episodes.
+        modelBuilder.Entity<ShowRating>(entity =>
+        {
+            entity.ToTable("show_ratings");
+            entity.HasKey(r => new { r.UserId, r.ShowId });
+            entity.HasIndex(r => r.ShowId);
+            entity.Property(r => r.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<EpisodeRating>(entity =>
+        {
+            entity.ToTable("episode_ratings");
+            entity.HasKey(r => new { r.UserId, r.EpisodeId });
+            entity.HasIndex(r => r.EpisodeId);
+            entity.Property(r => r.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<Comment>(entity =>
+        {
+            entity.ToTable("comments");
+            entity.HasIndex(c => new { c.EpisodeId, c.CreatedAtUtc });
+            entity.HasIndex(c => c.UserId);
+            entity.Property(c => c.UserId).HasMaxLength(64);
+            entity.Property(c => c.DisplayName).HasMaxLength(100);
+            entity.Property(c => c.Text).HasMaxLength(Comment.MaxLength);
+            entity.Property(c => c.GifId).HasMaxLength(64);
+            entity.Property(c => c.HiddenReason).HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<ContentFlag>(entity =>
+        {
+            entity.ToTable("content_flags");
+            entity.HasIndex(f => new { f.TargetKind, f.TargetId, f.UserId }).IsUnique();
+            entity.HasIndex(f => f.Resolved);
+            entity.HasIndex(f => new { f.UserId, f.CreatedAtUtc });
+            entity.Property(f => f.TargetKind).HasMaxLength(16);
+            entity.Property(f => f.UserId).HasMaxLength(64);
+            entity.Property(f => f.Reason).HasMaxLength(16);
+            entity.Property(f => f.Note).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<CommunityInsight>(entity =>
+        {
+            entity.ToTable("community_insights");
+            entity.HasIndex(i => new { i.ShowId, i.EpisodeId });
+            entity.HasIndex(i => new { i.UserId, i.CreatedAtUtc });
+            entity.Property(i => i.UserId).HasMaxLength(64);
+            entity.Property(i => i.DisplayName).HasMaxLength(100);
+            entity.Property(i => i.Text).HasMaxLength(1000);
+            entity.Property(i => i.HiddenReason).HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<InsightVote>(entity =>
+        {
+            entity.ToTable("insight_votes");
+            entity.HasKey(v => new { v.InsightId, v.UserId });
+            entity.HasIndex(v => v.UserId);
+            entity.Property(v => v.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<Correction>(entity =>
+        {
+            entity.ToTable("corrections");
+            entity.HasIndex(c => new { c.Status, c.CreatedAtUtc });
+            entity.HasIndex(c => new { c.UserId, c.CreatedAtUtc });
+            entity.Property(c => c.Field).HasMaxLength(32);
+            entity.Property(c => c.CurrentValue).HasMaxLength(4000);
+            entity.Property(c => c.SuggestedValue).HasMaxLength(4000);
+            entity.Property(c => c.Note).HasMaxLength(1000);
+            entity.Property(c => c.Context).HasMaxLength(300);
+            entity.Property(c => c.UserId).HasMaxLength(64);
+            entity.Property(c => c.DisplayName).HasMaxLength(100);
+            entity.Property(c => c.Status).HasMaxLength(16);
+            entity.Property(c => c.ReviewedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<ModerationAction>(entity =>
+        {
+            entity.ToTable("moderation_actions");
+            entity.HasIndex(a => a.AtUtc);
+            // For the deletion handler and the export, which ask for one moderator's actions.
+            entity.HasIndex(a => a.ModeratorId);
+            entity.Property(a => a.ModeratorId).HasMaxLength(64);
+            entity.Property(a => a.ModeratorName).HasMaxLength(100);
+            entity.Property(a => a.Action).HasMaxLength(16);
+            entity.Property(a => a.TargetKind).HasMaxLength(16);
+            entity.Property(a => a.Summary).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<CharacterVote>(entity =>
+        {
+            entity.ToTable("character_votes");
+            entity.HasKey(v => new { v.UserId, v.EpisodeId });
+            // A vote needs the watch and goes with it, however the watch goes: the database refuses a vote without
+            // one and removes the vote when the watch is removed, so nothing that removes watches has to remember to.
+            entity.HasOne<WatchedEpisode>().WithMany().HasForeignKey(v => new { v.UserId, v.EpisodeId }).OnDelete(DeleteBehavior.Cascade);
+            // The counts are per person within an episode or a show: with the person in the index, they are read from it alone.
+            entity.HasIndex(v => new { v.EpisodeId, v.PersonId });
+            entity.HasIndex(v => new { v.ShowId, v.PersonId });
+            entity.Property(v => v.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<Reaction>(entity =>
+        {
+            entity.ToTable("reactions");
+            entity.HasKey(r => new { r.UserId, r.EpisodeId });
+            entity.HasIndex(r => r.EpisodeId);
+            entity.Property(r => r.UserId).HasMaxLength(64);
+            entity.Property(r => r.Emoji).HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<EpisodeDuel>(entity =>
+        {
+            entity.ToTable("episode_duels");
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Id).ValueGeneratedNever();
+            entity.HasIndex(d => new { d.UserId, d.ShowId });
+            entity.Property(d => d.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<MovedDatabase>(entity =>
+        {
+            entity.ToTable("moved_databases");
+            entity.HasKey(m => m.Name);
+            entity.Property(m => m.Name).HasMaxLength(63);
         });
 
         modelBuilder.UseIntegrationEventLogs();

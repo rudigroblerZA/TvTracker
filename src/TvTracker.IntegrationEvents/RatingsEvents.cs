@@ -2,7 +2,7 @@
 
 namespace TvTracker.IntegrationEvents;
 
-// Published by Ratings.API
+// Published by Catalog.API
 
 public record ShowRatedIntegrationEvent(string UserId, Guid ShowId, int Stars) : IntegrationEvent, IAboutMember;
 

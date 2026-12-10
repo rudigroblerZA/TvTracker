@@ -7,8 +7,8 @@ using TvTracker.Persistence;
 namespace Social.API.IntegrationEvents;
 
 /// <summary>
-/// Keeps copies of the lists users share, from Tracking. An update older than the copy is ignored, since events can
-/// arrive out of order; Tracking's daily snapshot repairs a copy that missed one.
+/// Keeps copies of the lists users share, from Catalog. An update older than the copy is ignored, since events can
+/// arrive out of order; Catalog's daily snapshot repairs a copy that missed one.
 /// </summary>
 public sealed class SharedListHandlers(SocialContext db) :
     IIntegrationEventHandler<ListSharedIntegrationEvent>,

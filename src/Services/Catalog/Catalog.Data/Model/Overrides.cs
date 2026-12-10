@@ -1,13 +1,13 @@
 ﻿namespace Catalog.Data;
 
 /// <summary>
-/// A community correction a moderator accepted (in Ratings.API): a value that replaces the provider's for one field,
+/// A community correction a moderator accepted (in Catalog.API): a value that replaces the provider's for one field,
 /// applied on every sync so the next refresh doesn't undo it. Removing it lets the provider's value back in.
 /// </summary>
 public class CatalogOverride
 {
     /// <summary>
-    /// The correction's id in Ratings.API; set by the app.
+    /// The correction's id in Catalog.API; set by the app.
     /// </summary>
     public Guid Id { get; set; }
 

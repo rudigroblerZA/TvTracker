@@ -24,19 +24,11 @@
     <Project Path="src/Services/Notifications/Notifications.API/Notifications.API.csproj" />
     <Project Path="src/Services/Notifications/Notifications.Data/Notifications.Data.csproj" />
   </Folder>
-  <Folder Name="/Services/Ratings/">
-    <Project Path="src/Services/Ratings/Ratings.API/Ratings.API.csproj" />
-    <Project Path="src/Services/Ratings/Ratings.Data/Ratings.Data.csproj" />
-  </Folder>
   <Folder Name="/Services/Recomedations/">
   </Folder>
   <Folder Name="/Services/Social/">
     <Project Path="src/Services/Social/Social.API/Social.API.csproj" />
     <Project Path="src/Services/Social/Social.Data/Social.Data.csproj" />
-  </Folder>
-  <Folder Name="/Services/Tracking/">
-    <Project Path="src/Services/Tracking/Tracking.API/Tracking.API.csproj" />
-    <Project Path="src/Services/Tracking/Tracking.Data/Tracking.Data.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="Directory.Build.props" />
@@ -71,10 +63,7 @@
     <Project Path="tests/Notifications.IntegrationTests/Notifications.IntegrationTests.csproj" />
     <Project Path="tests/Notifications.UnitTests/Notifications.UnitTests.csproj" />
     <Project Path="tests/Privacy.IntegrationTests/Privacy.IntegrationTests.csproj" />
-    <Project Path="tests/Ratings.IntegrationTests/Ratings.IntegrationTests.csproj" />
-    <Project Path="tests/Ratings.UnitTests/Ratings.UnitTests.csproj" />
     <Project Path="tests/Social.IntegrationTests/Social.IntegrationTests.csproj" />
-    <Project Path="tests/Tracking.IntegrationTests/Tracking.IntegrationTests.csproj" />
     <Project Path="tests/UI.UnitTests/UI.UnitTests.csproj" />
   </Folder>
   <Folder Name="/Tools/">

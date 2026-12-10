@@ -106,7 +106,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 // The web app calls each service directly; "https+http://<name>" is resolved by Aspire service discovery.
-builder.Services.AddTvTrackerUi(name => new Uri($"https+http://{name}-api/"), builder.Configuration["Branding:AppName"],
+builder.Services.AddTvTrackerUi(name => new Uri($"https+http://{ApiClients.ServiceOf(name)}-api/"), builder.Configuration["Branding:AppName"],
     builder.Configuration["Branding:Operator"], builder.Configuration["Branding:ContactEmail"], builder.Configuration["Catalog:Provider"],
     builder.Configuration["Branding:OperatorAddress"], builder.Configuration["Branding:CompanyNumber"], builder.Configuration["Branding:GoverningLaw"]);
 

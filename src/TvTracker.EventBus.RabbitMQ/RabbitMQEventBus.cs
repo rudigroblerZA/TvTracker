@@ -173,6 +173,12 @@ public sealed partial class RabbitMQEventBus(
             await channel.QueueBindAsync(queueName, ExchangeName, eventName, cancellationToken: cancellationToken);
         }
 
+        // After this queue is bound, so an event sent from here on is in it whatever happens to the old ones.
+        foreach (var merged in options.Value.TakesOverQueues)
+        {
+            await TakeOverAsync(connection, channel, merged, cancellationToken);
+        }
+
         // A removed service's queues stay bound and fill for good with nobody reading them: take them away.
         foreach (var retired in RetiredQueues)
         {
@@ -192,6 +198,57 @@ public sealed partial class RabbitMQEventBus(
 
         _consumerChannel = channel;
         Consuming(logger, queueName, subscriptionInfo.Value.EventTypes.Count);
+    }
+
+    /// <summary>
+    /// Moves what waits in the queues of <paramref name="merged"/>, a service that is now part of this one, into this
+    /// service's queue, and deletes them. Only events this service subscribes to are moved; the rest were for parts of
+    /// the old service that are gone. The retry queues go first: a message that leaves one while this runs lands in
+    /// the main queue, which is emptied last. A copy is confirmed before the original is acked, so a failure between
+    /// the two leaves the event in both, and the handlers' inbox makes the second a no-op.
+    /// </summary>
+    private async Task TakeOverAsync(IConnection connection, IChannel channel, string merged, CancellationToken cancellationToken)
+    {
+        string[] queues = [.. options.Value.RetryDelays.Select(delay => RetryQueueName(merged, delay)), merged];
+        foreach (var queue in queues)
+        {
+            if (!await QueueExistsAsync(connection, queue, cancellationToken))
+            {
+                continue;
+            }
+
+            var moved = 0;
+            while (await channel.BasicGetAsync(queue, autoAck: false, cancellationToken) is { } message)
+            {
+                var eventName = string.IsNullOrEmpty(message.BasicProperties.Type) ? message.RoutingKey : message.BasicProperties.Type;
+                if (subscriptionInfo.Value.EventTypes.ContainsKey(eventName))
+                {
+                    await ForwardAsync(QueueName(), CopyProperties(message.BasicProperties, eventName, _ => { }), message.Body);
+                    moved++;
+                }
+                await channel.BasicAckAsync(message.DeliveryTag, multiple: false, cancellationToken);
+            }
+            await channel.QueueDeleteAsync(queue, ifUnused: false, ifEmpty: false, cancellationToken: cancellationToken);
+            TookOver(logger, queue, moved);
+        }
+    }
+
+    /// <summary>
+    /// Whether the broker has <paramref name="queue"/>. Asked on a channel of its own: asking for a queue that isn't
+    /// there closes the channel that asked.
+    /// </summary>
+    private static async Task<bool> QueueExistsAsync(IConnection connection, string queue, CancellationToken cancellationToken)
+    {
+        await using var asking = await connection.CreateChannelAsync(cancellationToken: cancellationToken);
+        try
+        {
+            await asking.QueueDeclarePassiveAsync(queue, cancellationToken);
+            return true;
+        }
+        catch (global::RabbitMQ.Client.Exceptions.OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == 404)
+        {
+            return false;
+        }
     }
 
     private async Task OnMessageReceivedAsync(object sender, BasicDeliverEventArgs args)
@@ -345,6 +402,9 @@ public sealed partial class RabbitMQEventBus(
     [LoggerMessage(Level = LogLevel.Information, Message = "Consuming queue {Queue} for {Count} event types")]
     private static partial void Consuming(ILogger logger, string queue, int count);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Took over queue {Queue}: {Moved} waiting events moved to this service's queue, and the queue deleted")]
+    private static partial void TookOver(ILogger logger, string queue, int moved);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "No subscription for {EventName}")]
     private static partial void NoSubscription(ILogger logger, string eventName);
 
@@ -380,7 +440,7 @@ public sealed partial class RabbitMQEventBus(
     /// </summary>
     public const string KeptKey = "(kept)";
 
-    internal static string RetryQueueName(string queue, TimeSpan delay) =>
+    public static string RetryQueueName(string queue, TimeSpan delay) =>
         $"{queue}.retry.{delay.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}s";
 
     /// <summary>
