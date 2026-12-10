@@ -82,7 +82,7 @@
     <!-- A real RabbitMQ in a container, for EventBus.IntegrationTests. -->
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <!-- Testcontainers brings in 8.0.0, which has a known vulnerability; the test projects ask for the current one. -->
-    <PackageVersion Include="System.Formats.Cbor" Version="11.0.0" />
+    <PackageVersion Include="System.Formats.Cbor" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Tools">
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
