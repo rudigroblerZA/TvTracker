@@ -7,7 +7,7 @@ using TvTracker.Persistence;
 namespace Analytics.Worker.IntegrationEvents;
 
 /// <summary>
-/// Repairs a user's watches, follows and ratings from Tracking's and Ratings' daily snapshots: adds what's missing and
+/// Repairs a user's watches, follows and ratings from Catalog's daily snapshots: adds what's missing and
 /// removes what's gone. A row recorded after the snapshot was taken is kept, since the snapshot can't know about it;
 /// a rating changed after it was taken likewise keeps its stars.
 /// </summary>
@@ -117,9 +117,9 @@ public sealed partial class SnapshotHandlers(AnalyticsContext db, ILogger<Snapsh
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s activity from Tracking's snapshot: watches +{AddedWatches} -{RemovedWatches}, follows +{AddedFollows} -{RemovedFollows}")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s activity from Catalog's snapshot: watches +{AddedWatches} -{RemovedWatches}, follows +{AddedFollows} -{RemovedFollows}")]
     private static partial void ActivityRepaired(ILogger logger, string userId, int addedWatches, int removedWatches, int addedFollows, int removedFollows);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s ratings from Ratings' snapshot: {Changes} changed")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Repaired {UserId}'s ratings from Catalog's snapshot: {Changes} changed")]
     private static partial void RatingsRepaired(ILogger logger, string userId, int changes);
 }

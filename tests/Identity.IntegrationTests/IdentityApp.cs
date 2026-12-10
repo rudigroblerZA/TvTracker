@@ -149,9 +149,9 @@ public sealed class IdentityApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<T> GetAsync<T>(HttpClient client, string url)
     {
-        using var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
-        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
-        return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
+        using var response = await client.GetAsync(url, Ct);
+        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 }
 
@@ -167,7 +167,7 @@ public sealed class OutsideWorld
     private readonly List<(HttpMethod Method, Uri Url)> asked = [];
 
     /// <summary>
-    /// Services (by the export's name for them: "tracking", "ratings", …) that answer with an error.
+    /// Services (by the export's name for them: "catalog", "social", …) that answer with an error.
     /// </summary>
     public HashSet<string> Down { get; } = [];
 

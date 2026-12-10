@@ -98,7 +98,7 @@ public sealed partial class Seeder(HttpClient http, Keycloak keycloak, SeedOptio
     private enum Outcome { Skipped, Done, Unfinished }
 
     /// <summary>
-    /// Tracking's statuses (WatchStatus).
+    /// Catalog's statuses (WatchStatus).
     /// </summary>
     private const int Watching = 0, Planned = 1, Finished = 2, Stopped = 4;
 

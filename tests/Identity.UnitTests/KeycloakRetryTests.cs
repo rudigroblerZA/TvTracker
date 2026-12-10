@@ -13,7 +13,7 @@ public class KeycloakRetryTests
     {
         var runs = 0;
 
-        await KeycloakRetry.RunAsync(NullLogger.Instance, "seed the realm", () => { runs++; return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        await KeycloakRetry.RunAsync(NullLogger.Instance, "seed the realm", () => { runs++; return Task.CompletedTask; }, Ct);
 
         Assert.Equal(1, runs);
     }

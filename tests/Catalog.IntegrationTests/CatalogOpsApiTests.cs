@@ -517,7 +517,7 @@ public sealed class CatalogOpsWithoutBrokerTests(CatalogOpsAppWithoutBroker app)
     [Fact]
     public async Task With_the_broker_down_a_replay_says_so_rather_than_fail()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = Ct;
         using var admin = app.Admin();
         using var fromThePage = new HttpRequestMessage(HttpMethod.Post, "/ops/dead-letters/replay") { Headers = { { "X-Ops-Action", "replay" } } };
 

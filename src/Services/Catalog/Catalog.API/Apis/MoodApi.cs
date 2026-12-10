@@ -19,7 +19,7 @@ public record MoodFitDto(Guid ShowId, double Fit, double Distance);
 
 /// <summary>
 /// Scores a set of shows against a mood with the semantic-search vectors, for Tonight's plan (which sends the user's
-/// queue from Tracking). Public like search, and limited the same way, since each call embeds the mood.
+/// queue from Catalog). Public like search, and limited the same way, since each call embeds the mood.
 /// </summary>
 public static class MoodApi
 {

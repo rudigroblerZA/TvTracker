@@ -63,7 +63,7 @@ public static class Extensions
     /// </summary>
     public static IHttpClientBuilder WithoutResilience(this IHttpClientBuilder http)
     {
-#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; this is the one place that calls it.
+#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental. Catalog.Embeddings, which can't reference this project, calls it too.
         return http.RemoveAllResilienceHandlers();
 #pragma warning restore EXTEXP0001
     }

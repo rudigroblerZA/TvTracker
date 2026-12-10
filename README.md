@@ -216,7 +216,7 @@ watching and your watchlist.
     episode rarely fits exactly), never more.
   - **Mixes:** in a mix, no show takes more than three-quarters of the evening, unless that would leave it under
     three-quarters full.
-- **API:** `GET /api/v1/tonight/queue` (Tracking.API, signed in) gives the queue, with runtimes and the show's
+- **API:** `GET /api/v1/tonight/queue` (Catalog.API, signed in) gives the queue, with runtimes and the show's
   typical one where an episode has none. `POST /api/v1/shows/mood` (Catalog.API, rate-limited like search) scores
   shows against a mood.
 
@@ -263,7 +263,7 @@ watched, and the choices are characters with lines in those episodes, so it can'
 you haven't met. After each answer it says which episode the line is from. Signed out, or before any of your shows
 have lines, it uses popular shows' first episodes instead, and says so.
 - **API:** `POST /api/v1/quiz/who-said-it` (Catalog.API, public) with `episodeIds`, the watched episodes; the page
-  gathers them from Tracking for up to 20 started shows, so the catalog never stores watches.
+  gathers them from the member's progress for up to 20 started shows.
 
 **TV atlas** (`/atlas`, from Discover; and "Where it's set" on show pages; `tv-atlas` flag): where shows are set, on a
 world map. Signed in, it maps the shows you follow, with how many of them are on the map, the places with the most
@@ -378,7 +378,7 @@ episodes and lose the dates.
 - **Nothing is undone:** episodes already marked stay as they are, so running an import twice adds nothing. Shows the
   export says you'd planned or stopped get that status; shows with watches are followed from their first watch.
 - **API:** `POST /api/v1/history/resolve` (Catalog.API, signed in, up to 10 shows a call) and
-  `POST /api/v1/watched/import` (Tracking.API, up to 500 watches with their times).
+  `POST /api/v1/watched/import` (Catalog.API, up to 500 watches with their times).
 - **Sample files to try it with** are in `samples/history-import/`: a TV Time archive, TV Time Out files, a Trakt export,
   IMDb's ratings and watchlist, and a CSV by title, all made up, with real TheTVDB and IMDb ids.
 
@@ -472,7 +472,7 @@ genres it takes from each. The address holds the blend, so it can be shared, and
 - **Checking a change:** `dotnet run --project src/Tools/Catalog.ImportCli -- mix-eval --cases <file>` runs a list of mixes
   of your own against the running app (what each must and must not return); `--out` saves the
   answers and `--baseline` compares a later run with them. Mixtapes need `--token` of a member on Pro.
-- **Follows from a blend:** a result links to the show with `?from=blend` (`mixtape` from Mixtape), and Tracking counts
+- **Follows from a blend:** a result links to the show with `?from=blend` (`mixtape` from Mixtape), and Catalog.API counts
   new follows by that source in the `follows.started` metric. A count only.
 - **Loose blends:** when even the best match is farther from one show than search's cutoff for "similar"
   (Stranger Things × The Great British Bake Off), the page says the two have little in common.
@@ -587,7 +587,7 @@ the discovery tools, the plans, and a last call to sign up.
   cd src/TvTracker.AppHost
   aspire secret set "Parameters:giphy-api-key" "<your key>"
   ```
-  In a deployment it's `GIPHY_API_KEY` in the `.env` file. `Giphy:Rating` on Ratings.API (`g`, `pg`, `pg-13` or `r`;
+  In a deployment it's `GIPHY_API_KEY` in the `.env` file. `Giphy:Rating` on Catalog.API (`g`, `pg`, `pg-13` or `r`;
   `pg` by default) caps what searches return.
   - **GIPHY's terms shape it.** Its API is to be called from the client, and its media addresses may not be stored.
     So the reader's browser searches and shows GIFs itself (`wwwroot/gifs.js`), the key is handed to signed-in
@@ -865,7 +865,6 @@ dotnet test tests/Analytics.UnitTests
 dotnet test tests/Notifications.UnitTests
 dotnet test tests/Identity.UnitTests
 dotnet test tests/Financials.UnitTests
-dotnet test tests/Ratings.UnitTests
 dotnet test tests/UI.UnitTests
 ```
 
@@ -877,8 +876,7 @@ running:
 dotnet test tests/Financials.IntegrationTests # the subscription ledger, cancel and resume, the export, a deleted account, and the one-off copy
 dotnet test tests/Privacy.IntegrationTests    # every service forgets a deleted member: each database is filled from its model, then searched
 dotnet test tests/Identity.IntegrationTests   # a member's plan as subscription events move it
-dotnet test tests/Catalog.IntegrationTests    # show sync: a scripted provider in; catalog rows and published events out
-dotnet test tests/Ratings.IntegrationTests    # favourite-character votes: the upsert, the counts, and a vote going with its watch
+dotnet test tests/Catalog.IntegrationTests    # show sync: a scripted provider in; catalog rows and published events out. Follows, watches, lists, ratings, comments and votes over HTTP
 dotnet test tests/EventBus.IntegrationTests   # the event bus against a real RabbitMQ: who hears an event, the retries, the dead letters and their replay
 ```
 
@@ -1225,8 +1223,8 @@ the rest off (built and documented below, but hidden, with their endpoints answe
 | `list-links` | A list's link (`/l/{token}`), its section on the list page, and its endpoints |
 | `plans` | Plans: Free's limits on lists (3, no sharing), `/settings/plan` and the admins' `/settings/plans`; off, nobody is limited |
 | `worth-it` | "Is it worth it?" on show pages, its highlight, and the Worth your time list on Discover |
-| `episode-duels` | `/shows/{id}/duels`, its show page link, and Ratings.API's duels endpoints |
-| `character-voting` | "Favourite character" on episode pages, "Fan favourites" on show pages, and Ratings.API's character vote endpoints |
+| `episode-duels` | `/shows/{id}/duels`, its show page link, and Catalog.API's duels endpoints |
+| `character-voting` | "Favourite character" on episode pages, "Fan favourites" on show pages, and Catalog.API's character vote endpoints |
 | `waiting-room` | `/waiting`, its Up Next link, and its endpoint |
 | `while-you-wait` | `/while-you-wait`, its Up Next and waiting-room links, and its endpoint (Pro and Family) |
 
@@ -1365,13 +1363,13 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
 - **Nothing is taken away:** lists made before the limits, or while on Pro, stay, shared ones stay shared, and a free
   user can still edit, unshare or delete them. Only a new list or a new share is refused.
 - **Setting a plan:** admins (`Admin:Users`) search people and pick a plan on `/settings/plans`. A change reaches
-  Tracking within seconds.
+  Catalog.API, which enforces the limits on lists, within seconds.
 - **API:**
   - `GET /api/v1/me/plan` (Identity) gives the caller's plan and its limits.
   - `GET /api/v1/admin/plans/users?q=` and `PUT /api/v1/admin/plans/users/{userId}` (`{"plan":"plus"}`) are for
     admins (404 for anyone else).
-  - `GET /api/v1/lists/limits` (Tracking) gives what the lists endpoints enforce.
-  - Past a limit, Tracking answers 403 with a problem of type `plan-limit` naming the plan that allows it.
+  - `GET /api/v1/lists/limits` (Catalog.API) gives what the lists endpoints enforce.
+  - Past a limit, Catalog.API answers 403 with a problem of type `plan-limit` naming the plan that allows it.
 
 ### Profile pictures
 
@@ -1401,7 +1399,7 @@ read-only, without signing in or having an account.
 - **Share link** opens the share sheet on a phone and copies the link elsewhere.
 - **The address** is the web app's own on the web; the phone uses `MobileSettings.WebAddress` (this machine in
   development, so set it to the public address for a release).
-- **API:** `POST` / `DELETE /api/v1/lists/{id}/link` (owner), and `GET /api/v1/linked-lists/{token}` (anyone) on Tracking.
+- **API:** `POST` / `DELETE /api/v1/lists/{id}/link` (owner), and `GET /api/v1/linked-lists/{token}` (anyone) on Catalog.API.
   The token is 128 random bits, so links can't be guessed.
 
 ### Navigation
@@ -1636,20 +1634,18 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 | TvTracker.InsightsEngine | `src/TvTracker.InsightsEngine` | The insights worked out from facts: per show (worth it, gets good, endings, forecasts, DNA, tags) and per viewer (streaks, essential cut, catch-up, backlog, Year in TV, taste, taste twins, reunion radar and the rest of the on-request insights). No database, HTTP or flags: Analytics.Worker and Analytics.API load the facts and store or serve the results |
 | TvTracker.IntegrationEvents | `src/TvTracker.IntegrationEvents` | Event contracts |
 | Identity.API | `src/Services/Identity` | Profile, timezone/region, account deletion, data export (Keycloak does sign-in) |
-| Catalog.Data / Catalog.API | `src/Services/Catalog` | Shows, seasons, episodes, cast and people (actor pages), where to watch, search (title and semantic), schedule |
+| Catalog.Data / Catalog.API | `src/Services/Catalog` | Shows, seasons, episodes, cast and people (actor pages), where to watch, search (title and semantic), schedule; and what members do with shows: follows, statuses, watched episodes, progress, Up Next, calendar, lists and stats; ratings, summaries, spoiler-safe comments, reactions, viewers' tips, flags, corrections and moderation |
 | Catalog.ImportCli | `src/Tools` | `tvtracker-import`: bulk import by titles, TVmaze ids or top N, through the sync worker |
 | TvTracker.LoadGen | `src/Tools` | `tvtracker-load`: load-test users browsing (and tracking) through the Mobile BFF, with a per-endpoint report |
 | Catalog.Embeddings | `src/Services/Catalog` | Text embeddings for semantic search: the model (served by Docker Model Runner by default, or in-process with ONNX Runtime) and how close counts as a match |
 | Catalog.Search | `src/Services/Catalog` | Search: by title and near-spelling, by meaning, and the three put into pages |
 | Catalog.Mixes | `src/Services/Catalog` | Blend and Mixtape: the shows that sit between two or more others |
 | Catalog.SyncWorker | `src/Services/Catalog` | Imports/refreshes shows from the provider (including search matches for Catalog.API), embeds shows for semantic search, detects changes, publishes events, detects aired episodes |
-| Tracking.API | `src/Services/Tracking` | Follows, statuses, watched episodes, progress, Up Next, calendar, lists, stats |
-| Ratings.API | `src/Services/Ratings` | Ratings, summaries, spoiler-safe comments, reactions, viewers' tips, flags, corrections and moderation |
 | Social.API | `src/Services/Social` | Following people, the activity feed, people search and pages, the "share my activity" setting |
 | Financials.API | `src/Services/Financials` | The business's money: selling plans (checkout, the providers' webhooks, subscriptions, receipts; it tells Identity.API when a member starts or stops paying), the affiliate programs, clicks and commission (Catalog.API builds the links from the programs it publishes), the revenue report, and the monthly statement of that income against the costs an admin enters |
 | Notifications.API | `src/Services/Notifications` | Preferences, quiet hours, devices, inbox, push / web push / email delivery |
 | Analytics.Worker / Analytics.API | `src/Services/Analytics` | Insights for signed-in users: best and worst seasons, top episodes, season trends, episode patterns, run facts, premiere build-up, shared cast, discovery lists, actor insights, your taste |
-| Mobile.Bff | `src/ApiGateways/Mobile.Bff` | YARP gateway for the mobile app (`/catalog/...`, `/tracking/...`, ...) |
+| Mobile.Bff | `src/ApiGateways/Mobile.Bff` | YARP gateway for the mobile app (`/catalog/...`, `/identity/...`, ...; `/tracking/...` and `/ratings/...` go to Catalog.API, which those services became part of) |
 | TvTracker.UI | `src/Clients/TvTracker.UI` | Every page and component, shared by web and mobile |
 | WebApp | `src/Clients/WebApp` | Blazor web app; OIDC sign-in, tokens kept server-side in Redis, browser push |
 | MobileApp | `src/Clients/MobileApp` | MAUI Blazor Hybrid app; OIDC + PKCE, SQLite offline store, deep links |
@@ -1657,8 +1653,8 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 How events flow:
 
 - **Catalog.SyncWorker** publishes `ShowAdded`, `ShowUpdated`, `EpisodesScheduled` (one per show sync, up to 500 episodes each), `EpisodeAired`, `SeasonAnnounced`, `ShowStatusChanged`.
-- **Tracking.API** publishes `ShowFollowed`, `ShowUnfollowed`, `EpisodeWatched`, `EpisodeUnwatched`, `ShowCompleted`.
-- **Ratings.API** publishes `ShowRated`, `EpisodeRated`, `ShowRatingRemoved`, `EpisodeRatingRemoved`. **Identity.API** publishes `UserRegistered`, `UserProfileUpdated`, `UserDeleted`, and a daily `UserProfileSnapshot` per user.
+- **Catalog.API** publishes what members do with shows: `ShowFollowed`, `ShowUnfollowed`, `EpisodeWatched`, `EpisodeUnwatched`, `ShowCompleted`,
+  and `ShowRated`, `EpisodeRated`, `ShowRatingRemoved`, `EpisodeRatingRemoved`. **Identity.API** publishes `UserRegistered`, `UserProfileUpdated`, `UserDeleted`, and a daily `UserProfileSnapshot` per user.
 - Events are saved in each service's outbox table in the same transaction as the change, then published; a background publisher retries anything left behind.
 - Consumers record processed event ids, so redelivered events are ignored.
 - **Analytics.Worker** keeps its own copy of the catalog and of our users' ratings, watched episodes and follows from
@@ -1780,7 +1776,7 @@ How events flow:
       Ends badly, and Let it go (under 7).
     - **Totals:** the hours on your list, how long it takes at your pace, and what letting go and essential cuts save.
     - **Dropped shows:** each with its "worth going back?" verdict.
-    - **The backlog** is followed shows with nothing watched: Analytics doesn't see Tracking's "plan to watch" status.
+    - **The backlog** is followed shows with nothing watched: Analytics doesn't see Catalog's "plan to watch" status.
     - **API:** `GET /api/v1/me/backlog` on Analytics.API, signed in.
   - **Fits your time off** (`/time-off`, signed in; linked from Tonight's plan): finished shows you can watch start to
     end in the time you have: a day, a weekend, a long weekend, a week off, or any number of hours.
@@ -1804,7 +1800,7 @@ How events flow:
     - **Moderators** (admins and `Moderation:Users` in the AppHost's appsettings) get Settings → Admin → Moderation
       (`/moderation`): flagged and held posts (restore or remove), suggested corrections (accept, with an edit if
       needed, or reject), recently accepted ones (revert), and a log.
-    - **API** (Ratings.API): `POST /api/v1/comments/{id}/flag`, `POST /api/v1/community-insights/{id}/flag`,
+    - **API** (Catalog.API): `POST /api/v1/comments/{id}/flag`, `POST /api/v1/community-insights/{id}/flag`,
       `GET`/`POST /api/v1/shows/{id}/community-insights[?episodeId=]`, `PUT`/`DELETE /api/v1/community-insights/{id}/helpful`,
       `POST /api/v1/corrections`, `GET /api/v1/me/corrections`, and `/api/v1/moderation/...`. Included in the data
       export and deleted with the account.
@@ -1905,8 +1901,7 @@ How events flow:
     member who stood out in it. One vote per episode: pick someone else to change it, or yours again to take it back.
     - **Hidden until watched:** no counts before you've watched the episode, since who stood out gives it away.
     - **Fan favourites:** a show's page lists the five cast members with the most votes across its episodes.
-    - **Only the show's cast:** a vote names someone in the cast the catalog has for the episode's show (Ratings.API
-      asks Catalog.API, and keeps the answer ten minutes). If the catalog can't be reached, the vote is let through.
+    - **Only the show's cast:** a vote names someone in the cast the catalog has for the episode's show.
     - **What is kept:** your pick per episode, as the catalog's id for the cast member. It is in your data export and
       goes when your account does.
   - **Episode duels** (`/shows/{id}/duels`, linked from show pages; `episode-duels` flag): rank a show's episodes you've
@@ -1917,7 +1912,7 @@ How events flow:
     - **Ranking:** a Bradley-Terry model of your answers, so the order doesn't depend on when you answered, and one
       lucky win doesn't put an episode on top.
     - **Only watched episodes;** unwatching one takes it out of the ranking.
-    - **API** (Ratings.API, signed in): `GET`, `POST {winnerId, loserId}` and `DELETE` on `/api/v1/shows/{id}/duels`.
+    - **API** (Catalog.API, signed in): `GET`, `POST {winnerId, loserId}` and `DELETE` on `/api/v1/shows/{id}/duels`.
   - **Waiting room** (`/waiting`, linked from Up Next; `waiting-room` flag): running shows you're caught up on, soonest
     back first: the next episode or season premiere when it's dated, else the forecast from the show's own past waits
     (with "overdue" past its range), with how often comparable shows came back as a weak signal.
@@ -2108,7 +2103,7 @@ How events flow:
     - Shows you're caught up on, watching, or dropped (nothing watched for 30 days).
 
   Watched events carry the time the user watched, so episodes the mobile app marks while offline count in the right month.
-- **Social.API** builds the feed from Tracking's and Ratings' events (watched, finished, followed a show, rated a show),
+- **Social.API** builds the feed from Catalog.API's events about members (watched, finished, followed a show, rated a show),
   keeps show titles and episode numbers from the catalog (asking the sync worker for a replay on its first start, like
   Analytics), and names from Identity's events and daily snapshots.
   - **Following people:** one way, no approval. Search by name at `/feed/people`; each person has a page at `/users/{id}`.
@@ -2131,8 +2126,8 @@ How events flow:
   - **Shared lists:** tick "Share on your profile" on one of your lists. It appears on your page, at
     `/users/{id}/lists/{listId}`, for whoever can see your profile; changes show straight away, and unticking takes it
     back.
-  - **History is included** for the show page and watching together: they use your whole watch history (Tracking's
-    and Ratings' daily snapshots fill Social's copy), while the feed starts from when Social was added.
+  - **History is included** for the show page and watching together: they use your whole watch history (Catalog.API's
+    daily snapshots fill Social's copy), while the feed starts from when Social was added.
   - **Data:** included in the data export and deleted with the account. Behind the `social` flag.
   - **API:** `GET /api/v1/feed?before=…`, `GET /api/v1/people?q=…`, `GET /api/v1/people/{id}`,
     `POST|DELETE /api/v1/people/{id}/follow`, `GET /api/v1/people/{id}/followers|following`, `GET /api/v1/me/social`,
@@ -2144,11 +2139,10 @@ How events flow:
 
 ## Database schema
 
-Catalog, Analytics, Financials, Identity, Notifications, Ratings, Social and Tracking use EF Core migrations
+Catalog, Analytics, Financials, Identity, Notifications and Social use EF Core migrations
 (`Catalog.Data/Migrations`, `Analytics.Data/Migrations`, `Financials.Data/Migrations`, `Identity.Data/Migrations`, `Notifications.Data/Migrations`,
-`Ratings.Data/Migrations`, `Social.Data/Migrations`,
-`Tracking.Data/Migrations`); each service's API applies its own at startup. Identity's, Notifications'
-and Tracking's first migrations (`InitialCreate`) are their `EnsureCreated` schemas, so a database made before they moved to migrations is
+`Social.Data/Migrations`); each service's API applies its own at startup. Identity's and Notifications'
+first migrations (`InitialCreate`) are their `EnsureCreated` schemas, so a database made before they moved to migrations is
 marked as having it and upgraded in place.
 
 Every service with a database keeps its model, `DbContext`, design-time factory and migrations in its own `X.Data`
@@ -2162,8 +2156,6 @@ dotnet tool restore
 dotnet ef migrations add <Name> --project src/Services/Catalog/Catalog.Data --output-dir Migrations
 # or, for Analytics:
 dotnet ef migrations add <Name> --project src/Services/Analytics/Analytics.Data --output-dir Migrations
-# or, for Ratings:
-dotnet ef migrations add <Name> --project src/Services/Ratings/Ratings.Data --output-dir Migrations
 # or, for Financials:
 dotnet ef migrations add <Name> --project src/Services/Financials/Financials.Data --output-dir Migrations
 # or, for Identity:
@@ -2172,8 +2164,6 @@ dotnet ef migrations add <Name> --project src/Services/Identity/Identity.Data --
 dotnet ef migrations add <Name> --project src/Services/Notifications/Notifications.Data --output-dir Migrations
 # or, for Social:
 dotnet ef migrations add <Name> --project src/Services/Social/Social.Data --output-dir Migrations
-# or, for Tracking:
-dotnet ef migrations add <Name> --project src/Services/Tracking/Tracking.Data --output-dir Migrations
 ```
 
 **Upgrading a local database created before migrations:** Catalog.API stops with a message saying the database
@@ -2206,7 +2196,7 @@ the day and from the hour you pick, in your time zone. Phone and browser alerts 
 - **Sending:** checked every 15 minutes; at most one in six days, and a week with nothing in it sends nothing. Links
   in the email go to `Digest:BaseUrl` (the web app, `https://localhost:7120` by default). Like other email, it logs
   until `Email:*` is configured.
-- **Not in it yet:** Up Next and what people you follow finished, which live in Tracking and Social; Notifications
+- **Not in it yet:** Up Next and what people you follow finished, which live in Catalog and Social; Notifications
   can't read them for a user without the user's token.
 - **API:** `GET /api/v1/digest/preview` on Notifications.API (signed in), and the `weeklyDigest`, `digestDay` and
   `digestHour` preference fields.
@@ -2236,6 +2226,21 @@ members said they aren't interested in from `recommendationsdb` into `analyticsd
 (kept, and tried again next time, if the copy didn't happen), and each service deletes the old `Recommendations.API`
 queue as it starts. Members' picks are worked out again from Analytics' own copies. The gateway still answers
 `/recommendations/...` for phone apps installed before the move.
+
+Tracking and Ratings became part of Catalog, with one database between them, and a deploy finishes that move as well:
+
+- `scripts/deploy.sh` stops the old `tracking-api` and `ratings-api` containers before anything starts.
+- Catalog.API, as it starts and before it answers anything, copies members' rows out of `trackingdb` and `ratingsdb`
+  into `catalogdb` (follows, watched episodes, lists, ratings, comments, votes, the moderation log, who was erased,
+  and events not yet sent), and records each database it has brought across in `moved_databases`. The old services'
+  copies of the catalog and of each other aren't moved: Catalog has those at first hand.
+- The script drops an old database once that record is there. If it isn't after five minutes, the database is kept
+  and the next deploy looks again.
+- Catalog.API takes over what was still waiting in the old services' queues on the event broker, then deletes them.
+- The gateway still answers `/tracking/...` and `/ratings/...` for phone apps installed before the move.
+
+This one can't be walked back by deploying the previous version: once the old databases are dropped, the earlier
+Tracking and Ratings services would start empty.
 
 **What the machine needs:** Docker with the compose plugin, the .NET SDK (`global.json`), the Aspire CLI
 (`dotnet tool install -g Aspire.Cli`), `jq` and `openssl`; ports 80 and 443 open; and both host names pointing at it

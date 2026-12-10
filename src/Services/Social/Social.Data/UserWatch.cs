@@ -1,7 +1,7 @@
 ﻿namespace Social.Data;
 
 /// <summary>
-/// A watched episode, from Tracking's events and snapshots: where people are up to in a show.
+/// A watched episode, from Catalog's events and snapshots: where people are up to in a show.
 /// </summary>
 public class UserWatch
 {
