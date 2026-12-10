@@ -269,6 +269,20 @@ if [[ -n $started ]] && (( $(date +%s) - $(date -d "$started" +%s) < 600 )); the
   [[ -n $ready ]] || echo "Sign-in isn't ready after five minutes: docker compose -p tvtracker logs identity-api keycloak" >&2
 fi
 
+# Every deploy builds its own images (tvtracker/<service>:<commit>), and the ones before it stay on the disk until
+# they are taken off: the earlier deploys' go now, with the layers nothing names any more. Only ours, and only those
+# no container uses (docker refuses the rest, which is left at that): other images on this machine aren't touched.
+echo "Removing images of earlier deploys..."
+before=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
+while read -r old; do
+  [[ -z $old || $old == *":$tag" ]] || docker image rm "$old" > /dev/null 2>&1 || true
+done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 'tvtracker/*' 2> /dev/null || true)
+docker image prune -f > /dev/null 2>&1 || true
+after=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
+if [[ $before =~ ^[0-9]+$ && $after =~ ^[0-9]+$ ]] && (( after > before )); then
+  echo "  freed $(numfmt --to=iec $((after - before)))"
+fi
+
 echo
 echo "Deployed to $home. The site: https://$(current PUBLIC_HOST)"
 [[ -z $proxy_port ]] || echo "Behind your reverse proxy: have it send $(current PUBLIC_HOST) to http://127.0.0.1:$proxy_port, keeping the Host header."
