@@ -29,7 +29,7 @@ public static class TrackedShows
     /// </summary>
     public static async Task SeedAsync(TrackingApp app)
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = Ct;
         await using var db = app.Context();
         if (await db.Shows.AnyAsync(ct))
         {

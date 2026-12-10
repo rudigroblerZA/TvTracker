@@ -103,8 +103,11 @@ if (( ${#missing[@]} )); then
   exit 1
 fi
 # The deploy before this one, whose images are kept so that going back to it (deploying that commit again) builds
-# nothing. A deploy of the same commit again doesn't count as one before.
-was=$(grep '^IMPORT_CLI_IMAGE=' "$env_file" 2> /dev/null | sed 's/.*://' || true)
+# nothing. It is the last one that started (DEPLOYED_TAG, written once `up` has succeeded), so a deploy that failed on
+# the way doesn't count as one before, and neither does a deploy of the same commit again. A .env from before
+# DEPLOYED_TAG was kept has the import tool's tag to go by.
+was=$(grep '^DEPLOYED_TAG=' "$env_file" 2> /dev/null | cut -d= -f2 || true)
+[[ -n $was ]] || was=$(grep '^IMPORT_CLI_IMAGE=' "$env_file" 2> /dev/null | sed 's/.*://' || true)
 previous_tag=$(grep '^PREVIOUS_TAG=' "$env_file" 2> /dev/null | cut -d= -f2 || true)
 [[ -z $was || $was == "$tag" ]] || previous_tag=$was
 echo "PREVIOUS_TAG=$previous_tag" >> "$new_env"
@@ -190,6 +193,9 @@ done
 
 echo "Starting..."
 docker compose --project-name tvtracker --project-directory "$home" up -d --remove-orphans
+# Started: this is now the deploy the next one keeps the images of.
+sed -i '/^DEPLOYED_TAG=/d' "$env_file"
+echo "DEPLOYED_TAG=$tag" >> "$env_file"
 # A Caddy that was already running keeps the routes it started with until told otherwise.
 docker compose --project-name tvtracker --project-directory "$home" exec -T caddy caddy reload --config /etc/caddy/Caddyfile \
   > /dev/null 2>&1 || true
@@ -310,15 +316,14 @@ if [[ -n $started ]] && (( $(date +%s) - $(date -d "$started" +%s) < 600 )); the
 fi
 
 # Every deploy builds its own images (tvtracker/<service>:<commit>), and the ones before it stay on the disk until
-# they are taken off: the earlier deploys' go now, but for the one before this (PREVIOUS_TAG), with the layers nothing
-# names any more. Only ours, and only those no container uses (docker refuses the rest, which is left at that):
-# other images on this machine aren't touched.
+# they are taken off: the earlier deploys' go now, but for the one before this (PREVIOUS_TAG), and their layers with
+# them. Only ours, and only those no container uses (docker refuses the rest, which is left at that): other images
+# on this machine aren't touched, untagged ones included.
 echo "Removing images of earlier deploys..."
 before=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
 while read -r old; do
   [[ -z $old || $old == *":$tag" || ( -n $previous_tag && $old == *":$previous_tag" ) ]] || docker image rm "$old" > /dev/null 2>&1 || true
 done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 'tvtracker/*' 2> /dev/null || true)
-docker image prune -f > /dev/null 2>&1 || true
 after=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
 if [[ $before =~ ^[0-9]+$ && $after =~ ^[0-9]+$ ]] && (( after > before )); then
   echo "  freed $(numfmt --to=iec $((after - before)))"

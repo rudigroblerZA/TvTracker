@@ -355,6 +355,25 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
     }
 
     [Fact]
+    public async Task A_first_list_is_due_again_when_the_shows_changed_while_it_was_worked_out()
+    {
+        await SaveAsync(Show("Friends", ["Comedy"], popularity: 90));
+
+        // Nothing changed meanwhile: the list is stored and nothing is left due. Nor for a deleted member.
+        await using var db = Context();
+        Assert.Single(await Store(db, time).BuildFirstAsync(Me, Ct));
+        await ApplyAsync(new UserDeletedIntegrationEvent("gone"));
+        Assert.Empty(await Store(db, time).BuildFirstAsync("gone", Ct));
+        Assert.Empty(await DueAsync());
+
+        // A member whose first list is on its way is marked and has no list yet: a change to the shows marks them
+        // again, so the mark isn't the one their first list takes away.
+        await db.MarkRecommendationsDueAsync("new", Start, Ct);
+        await db.MarkAllRecommendationsDueAsync(Start, Ct);
+        Assert.Equal(1, await db.RecommendationsDue.Where(d => d.UserId == "new").Select(d => d.Version).SingleAsync(Ct));
+    }
+
+    [Fact]
     public async Task A_members_list_worked_out_several_times_at_once_is_stored_once()
     {
         await SaveAsync([.. Enumerable.Range(0, 10).Select(i => Show($"Show {i}", ["Comedy"], popularity: 50 + i))]);

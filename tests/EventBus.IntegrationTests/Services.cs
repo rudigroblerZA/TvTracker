@@ -80,14 +80,14 @@ public sealed class StandInService : IAsyncDisposable
         subscribe?.Invoke(bus);
 
         var service = new StandInService(builder.Build());
-        await service.host.StartAsync(TestContext.Current.CancellationToken);
+        await service.host.StartAsync(Ct);
         await Wait.UntilAsync(() => service.Bus.IsReady, $"{name} to be consuming");
         return service;
     }
 
     public async Task StopAsync()
     {
-        await host.StopAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(Ct);
     }
 
     public async ValueTask DisposeAsync()
@@ -108,7 +108,7 @@ public static class Wait
         while (!condition())
         {
             Assert.True(DateTime.UtcNow < deadline, $"Gave up waiting for {what}.");
-            await Task.Delay(25, TestContext.Current.CancellationToken);
+            await Task.Delay(25, Ct);
         }
     }
 
@@ -118,12 +118,12 @@ public static class Wait
         while (!await condition())
         {
             Assert.True(DateTime.UtcNow < deadline, $"Gave up waiting for {what}.");
-            await Task.Delay(25, TestContext.Current.CancellationToken);
+            await Task.Delay(25, Ct);
         }
     }
 
     /// <summary>
     /// Long enough for anything still on its way (a retry, a second copy) to have arrived.
     /// </summary>
-    public static Task ForStragglersAsync() => Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+    public static Task ForStragglersAsync() => Task.Delay(TimeSpan.FromSeconds(1), Ct);
 }

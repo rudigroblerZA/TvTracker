@@ -104,7 +104,7 @@ public static class RecommendationsApi
                 async token =>
                 {
                     await using var scope = scopes.CreateAsyncScope();
-                    await scope.ServiceProvider.GetRequiredService<RecommendationStore>().RebuildAsync(userId, token);
+                    await scope.ServiceProvider.GetRequiredService<RecommendationStore>().BuildFirstAsync(userId, token);
                     return true;
                 },
                 JustBuilt, cancellationToken: ct);

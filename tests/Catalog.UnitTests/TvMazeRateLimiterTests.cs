@@ -19,7 +19,7 @@ public class TvMazeRateLimiterTests
 
         Assert.Equal(TvMazeRateLimiter.BackgroundLimit, background.Count(t => t.IsCompletedSuccessfully));
         // Someone turning up still gets a call at once.
-        Assert.True(limiter.AcquireAsync(ProviderLane.Interactive, TestContext.Current.CancellationToken).IsCompletedSuccessfully);
+        Assert.True(limiter.AcquireAsync(ProviderLane.Interactive, Ct).IsCompletedSuccessfully);
         Assert.Equal((0, 3), limiter.Waiting);
     }
 
@@ -43,7 +43,7 @@ public class TvMazeRateLimiterTests
 
         var backfill = Acquire(limiter, ProviderLane.Background, 13);
         time.Advance(TimeSpan.FromSeconds(1));
-        var search = limiter.AcquireAsync(ProviderLane.Interactive, TestContext.Current.CancellationToken);
+        var search = limiter.AcquireAsync(ProviderLane.Interactive, Ct);
         Assert.False(search.IsCompleted);
 
         time.Advance(TvMazeRateLimiter.Window);
@@ -58,10 +58,10 @@ public class TvMazeRateLimiterTests
     {
         var limiter = new TvMazeRateLimiter(time);
         Acquire(limiter, ProviderLane.Interactive, TvMazeRateLimiter.PermitLimit);
-        var person = limiter.AcquireAsync(ProviderLane.Interactive, TestContext.Current.CancellationToken);
+        var person = limiter.AcquireAsync(ProviderLane.Interactive, Ct);
 
         time.Advance(TvMazeRateLimiter.Window);
-        var job = limiter.AcquireAsync(ProviderLane.Background, TestContext.Current.CancellationToken);
+        var job = limiter.AcquireAsync(ProviderLane.Background, Ct);
 
         Assert.True(person.IsCompletedSuccessfully);
         Assert.True(job.IsCompletedSuccessfully);
@@ -74,7 +74,7 @@ public class TvMazeRateLimiterTests
         Acquire(limiter, ProviderLane.Background, TvMazeRateLimiter.BackgroundLimit);
         using var cancel = new CancellationTokenSource();
         var gaveUp = limiter.AcquireAsync(ProviderLane.Background, cancel.Token);
-        var next = limiter.AcquireAsync(ProviderLane.Background, TestContext.Current.CancellationToken);
+        var next = limiter.AcquireAsync(ProviderLane.Background, Ct);
 
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gaveUp);
@@ -91,7 +91,7 @@ public class TvMazeRateLimiterTests
         Acquire(limiter, ProviderLane.Interactive, 9);
         time.Advance(TimeSpan.FromSeconds(5));
         Acquire(limiter, ProviderLane.Interactive, 9);
-        var waiting = limiter.AcquireAsync(ProviderLane.Interactive, TestContext.Current.CancellationToken);
+        var waiting = limiter.AcquireAsync(ProviderLane.Interactive, Ct);
 
         // Five seconds later the first nine have left the window; the second nine haven't.
         time.Advance(TimeSpan.FromSeconds(5));

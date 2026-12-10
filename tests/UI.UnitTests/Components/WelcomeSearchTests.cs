@@ -158,8 +158,8 @@ public class WelcomeSearchTests : PageTests
         held.SetResult();
 
         // The first question's answer comes, and is given the time to be shown if it were going to be.
-        await Answered.Task.WaitAsync(TimeSpan.FromSeconds(5), Xunit.TestContext.Current.CancellationToken);
-        await Task.Delay(100, Xunit.TestContext.Current.CancellationToken);
+        await Answered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        await Task.Delay(100, Ct);
         Assert.Equal(["Firefly"], Hits(cut));
         Assert.Equal(["found family in space"], Pressed(cut));
         Assert.Equal("false", cut.Find(".lp-search-results").GetAttribute("aria-busy"));

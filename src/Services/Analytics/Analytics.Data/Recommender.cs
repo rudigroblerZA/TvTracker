@@ -211,6 +211,31 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
         });
 
     /// <summary>
+    /// A member's first list, for the request that found none. The member is marked due before the shows are read
+    /// and the mark taken away after only if nothing marked them again meanwhile: a show's DNA or nanogenres changing
+    /// while this works (<see cref="RecommendationsDueExtensions.MarkAllRecommendationsDueAsync"/>) finds no stored
+    /// list to mark, only this, and the worker then works the list out again from what changed.
+    /// </summary>
+    public async Task<List<UserRecommendation>> BuildFirstAsync(string userId, CancellationToken ct)
+    {
+        if (await db.IsErasedAsync(userId, ct))
+        {
+            return [];
+        }
+
+        var at = time.GetUtcNow().UtcDateTime;
+        var version = (await db.Database.SqlQuery<int>($"""
+            INSERT INTO recommendations_due ("UserId", "MarkedAtUtc", "Version") VALUES ({userId}, {at}, 0)
+            ON CONFLICT ("UserId") DO UPDATE SET "Version" = recommendations_due."Version" + 1
+            RETURNING "Version"
+            """).ToListAsync(ct))[0];
+
+        var rows = await RebuildAsync(userId, ct);
+        await db.RecommendationsDue.Where(d => d.UserId == userId && d.Version == version).ExecuteDeleteAsync(ct);
+        return rows;
+    }
+
+    /// <summary>
     /// Works the member's list out and puts it in place of the stored one: the old rows go and the new ones come in
     /// one transaction, under the member's lock. So two of these at once for one member (two first requests, or a
     /// request and the worker's round) take turns instead of adding the same rows twice, and a reader never finds the
@@ -219,6 +244,13 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
     /// </summary>
     public async Task<List<UserRecommendation>> RebuildAsync(string userId, CancellationToken ct)
     {
+        // Asked first, so nothing is read for a member who is gone. The lock is let go with the answer: the one that
+        // counts is asked again below, and kept.
+        if (await db.IsErasedAsync(userId, ct))
+        {
+            return [];
+        }
+
         // Before the lock: the shows aren't the member's, and reading them all is most of the work. Nothing else
         // about the member waits for it.
         var all = await recommender.EveryShowAsync(ct);
@@ -263,13 +295,15 @@ public static class RecommendationsDueExtensions
             """, ct);
 
     /// <summary>
-    /// Marks every stored list: any member's picks can depend on any show's DNA or nanogenres. A member with no list
-    /// yet gets theirs worked out when they first ask.
+    /// Marks every stored list, and every member already marked (one whose first list is being worked out has no
+    /// stored list yet: <see cref="RecommendationStore.BuildFirstAsync"/>): any member's picks can depend on any
+    /// show's DNA or nanogenres. A member with no list yet gets theirs worked out when they first ask.
     /// </summary>
     public static Task MarkAllRecommendationsDueAsync(this AnalyticsContext db, DateTimeOffset at, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"""
             INSERT INTO recommendations_due ("UserId", "MarkedAtUtc", "Version")
-            SELECT DISTINCT "UserId", {at.UtcDateTime}, 0 FROM user_recommendations
+            SELECT "UserId", {at.UtcDateTime}, 0 FROM user_recommendations
+            UNION SELECT "UserId", {at.UtcDateTime}, 0 FROM recommendations_due
             ON CONFLICT ("UserId") DO UPDATE SET "Version" = recommendations_due."Version" + 1;
             """, ct);
 }
