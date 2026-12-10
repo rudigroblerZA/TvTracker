@@ -25,8 +25,6 @@ public sealed class AffiliateTestNetworkApiTests : IClassFixture<TestNetworkApp>
         admin = app.Admin();
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public void Dispose() => admin.Dispose();
 
     [Fact]

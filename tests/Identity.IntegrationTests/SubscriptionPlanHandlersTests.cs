@@ -20,8 +20,6 @@ public sealed class SubscriptionPlanHandlersTests(IdentityDatabase database) : I
     private readonly RecordingEventBus bus = new();
     private readonly string userId = $"user-{Guid.NewGuid():N}";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task A_subscription_starting_moves_the_plan_and_says_so()
     {

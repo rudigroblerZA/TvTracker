@@ -15,8 +15,6 @@ namespace Tracking.IntegrationTests;
 public sealed class HandledOnceTests(TrackingDatabase database) : IClassFixture<TrackingDatabase>
 {
     private const string Handler = "A handler";
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly string userId = $"user-{Guid.NewGuid():N}";
 
     private Task<List<string>> PlansAsync(TrackingContext db) =>

@@ -23,8 +23,6 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
 
     private static readonly string[] ExportLists = ["mutedShows", "showPreferences", "devices", "inbox"];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private DateTime UtcNow => app.Time.GetUtcNow().UtcDateTime;
 
     private static string Member() => $"member-{Guid.NewGuid():N}";

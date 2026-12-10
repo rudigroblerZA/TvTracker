@@ -10,8 +10,6 @@ namespace UI.UnitTests;
 /// </summary>
 public class ApiClientTests
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private sealed record Show(string Title);
 
     private sealed class Client(IHttpClientFactory f, IAccessTokenProvider t, IOfflineStore o, ConnectionState c, ClientInfo i) : ApiClientBase(f, t, o, c, i)

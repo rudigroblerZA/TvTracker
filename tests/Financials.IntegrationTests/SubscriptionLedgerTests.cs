@@ -24,8 +24,6 @@ public sealed class SubscriptionLedgerTests(FinancialsDatabase database) : IClas
     private readonly RecordingEventBus bus = new();
     private readonly string userId = $"user-{Guid.NewGuid():N}";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     // --- A first payment ---------------------------------------------------------------------------------------------
 
     [Fact]

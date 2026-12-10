@@ -72,14 +72,12 @@ builder.Services.AddHostedService<AffiliateProgramsPublisher>();
 
 // What Identity is asked, which owns the members: a buyer's region, and how many accounts there are. One quick try,
 // without the default retries: were Identity down, the answer should take a few seconds and say so, not half a minute.
-#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; Catalog.API's ops clients use it the same way.
 builder.Services.AddHttpClient(Members.Client, http =>
     {
         http.BaseAddress = new Uri("https+http://identity-api/");
         http.Timeout = TimeSpan.FromSeconds(5);
     })
-    .RemoveAllResilienceHandlers();
-#pragma warning restore EXTEXP0001
+    .WithoutResilience();
 builder.Services.AddSingleton<Members>();
 
 builder.Services.AddProblemDetails();
@@ -110,13 +108,11 @@ app.Run();
 // within 20 s, and the caller answers 502.
 void AddPaymentProvider<T>(Func<PaymentOptions, string> apiBase) where T : class, IPaymentProvider
 {
-#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
     builder.Services.AddHttpClient<T>((sp, client) =>
         {
             client.BaseAddress = new Uri(apiBase(sp.GetRequiredService<IOptionsMonitor<PaymentOptions>>().CurrentValue));
             client.Timeout = TimeSpan.FromSeconds(20);
         })
-        .RemoveAllResilienceHandlers();
-#pragma warning restore EXTEXP0001
+        .WithoutResilience();
     builder.Services.AddTransient<IPaymentProvider>(sp => sp.GetRequiredService<T>());
 }

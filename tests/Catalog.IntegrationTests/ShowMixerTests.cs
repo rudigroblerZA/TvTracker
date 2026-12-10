@@ -17,8 +17,6 @@ public sealed class ShowMixerTests(CatalogDatabase database) : IClassFixture<Cat
         SitcomRemake = Guid.NewGuid(), DocumentaryInBetween = Guid.NewGuid(), UnknownKindInBetween = Guid.NewGuid(), Nature = Guid.NewGuid(),
         OtherModel = Guid.NewGuid(), JustImported = Guid.NewGuid();
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     // Crime along the first axis, sitcom along the second, nature along the third.
     public async ValueTask InitializeAsync()
     {

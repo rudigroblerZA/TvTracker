@@ -20,8 +20,6 @@ public sealed class PlanStateTests(IdentityDatabase database) : IClassFixture<Id
     private readonly string owner = $"owner-{Guid.NewGuid():N}";
     private readonly string member = $"member-{Guid.NewGuid():N}";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static UserProfile Profile(string userId, string plan = Plans.Free) =>
         new() { UserId = userId, DisplayName = userId, Plan = plan, EffectivePlan = plan };
 

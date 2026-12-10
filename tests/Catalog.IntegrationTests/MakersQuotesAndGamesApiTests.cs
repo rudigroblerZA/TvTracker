@@ -34,8 +34,6 @@ public sealed class MakersQuotesAndGamesApiTests(CatalogApp app) : IClassFixture
         ["And miss the best part of the whole road?"] = "Mara Quinn",
     };
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         app.Time.SetUtcNow(Today);

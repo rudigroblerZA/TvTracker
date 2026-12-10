@@ -12,8 +12,6 @@ namespace Tracking.IntegrationTests;
 public sealed class PlanCopyTests(TrackingDatabase database) : IClassFixture<TrackingDatabase>
 {
     private static readonly DateTimeOffset At = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly string userId = $"user-{Guid.NewGuid():N}";
 
     [Fact]

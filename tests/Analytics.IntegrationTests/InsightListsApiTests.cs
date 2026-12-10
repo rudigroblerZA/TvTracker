@@ -19,8 +19,6 @@ public sealed class InsightListsApiTests(InsightListsApiTests.Lists lists) : ICl
 
     private readonly HttpClient member = lists.App.ClientFor(AnalyticsWorld.NewMember());
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     /// <summary>
     /// The app, with the computed rows in it.
     /// </summary>

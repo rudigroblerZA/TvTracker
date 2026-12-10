@@ -112,7 +112,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
 
         await using (var db = Context())
         {
-            var built = await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct);
+            var built = await Store(db, time).RebuildAsync(Me, Ct);
             Assert.Equal([(hit.ShowId, 0), (sleeper.ShowId, 1)], built.Select(r => (r.ShowId, r.Rank)));
             Assert.All(built, r => Assert.Equal(time.GetUtcNow().UtcDateTime, r.ComputedAtUtc));
         }
@@ -122,7 +122,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
         await SaveAsync(newer);
         await using (var db = Context())
         {
-            var store = new RecommendationStore(db, new Recommender(db), time);
+            var store = Store(db, time);
             Assert.Equal([hit.ShowId, sleeper.ShowId], (await store.GetAsync(Me, Ct)).Select(r => r.ShowId));
 
             await store.RebuildAsync(Me, Ct);
@@ -154,7 +154,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
         await SaveAsync(Show("Hit", ["Drama"], popularity: 90));
         await using (var db = Context())
         {
-            await new RecommendationStore(db, new Recommender(db), time).RebuildAsync(Me, Ct);
+            await Store(db, time).RebuildAsync(Me, Ct);
         }
 
         for (var i = 0; i < 2; i++)

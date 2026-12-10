@@ -13,8 +13,6 @@ public sealed class RecommendationsApiTests(AnalyticsWorld world) : IClassFixtur
 {
     private readonly AnalyticsApp app = world.App;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static ShowCopy Show(string title, string genre, double popularity = 0) =>
         new() { ShowId = Guid.NewGuid(), Title = title, PosterUrl = $"https://posters.example/{title}.jpg", Genres = [genre], Popularity = popularity };
 

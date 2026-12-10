@@ -12,8 +12,6 @@ namespace Ratings.IntegrationTests;
 /// </summary>
 public sealed class CommunityApiTests(RatingsApp app) : IClassFixture<RatingsApp>
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly string userId = NewUser();
     private readonly Guid show = Guid.NewGuid();
     private readonly Guid episode = Guid.NewGuid();

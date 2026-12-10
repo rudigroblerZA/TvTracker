@@ -28,8 +28,6 @@ public sealed class PaymentPathsTests(FinancialsDatabase database) : IClassFixtu
     private readonly RecordingProvider provider = new();
     private readonly string userId = $"user-{Guid.NewGuid():N}";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     // --- Cancel and resume -------------------------------------------------------------------------------------------
 
     [Fact]

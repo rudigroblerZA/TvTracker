@@ -25,8 +25,6 @@ public sealed class ShowSearchTests(CatalogDatabase database) : IClassFixture<Ca
 
     private readonly ScriptedModel model = new();
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = database.Context();

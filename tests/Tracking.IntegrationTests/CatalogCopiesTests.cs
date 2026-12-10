@@ -15,8 +15,6 @@ public sealed class CatalogCopiesTests(TrackingDatabase database) : IClassFixtur
     private static readonly DateTimeOffset Start = new(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
     private static readonly string[] Drama = ["Drama"];
     private static readonly string[] Comedy = ["Comedy", "Romance"];
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly FakeTimeProvider time = new(Start);
     private readonly Guid showId = Guid.NewGuid();
 

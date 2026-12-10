@@ -13,7 +13,6 @@ namespace Social.IntegrationTests;
 /// </summary>
 public sealed class LateEventTests(SocialDatabase database) : IClassFixture<SocialDatabase>
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly DateTimeOffset Start = new(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
 
     private readonly string user = $"user-{Guid.NewGuid():N}";

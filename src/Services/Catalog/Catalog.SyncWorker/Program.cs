@@ -35,14 +35,13 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // Wikidata's query service, for the Wikidata provider and for the gap-fill job whatever the provider. One try per
 // request, within the service's own 60 s limit: Wikimedia's 429s are waited out by the client.
-#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
 builder.Services.AddHttpClient(WikidataSparql.HttpClientName, http =>
     {
         http.Timeout = TimeSpan.FromSeconds(70);
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker-catalog/1.0 (+https://github.com/rudigroblerZA/TvTracker)");
     })
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
-    .RemoveAllResilienceHandlers();
+    .WithoutResilience();
 // Wikiquote's pages and the atlas's places, each under its own name to Wikimedia. One try per request here too.
 foreach (var (name, agent, seconds) in new[] { (WikiquoteClient.HttpClientName, "TvTracker-quotes", 30), (SettingsService.HttpClientName, "TvTracker-atlas", 60) })
 {
@@ -52,9 +51,8 @@ foreach (var (name, agent, seconds) in new[] { (WikiquoteClient.HttpClientName, 
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"{agent}/1.0 (+https://github.com/rudigroblerZA/TvTracker)");
         })
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
-        .RemoveAllResilienceHandlers();
+        .WithoutResilience();
 }
-#pragma warning restore EXTEXP0001
 builder.Services.AddSingleton<WikidataSparql>();
 
 // Catalog:Provider picks the data source: "tvmaze" (default), "wikidata" (CC0), "tvdb" (TheTVDB, with an API key) or
@@ -119,7 +117,6 @@ builder.Services.AddHostedService<QuotesService>();
 // Where to watch from JustWatch's Partner API, when there's a token (JustWatch:Token). One try per request and no
 // request logging: the token travels in the query string.
 builder.Services.Configure<JustWatchOptions>(builder.Configuration.GetSection("JustWatch"));
-#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
 builder.Services.AddHttpClient<JustWatchClient>(JustWatchClient.HttpClientName, (sp, http) =>
     {
         var baseUrl = sp.GetRequiredService<IOptions<JustWatchOptions>>().Value.BaseUrl;
@@ -127,9 +124,8 @@ builder.Services.AddHttpClient<JustWatchClient>(JustWatchClient.HttpClientName, 
         http.Timeout = TimeSpan.FromSeconds(20);
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker/1.0");
     })
-    .RemoveAllResilienceHandlers()
+    .WithoutResilience()
     .RemoveAllLoggers();
-#pragma warning restore EXTEXP0001
 builder.Services.AddHostedService<JustWatchService>();
 // Where shows are set, from Wikidata, for the TV atlas.
 // Each can be run now from the import CLI (tvtracker-import wikidata): the job and the endpoint share its JobRun.

@@ -19,8 +19,6 @@ namespace Tracking.IntegrationTests;
 public sealed class TrackingServiceTests(TrackingDatabase database) : IClassFixture<TrackingDatabase>
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 18, 12, 0, 0, TimeSpan.Zero);
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly FakeTimeProvider time = new(Now);
     private readonly RecordingEventBus bus = new();
     private readonly string userId = $"user-{Guid.NewGuid():N}";

@@ -26,8 +26,6 @@ public sealed class AffiliatePostbackApiTests : IClassFixture<FinancialsApp>, IA
         admin = app.Admin();
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync() => await ProgramAsync(program);
 
     public ValueTask DisposeAsync()

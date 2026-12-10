@@ -13,8 +13,6 @@ public abstract class RecommendationsDatabaseTests(PostgresServer server) : IAsy
 {
     private string connectionString = "";
 
-    protected static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         connectionString = await server.CreateDatabaseAsync();
@@ -29,6 +27,11 @@ public abstract class RecommendationsDatabaseTests(PostgresServer server) : IAsy
     }
 
     protected AnalyticsContext Context() => new(new DbContextOptionsBuilder<AnalyticsContext>().UseNpgsql(connectionString).Options);
+
+    /// <summary>
+    /// The stored lists, over <paramref name="db"/>, by the clock given.
+    /// </summary>
+    protected static RecommendationStore Store(AnalyticsContext db, TimeProvider time) => new(db, new Recommender(db), time);
 
     protected static readonly string[] Scripted = ["scripted", "english"];
 

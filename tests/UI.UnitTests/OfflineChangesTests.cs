@@ -13,8 +13,6 @@ namespace UI.UnitTests;
 /// </summary>
 public class OfflineChangesTests
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static readonly Guid Friends = Guid.NewGuid(), Frasier = Guid.NewGuid();
     private static readonly Guid Pilot = Guid.NewGuid(), Second = Guid.NewGuid(), Third = Guid.NewGuid();
 

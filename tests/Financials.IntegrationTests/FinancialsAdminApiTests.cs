@@ -31,8 +31,6 @@ public sealed class FinancialsAdminApiTests : IClassFixture<FinancialsApp>, IAsy
         member = app.ClientFor($"member-{Guid.NewGuid():N}", "Ines");
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private DateTime Now => app.Time.GetUtcNow().UtcDateTime;
 
     public async ValueTask InitializeAsync()

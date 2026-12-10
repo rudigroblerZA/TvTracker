@@ -31,8 +31,6 @@ public sealed class AffiliateProgramsApiTests : IClassFixture<FinancialsApp>, ID
         member = app.ClientFor($"member-{Guid.NewGuid():N}", "Ines");
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public void Dispose()
     {
         admin.Dispose();

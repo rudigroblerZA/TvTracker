@@ -22,9 +22,7 @@ builder.Services.AddHybridCache(options => options.MaximumPayloadBytes = 4 * 102
 builder.Services.AddSingleton(TimeProvider.System);
 // Service logos (ServicesApi): one try each, without ServiceDefaults' retries, so a slow or refusing favicon service
 // doesn't hold the directory up.
-#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; it undoes the ServiceDefaults handler for this client.
-builder.Services.AddHttpClient("logos", client => client.Timeout = TimeSpan.FromSeconds(10)).RemoveAllResilienceHandlers();
-#pragma warning restore EXTEXP0001
+builder.Services.AddHttpClient("logos", client => client.Timeout = TimeSpan.FromSeconds(10)).WithoutResilience();
 // Taste Match asks Catalog.API, which has the shows' vectors, how alike two sets of shows are; signed in as a service.
 builder.Services.AddServiceToken("Internal", IdentitySettings.InternalClient);
 builder.Services.AddHttpClient<CatalogMatchClient>(http => http.BaseAddress = new Uri("https+http://catalog-api/"))
@@ -37,9 +35,7 @@ builder.Services.AddSingleton<MatchMetrics>();
 builder.Services.AddScoped<Recommender>();
 builder.Services.AddScoped<RecommendationStore>();
 // Posters for Taste Match's share card: one quick try each, and the card is drawn without any that don't come.
-#pragma warning disable EXTEXP0001
-builder.Services.AddHttpClient(TasteMatchApi.PosterClient, client => client.Timeout = TimeSpan.FromSeconds(5)).RemoveAllResilienceHandlers();
-#pragma warning restore EXTEXP0001
+builder.Services.AddHttpClient(TasteMatchApi.PosterClient, client => client.Timeout = TimeSpan.FromSeconds(5)).WithoutResilience();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 

@@ -16,8 +16,6 @@ public sealed class ListsApiTests(TrackingApp app) : IClassFixture<TrackingApp>,
     private readonly string userId = $"member-{Guid.NewGuid():N}";
     private HttpClient member = null!;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await SeedAsync(app);

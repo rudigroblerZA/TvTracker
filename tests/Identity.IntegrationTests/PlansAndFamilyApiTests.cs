@@ -18,8 +18,6 @@ public sealed class PlansAndFamilyApiTests(IdentityApp app) : IClassFixture<Iden
     private readonly List<HttpClient> clients = [];
     private readonly string run = Guid.NewGuid().ToString("N")[..8];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public void Dispose() => clients.ForEach(c => c.Dispose());
 
     [Fact]

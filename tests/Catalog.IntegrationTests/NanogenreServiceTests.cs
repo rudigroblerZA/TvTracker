@@ -21,8 +21,6 @@ public sealed class NanogenreServiceTests(PostgresServer server) : IAsyncLifetim
     private WorkerServices worker = null!;
     private int axes;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await database.InitializeAsync();

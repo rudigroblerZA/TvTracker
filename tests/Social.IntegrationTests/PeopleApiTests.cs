@@ -10,8 +10,6 @@ namespace Social.IntegrationTests;
 /// </summary>
 public sealed class PeopleApiTests(SocialApp app) : IClassFixture<SocialApp>
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly string userId = $"user-{Guid.NewGuid():N}";
 
     /// <summary>

@@ -56,6 +56,18 @@ public static class Extensions
         return builder;
     }
 
+    /// <summary>
+    /// One try per request for this client: takes off the retries, circuit breaker and timeouts every client gets by
+    /// default (<see cref="AddServiceDefaults"/>). For a call whose caller would sooner hear at once that it failed,
+    /// or that waits out the other side's limits itself. The client's own <c>Timeout</c> still applies.
+    /// </summary>
+    public static IHttpClientBuilder WithoutResilience(this IHttpClientBuilder http)
+    {
+#pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental; this is the one place that calls it.
+        return http.RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
+    }
+
     public static TBuilder ConfigureOpenTelemetry<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
         builder.Logging.AddOpenTelemetry(logging =>

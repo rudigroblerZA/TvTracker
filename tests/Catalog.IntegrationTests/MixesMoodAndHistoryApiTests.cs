@@ -22,8 +22,6 @@ public sealed class MixesMoodAndHistoryApiTests(CatalogApp app) : IClassFixture<
     private static readonly Guid Calm = Guid.NewGuid(), HalfCalm = Guid.NewGuid(), Loud = Guid.NewGuid();
     private static readonly Guid Imported = Guid.NewGuid(), Pilot = Guid.NewGuid(), Second = Guid.NewGuid();
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = app.Context();

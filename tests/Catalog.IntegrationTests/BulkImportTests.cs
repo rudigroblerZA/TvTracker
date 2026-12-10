@@ -19,8 +19,6 @@ public sealed class BulkImportTests(CatalogDatabase database) : IClassFixture<Ca
     /// </summary>
     private readonly string tag = Guid.NewGuid().ToString("N")[..8];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private BulkImportRunner Runner => worker.Get<BulkImportRunner>();
 
     private StagedCatalogProvider Provider => worker.Provider;

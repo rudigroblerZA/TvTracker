@@ -16,8 +16,6 @@ public sealed class PaidInsightsApiTests(AnalyticsWorld world) : IClassFixture<A
     private readonly HttpClient ana = world.App.ClientFor(AnalyticsWorld.Ana);
     private readonly HttpClient ben = world.App.ClientFor(AnalyticsWorld.Ben);
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public async ValueTask InitializeAsync()
     {
         await using var db = world.App.Context();
@@ -153,8 +151,6 @@ public sealed class PaidInsightsWithHistoryApiTests(AnalyticsWorld world) : ICla
     private static readonly DateTimeOffset Now = AnalyticsApp.Now;
 
     private readonly AnalyticsApp app = world.App;
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static ShowCopy Show(string title, ShowStatus status = ShowStatus.Ended, double popularity = 50) =>
         new() { ShowId = Guid.NewGuid(), Title = title, Status = status, Genres = ["Drama"], Popularity = popularity };

@@ -42,8 +42,6 @@ public sealed class AdminPagesApiTests : IClassFixture<IdentityApp>, IDisposable
         }
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public void Dispose()
     {
         admin.Dispose();

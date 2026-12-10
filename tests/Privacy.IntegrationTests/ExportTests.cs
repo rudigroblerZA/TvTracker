@@ -18,8 +18,6 @@ namespace Privacy.IntegrationTests;
 /// </summary>
 public sealed class ExportTests(PostgresServer server)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     /// <summary>
     /// The same in every service that keeps one.
     /// </summary>

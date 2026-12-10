@@ -20,8 +20,6 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     private readonly string userId = $"member-{Guid.NewGuid():N}";
     private HttpClient? signedIn;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private HttpClient Member => signedIn ??= app.ClientFor(userId, "Ines Castro", "ines@example.test");
 
     public void Dispose() => signedIn?.Dispose();

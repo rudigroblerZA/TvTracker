@@ -11,8 +11,6 @@ public class AdminAccountSeederTests
 {
     private const string Lookup = $"{Realm}/users?username=site-admin&exact=true";
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static async Task RunAsync(FakeKeycloak keycloak, params (string Key, string? Value)[] settings)
     {
         using var seeder = new AdminAccountSeeder(keycloak.Client(settings), Configuration(settings), NullLogger<AdminAccountSeeder>.Instance);
