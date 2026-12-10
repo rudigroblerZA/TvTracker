@@ -70,7 +70,7 @@
     <PackageVersion Include="OpenFeature.Providers.Flagd" Version="0.8.2" />
   </ItemGroup>
   <ItemGroup Label="Tests">
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- Renders Razor components without a browser, for UI.UnitTests. -->
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
