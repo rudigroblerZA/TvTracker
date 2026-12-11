@@ -61,8 +61,8 @@ public record RoundDto(Guid Id, Guid GroupId, string GroupName, bool Open, DateT
 /// choice, and a group nobody is left in goes, with its rounds.</item>
 /// <item><b>A round</b> ends when every member has voted on every suggestion, at its closing time, or when a member
 /// closes it. Its time is looked at when someone reads the group or the round: nothing runs in the background.</item>
-/// <item><b>The pick</b> is suggested to the members, each of whom is told (<see cref="GroupPickDecidedIntegrationEvent"/>);
-/// nothing is added to what they follow.</item>
+/// <item><b>The pick</b> is told to each member (<see cref="GroupPickDecidedIntegrationEvent"/>), and Catalog puts it
+/// on the list of everyone who didn't vote no on it, as a show they plan to watch.</item>
 /// <item><b>What members see of each other:</b> names, suggestions and votes. What a member follows and has watched
 /// counts towards ideas and "on N lists" only while they share their activity.</item>
 /// </list>
@@ -594,8 +594,9 @@ public static class GroupsApi
         {
             var title = await db.Shows.AsNoTracking().Where(s => s.ShowId == winner).Select(s => s.Title).SingleOrDefaultAsync(ct) ?? "A show";
             var group = await db.Groups.AsNoTracking().Where(g => g.Id == round.GroupId).Select(g => g.Name).SingleAsync(ct);
+            var against = facts.Votes.Where(v => v.ShowId == winner && v.Value == PickRules.No).Select(v => v.UserId).ToHashSet();
             db.IntegrationEventLogs.AddRange(facts.Members.Select(member =>
-                IntegrationEventLogEntry.For(new GroupPickDecidedIntegrationEvent(member, round.Id, round.GroupId, group, winner, title), time)));
+                IntegrationEventLogEntry.For(new GroupPickDecidedIntegrationEvent(member, round.Id, round.GroupId, group, winner, title, against.Contains(member)), time)));
         }
         try
         {

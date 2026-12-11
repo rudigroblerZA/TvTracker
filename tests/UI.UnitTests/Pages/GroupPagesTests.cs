@@ -183,7 +183,40 @@ public class GroupPagesTests : PageTests
         Assert.Contains("Picked before", cut.Markup);
         cut.FindAll("button").Single(b => b.TextContent == "Add to my list").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("On your list.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("On your list, as one you plan to watch.", cut.Markup));
+    }
+
+    [Fact]
+    public void A_pick_already_on_the_members_list_says_so_and_offers_no_button()
+    {
+        Service.Get(GroupPath, Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+        Service.Get(RoundPath, Round(open: false, winner: Severance, suggestions: [Suggested(Severance, "Severance", yes: 2)]));
+        Service.Get($"tracking/api/v1/follows/{Severance}", new Follow(Severance, "Severance", null, null, WatchStatus.PlanToWatch, 0, 0, Then));
+
+        var cut = OpenGroup();
+
+        cut.WaitForAssertion(() => Assert.Contains("On your list, as one you plan to watch.", cut.Markup));
+        Assert.DoesNotContain("Add to my list", cut.Markup);
+    }
+
+    [Fact]
+    public void A_round_started_with_a_closing_time_sends_it_and_one_without_sends_none()
+    {
+        Service.Get(GroupPath, Crew());
+        Service.On(HttpMethod.Post, $"{GroupPath}/rounds", _ => Service.Json(Round()));
+        var cut = OpenGroup();
+        var before = DateTime.UtcNow;
+
+        cut.FindAll("button").Single(b => b.TextContent == "Start a round").Click();
+        cut.WaitForAssertion(() => Assert.Single(Service.Sent(HttpMethod.Post, $"{GroupPath}/rounds")));
+        cut.Find("select[aria-label='When the round closes']").Change("3");
+        cut.FindAll("button").Single(b => b.TextContent == "Start a round").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, Service.Sent(HttpMethod.Post, $"{GroupPath}/rounds").Count));
+        var sent = Service.Sent(HttpMethod.Post, $"{GroupPath}/rounds");
+        Assert.Equal("""{"closesAtUtc":null}""", sent[0]);
+        var closes = System.Text.Json.JsonDocument.Parse(sent[1]).RootElement.GetProperty("closesAtUtc").GetDateTime();
+        Assert.InRange(closes, before.AddDays(3).AddMinutes(-1), DateTime.UtcNow.AddDays(3).AddMinutes(1));
     }
 
     [Fact]

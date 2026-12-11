@@ -143,6 +143,26 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
     }
 
     [Fact]
+    public async Task A_member_who_voted_no_on_the_pick_is_told_so_it_is_not_put_on_their_list()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var dark = await ShowAsync("Dark");
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "no"));
+
+        Assert.Equal(dark, round.WinnerShowId);
+        await using var db = app.Context();
+        var told = (await db.IntegrationEventLogs.AsNoTracking().Where(l => l.EventTypeName.Contains(nameof(GroupPickDecidedIntegrationEvent))).ToListAsync(Ct))
+            .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupPickDecidedIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
+            .Where(e => e.RoundId == round.Id).ToDictionary(e => e.UserId, e => e.VotedNo);
+        Assert.Equal((false, true), (told[ada], told[bob]));
+    }
+
+    [Fact]
     public async Task A_round_ends_when_everyone_has_voted_and_tells_each_member_of_the_pick()
     {
         var (ada, adaClient) = await MemberAsync("Ada");
@@ -175,7 +195,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
             .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupPickDecidedIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
             .Where(e => e.RoundId == round.Id).ToList();
         Assert.Equal(new[] { ada, bob }.Order(), told.Select(e => e.UserId).Order());
-        Assert.All(told, e => Assert.Equal(("Housemates", "Dark", dark), (e.GroupName, e.ShowTitle, e.ShowId)));
+        Assert.All(told, e => Assert.Equal(("Housemates", "Dark", dark, false), (e.GroupName, e.ShowTitle, e.ShowId, e.VotedNo)));
 
         var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{groupId}");
         Assert.Null(group.OpenRoundId);

@@ -145,7 +145,7 @@
     "watch-groups": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
+      "defaultVariant": "on",
       "metadata": { "description": "Groups: a few people who pick the next show to start together (/groups), joined by invite link. Needs Social." }
     },
     "tonight-together": {

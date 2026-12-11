@@ -310,4 +310,28 @@ public class PeoplePageTests : PageTests
 
         Assert.StartsWith("Can't connect right now. Check your connection.", Words(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void No_friend_invite_is_offered_while_groups_are_off()
+    {
+        var cut = Open();
+
+        Assert.DoesNotContain("Invite a friend", cut.Markup);
+    }
+
+    [Fact]
+    public void With_groups_on_a_friend_invite_gives_a_link_to_share()
+    {
+        FlagsOn.Add(TvTracker.FeatureFlags.WatchGroups);
+        Service.On(HttpMethod.Post, "social/api/v1/invites", _ => Service.Json(new GroupInvite("abc123", new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc), null)));
+        Device.Shares = true;
+        var cut = Open();
+        cut.WaitForAssertion(() => Assert.Contains("Invite a friend", cut.Markup));
+        cut.FindAll("button").Single(b => b.TextContent == "Invite a friend").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("https://tv.example/invite/abc123", cut.Find(".list-link-url").GetAttribute("value")));
+        Assert.Equal(["""{"groupId":null}"""], Service.Sent(HttpMethod.Post, "social/api/v1/invites"));
+        cut.FindAll("button").Single(b => b.TextContent == "Share link").Click();
+        cut.WaitForAssertion(() => Assert.Equal([("Be my friend on Couch Club", "https://tv.example/invite/abc123")], Device.Shared));
+    }
 }

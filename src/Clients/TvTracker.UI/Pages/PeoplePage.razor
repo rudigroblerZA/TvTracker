@@ -1,6 +1,7 @@
-@page "/feed/people"
+﻿@page "/feed/people"
 @attribute [RequiresFeature(FeatureFlags.Social)]
 @inject SocialClient Social
+@inject IPlatformServices Platform
 
 <PageTitle>People · @Brand.AppName</PageTitle>
 
@@ -16,6 +17,24 @@
         </form>
 
         <ErrorNotice Message="@error" OnRetry="RetryAsync" />
+
+        <Feature Flag="@FeatureFlags.WatchGroups">
+            @if (invite is { } link)
+            {
+                <div class="list-link small">
+                    <span class="muted">@($"One person can use this link, until {link.ExpiresAtUtc:d MMM}. You'll follow each other: ")</span>
+                    <input class="list-link-url" readonly value="@InviteLink(link.Code)" aria-label="Your invite link" />
+                    <button class="btn btn-quiet small" type="button" @onclick="() => ShareInviteAsync(link.Code)">@(copied ? "Copied" : "Share link")</button>
+                </div>
+            }
+            else
+            {
+                <p>
+                    <button class="btn btn-quiet" type="button" @onclick="InviteAsync">Invite a friend</button>
+                    <span class="muted small"> or <a href="groups">pick a show with a group</a></span>
+                </p>
+            }
+        </Feature>
 
         @if (requests is { Count: > 0 })
         {
@@ -119,6 +138,19 @@
     private List<SocialPerson>? requests;
     private List<SocialPerson>? blocked;
     private string? error;
+    private GroupInvite? invite;
+    private bool copied;
+
+    private string InviteLink(string code) => $"{Platform.PublicWebAddress}invite/{code}";
+
+    private async Task InviteAsync()
+    {
+        searchFailed = false;
+        error = await ApiCall.TryAsync(async () => invite = await Social.CreateInviteAsync());
+    }
+
+    private async Task ShareInviteAsync(string code) =>
+        copied = await Platform.ShareLinkAsync($"Be my friend on {Brand.AppName}", InviteLink(code));
 
     // The error on the page is a search's, so "Try again" searches again rather than reading the member's people.
     private bool searchFailed;

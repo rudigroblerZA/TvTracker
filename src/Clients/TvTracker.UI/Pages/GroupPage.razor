@@ -4,6 +4,7 @@
 @inject TrackingClient Tracking
 @inject IPlatformServices Platform
 @inject NavigationManager Navigation
+@inject TimeProvider Time
 
 <PageTitle>@(group?.Name ?? "Group") · @Brand.AppName</PageTitle>
 
@@ -64,8 +65,8 @@
                     }
                     else
                     {
-                        <p class="muted">Everyone suggests up to three shows and votes on each. The round ends when everyone has voted, or when one of you closes it.</p>
-                        <p><button class="btn" type="button" @onclick="OpenRoundAsync">Start a round</button></p>
+                        <p class="muted">Everyone suggests up to three shows and votes on each. The round ends when everyone has voted, at its closing time, or when one of you closes it.</p>
+                        @StartRound("Start a round", "btn")
                     }
                 }
                 else if (round.Open)
@@ -109,7 +110,7 @@
                             <p><a class="strong" href="shows/@winner.ShowId">@winner.Title</a></p>
                             @if (added)
                             {
-                                <p class="muted small">On your list.</p>
+                                <p class="muted small">On your list, as one you plan to watch.</p>
                             }
                             else
                             {
@@ -124,7 +125,7 @@
                     @Suggestions(round, false)
                     @if (group.Members.Count >= 2)
                     {
-                        <p><button class="btn btn-quiet" type="button" @onclick="OpenRoundAsync">Start a new round</button></p>
+                        @StartRound("Start a new round", "btn btn-quiet")
                     }
                 }
             </section>
@@ -159,6 +160,9 @@
 @code {
     private static readonly (string Value, string Label)[] Votes = [("yes", "Yes"), ("maybe", "Maybe"), ("no", "No")];
 
+    // How long a round may stay open, in days; none leaves it open until everyone has voted or someone closes it.
+    private static readonly (int Days, string Label)[] Closings = [(0, "No closing time"), (1, "Closes in a day"), (3, "Closes in 3 days"), (7, "Closes in a week")];
+
     [Parameter] public Guid Id { get; set; }
 
     private WatchGroup? group;
@@ -167,8 +171,20 @@
     private string? error;
     private bool copied;
     private bool added;
+    private int closesInDays;
 
     protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private RenderFragment StartRound(string label, string look) =>
+        @<div class="inline-form">
+            <select aria-label="When the round closes" @bind="closesInDays">
+                @foreach (var (days, name) in Closings)
+                {
+                    <option value="@days">@name</option>
+                }
+            </select>
+            <button class="@look" type="button" @onclick="OpenRoundAsync">@label</button>
+        </div>;
 
     private RenderFragment Suggestions(PickRound of, bool voting) =>
         @<text>
@@ -222,6 +238,8 @@
         {
             round = await ApiCall.OptionalAsync(() => Social.GetRoundAsync(id));
         }
+        // The pick is put on the list of everyone who didn't vote no; whether it is there is the member's own follow.
+        added = round is { Open: false, WinnerShowId: { } pick } && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick)) is not null;
     }
 
     private Task InviteAsync() => RunAsync(async () =>
@@ -233,11 +251,8 @@
     private async Task ShareAsync(string code) =>
         copied = await Platform.ShareLinkAsync($"Join {group!.Name} on {Brand.AppName}", LinkFor(code));
 
-    private Task OpenRoundAsync() => RunAsync(async () =>
-    {
-        added = false;
-        await Social.OpenRoundAsync(Id);
-    });
+    private Task OpenRoundAsync() => RunAsync(() =>
+        Social.OpenRoundAsync(Id, closesInDays > 0 ? Time.GetUtcNow().UtcDateTime.AddDays(closesInDays) : null));
 
     private Task SuggestAsync(ShowSummary? show) => show is null ? Task.CompletedTask : SuggestIdAsync(show.Id);
 

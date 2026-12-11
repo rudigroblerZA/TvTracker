@@ -409,4 +409,17 @@ public class UserPageTests : PageTests
         Assert.Contains("Kim doesn't share what they watch.", cut.Markup);
         Assert.Empty(cut.FindAll(".feed-item"));
     }
+
+    [Fact]
+    public void A_friend_is_offered_a_group_and_someone_who_is_not_a_friend_is_not()
+    {
+        FlagsOn.Add(TvTracker.FeatureFlags.WatchGroups);
+
+        var stranger = Open(Of(Sam with { IsFollowing = true }));
+        Assert.Empty(stranger.FindAll("a.group-link"));
+
+        var friend = Open(Of(Sam with { IsFollowing = true, FollowsYou = true }));
+        friend.WaitForAssertion(() => Assert.Equal("groups", friend.Find("a.group-link").GetAttribute("href")));
+        Assert.Equal("Pick a show with Sam in a group", friend.Find("a.group-link").TextContent);
+    }
 }

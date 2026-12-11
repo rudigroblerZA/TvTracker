@@ -95,12 +95,13 @@ builder.Services.AddHttpClient<CatalogSyncClient>(http => http.BaseAddress = new
 builder.Services.AddHostedService<RatingsSnapshotPublisher>();
 
 // Publishes crossover alerts, where-to-watch clicks and what members follow, watch and rate; hears the affiliate
-// programs Financials.API publishes, members' plans and the accounts they delete.
+// programs Financials.API publishes, members' plans, the accounts they delete and the shows their groups pick.
 // Tracking and Ratings were services of their own: what still waits in their queues is handled here.
 builder.Services.Configure<RabbitMQEventBusOptions>(options => options.TakesOverQueues = ["Tracking.API", "Ratings.API"]);
 builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<AffiliateProgramsChangedIntegrationEvent, AffiliateProgramsChangedHandler>()
     .AddSubscription<UserDeletedIntegrationEvent, UserDeletedHandler>()
+    .AddSubscription<GroupPickDecidedIntegrationEvent, GroupPickFollowHandler>()
     .AddSubscription<UserPlanChangedIntegrationEvent, PlanCopyHandlers<CatalogContext>>()
     .AddSubscription<UserProfileSnapshotIntegrationEvent, PlanCopyHandlers<CatalogContext>>();
 builder.Services.AddIntegrationEventOutbox<CatalogContext>();
