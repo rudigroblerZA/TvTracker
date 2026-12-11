@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- Catalog.API: search, show detail, seasons and episodes, cast, air schedule, where to watch, trending, genres. -->
+  <!-- Catalog.API: search, show detail, seasons and episodes, cast, air schedule, where to watch, trending, genres;
+       and what members do with shows: follows, watched episodes, lists, ratings, comments and moderation. -->
 
   <ItemGroup>
     <PackageReference Include="Aspire.StackExchange.Redis.DistributedCaching" />
@@ -15,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\TvTracker.ServiceDefaults\TvTracker.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Catalog.Data\Catalog.Data.csproj" />
+    <ProjectReference Include="..\..\..\TvTracker.UserPlans\TvTracker.UserPlans.csproj" />
     <ProjectReference Include="..\..\..\TvTracker.IntegrationEvents\TvTracker.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\TvTracker.EventBus.RabbitMQ\TvTracker.EventBus.RabbitMQ.csproj" />
     <ProjectReference Include="..\Catalog.Embeddings\Catalog.Embeddings.csproj" />
@@ -24,6 +26,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Catalog.UnitTests" />
+    <InternalsVisibleTo Include="Catalog.IntegrationTests" />
+    <InternalsVisibleTo Include="Privacy.IntegrationTests" />
   </ItemGroup>
 
 </Project>

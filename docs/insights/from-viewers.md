@@ -42,7 +42,7 @@ With no tips the section says "Nothing yet. Know something others should? A slow
 
 ## API
 
-On Ratings.API, signed in. All but the flag endpoint answer 404 while `community-insights` is off for the caller.
+On Catalog.API, signed in. All but the flag endpoint answer 404 while `community-insights` is off for the caller.
 
 - `GET /api/v1/shows/{showId}/community-insights?episodeId={id}`: `episodeId` is optional. `200`:
 
@@ -60,7 +60,7 @@ On Ratings.API, signed in. All but the flag endpoint answer 404 while `community
 
 ## In the code
 
-- `src/Services/Ratings/Ratings.API/Apis/CommunityApi.cs`: endpoints, limits, ordering.
-- `src/Services/Ratings/Ratings.API/Services/Moderation.cs`: text checks, hourly limits, flag reasons.
+- `src/Services/Catalog/Catalog.API/Apis/CommunityApi.cs`: endpoints, limits, ordering.
+- `src/Services/Catalog/Catalog.API/Services/Moderation.cs`: text checks, hourly limits, flag reasons.
 - `src/Clients/TvTracker.UI/Components/CommunityInsightsSection.razor`, `Services/RatingsClient.cs` (`GetCommunityInsightsAsync`, `PostCommunityInsightAsync`, `DeleteCommunityInsightAsync`, `SetHelpfulAsync`), `Models/CommunityInsights.cs`, `Models/CommunityInsight.cs`.
 - `src/Clients/TvTracker.UI/Pages/ShowPage.razor`, `Pages/EpisodePage.razor`: where it sits.

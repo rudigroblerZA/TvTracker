@@ -151,7 +151,7 @@ public sealed class AnalyticsApp(PostgresServer server) : IAsyncLifetime
     {
         await using var db = Context();
         db.Plans.AddRange(userIds.Select(id => new UserPlanCopy { UserId = id, Plan = Plans.Plus, ChangedAtUtc = Now }));
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await db.SaveChangesAsync(Ct);
     }
 
     /// <summary>
@@ -159,9 +159,9 @@ public sealed class AnalyticsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<T> GetAsync<T>(HttpClient client, string url)
     {
-        using var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
-        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
-        return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
+        using var response = await client.GetAsync(url, Ct);
+        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 
     /// <summary>
@@ -169,7 +169,7 @@ public sealed class AnalyticsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<HttpStatusCode> StatusAsync(HttpClient client, string url)
     {
-        using var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
+        using var response = await client.GetAsync(url, Ct);
         return response.StatusCode;
     }
 

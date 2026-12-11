@@ -145,7 +145,7 @@ public class CatalogOpsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public async Task<T> BrokerAsync<T>(Func<IChannel, Task<T>> use)
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = Ct;
         await using var connection = await new ConnectionFactory { Uri = new Uri(brokerAddress) }.CreateConnectionAsync(ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
         return await use(channel);
@@ -165,9 +165,9 @@ public class CatalogOpsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<T> GetAsync<T>(HttpClient client, string url)
     {
-        using var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
-        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
-        return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
+        using var response = await client.GetAsync(url, Ct);
+        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 
     private sealed class ServiceStandIn(CatalogOpsApp app, string name) : HttpMessageHandler

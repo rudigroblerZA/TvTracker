@@ -28,7 +28,7 @@ public record ProgressShowDto(Guid ShowId, string Title, string? PosterUrl, int 
 
 /// <summary>
 /// The signed-in user's taste, computed on request from their own ratings and watches only (so it's current and
-/// needs no minimum counts: nobody else's data is involved). Complements Tracking's stats page.
+/// needs no minimum counts: nobody else's data is involved). Complements Catalog's stats page.
 /// </summary>
 public static class Taste
 {

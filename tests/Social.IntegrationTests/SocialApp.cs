@@ -139,7 +139,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
             ShareActivity = shares,
             UpdatedAtUtc = Time.GetUtcNow().UtcDateTime
         });
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await db.SaveChangesAsync(Ct);
         return userId;
     }
 
@@ -150,7 +150,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     {
         await using var db = Context();
         db.Follows.Add(new UserFollow { FollowerId = followerId, FolloweeId = followeeId, Approved = approved, CreatedAtUtc = Time.GetUtcNow().UtcDateTime });
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await db.SaveChangesAsync(Ct);
     }
 
     /// <summary>
@@ -160,7 +160,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     {
         await using var db = Context();
         db.AddRange(rows);
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await db.SaveChangesAsync(Ct);
     }
 
     /// <summary>
@@ -168,7 +168,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<T> GetAsync<T>(HttpClient client, string url)
     {
-        using var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
+        using var response = await client.GetAsync(url, Ct);
         return await ReadAsync<T>(response, $"GET {url}");
     }
 
@@ -177,8 +177,8 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<T> ReadAsync<T>(HttpResponseMessage response, string what = "The request")
     {
-        Assert.True(response.IsSuccessStatusCode, $"{what} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
-        return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
+        Assert.True(response.IsSuccessStatusCode, $"{what} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 
     /// <summary>
@@ -187,7 +187,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     public static async Task AssertRefusedAsync(HttpResponseMessage response, string field, string message)
     {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(TestContext.Current.CancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct);
         Assert.True(problem.GetProperty("errors").TryGetProperty(field, out var errors), $"No error for {field} in {problem}");
         Assert.Equal(message, errors[0].GetString());
     }

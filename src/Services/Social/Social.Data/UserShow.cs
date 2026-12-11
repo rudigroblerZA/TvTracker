@@ -1,7 +1,7 @@
 ﻿namespace Social.Data;
 
 /// <summary>
-/// A user's relation to a show, from Tracking's and Ratings' events and snapshots: followed, rated.
+/// A user's relation to a show, from Catalog's events and snapshots: followed, rated.
 /// </summary>
 public class UserShow
 {

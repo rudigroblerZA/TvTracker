@@ -164,17 +164,17 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     [Fact]
     public async Task A_service_that_cant_answer_is_marked_in_the_export_and_the_rest_still_comes()
     {
-        app.Outside.Down.Add("ratings");
+        app.Outside.Down.Add("social");
         try
         {
             var export = JsonNode.Parse(await Member.GetStringAsync("/api/v1/account/export", Ct))!;
 
-            Assert.Equal("This service's data could not be exported right now.", export["ratings"]!["error"]!.GetValue<string>());
-            Assert.Equal("tracking", export["tracking"]!["from"]!.GetValue<string>());
+            Assert.Equal("This service's data could not be exported right now.", export["social"]!["error"]!.GetValue<string>());
+            Assert.Equal("catalog", export["catalog"]!["from"]!.GetValue<string>());
         }
         finally
         {
-            app.Outside.Down.Remove("ratings");
+            app.Outside.Down.Remove("social");
         }
     }
 

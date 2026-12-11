@@ -8,14 +8,17 @@ using Catalog.Search;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TvTracker;
+using TvTracker.EventBus.RabbitMQ;
 using TvTracker.IntegrationEvents;
+using TvTracker.UserPlans;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddFeatureFlags();
 
-// Catalog endpoints are public, but a signed-in caller's token identifies them for search rate limiting.
+// The catalog itself is public, and a signed-in caller's token identifies them for search rate limiting; what a member
+// follows, watches, rates and writes needs them signed in.
 builder.AddDefaultAuthentication();
 
 // Catalog.API owns the catalogdb schema; the sync worker waits for this service to be healthy.
@@ -28,6 +31,11 @@ builder.Services.AddDatabaseInitializer<CatalogContext>(async (db, services, ct)
     await db.Database.OpenConnectionAsync(ct);
     await ((NpgsqlConnection)db.Database.GetDbConnection()).ReloadTypesAsync(ct);
     await db.Database.CloseConnectionAsync();
+
+    // Tracking and Ratings were services with databases of their own: members' rows come across once, before
+    // anything is answered (MergedDatabases).
+    await MergedDatabases.MoveAsync(db, builder.Configuration.GetConnectionString("catalogdb")!, services.GetRequiredService<TimeProvider>(),
+        services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(MergedDatabases)), ct);
 });
 
 builder.AddRedisDistributedCache("redis");
@@ -72,9 +80,29 @@ builder.Services.AddSingleton<Crossovers>();
 // Affiliate programs are Financials.API's; where-to-watch links are built from the copy it publishes.
 builder.Services.AddScoped<CopiedAffiliatePrograms>();
 
-// Publishes crossover alerts and where-to-watch clicks; hears the affiliate programs Financials.API publishes.
+// What members follow, watch and keep in lists (the limits on lists go by a copy of their plans).
+builder.Services.AddCopiedUserPlans<CatalogContext>();
+builder.Services.AddScoped<UserCache>();
+builder.Services.AddSingleton<FollowMetrics>();
+builder.Services.AddScoped<TrackingService>();
+builder.Services.AddHostedService<ActivitySnapshotPublisher>();
+
+// What members rate and write. Accepted corrections are applied to the catalog by the sync worker.
+builder.Services.AddSingleton<Moderation>();
+builder.Services.Configure<GiphyOptions>(builder.Configuration.GetSection("Giphy"));
+builder.Services.AddHttpClient<CatalogSyncClient>(http => http.BaseAddress = new Uri("https+http://catalog-sync/"))
+    .AddHttpMessageHandler<ServiceTokenHandler>();
+builder.Services.AddHostedService<RatingsSnapshotPublisher>();
+
+// Publishes crossover alerts, where-to-watch clicks and what members follow, watch and rate; hears the affiliate
+// programs Financials.API publishes, members' plans and the accounts they delete.
+// Tracking and Ratings were services of their own: what still waits in their queues is handled here.
+builder.Services.Configure<RabbitMQEventBusOptions>(options => options.TakesOverQueues = ["Tracking.API", "Ratings.API"]);
 builder.AddRabbitMQEventBus("eventbus")
-    .AddSubscription<AffiliateProgramsChangedIntegrationEvent, AffiliateProgramsChangedHandler>();
+    .AddSubscription<AffiliateProgramsChangedIntegrationEvent, AffiliateProgramsChangedHandler>()
+    .AddSubscription<UserDeletedIntegrationEvent, UserDeletedHandler>()
+    .AddSubscription<UserPlanChangedIntegrationEvent, PlanCopyHandlers<CatalogContext>>()
+    .AddSubscription<UserProfileSnapshotIntegrationEvent, PlanCopyHandlers<CatalogContext>>();
 builder.Services.AddIntegrationEventOutbox<CatalogContext>();
 builder.Services.AddMemoryCache();
 builder.Services.AddHostedService<CrossoverAlerts>();
@@ -97,6 +125,16 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/api/v1/status", () => new { Service = "catalog-api", Status = "ok" });
 app.MapCatalogApi();
+app.MapFollowsApi();
+app.MapMyScheduleApi();
+app.MapListsApi();
+app.MapRatingsApi();
+app.MapCommentsApi();
+app.MapCommunityApi();
+app.MapModerationApi();
+app.MapDuelsApi();
+app.MapCharacterVotesApi();
+app.MapExportApi();
 app.MapDeadLettersApi();
 // The ops dashboard for app admins, which the web app serves at /ops.
 app.MapAdminOpsApi();

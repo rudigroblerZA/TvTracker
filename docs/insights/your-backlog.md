@@ -32,7 +32,7 @@ The page `/backlog`, linked from Up Next (the "Your backlog" card). The feature 
 ## How it's worked out
 From your own follows, watches and ratings, plus each show's stored insights, on request.
 
-**What is on the backlog.** Shows you follow with no watch at all, that have at least one aired regular episode. Analytics does not see Tracking's "plan to watch" status; followed and not started is what that status mostly means.
+**What is on the backlog.** Shows you follow with no watch at all, that have at least one aired regular episode. Analytics does not see Catalog's "plan to watch" status; followed and not started is what that status mostly means.
 
 **Length.** A show's episodes are its aired regular episodes (specials are left out). Its minutes are their running times added up; an episode with no known running time counts as the average of the show's known ones.
 

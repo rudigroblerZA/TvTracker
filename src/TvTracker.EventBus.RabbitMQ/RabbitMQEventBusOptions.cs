@@ -12,6 +12,13 @@ public sealed class RabbitMQEventBusOptions
     /// </summary>
     public string SubscriptionClientName { get; set; } = "";
 
+    /// <summary>
+    /// The queues of services that became part of this one (Tracking and Ratings, now in Catalog). When this service
+    /// starts, what still waits in them for an event this service subscribes to is moved to its own queue, and they
+    /// are deleted: an event sent while the old service was already stopped is handled, not lost.
+    /// </summary>
+    public string[] TakesOverQueues { get; set; } = [];
+
     public ushort PrefetchCount { get; set; } = 10;
 
     /// <summary>

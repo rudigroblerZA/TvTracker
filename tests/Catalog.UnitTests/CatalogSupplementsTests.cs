@@ -75,18 +75,18 @@ public class CatalogSupplementsTests
     {
         var time = new FakeTimeProvider();
         var run = new JobRun("atlas");
-        var sleeping = run.SleepAsync(TimeSpan.FromHours(6), time, TestContext.Current.CancellationToken);
+        var sleeping = run.SleepAsync(TimeSpan.FromHours(6), time, Ct);
         Assert.False(sleeping.IsCompleted);
 
         Assert.True(run.Request());
-        await sleeping.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await sleeping.WaitAsync(TimeSpan.FromSeconds(5), Ct);
 
         run.RoundStarted();
         Assert.Equal("running", run.Status.State);
         run.RoundEnded(25, 40, time.GetUtcNow().UtcDateTime);
         Assert.True(run.Requested);
         // Still asked: no sleep between batches.
-        Assert.True(run.SleepAsync(TimeSpan.FromHours(6), time, TestContext.Current.CancellationToken).IsCompleted);
+        Assert.True(run.SleepAsync(TimeSpan.FromHours(6), time, Ct).IsCompleted);
 
         run.RoundEnded(15, 0, time.GetUtcNow().UtcDateTime);
         var status = run.Status;
@@ -99,9 +99,9 @@ public class CatalogSupplementsTests
     {
         var time = new FakeTimeProvider();
         var run = new JobRun("fill");
-        var sleeping = run.SleepAsync(TimeSpan.FromMinutes(2), time, TestContext.Current.CancellationToken);
+        var sleeping = run.SleepAsync(TimeSpan.FromMinutes(2), time, Ct);
         time.Advance(TimeSpan.FromMinutes(2));
-        await sleeping.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await sleeping.WaitAsync(TimeSpan.FromSeconds(5), Ct);
 
         run.Request();
         run.RoundEnded(0, null, time.GetUtcNow().UtcDateTime, "Wikidata is busy");

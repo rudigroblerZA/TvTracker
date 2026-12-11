@@ -5,7 +5,10 @@
        each provider's mapping don't reach; a mix (Blend, Mixtape) gathers its candidates with the vector index; search puts title
        matches, near-spellings and matches by meaning into pages; the API's endpoints are asked over HTTP, on an
        in-memory server with the routes, flags and limits the service has (CatalogApp); the ops dashboard's are asked
-       the same way with a real RabbitMQ beside them, for its dead letters (CatalogOpsApp). Needs Docker. -->
+       the same way with a real RabbitMQ beside them, for its dead letters (CatalogOpsApp). What members do with shows
+       is here too: follows, watches, lists and the events published for them (Tracking/), ratings, comments, votes
+       and moderation (Ratings/), and their rows coming out of the old services' databases (MergedDatabasesTests).
+       Needs Docker. -->
 
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />

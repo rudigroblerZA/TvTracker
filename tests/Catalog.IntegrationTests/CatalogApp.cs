@@ -148,9 +148,9 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public async Task<T> GetAsync<T>(string url)
     {
-        using var response = await Client.GetAsync(url, TestContext.Current.CancellationToken);
-        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
-        return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
+        using var response = await Client.GetAsync(url, Ct);
+        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 
     private static Dictionary<string, Flag> AllFlagsOn() => typeof(FeatureFlags)

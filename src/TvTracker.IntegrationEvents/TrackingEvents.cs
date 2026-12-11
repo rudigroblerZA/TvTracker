@@ -2,7 +2,7 @@
 
 namespace TvTracker.IntegrationEvents;
 
-// Published by Tracking.API
+// Published by Catalog.API
 
 public record ShowFollowedIntegrationEvent(string UserId, Guid ShowId) : IntegrationEvent, IAboutMember;
 

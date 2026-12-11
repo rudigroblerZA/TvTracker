@@ -38,7 +38,7 @@ public class CachedFlagsTests
     {
         var (flags, provider, clock) = await BuildAsync(new() { ["year-in-tv"] = OffFor("never") });
         var context = FeatureFlags.ContextFor(null);
-        Assert.True(await flags.IsEnabledAsync("year-in-tv", context, TestContext.Current.CancellationToken));
+        Assert.True(await flags.IsEnabledAsync("year-in-tv", context, Ct));
 
         // Turned off for everyone; the cached answer stands for CachedFlags.CacheFor.
         await provider.UpdateFlagsAsync(new Dictionary<string, Flag>
@@ -46,19 +46,19 @@ public class CachedFlagsTests
             ["year-in-tv"] = new Flag<bool>(new Dictionary<string, bool> { ["on"] = true, ["off"] = false }, "off")
         });
 
-        Assert.True(await flags.IsEnabledAsync("year-in-tv", context, TestContext.Current.CancellationToken));
-        Assert.False(await flags.IsEnabledAsync("year-in-tv", FeatureFlags.ContextFor(null, "plus"), TestContext.Current.CancellationToken));
+        Assert.True(await flags.IsEnabledAsync("year-in-tv", context, Ct));
+        Assert.False(await flags.IsEnabledAsync("year-in-tv", FeatureFlags.ContextFor(null, "plus"), Ct));
 
         // Past CacheFor, the flag is asked again and the change shows.
         clock.UtcNow += CachedFlags.CacheFor + TimeSpan.FromSeconds(1);
-        Assert.False(await flags.IsEnabledAsync("year-in-tv", context, TestContext.Current.CancellationToken));
+        Assert.False(await flags.IsEnabledAsync("year-in-tv", context, Ct));
     }
 
     [Fact]
     public async Task Each_plan_gets_its_own_answer()
     {
         var (flags, _, _) = await BuildAsync(new() { ["year-in-tv"] = OffFor(FeatureFlags.FreePlan) });
-        var ct = TestContext.Current.CancellationToken;
+        var ct = Ct;
 
         Assert.False(await flags.IsEnabledAsync("year-in-tv", FeatureFlags.ContextFor(null, FeatureFlags.FreePlan), ct));
         Assert.True(await flags.IsEnabledAsync("year-in-tv", FeatureFlags.ContextFor(null, "plus"), ct));
@@ -80,8 +80,8 @@ public class CachedFlagsTests
     {
         var (flags, _, _) = await BuildAsync([]);
         var context = FeatureFlags.ContextFor(null);
-        Assert.True(await flags.IsEnabledAsync(FeatureFlags.Universes, context, TestContext.Current.CancellationToken));
+        Assert.True(await flags.IsEnabledAsync(FeatureFlags.Universes, context, Ct));
         // Birthdays is off in flagd.json; any flag that is would do.
-        Assert.False(await flags.IsEnabledAsync(FeatureFlags.Birthdays, context, TestContext.Current.CancellationToken));
+        Assert.False(await flags.IsEnabledAsync(FeatureFlags.Birthdays, context, Ct));
     }
 }
