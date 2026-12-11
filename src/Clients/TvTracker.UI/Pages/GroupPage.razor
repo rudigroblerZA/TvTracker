@@ -2,7 +2,6 @@
 @attribute [RequiresFeature(FeatureFlags.WatchGroups)]
 @inject SocialClient Social
 @inject TrackingClient Tracking
-@inject IPlatformServices Platform
 @inject NavigationManager Navigation
 @implements IDisposable
 
@@ -43,11 +42,8 @@
                 </ul>
                 @if (invite is { } link)
                 {
-                    <div class="list-link small">
-                        <span class="muted">@($"Anyone with this link can join while there's room, until {link.ExpiresAtUtc.ToLocalTime():d MMM}: ")</span>
-                        <input class="list-link-url" readonly value="@LinkFor(link.Code)" aria-label="The group's invite link" />
-                        <button class="btn btn-quiet small" type="button" @onclick="() => ShareAsync(link.Code)">@(copied ? "Copied" : "Share link")</button>
-                    </div>
+                    <InviteLink Invite="link" Lead="Anyone with this link can join while there's room" Label="The group's invite link"
+                                ShareTitle="@($"Join {group.Name} on {Brand.AppName}")" />
                 }
                 else if (group.Members.Count < group.MaxMembers)
                 {
@@ -173,7 +169,6 @@
     private PickRound? round;
     private GroupInvite? invite;
     private string? error;
-    private bool copied;
     private bool added;
     private bool adding;
     private int closesInDays;
@@ -237,10 +232,8 @@
     {
         $"{s.Yes} yes, {s.Maybe} maybe, {s.No} no",
         s.Yours ? "suggested by you" : s.SuggestedBy is { } by ? $"suggested by {by}" : null,
-        s.ListedBy > 0 ? $"on {s.ListedBy} list{(s.ListedBy == 1 ? "" : "s")}" : null,
+        s.ListedBy > 0 ? $"on {Format.Count(s.ListedBy, "list")}" : null,
     }.Where(part => part is not null));
-
-    private string LinkFor(string code) => $"{Platform.PublicWebAddress}invite/{code}";
 
     private async Task LoadAsync()
     {
@@ -257,30 +250,23 @@
         adding = false;
     }
 
-    private Task InviteAsync() => RunAsync(async () =>
-    {
-        invite = await Social.CreateInviteAsync(Id);
-        copied = false;
-    }, reload: false);
+    private async Task InviteAsync() => error = await ApiCall.TryAsync(async () => invite = await Social.CreateInviteAsync(Id));
 
-    private async Task ShareAsync(string code) =>
-        copied = await Platform.ShareLinkAsync($"Join {group!.Name} on {Brand.AppName}", LinkFor(code));
-
-    private Task OpenRoundAsync() => RunAsync(() => Social.OpenRoundAsync(Id, closesInDays > 0 ? closesInDays : null));
+    private Task OpenRoundAsync() => ChangeRoundAsync(() => Social.OpenRoundAsync(Id, closesInDays > 0 ? closesInDays : null));
 
     private Task SuggestAsync(ShowSummary? show) => show is null ? Task.CompletedTask : SuggestIdAsync(show.Id);
 
-    private Task SuggestIdAsync(Guid showId) => RunAsync(() => Social.SuggestAsync(round!.Id, showId));
+    private Task SuggestIdAsync(Guid showId) => ChangeRoundAsync(() => Social.SuggestAsync(round!.Id, showId));
 
-    private Task VoteAsync(Guid showId, string value) => RunAsync(() => Social.VoteAsync(round!.Id, showId, value));
+    private Task VoteAsync(Guid showId, string value) => ChangeRoundAsync(() => Social.VoteAsync(round!.Id, showId, value));
 
-    private Task CloseAsync() => RunAsync(() => Social.CloseRoundAsync(round!.Id));
+    private Task CloseAsync() => ChangeRoundAsync(() => Social.CloseRoundAsync(round!.Id));
 
-    private Task AddAsync(Guid showId) => RunAsync(async () =>
+    private async Task AddAsync(Guid showId)
     {
-        await Tracking.FollowAsync(showId, WatchStatus.PlanToWatch, from: FollowSources.GroupPick);
-        added = true;
-    }, reload: false);
+        error = await ApiCall.TryAsync(() => Tracking.FollowAsync(showId, WatchStatus.PlanToWatch, from: FollowSources.GroupPick));
+        added = error is null;
+    }
 
     private async Task LeaveAsync()
     {
@@ -292,19 +278,25 @@
     }
 
     /// <summary>
-    /// A change to the group or its round, then both read again: a vote may have ended the round, and someone else
-    /// may have voted or closed it meanwhile (which the service answers as a conflict).
+    /// A change to the round, which the service answers with the round as it now is. The page is read again only
+    /// when that isn't enough: the round opened or ended (the group's own page changes with it), or the change was
+    /// refused, as it is when someone else closed the round meanwhile.
     /// </summary>
-    private async Task RunAsync(Func<Task> action, bool reload = true)
+    private async Task ChangeRoundAsync(Func<Task<PickRound?>> change)
     {
         var wasOpen = round?.Open == true;
-        var failed = await ApiCall.TryAsync(action);
-        if (reload)
+        PickRound? changed = null;
+        var failed = await ApiCall.TryAsync(async () => changed = await change());
+        if (changed is null || changed.Open != wasOpen)
         {
             await LoadAsync();
+            error = failed ?? error;
         }
-        error = failed ?? error;
-        if (reload && wasOpen && !added && round is { Open: false, WinnerShowId: { } pick }
+        else
+        {
+            round = changed;
+        }
+        if (wasOpen && !added && round is { Open: false, WinnerShowId: { } pick }
             && round.Suggestions.FirstOrDefault(s => s.ShowId == pick)?.MyVote != "no")
         {
             _ = AwaitPickAsync(pick);

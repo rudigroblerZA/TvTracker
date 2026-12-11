@@ -143,9 +143,10 @@ namespace Social.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GroupId")
+                    b.HasIndex("GroupId", "OpenedAtUtc");
+
+                    b.HasIndex(new[] { "GroupId" }, "IX_pick_rounds_open")
                         .IsUnique()
-                        .HasDatabaseName("IX_pick_rounds_open")
                         .HasFilter("\"ClosedAtUtc\" IS NULL");
 
                     b.ToTable("pick_rounds", (string)null);

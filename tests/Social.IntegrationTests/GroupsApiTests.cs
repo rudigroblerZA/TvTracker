@@ -155,10 +155,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         round = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "no"));
 
         Assert.Equal(dark, round.WinnerShowId);
-        await using var db = app.Context();
-        var told = (await db.IntegrationEventLogs.AsNoTracking().Where(l => l.EventTypeName.Contains(nameof(GroupPickDecidedIntegrationEvent))).ToListAsync(Ct))
-            .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupPickDecidedIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
-            .Where(e => e.RoundId == round.Id).ToDictionary(e => e.UserId, e => e.VotedNo);
+        var told = (await LoggedAsync<GroupPickDecidedIntegrationEvent>()).Where(e => e.RoundId == round.Id).ToDictionary(e => e.UserId, e => e.VotedNo);
         Assert.Equal(((bool?)false, (bool?)true), (told[ada], told[bob]));
     }
 
@@ -190,10 +187,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         Assert.Equal([dark, severance], round.Suggestions.Select(s => s.ShowId));
         Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "no")));
 
-        await using var db = app.Context();
-        var told = (await db.IntegrationEventLogs.AsNoTracking().Where(l => l.EventTypeName.Contains(nameof(GroupPickDecidedIntegrationEvent))).ToListAsync(Ct))
-            .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupPickDecidedIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
-            .Where(e => e.RoundId == round.Id).ToList();
+        var told = (await LoggedAsync<GroupPickDecidedIntegrationEvent>()).Where(e => e.RoundId == round.Id).ToList();
         Assert.Equal(new[] { ada, bob }.Order(), told.Select(e => e.UserId).Order());
         Assert.All(told, e => Assert.Equal(("Housemates", "Dark", dark, (bool?)false), (e.GroupName, e.ShowTitle, e.ShowId, e.VotedNo)));
 
@@ -209,15 +203,11 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var (_, bobClient) = await MemberAsync("Bob");
         var groupId = await GroupOfAsync(adaClient, bobClient);
         var dark = await ShowAsync("Dark");
-        var now = app.Time.GetUtcNow().UtcDateTime;
 
-        using var past = await adaClient.PostAsJsonAsync($"/api/v1/groups/{groupId}/rounds", new NewRound(now.AddMinutes(-1)), Ct);
-        await SocialApp.AssertRefusedAsync(past, "closesAtUtc", "Pick a closing time in the next 30 days, or none.");
-
-        var timed = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound(now.AddHours(1)));
+        var timed = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound(ClosesInDays: 1));
         await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{timed.Id}/suggestions", new NewSuggestion(dark));
-        // The class's clock only goes forward; nothing else here minds two hours.
-        app.Time.Advance(TimeSpan.FromHours(2));
+        // The class's clock only goes forward; nothing else here minds a day and a bit.
+        app.Time.Advance(TimeSpan.FromHours(25));
         Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(bobClient, HttpMethod.Put, $"/api/v1/rounds/{timed.Id}/votes", new VoteRequest(dark, "no")));
         var closed = await SocialApp.GetAsync<RoundDto>(bobClient, $"/api/v1/rounds/{timed.Id}");
         Assert.Equal((false, dark), (closed.Open, closed.WinnerShowId));
@@ -321,10 +311,17 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
 
     private async Task<List<GroupNewsIntegrationEvent>> NewsAsync(Guid groupId)
     {
+        return [.. (await LoggedAsync<GroupNewsIntegrationEvent>()).Where(e => e.GroupId == groupId)];
+    }
+
+    /// <summary>
+    /// The events of one kind waiting in Social's outbox.
+    /// </summary>
+    private async Task<List<T>> LoggedAsync<T>()
+    {
         await using var db = app.Context();
-        return [.. (await db.IntegrationEventLogs.AsNoTracking().Where(l => l.EventTypeName.Contains(nameof(GroupNewsIntegrationEvent))).ToListAsync(Ct))
-            .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupNewsIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
-            .Where(e => e.GroupId == groupId)];
+        return [.. (await db.IntegrationEventLogs.AsNoTracking().Where(l => l.EventTypeName.Contains(typeof(T).Name)).ToListAsync(Ct))
+            .Select(l => System.Text.Json.JsonSerializer.Deserialize<T>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)];
     }
 
     [Fact]

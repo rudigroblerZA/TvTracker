@@ -1,7 +1,6 @@
 ﻿@page "/feed/people"
 @attribute [RequiresFeature(FeatureFlags.Social)]
 @inject SocialClient Social
-@inject IPlatformServices Platform
 
 <PageTitle>People · @Brand.AppName</PageTitle>
 
@@ -21,11 +20,8 @@
         <Feature Flag="@FeatureFlags.WatchGroups">
             @if (invite is { } link)
             {
-                <div class="list-link small">
-                    <span class="muted">@($"One person can use this link, until {link.ExpiresAtUtc.ToLocalTime():d MMM}. You'll follow each other: ")</span>
-                    <input class="list-link-url" readonly value="@InviteLink(link.Code)" aria-label="Your invite link" />
-                    <button class="btn btn-quiet small" type="button" @onclick="() => ShareInviteAsync(link.Code)">@(copied ? "Copied" : "Share link")</button>
-                </div>
+                <InviteLink Invite="link" Lead="One person can use this link" Then=". You'll follow each other" Label="Your invite link"
+                            ShareTitle="@($"Be my friend on {Brand.AppName}")" />
             }
             else
             {
@@ -139,35 +135,24 @@
     private List<SocialPerson>? blocked;
     private string? error;
     private GroupInvite? invite;
-    private bool copied;
 
-    private string InviteLink(string code) => $"{Platform.PublicWebAddress}invite/{code}";
-
-    // The error on the page is the invite's, so "Try again" asks for the link again.
-    private bool inviteFailed;
+    // What "Try again" does again when the error on the page isn't about the member's people: asking for an invite
+    // link, or a search.
+    private Func<Task>? retry;
 
     private async Task InviteAsync()
     {
-        searchFailed = false;
         error = await ApiCall.TryAsync(async () => invite = await Social.CreateInviteAsync());
-        inviteFailed = error is not null;
+        retry = error is null ? null : InviteAsync;
     }
-
-    private async Task ShareInviteAsync(string code) =>
-        copied = await Platform.ShareLinkAsync($"Be my friend on {Brand.AppName}", InviteLink(code));
-
-    // The error on the page is a search's, so "Try again" searches again rather than reading the member's people.
-    private bool searchFailed;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
-    private Task RetryAsync() => inviteFailed ? InviteAsync() : searchFailed ? SearchAsync() : LoadAsync();
+    private Task RetryAsync() => (retry ?? LoadAsync)();
 
     private async Task LoadAsync()
     {
-        error = null;
-        searchFailed = false;
-        inviteFailed = false;
+        retry = null;
         error = await ApiCall.TryAsync(async () =>
         {
             if (await Social.GetMeAsync() is { } me)
@@ -210,11 +195,10 @@
     private async Task SearchAsync()
     {
         // A search's error goes when the next search is made; one about the member's people stays.
-        if (searchFailed || inviteFailed)
+        if (retry is not null)
         {
             error = null;
-            searchFailed = false;
-            inviteFailed = false;
+            retry = null;
         }
         if (query.Trim().Length < 2)
         {
@@ -226,7 +210,10 @@
         {
             results = await Social.SearchAsync(query.Trim()) ?? [];
         });
-        searchFailed = failed is not null;
-        error = failed ?? error;
+        if (failed is not null)
+        {
+            retry = SearchAsync;
+            error = failed;
+        }
     }
 }

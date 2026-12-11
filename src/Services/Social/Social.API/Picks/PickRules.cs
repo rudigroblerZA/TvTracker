@@ -64,17 +64,18 @@ public static class PickRules
     public static Guid? Winner(IReadOnlyList<Candidate> ranked) => ranked.Count > 0 && ranked[0].Points > 0 ? ranked[0].ShowId : null;
 
     /// <summary>
+    /// How many members have voted on every suggestion so far.
+    /// </summary>
+    public static int VotedOnEverything(IReadOnlyCollection<string> members, IReadOnlyCollection<Guid> suggestions, IEnumerable<(string UserId, Guid ShowId)> votes) =>
+        suggestions.Count == 0
+            ? 0
+            : votes.Where(v => members.Contains(v.UserId) && suggestions.Contains(v.ShowId)).Distinct().GroupBy(v => v.UserId).Count(g => g.Count() == suggestions.Count);
+
+    /// <summary>
     /// Whether every member has voted on every suggestion, which ends the round without waiting for its time.
     /// </summary>
-    public static bool EveryoneVoted(IReadOnlyCollection<string> members, IReadOnlyCollection<Guid> suggestions, IEnumerable<(string UserId, Guid ShowId)> votes)
-    {
-        if (members.Count < MinMembersToPick || suggestions.Count == 0)
-        {
-            return false;
-        }
-        var cast = votes.Where(v => members.Contains(v.UserId) && suggestions.Contains(v.ShowId)).Distinct().Count();
-        return cast == members.Count * suggestions.Count;
-    }
+    public static bool EveryoneVoted(IReadOnlyCollection<string> members, IReadOnlyCollection<Guid> suggestions, IEnumerable<(string UserId, Guid ShowId)> votes) =>
+        members.Count >= MinMembersToPick && suggestions.Count > 0 && VotedOnEverything(members, suggestions, votes) == members.Count;
 
     /// <summary>
     /// Whether a round's own closing time has come.

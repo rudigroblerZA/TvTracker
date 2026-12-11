@@ -42,7 +42,7 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
         await db.PickSuggestions.Where(s => s.SuggestedByUserId == e.UserId).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestedByUserId, (string?)null), ct);
         await db.PickRounds.Where(r => r.OpenedByUserId == e.UserId).ExecuteUpdateAsync(r => r.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
         await db.GroupMembers.Where(m => m.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, ct);
+        await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, left: null, ct);
         await db.Profiles.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Plans.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
     }

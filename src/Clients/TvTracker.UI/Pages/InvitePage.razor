@@ -68,10 +68,11 @@
         {
             Navigation.NavigateTo(accepted.GroupId is { } group ? $"groups/{group}" : $"users/{accepted.FromUserId}");
         }
-        else
+        else if (error is null)
         {
-            error ??= Gone;
-            invite = error == Gone ? null : invite;
+            // Answered with nothing: the invite went between the look and the tap.
+            error = Gone;
+            invite = null;
         }
     }
 }

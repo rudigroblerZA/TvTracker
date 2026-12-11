@@ -1,0 +1,30 @@
+﻿@inject IPlatformServices Platform
+
+<div class="list-link small">
+    <span class="muted">@($"{Lead}, until {Invite.ExpiresAtUtc.ToLocalTime():d MMM}{Then}: ")</span>
+    <input class="list-link-url" readonly value="@Url" aria-label="@Label" />
+    <button class="btn btn-quiet small" type="button" @onclick="ShareAsync">@(copied ? "Copied" : "Share link")</button>
+</div>
+
+@code {
+    /// <summary>The invite whose link this is.</summary>
+    [Parameter, EditorRequired] public GroupInvite Invite { get; set; } = default!;
+
+    /// <summary>Who can use the link, said before when it runs out: "One person can use this link".</summary>
+    [Parameter, EditorRequired] public string Lead { get; set; } = "";
+
+    /// <summary>What using it does, said after when it runs out; a sentence with its leading ". ", or nothing.</summary>
+    [Parameter] public string Then { get; set; } = "";
+
+    /// <summary>What the link's box is called for a screen reader.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>What a shared link says of itself: "Be my friend on Couch Club".</summary>
+    [Parameter, EditorRequired] public string ShareTitle { get; set; } = "";
+
+    private bool copied;
+
+    private string Url => $"{Platform.PublicWebAddress}invite/{Invite.Code}";
+
+    private async Task ShareAsync() => copied = await Platform.ShareLinkAsync(ShareTitle, Url);
+}

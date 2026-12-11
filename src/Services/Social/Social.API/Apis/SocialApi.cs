@@ -161,7 +161,7 @@ public static partial class SocialApi
     /// stands in until Identity's event or snapshot arrives. The event (or a second request of theirs) can create the
     /// profile at the same moment; the insert that loses reads the winner's, rather than answering 500.
     /// </summary>
-    private static async Task<Profile> EnsureProfileAsync(ClaimsPrincipal user, SocialContext db, TimeProvider time, Branding brand, CancellationToken ct)
+    internal static async Task<Profile> EnsureProfileAsync(ClaimsPrincipal user, SocialContext db, TimeProvider time, Branding brand, CancellationToken ct)
     {
         var id = UserId(user);
         if (await db.Profiles.FindAsync([id], ct) is { } profile)
@@ -181,7 +181,7 @@ public static partial class SocialApi
             await db.SaveChangesAsync(ct);
             return profile;
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
             // Identity's profile event made the profile between the look-up and the save (a first visit right after
             // sign-up or a name change): theirs stands, with the name Identity sent.
@@ -189,4 +189,9 @@ public static partial class SocialApi
             return await db.Profiles.SingleAsync(p => p.UserId == id, ct);
         }
     }
+
+    /// <summary>
+    /// Whether a save failed because the row is there already: two requests, or a request and an event, made it at once.
+    /// </summary>
+    internal static bool IsUniqueViolation(DbUpdateException ex) => ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }
