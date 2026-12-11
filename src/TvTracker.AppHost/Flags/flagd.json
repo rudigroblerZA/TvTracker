@@ -142,6 +142,12 @@
       "defaultVariant": "on",
       "metadata": { "description": "Social: following people, the activity feed (/feed), people pages and search." }
     },
+    "watch-groups": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off",
+      "metadata": { "description": "Groups: a few people who pick the next show to start together (/groups), joined by invite link. Needs Social." }
+    },
     "tonight-together": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },

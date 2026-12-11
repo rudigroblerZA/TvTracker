@@ -95,7 +95,13 @@ public static partial class SocialApi
             Followers = await db.Follows.AsNoTracking().Where(f => f.FolloweeId == me).Select(f => new { f.FollowerId, f.Approved, f.CreatedAtUtc }).ToListAsync(ct),
             Blocked = await db.Blocks.AsNoTracking().Where(b => b.BlockerId == me).Select(b => new { b.BlockedId, b.CreatedAtUtc }).ToListAsync(ct),
             Activity = await db.Activities.AsNoTracking().Where(a => a.UserId == me).OrderBy(a => a.OccurredAtUtc)
-                .Select(a => new { a.Kind, a.ShowId, a.EpisodeIds, a.Stars, a.OccurredAtUtc }).ToListAsync(ct)
+                .Select(a => new { a.Kind, a.ShowId, a.EpisodeIds, a.Stars, a.OccurredAtUtc }).ToListAsync(ct),
+            Groups = await db.GroupMembers.AsNoTracking().Where(m => m.UserId == me)
+                .Select(m => new { m.GroupId, Name = db.Groups.Where(g => g.Id == m.GroupId).Select(g => g.Name).FirstOrDefault(), m.JoinedAtUtc }).ToListAsync(ct),
+            Invites = await db.GroupInvites.AsNoTracking().Where(i => i.FromUserId == me).Select(i => new { i.GroupId, i.CreatedAtUtc, i.ExpiresAtUtc }).ToListAsync(ct),
+            PickRoundsOpened = await db.PickRounds.AsNoTracking().Where(r => r.OpenedByUserId == me).Select(r => new { r.GroupId, r.OpenedAtUtc, r.ClosedAtUtc, r.WinnerShowId }).ToListAsync(ct),
+            PickSuggestions = await db.PickSuggestions.AsNoTracking().Where(s => s.SuggestedByUserId == me).Select(s => new { s.RoundId, s.ShowId, s.SuggestedAtUtc }).ToListAsync(ct),
+            PickVotes = await db.PickVotes.AsNoTracking().Where(v => v.UserId == me).Select(v => new { v.RoundId, v.ShowId, v.Value, v.VotedAtUtc }).ToListAsync(ct)
         });
     }
 

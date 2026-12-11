@@ -279,6 +279,31 @@ public sealed class TasteMatchNotificationHandler(NotificationsContext db) : IIn
 }
 
 /// <summary>
+/// A group's pick round closed with a winner (<see cref="GroupPickDecidedIntegrationEvent"/>, one per member): one
+/// inbox item for that member, linking to the group. In the inbox only, as a Taste Match answer is: the show is
+/// suggested, and nothing is added to what they follow.
+/// </summary>
+public sealed class GroupPickNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<GroupPickDecidedIntegrationEvent>
+{
+    public Task HandleAsync(GroupPickDecidedIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<GroupPickNotificationHandler>(e), () =>
+        {
+            db.Inbox.Add(new InboxItem
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = e.UserId,
+                Kind = NotificationKind.GroupPick,
+                Title = $"{e.GroupName} picked {e.ShowTitle}",
+                Body = "That's the group's next show. Open the group to see how the vote went and add it to your list.",
+                Link = $"/groups/{e.GroupId}",
+                SourceEventId = e.Id,
+                CreatedAtUtc = e.CreatedAt.UtcDateTime
+            });
+            return Task.CompletedTask;
+        }, ct);
+}
+
+/// <summary>
 /// Something about a member's plan they should hear of (<see cref="BillingNoticeIntegrationEvent"/>): one inbox item,
 /// and an email when Notifications has their address. Emailed whatever their alert settings say and outside quiet
 /// hours' rules: it is about money they pay, not an alert about a show.

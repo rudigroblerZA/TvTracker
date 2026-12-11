@@ -1194,6 +1194,7 @@ the rest off (built and documented below, but hidden, with their endpoints answe
 | `essential-cut` | `/shows/{id}/essential-cut` and its teaser on show pages |
 | `tonight-plan` | `/tonight` and its links on Home and Up Next |
 | `tonight-together` | Tonight for two: the "Watching" choice on `/tonight`, the link on people's pages, and its endpoint |
+| `watch-groups` | Groups and pick rounds: `/groups`, invite links (`/invite/{code}`), the link on the feed, and their endpoints. Off by default; also needs `social` |
 | `reunion-radar` | `/reunions` and its link on For you |
 | `makers` | From the same creators on show pages, and its endpoint |
 | `makers-for-you` | `/makers` and its link on For you, and the loved-shows and for-you endpoints (Pro and Family) |
@@ -2128,6 +2129,23 @@ How events flow:
     back.
   - **History is included** for the show page and watching together: they use your whole watch history (Catalog.API's
     daily snapshots fill Social's copy), while the feed starts from when Social was added.
+  - **Groups and picking together** (behind `watch-groups`, off by default): a group is up to 10 people who choose
+    the next show to start. Start one at `/groups` (linked from the feed).
+    - **Joining is by invite link** (`/invite/{code}`): one person can use it, within a week. Accepting makes the two
+      of you follow each other; a group's link also adds them to the group. Without a group it is just a way to become
+      friends.
+    - **A pick round:** each member suggests up to 3 shows and votes yes, maybe or no on every one. Shows on several
+      members' lists that none of them has started are offered as ideas (only from members who share their activity).
+    - **It ends** when everyone has voted on everything, at its closing time if one was set, or when a member closes
+      it. Yes counts 2 and maybe 1; ties go to fewer noes, then more lists, then the earlier suggestion. A round where
+      nothing got a yes or a maybe has no pick.
+    - **The pick is a suggestion:** each member gets an inbox notification and an "Add to my list" button; nothing is
+      added for them.
+    - Members are equal: anyone can invite, start or close a round, and leave. A group nobody is left in is removed.
+    - **API:** `POST /api/v1/invites`, `GET /api/v1/invites/{code}`, `POST /api/v1/invites/{code}/accept`,
+      `GET|POST /api/v1/groups`, `GET /api/v1/groups/{id}`, `DELETE /api/v1/groups/{id}/members/me`,
+      `POST /api/v1/groups/{id}/rounds`, `GET /api/v1/rounds/{id}`, `POST /api/v1/rounds/{id}/suggestions`,
+      `PUT /api/v1/rounds/{id}/votes`, `POST /api/v1/rounds/{id}/close` on Social.API.
   - **Data:** included in the data export and deleted with the account. Behind the `social` flag.
   - **API:** `GET /api/v1/feed?before=…`, `GET /api/v1/people?q=…`, `GET /api/v1/people/{id}`,
     `POST|DELETE /api/v1/people/{id}/follow`, `GET /api/v1/people/{id}/followers|following`, `GET /api/v1/me/social`,

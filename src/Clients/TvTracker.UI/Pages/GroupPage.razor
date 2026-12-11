@@ -1,0 +1,278 @@
+﻿@page "/groups/{Id:guid}"
+@attribute [RequiresFeature(FeatureFlags.WatchGroups)]
+@inject SocialClient Social
+@inject TrackingClient Tracking
+@inject IPlatformServices Platform
+@inject NavigationManager Navigation
+
+<PageTitle>@(group?.Name ?? "Group") · @Brand.AppName</PageTitle>
+
+<p><a href="groups">← Groups</a></p>
+
+<AuthorizeView>
+    <Authorized>
+        <ErrorNotice Message="@error" OnRetry="LoadAsync" />
+        @if (group is null)
+        {
+            @if (error is null)
+            {
+                <p class="muted">Loading…</p>
+            }
+        }
+        else
+        {
+            <h1>@group.Name</h1>
+
+            <section>
+                <h2>@($"Members ({group.Members.Count} of {group.MaxMembers})")</h2>
+                <ul class="people">
+                    @foreach (var member in group.Members)
+                    {
+                        <li class="person-row" @key="member.UserId">
+                            <Avatar Name="@member.DisplayName" Src="@member.Avatar" UserId="@member.UserId" />
+                            <div class="feed-body">
+                                <a class="strong" href="users/@member.UserId">@member.DisplayName</a>
+                                @if (member.IsYou)
+                                {
+                                    <span class="muted small"> (you)</span>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+                @if (invite is { } link)
+                {
+                    <div class="list-link small">
+                        <span class="muted">@($"One person can join with this link, until {link.ExpiresAtUtc:d MMM}: ")</span>
+                        <input class="list-link-url" readonly value="@LinkFor(link.Code)" aria-label="The group's invite link" />
+                        <button class="btn btn-quiet small" type="button" @onclick="() => ShareAsync(link.Code)">@(copied ? "Copied" : "Share link")</button>
+                    </div>
+                }
+                else if (group.Members.Count < group.MaxMembers)
+                {
+                    <p><button class="btn btn-quiet" type="button" @onclick="InviteAsync">Invite someone</button></p>
+                }
+            </section>
+
+            <section>
+                <h2>Pick a show</h2>
+                @if (round is null)
+                {
+                    @if (group.Members.Count < 2)
+                    {
+                        <p class="muted">Invite someone first: a pick needs at least two people.</p>
+                    }
+                    else
+                    {
+                        <p class="muted">Everyone suggests up to three shows and votes on each. The round ends when everyone has voted, or when one of you closes it.</p>
+                        <p><button class="btn" type="button" @onclick="OpenRoundAsync">Start a round</button></p>
+                    }
+                }
+                else if (round.Open)
+                {
+                    <p class="muted small">
+                        @($"{round.Voted} of {round.Members} have voted on everything")@(round.ClosesAtUtc is { } closes ? $" · closes {closes.ToLocalTime():d MMM HH:mm}" : "")
+                    </p>
+                    @Suggestions(round, true)
+
+                    @if (round.SuggestionsLeft > 0)
+                    {
+                        <ShowPicker Label="@($"Suggest a show ({round.SuggestionsLeft} left)")" Selected="null" SelectedChanged="SuggestAsync"
+                                    ExcludeAll="@([.. round.Suggestions.Select(s => s.ShowId)])" />
+                        @if (round.Ideas.Count > 0)
+                        {
+                            <h3>On several of your lists</h3>
+                            <ul class="people">
+                                @foreach (var idea in round.Ideas)
+                                {
+                                    <li class="person-row" @key="idea.ShowId">
+                                        <Poster Title="@(idea.Title ?? "")" Url="@idea.PosterUrl" Size="small" />
+                                        <div class="feed-body">
+                                            <a class="strong" href="shows/@idea.ShowId">@idea.Title</a>
+                                            <div class="muted small">@($"On {idea.ListedBy} lists, started by none of you")</div>
+                                        </div>
+                                        <button class="btn btn-quiet" type="button" @onclick="() => SuggestIdAsync(idea.ShowId)" aria-label="Suggest @idea.Title">Suggest</button>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    }
+                    <p><button class="link small" type="button" @onclick="CloseAsync">Close the round now</button></p>
+                }
+                else
+                {
+                    @if (round.Suggestions.FirstOrDefault(s => s.ShowId == round.WinnerShowId) is { } winner)
+                    {
+                        <div class="panel center">
+                            <p class="muted small">The group's pick</p>
+                            <a href="shows/@winner.ShowId"><Poster Title="@(winner.Title ?? "")" Url="@winner.PosterUrl" Size="small" /></a>
+                            <p><a class="strong" href="shows/@winner.ShowId">@winner.Title</a></p>
+                            @if (added)
+                            {
+                                <p class="muted small">On your list.</p>
+                            }
+                            else
+                            {
+                                <button class="btn" type="button" @onclick="() => AddAsync(winner.ShowId)">Add to my list</button>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="muted">The last round closed with nothing picked: no show got a yes or a maybe.</p>
+                    }
+                    @Suggestions(round, false)
+                    @if (group.Members.Count >= 2)
+                    {
+                        <p><button class="btn btn-quiet" type="button" @onclick="OpenRoundAsync">Start a new round</button></p>
+                    }
+                }
+            </section>
+
+            @if (group.Picks.Any(p => p.ShowId is not null))
+            {
+                <section>
+                    <h2>Picked before</h2>
+                    <ul class="people">
+                        @foreach (var pick in group.Picks.Where(p => p.ShowId is not null))
+                        {
+                            <li class="person-row" @key="pick.RoundId">
+                                <Poster Title="@(pick.Title ?? "")" Url="@pick.PosterUrl" Size="small" />
+                                <div class="feed-body">
+                                    <a class="strong" href="shows/@pick.ShowId">@pick.Title</a>
+                                    <div class="muted small">@($"{pick.ClosedAtUtc:d MMM yyyy}")</div>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+
+            <p><button class="link small" type="button" @onclick="LeaveAsync">Leave this group</button></p>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <SignInPrompt Message="Sign in to see this group." />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private static readonly (string Value, string Label)[] Votes = [("yes", "Yes"), ("maybe", "Maybe"), ("no", "No")];
+
+    [Parameter] public Guid Id { get; set; }
+
+    private WatchGroup? group;
+    private PickRound? round;
+    private GroupInvite? invite;
+    private string? error;
+    private bool copied;
+    private bool added;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private RenderFragment Suggestions(PickRound of, bool voting) =>
+        @<text>
+            @if (of.Suggestions.Count == 0)
+            {
+                <p class="muted">Nothing suggested yet.</p>
+            }
+            else
+            {
+                <ol class="people pick-suggestions">
+                    @foreach (var s in of.Suggestions)
+                    {
+                        <li class="person-row" @key="s.ShowId">
+                            <a href="shows/@s.ShowId"><Poster Title="@(s.Title ?? "")" Url="@s.PosterUrl" Size="small" /></a>
+                            <div class="feed-body">
+                                <a class="strong" href="shows/@s.ShowId">@s.Title</a>
+                                <div class="muted small">@Line(s)</div>
+                            </div>
+                            @if (voting)
+                            {
+                                <span role="group" aria-label="Your vote on @s.Title">
+                                    @foreach (var (value, label) in Votes)
+                                    {
+                                        <button class="btn @(s.MyVote == value ? "" : "btn-quiet") small" type="button" aria-pressed="@(s.MyVote == value ? "true" : "false")"
+                                                @onclick="() => VoteAsync(s.ShowId, value)">@label</button>
+                                    }
+                                </span>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </text>;
+
+    private static string Line(PickSuggestion s) => string.Join(" · ", new[]
+    {
+        $"{s.Yes} yes, {s.Maybe} maybe, {s.No} no",
+        s.Yours ? "suggested by you" : s.SuggestedBy is { } by ? $"suggested by {by}" : null,
+        s.ListedBy > 0 ? $"on {s.ListedBy} list{(s.ListedBy == 1 ? "" : "s")}" : null,
+    }.Where(part => part is not null));
+
+    private string LinkFor(string code) => $"{Platform.PublicWebAddress}invite/{code}";
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        (group, error) = await ApiCall.LoadAsync(() => Social.GetGroupAsync(Id), "This group isn't here, or you're not in it.");
+        round = null;
+        var latest = group?.OpenRoundId ?? group?.Picks.FirstOrDefault()?.RoundId;
+        if (latest is { } id)
+        {
+            round = await ApiCall.OptionalAsync(() => Social.GetRoundAsync(id));
+        }
+    }
+
+    private Task InviteAsync() => RunAsync(async () =>
+    {
+        invite = await Social.CreateInviteAsync(Id);
+        copied = false;
+    }, reload: false);
+
+    private async Task ShareAsync(string code) =>
+        copied = await Platform.ShareLinkAsync($"Join {group!.Name} on {Brand.AppName}", LinkFor(code));
+
+    private Task OpenRoundAsync() => RunAsync(async () =>
+    {
+        added = false;
+        await Social.OpenRoundAsync(Id);
+    });
+
+    private Task SuggestAsync(ShowSummary? show) => show is null ? Task.CompletedTask : SuggestIdAsync(show.Id);
+
+    private Task SuggestIdAsync(Guid showId) => RunAsync(() => Social.SuggestAsync(round!.Id, showId));
+
+    private Task VoteAsync(Guid showId, string value) => RunAsync(() => Social.VoteAsync(round!.Id, showId, value));
+
+    private Task CloseAsync() => RunAsync(() => Social.CloseRoundAsync(round!.Id));
+
+    private Task AddAsync(Guid showId) => RunAsync(async () =>
+    {
+        await Tracking.FollowAsync(showId, WatchStatus.PlanToWatch, from: FollowSources.GroupPick);
+        added = true;
+    }, reload: false);
+
+    private async Task LeaveAsync()
+    {
+        error = await ApiCall.TryAsync(() => Social.LeaveGroupAsync(Id));
+        if (error is null)
+        {
+            Navigation.NavigateTo("groups");
+        }
+    }
+
+    /// <summary>
+    /// A change to the group or its round, then both read again: a vote may have ended the round, and someone else
+    /// may have voted or closed it meanwhile (which the service answers as a conflict).
+    /// </summary>
+    private async Task RunAsync(Func<Task> action, bool reload = true)
+    {
+        var failed = await ApiCall.TryAsync(action);
+        if (reload)
+        {
+            await LoadAsync();
+        }
+        error = failed ?? error;
+    }
+}

@@ -75,4 +75,48 @@ public sealed class SocialClient(IHttpClientFactory f, IAccessTokenProvider t, I
 
     public Task UnfollowAsync(string userId, CancellationToken ct = default) =>
         SendAsync(ApiClients.Social, HttpMethod.Delete, $"api/v1/people/{Uri.EscapeDataString(userId)}/follow", null, ct);
+
+    public Task<List<GroupSummary>?> GetGroupsAsync(CancellationToken ct = default) =>
+        GetAsync<List<GroupSummary>>(ApiClients.Social, "api/v1/groups", ct);
+
+    public Task<WatchGroup?> GetGroupAsync(Guid groupId, CancellationToken ct = default) =>
+        GetAsync<WatchGroup>(ApiClients.Social, $"api/v1/groups/{groupId}", ct);
+
+    public Task<WatchGroup?> CreateGroupAsync(string name, CancellationToken ct = default) =>
+        SendAsync<WatchGroup>(ApiClients.Social, HttpMethod.Post, "api/v1/groups", new { name }, ct);
+
+    public Task LeaveGroupAsync(Guid groupId, CancellationToken ct = default) =>
+        SendAsync(ApiClients.Social, HttpMethod.Delete, $"api/v1/groups/{groupId}/members/me", null, ct);
+
+    /// <summary>
+    /// A link one person can accept within a week: they and the member then follow each other, and with a group,
+    /// they join it.
+    /// </summary>
+    public Task<GroupInvite?> CreateInviteAsync(Guid? groupId = null, CancellationToken ct = default) =>
+        SendAsync<GroupInvite>(ApiClients.Social, HttpMethod.Post, "api/v1/invites", new { groupId }, ct);
+
+    /// <summary>
+    /// Who an invite is from; null for one that has run out, been used or never was.
+    /// </summary>
+    public Task<InvitePreview?> GetInviteAsync(string code, CancellationToken ct = default) =>
+        GetAsync<InvitePreview>(ApiClients.Social, $"api/v1/invites/{Uri.EscapeDataString(code)}", ct);
+
+    public Task<AcceptedInvite?> AcceptInviteAsync(string code, CancellationToken ct = default) =>
+        SendAsync<AcceptedInvite>(ApiClients.Social, HttpMethod.Post, $"api/v1/invites/{Uri.EscapeDataString(code)}/accept", null, ct);
+
+    public Task<PickRound?> OpenRoundAsync(Guid groupId, DateTime? closesAtUtc = null, CancellationToken ct = default) =>
+        SendAsync<PickRound>(ApiClients.Social, HttpMethod.Post, $"api/v1/groups/{groupId}/rounds", new { closesAtUtc }, ct);
+
+    public Task<PickRound?> GetRoundAsync(Guid roundId, CancellationToken ct = default) =>
+        GetAsync<PickRound>(ApiClients.Social, $"api/v1/rounds/{roundId}", ct);
+
+    public Task<PickRound?> SuggestAsync(Guid roundId, Guid showId, CancellationToken ct = default) =>
+        SendAsync<PickRound>(ApiClients.Social, HttpMethod.Post, $"api/v1/rounds/{roundId}/suggestions", new { showId }, ct);
+
+    /// <param name="value">"yes", "maybe" or "no".</param>
+    public Task<PickRound?> VoteAsync(Guid roundId, Guid showId, string value, CancellationToken ct = default) =>
+        SendAsync<PickRound>(ApiClients.Social, HttpMethod.Put, $"api/v1/rounds/{roundId}/votes", new { showId, value }, ct);
+
+    public Task<PickRound?> CloseRoundAsync(Guid roundId, CancellationToken ct = default) =>
+        SendAsync<PickRound>(ApiClients.Social, HttpMethod.Post, $"api/v1/rounds/{roundId}/close", null, ct);
 }

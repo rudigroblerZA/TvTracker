@@ -1,0 +1,74 @@
+﻿@page "/groups"
+@attribute [RequiresFeature(FeatureFlags.WatchGroups)]
+@inject SocialClient Social
+@inject NavigationManager Navigation
+
+<PageTitle>Groups · @Brand.AppName</PageTitle>
+
+<h1>Groups</h1>
+<p class="muted">A few people who pick the next show to start together. Everyone suggests, everyone votes, and the group gets one pick.</p>
+
+<AuthorizeView>
+    <Authorized>
+        <ErrorNotice Message="@error" OnRetry="LoadAsync" />
+        @if (groups is null)
+        {
+            @if (error is null)
+            {
+                <p class="muted">Loading…</p>
+            }
+        }
+        else
+        {
+            @if (groups.Count == 0)
+            {
+                <p class="muted">You're not in a group yet. Start one below, or open an invite link someone sends you.</p>
+            }
+            else
+            {
+                <ul class="people">
+                    @foreach (var group in groups)
+                    {
+                        <li class="person-row" @key="group.Id">
+                            <div class="feed-body">
+                                <a class="strong" href="groups/@group.Id">@group.Name</a>
+                                <div class="muted small">@($"{group.Members} member{(group.Members == 1 ? "" : "s")}{(group.OpenRoundId is null ? "" : " · choosing a show now")}")</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            <form class="inline-form" @onsubmit="CreateAsync">
+                <input type="text" maxlength="60" placeholder="Sunday night crew" aria-label="New group's name" @bind="name" />
+                <button class="btn" type="submit" disabled="@string.IsNullOrWhiteSpace(name)">Start a group</button>
+            </form>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <SignInPrompt Message="Sign in to pick shows with a group." />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<GroupSummary>? groups;
+    private string? name;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        (groups, error) = await ApiCall.LoadAsync(() => Social.GetGroupsAsync(), "Groups aren't available right now.");
+    }
+
+    private async Task CreateAsync()
+    {
+        WatchGroup? made = null;
+        error = await ApiCall.TryAsync(async () => made = await Social.CreateGroupAsync(name!.Trim()));
+        if (made is not null)
+        {
+            Navigation.NavigateTo($"groups/{made.Id}");
+        }
+    }
+}

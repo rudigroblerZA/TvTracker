@@ -35,6 +35,14 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
         await db.UserShows.Where(s => s.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Watches.Where(w => w.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.SharedLists.Where(l => l.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        // Groups: their place, votes and invites go; what they suggested and the rounds they opened stay for the
+        // others without their id, and a group they were the last of goes whole.
+        await db.GroupInvites.Where(i => i.FromUserId == e.UserId).ExecuteDeleteAsync(ct);
+        await db.PickVotes.Where(v => v.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        await db.PickSuggestions.Where(s => s.SuggestedByUserId == e.UserId).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestedByUserId, (string?)null), ct);
+        await db.PickRounds.Where(r => r.OpenedByUserId == e.UserId).ExecuteUpdateAsync(r => r.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
+        await db.GroupMembers.Where(m => m.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, ct);
         await db.Profiles.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Plans.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
     }

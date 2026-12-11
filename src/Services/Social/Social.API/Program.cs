@@ -73,6 +73,7 @@ app.UseDefaultAuthentication();
 app.MapGet("/api/v1/status", () => new { Service = "social-api", Status = "ok" });
 app.MapSocialApi();
 app.MapTogetherApi();
+app.MapGroupsApi();
 app.MapTonightTogetherApi();
 app.MapBlocksInternalApi();
 

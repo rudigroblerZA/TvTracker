@@ -1,0 +1,77 @@
+﻿@page "/invite/{Code}"
+@attribute [RequiresFeature(FeatureFlags.WatchGroups)]
+@inject SocialClient Social
+@inject NavigationManager Navigation
+
+<PageTitle>Invite · @Brand.AppName</PageTitle>
+
+<h1>Invite</h1>
+
+<AuthorizeView>
+    <Authorized>
+        <ErrorNotice Message="@error" />
+        @if (invite is null)
+        {
+            @if (error is null)
+            {
+                <p class="muted">Loading…</p>
+            }
+        }
+        else if (invite.Yours)
+        {
+            <p>This is your own invite. Send the link to the person you want to invite.</p>
+            <p><a href="groups">Your groups</a></p>
+        }
+        else
+        {
+            <div class="panel center">
+                <Avatar Name="@invite.FromName" Src="@invite.FromAvatar" Large />
+                <p>
+                    @if (invite.GroupName is { } group)
+                    {
+                        <span><strong>@invite.FromName</strong> invites you to the group <strong>@group</strong>.</span>
+                    }
+                    else
+                    {
+                        <span><strong>@invite.FromName</strong> wants to be friends.</span>
+                    }
+                </p>
+                <p class="muted small">Accepting makes the two of you follow each other. What each of you sees of the other's activity stays as your settings have it.</p>
+                <button class="btn" type="button" disabled="@busy" @onclick="AcceptAsync">Accept</button>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <SignInPrompt Message="Sign in to accept this invite." />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private const string Gone = "This invite has run out or been used. Ask for a new link.";
+
+    [Parameter] public string Code { get; set; } = "";
+
+    private InvitePreview? invite;
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnParametersSetAsync() =>
+        (invite, error) = await ApiCall.LoadAsync(() => Social.GetInviteAsync(Code), Gone);
+
+    private async Task AcceptAsync()
+    {
+        busy = true;
+        AcceptedInvite? accepted = null;
+        error = await ApiCall.TryAsync(async () => accepted = await Social.AcceptInviteAsync(Code));
+        busy = false;
+        if (accepted is not null)
+        {
+            Navigation.NavigateTo(accepted.GroupId is { } group ? $"groups/{group}" : $"users/{accepted.FromUserId}");
+        }
+        else
+        {
+            error ??= Gone;
+            invite = error == Gone ? null : invite;
+        }
+    }
+}

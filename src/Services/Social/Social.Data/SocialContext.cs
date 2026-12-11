@@ -15,6 +15,13 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
     public DbSet<UserWatch> Watches => Set<UserWatch>();
     public DbSet<SharedList> SharedLists => Set<SharedList>();
 
+    public DbSet<WatchGroup> Groups => Set<WatchGroup>();
+    public DbSet<WatchGroupMember> GroupMembers => Set<WatchGroupMember>();
+    public DbSet<GroupInvite> GroupInvites => Set<GroupInvite>();
+    public DbSet<PickRound> PickRounds => Set<PickRound>();
+    public DbSet<PickSuggestion> PickSuggestions => Set<PickSuggestion>();
+    public DbSet<PickVote> PickVotes => Set<PickVote>();
+
     public DbSet<UserPlanCopy> Plans => Set<UserPlanCopy>();
 
     public DbSet<IntegrationEventLogEntry> IntegrationEventLogs => Set<IntegrationEventLogEntry>();
@@ -104,6 +111,61 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.HasKey(e => e.EpisodeId);
             entity.Property(e => e.EpisodeId).ValueGeneratedNever();
             entity.HasIndex(e => e.ShowId);
+        });
+
+        modelBuilder.Entity<WatchGroup>(entity =>
+        {
+            entity.ToTable("groups");
+            entity.HasKey(g => g.Id);
+            entity.Property(g => g.Id).ValueGeneratedNever();
+            entity.Property(g => g.Name).HasMaxLength(60);
+        });
+
+        modelBuilder.Entity<WatchGroupMember>(entity =>
+        {
+            entity.ToTable("group_members");
+            entity.HasKey(m => new { m.GroupId, m.UserId });
+            entity.HasIndex(m => m.UserId);
+            entity.Property(m => m.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<GroupInvite>(entity =>
+        {
+            entity.ToTable("group_invites");
+            entity.HasKey(i => i.Code);
+            entity.Property(i => i.Code).HasMaxLength(32);
+            entity.Property(i => i.FromUserId).HasMaxLength(64);
+            // Two people taking the last use at once: one save finds the count changed.
+            entity.Property(i => i.UsesLeft).IsConcurrencyToken();
+            entity.HasIndex(i => i.FromUserId);
+        });
+
+        modelBuilder.Entity<PickRound>(entity =>
+        {
+            entity.ToTable("pick_rounds");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Id).ValueGeneratedNever();
+            entity.Property(r => r.OpenedByUserId).HasMaxLength(64);
+            // Two people closing at once: one save finds it closed.
+            entity.Property(r => r.ClosedAtUtc).IsConcurrencyToken();
+            entity.HasIndex(r => r.GroupId);
+            // One open round a group: two members opening at once leave one.
+            entity.HasIndex(r => r.GroupId).HasDatabaseName("IX_pick_rounds_open").IsUnique().HasFilter("\"ClosedAtUtc\" IS NULL");
+        });
+
+        modelBuilder.Entity<PickSuggestion>(entity =>
+        {
+            entity.ToTable("pick_suggestions");
+            entity.HasKey(s => new { s.RoundId, s.ShowId });
+            entity.Property(s => s.SuggestedByUserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<PickVote>(entity =>
+        {
+            entity.ToTable("pick_votes");
+            entity.HasKey(v => new { v.RoundId, v.ShowId, v.UserId });
+            entity.Property(v => v.UserId).HasMaxLength(64);
+            entity.HasIndex(v => v.UserId);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals();
