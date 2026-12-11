@@ -50,7 +50,7 @@ public sealed class ShowInsightContext(InsightSources sources, ShowCopy show, Li
     public List<EpisodeCopy> Aired { get; } = episodes.Where(e => e.AirsAtUtc <= sources.Now).ToList();
 
     /// <summary>
-    /// Aired regular episodes: specials left out, as Tracking's progress and every on-request endpoint count. What a
+    /// Aired regular episodes: specials left out, as Catalog's progress and every on-request endpoint count. What a
     /// show's run, tags and completion are measured over.
     /// </summary>
     public List<EpisodeCopy> RegularAired => field ??= Aired.Where(e => e.SeasonNumber > 0).ToList();

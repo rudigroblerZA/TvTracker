@@ -5,7 +5,7 @@ How your star ratings compare with TVmaze's, the genres you rate highest, how mu
 ![Your taste in the app](img/your-taste.png)
 
 ## Where to find it
-The "Your taste" section of the Stats page (`/stats`, reached from the account menu's "Stats" link). It sits below the page's own totals, which come from Tracking and are not part of this insight. The "Will you finish them?" list inside the section is a separate insight (the `forecasts` flag).
+The "Your taste" section of the Stats page (`/stats`, reached from the account menu's "Stats" link). It sits below the page's own totals, which come from Catalog.API and are not part of this insight. The "Will you finish them?" list inside the section is a separate insight (the `forecasts` flag).
 
 ## Who gets it
 - No feature flag: the endpoint is always there.

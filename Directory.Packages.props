@@ -8,13 +8,13 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- A PackageVersion also raises a transitive dependency to it, so one entry fixes a vulnerable transitive package everywhere. -->
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <AspireVersion>17.0.0</AspireVersion>
-    <AspNetCoreVersion>10.0.15</AspNetCoreVersion>
+    <AspireVersion>17.0.1</AspireVersion>
+    <AspNetCoreVersion>10.0.16</AspNetCoreVersion>
     <!-- dotnet/runtime packages (Microsoft.Extensions.*), which service on their own numbers; MobileApp uses it too. -->
-    <RuntimeVersion>10.0.15</RuntimeVersion>
+    <RuntimeVersion>10.0.16</RuntimeVersion>
     <!-- dotnet/extensions packages (resilience, service discovery, hybrid cache, AI abstractions, test time). -->
     <ExtensionsVersion>10.11.1</ExtensionsVersion>
-    <EfCoreVersion>10.0.15</EfCoreVersion>
+    <EfCoreVersion>10.0.16</EfCoreVersion>
     <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
     <OpenTelemetryInstrumentationVersion>1.21.0</OpenTelemetryInstrumentationVersion>
   </PropertyGroup>
@@ -29,8 +29,8 @@
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Flagd" Version="17.0.0" />
   </ItemGroup>
   <ItemGroup Label="Aspire client integrations (services)">
-    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.5" />
-    <PackageVersion Include="Aspire.StackExchange.Redis.DistributedCaching" Version="17.0.0" />
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.1" />
+    <PackageVersion Include="Aspire.StackExchange.Redis.DistributedCaching" Version="17.0.1" />
   </ItemGroup>
   <ItemGroup Label="Service defaults">
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="$(ExtensionsVersion)" />
@@ -53,6 +53,9 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(EfCoreVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="$(RuntimeVersion)" />
+    <!-- Not referenced directly: the token library (Microsoft.IdentityModel.Tokens) asks for 10.0.2, and every version
+         before 10.0.16 has GHSA-jhxf-6qff-p2jg. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="$(RuntimeVersion)" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
   <ItemGroup Label="Search (vectors)">
@@ -70,7 +73,7 @@
     <PackageVersion Include="OpenFeature.Providers.Flagd" Version="0.8.2" />
   </ItemGroup>
   <ItemGroup Label="Tests">
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- Renders Razor components without a browser, for UI.UnitTests. -->
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
@@ -81,11 +84,11 @@
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- A real RabbitMQ in a container, for EventBus.IntegrationTests. -->
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
-    <!-- Testcontainers brings in 8.0.0, which has a known vulnerability; the test projects ask for the current one. -->
+    <!-- Testcontainers brings in 8.0.0, which has a known vulnerability (as has 11.0.0: GHSA-jhxf-6qff-p2jg); the test projects ask for the current one. -->
     <PackageVersion Include="System.Formats.Cbor" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Tools">
-    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
   </ItemGroup>
   <ItemGroup Label="Build analyzers">
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />

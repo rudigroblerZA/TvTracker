@@ -32,7 +32,7 @@ public record SetMyServicesRequest(IReadOnlyList<string>? Services);
 /// Bulk marks (<see cref="ShowFactRules.BulkMark"/>+ of a show's episodes at one moment, as Year in TV) say when episodes were marked, not watched, so they're
 /// left out. A service with nothing watched and nothing coming is one to pause; over $2 an hour (a rental's price) is pricey.
 /// A free or unpriced service gets neither: there's no cost to weigh.</item>
-/// <item><b>The limit</b> applies only while the <c>plans</c> flag is on for the caller, as Tracking's list limits.</item>
+/// <item><b>The limit</b> applies only while the <c>plans</c> flag is on for the caller, as Catalog's list limits.</item>
 /// </list>
 /// </summary>
 public static class ServicesApi

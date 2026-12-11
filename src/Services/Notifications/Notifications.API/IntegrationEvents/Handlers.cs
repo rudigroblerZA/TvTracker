@@ -185,7 +185,7 @@ public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPu
         }, ct);
 
     /// <summary>
-    /// Repairs who follows what from Tracking's daily snapshot, as the other copies are (<see cref="SnapshotRepair"/>):
+    /// Repairs who follows what from Catalog's daily snapshot, as the other copies are (<see cref="SnapshotRepair"/>):
     /// a follow whose event was lost is added, and one whose unfollow was lost is removed, so nobody goes on being told
     /// about a show they left. A follow recorded after the snapshot was taken is kept, and a show unfollowed after it was
     /// taken isn't put back.

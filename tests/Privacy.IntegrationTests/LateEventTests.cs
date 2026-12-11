@@ -11,7 +11,7 @@ namespace Privacy.IntegrationTests;
 
 /// <summary>
 /// Events don't always arrive in the order they were sent. Notifications' copies go by when an event was sent, so one
-/// that arrives late doesn't undo something newer. (Analytics', Social's and Ratings' own test projects hold theirs;
+/// that arrives late doesn't undo something newer. (Analytics' and Social's own test projects hold theirs;
 /// Notifications has none with a database, and this project has every service's.)
 /// </summary>
 public sealed class LateEventTests(PostgresServer server)

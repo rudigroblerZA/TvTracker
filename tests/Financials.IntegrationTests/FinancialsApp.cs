@@ -197,7 +197,7 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
     public async Task ReloadPaymentSettingsAsync()
     {
         await using var db = Context();
-        await app!.Services.GetRequiredService<EffectivePaymentOptions>().ReloadAsync(db, TestContext.Current.CancellationToken);
+        await app!.Services.GetRequiredService<EffectivePaymentOptions>().ReloadAsync(db, Ct);
     }
 
     /// <summary>
@@ -211,7 +211,7 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
     public async Task DeliverAsync(OutboundClickedIntegrationEvent click)
     {
         await using var scope = app!.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<OutboundClickedHandler>().HandleAsync(click, TestContext.Current.CancellationToken);
+        await scope.ServiceProvider.GetRequiredService<OutboundClickedHandler>().HandleAsync(click, Ct);
     }
 
     /// <summary>
@@ -237,7 +237,7 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
         {
             request.Headers.Add(PaymentSignature.Header, PaymentSignature.Sign(body, secret, Time.GetUtcNow()));
         }
-        return await Visitor.SendAsync(request, TestContext.Current.CancellationToken);
+        return await Visitor.SendAsync(request, Ct);
     }
 
     /// <summary>
@@ -245,9 +245,9 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<T> GetAsync<T>(HttpClient client, string url)
     {
-        using var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
-        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
-        return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
+        using var response = await client.GetAsync(url, Ct);
+        Assert.True(response.IsSuccessStatusCode, $"GET {url} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 
     /// <summary>
@@ -255,8 +255,8 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public static async Task<T> ReadAsync<T>(HttpResponseMessage response)
     {
-        Assert.True(response.IsSuccessStatusCode, $"Answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
-        return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
+        Assert.True(response.IsSuccessStatusCode, $"Answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
     {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var problem = await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<JsonObject>(Ct);
         return Assert.Single(problem!["errors"]![field]!.AsArray())!.GetValue<string>();
     }
 

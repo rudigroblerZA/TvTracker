@@ -58,8 +58,8 @@ public class TvdbClientTests
         });
         var (client, _) = Client(tvdb, pin: "PIN9");
 
-        var first = await client.GetAsync<TvdbSeries>("series/81189", TestContext.Current.CancellationToken);
-        await client.GetAsync<TvdbSeries>("series/81189", TestContext.Current.CancellationToken);
+        var first = await client.GetAsync<TvdbSeries>("series/81189", Ct);
+        await client.GetAsync<TvdbSeries>("series/81189", Ct);
 
         Assert.Equal("Breaking Bad", first!.Data!.Name);
         Assert.Equal(["POST /v4/login", "GET /v4/series/81189 t1", "GET /v4/series/81189 t1"], tvdb.Requests);
@@ -77,7 +77,7 @@ public class TvdbClientTests
             : Json("""{ "data": { "id": 1, "name": "Show" } }"""));
         var (client, _) = Client(tvdb);
 
-        var found = await client.GetAsync<TvdbSeries>("series/1", TestContext.Current.CancellationToken);
+        var found = await client.GetAsync<TvdbSeries>("series/1", Ct);
 
         Assert.Equal("Show", found!.Data!.Name);
         Assert.Equal(["POST /v4/login", "GET /v4/series/1 t1", "POST /v4/login", "GET /v4/series/1 t2"], tvdb.Requests);
@@ -91,7 +91,7 @@ public class TvdbClientTests
             : Json("{}", HttpStatusCode.Unauthorized));
         var (client, _) = Client(tvdb);
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", Ct));
         Assert.Equal(4, tvdb.Requests.Count);
     }
 
@@ -104,10 +104,10 @@ public class TvdbClientTests
         var (client, options) = Client(tvdb);
         var provider = Provider(client, options);
 
-        Assert.Null(await provider.GetShowAsync("424242", TestContext.Current.CancellationToken));
-        Assert.Null(await provider.LookUpShowByTvdbAsync("424242", TestContext.Current.CancellationToken));
+        Assert.Null(await provider.GetShowAsync("424242", Ct));
+        Assert.Null(await provider.LookUpShowByTvdbAsync("424242", Ct));
         // Not an id at all: not asked for.
-        Assert.Null(await provider.GetShowAsync("Q1079", TestContext.Current.CancellationToken));
+        Assert.Null(await provider.GetShowAsync("Q1079", Ct));
         Assert.DoesNotContain(tvdb.Requests, r => r.Contains("Q1079"));
     }
 
@@ -130,7 +130,7 @@ public class TvdbClientTests
         });
         var (client, options) = Client(tvdb);
 
-        var show = await Provider(client, options).GetShowAsync("7", TestContext.Current.CancellationToken);
+        var show = await Provider(client, options).GetShowAsync("7", Ct);
 
         Assert.Equal(["One", "Two"], show!.Episodes.Select(e => e.Title));
     }
@@ -156,7 +156,7 @@ public class TvdbClientTests
         var (client, options) = Client(tvdb);
 
         var changed = await Provider(client, options)
-            .GetChangedShowsAsync(TimeSpan.FromHours(2), TestContext.Current.CancellationToken);
+            .GetChangedShowsAsync(TimeSpan.FromHours(2), Ct);
 
         Assert.Equal(["10", "20"], changed!.Keys.Order());
         // The later of the show's own change and its episode's.
@@ -177,7 +177,7 @@ public class TvdbClientTests
         var (client, options) = Client(tvdb);
 
         var ids = await Provider(client, options)
-            .GetPopularShowIdsAsync(2, cancellationToken: TestContext.Current.CancellationToken);
+            .GetPopularShowIdsAsync(2, cancellationToken: Ct);
 
         Assert.Equal(["1", "3"], ids);
         Assert.All(tvdb.Requests.Skip(1), r => Assert.Contains("lang=eng&sort=score&sortType=desc", r));
@@ -192,12 +192,12 @@ public class TvdbClientTests
 
         for (var i = 0; i < 3; i++)
         {
-            await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", Ct));
         }
         Assert.Equal(["POST /v4/login"], tvdb.Requests);
 
         time.Advance(TvdbClient.RefusedFor);
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", Ct));
         Assert.Equal(2, tvdb.Requests.Count);
     }
 
@@ -210,7 +210,7 @@ public class TvdbClientTests
         var (client, _) = Client(tvdb);
 
         // The synchronizer skips a show on HttpRequestException; a JsonException would end its whole round.
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync<TvdbSeries>("series/1", Ct));
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public class TvdbClientTests
         });
         var (client, options) = Client(tvdb);
 
-        var show = await Provider(client, options).GetShowAsync("9", TestContext.Current.CancellationToken);
+        var show = await Provider(client, options).GetShowAsync("9", Ct);
 
         Assert.Equal("Squid Game", show!.Title);
         Assert.Equal("Players risk their lives.", show.Overview);
@@ -264,7 +264,7 @@ public class TvdbClientTests
         });
         var (client, options) = Client(tvdb);
 
-        var show = await Provider(client, options).GetShowAsync("8", TestContext.Current.CancellationToken);
+        var show = await Provider(client, options).GetShowAsync("8", Ct);
 
         Assert.Equal(["Secrets"], show!.Episodes.Select(e => e.Title));
     }
@@ -282,7 +282,7 @@ public class TvdbClientTests
         });
         var (client, options) = Client(tvdb);
 
-        var show = await Provider(client, options).GetShowAsync("5", TestContext.Current.CancellationToken);
+        var show = await Provider(client, options).GetShowAsync("5", Ct);
 
         Assert.Equal(["Only"], show!.Episodes.Select(e => e.Title));
     }
@@ -303,7 +303,7 @@ public class TvdbClientTests
         });
         var (client, options) = Client(tvdb);
 
-        var changed = await Provider(client, options).GetChangedShowsAsync(TimeSpan.FromHours(2), TestContext.Current.CancellationToken);
+        var changed = await Provider(client, options).GetChangedShowsAsync(TimeSpan.FromHours(2), Ct);
 
         // A new episode of show 10; show 30 and show 40's episode were deleted.
         Assert.Equal(["10"], changed!.Keys);
@@ -322,7 +322,7 @@ public class TvdbClientTests
         });
         var (client, options) = Client(tvdb);
 
-        var changed = await Provider(client, options).GetChangedPeopleAsync(TimeSpan.FromDays(7), TestContext.Current.CancellationToken);
+        var changed = await Provider(client, options).GetChangedPeopleAsync(TimeSpan.FromDays(7), Ct);
 
         Assert.Equal(100, changed!.Count);
     }

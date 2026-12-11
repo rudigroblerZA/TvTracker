@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using RabbitMQ.Client;
 using TvTracker.EventBus;
@@ -69,6 +70,41 @@ public sealed class EventBusTests(RabbitMqServer server) : IAsyncLifetime
         Assert.Equal([aired], social.Heard.Events);
         Assert.Empty(billing.Heard.Events);
         Assert.Equal(0u, await catalog.Bus.DeadLetterCountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_merged_services_waiting_events_are_handled_by_the_service_it_became_part_of()
+    {
+        // Ratings as it was: subscribed, then stopped with the queue left behind and still bound.
+        var ratings = await ServiceAsync("ratings", ToAired);
+        await ratings.StopAsync();
+        await using var sync = await ServiceAsync("sync");
+        var aired = new ShowAired("Friends");
+        await sync.Bus.PublishAsync(aired, Ct);
+        // One more, waiting out a retry: it would come back to the old queue.
+        var retried = new ShowAired("Frasier");
+        await BrokerAsync(async channel =>
+        {
+            await channel.BasicPublishAsync("", RabbitMQEventBus.RetryQueueName("ratings", StandInService.RetryDelays[1]), mandatory: true,
+                new BasicProperties { Type = nameof(ShowAired), MessageId = retried.Id.ToString() },
+                JsonSerializer.SerializeToUtf8Bytes(retried, JsonSerializerOptions.Web), Ct);
+            return true;
+        });
+
+        await using var catalog = await StandInService.StartAsync(connectionString, "catalog", ToAired, takesOver: ["ratings"]);
+
+        await Wait.UntilAsync(() => catalog.Heard.Events.Count == 2, "the service it became part of to hear both");
+        Assert.Equivalent(new[] { aired, retried }, catalog.Heard.Events);
+        // The old queues are gone, so nothing fills them from here on.
+        await BrokerAsync(async channel =>
+        {
+            await channel.QueueDeclareAsync("ratings", durable: false, exclusive: true, autoDelete: true, cancellationToken: Ct);
+            return true;
+        });
+        await sync.Bus.PublishAsync(new ShowAired("Cheers"), Ct);
+        await Wait.UntilAsync(() => catalog.Heard.Events.Count == 3, "the next event to be heard once");
+        await Wait.ForStragglersAsync();
+        Assert.Equal(3, catalog.Heard.Events.Count);
     }
 
     [Fact]

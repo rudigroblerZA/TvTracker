@@ -5,7 +5,7 @@ namespace Catalog.SyncWorker;
 
 /// <summary>
 /// What the Research service left in the catalog when it was removed: the values it saved on shows as overrides, which
-/// nothing can take back now that it is gone. A moderator's correction has a random id from Ratings.API; Research's was
+/// nothing can take back now that it is gone. A moderator's correction has a random id from Catalog.API; Research's was
 /// made from the show and the field, which is how its own are told apart.
 /// </summary>
 public static class RetiredResearch

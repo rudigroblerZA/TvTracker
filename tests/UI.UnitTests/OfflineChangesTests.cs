@@ -323,6 +323,15 @@ public class OfflineChangesTests
     }
 
     [Fact]
+    public void Tracking_and_ratings_keep_their_clients_and_are_answered_by_the_catalog()
+    {
+        // The names stay, since a phone's saved answers and queued changes go by them; the service behind them is Catalog's.
+        Assert.Equal(ApiClients.Catalog, ApiClients.ServiceOf(ApiClients.Tracking));
+        Assert.Equal(ApiClients.Catalog, ApiClients.ServiceOf(ApiClients.Ratings));
+        Assert.All(ApiClients.All.Except([ApiClients.Tracking, ApiClients.Ratings]), name => Assert.Equal(name, ApiClients.ServiceOf(name)));
+    }
+
+    [Fact]
     public async Task A_recommendation_dismissed_offline_leaves_the_saved_recommendations()
     {
         var recommendations = new RecommendationsClient(http, new Tokens(), phone, connection, new ClientInfo());

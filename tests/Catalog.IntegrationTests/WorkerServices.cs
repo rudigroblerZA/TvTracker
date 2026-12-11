@@ -95,7 +95,7 @@ public sealed class WorkerServices : IAsyncDisposable
     /// </summary>
     public async Task<Guid> ImportAsync(ProviderShow show)
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = Ct;
         Provider.Shows[show.ExternalId] = show;
         Assert.Equal(ImportOutcome.Imported, (await ScopedAsync((CatalogSynchronizer s) => s.ImportShowAsync(show.ExternalId, ct))).Outcome);
         return await ScopedAsync((CatalogContext db) => db.Shows.Where(s => s.Source == Provider.Name && s.ExternalId == show.ExternalId).Select(s => s.Id).SingleAsync(ct));
@@ -109,7 +109,7 @@ public sealed class WorkerServices : IAsyncDisposable
     {
         var waits = Time.Waits;
         running.Add(job);
-        await job.StartAsync(TestContext.Current.CancellationToken);
+        await job.StartAsync(Ct);
         await Time.WaitingAsync(waits);
     }
 
@@ -159,7 +159,7 @@ public sealed class WorkerClock(DateTimeOffset now) : FakeTimeProvider(now)
     {
         for (var i = 0; i < 3000 && Waits == waitsBefore; i++)
         {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
+            await Task.Delay(10, Ct);
         }
         Assert.True(Waits > waitsBefore, "Timed out waiting for the job to finish its round.");
     }

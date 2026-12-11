@@ -3,11 +3,11 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Catalog.SyncWorker;
 
-/// <param name="Id">The correction's id in Ratings.API.</param>
+/// <param name="Id">The correction's id in Catalog.API.</param>
 public record OverrideRequest(Guid Id, Guid ShowId, Guid? EpisodeId, string Field, string Value);
 
 /// <summary>
-/// Accepted community corrections, from Ratings.API's moderation (internal, like the import API): add one, applied
+/// Accepted community corrections, from Catalog.API's moderation (internal, like the import API): add one, applied
 /// now and on every refresh, or remove one, which lets the provider's value back on the show's next refresh.
 /// </summary>
 public static class OverridesApi

@@ -103,8 +103,11 @@ if (( ${#missing[@]} )); then
   exit 1
 fi
 # The deploy before this one, whose images are kept so that going back to it (deploying that commit again) builds
-# nothing. A deploy of the same commit again doesn't count as one before.
-was=$(grep '^IMPORT_CLI_IMAGE=' "$env_file" 2> /dev/null | sed 's/.*://' || true)
+# nothing. It is the last one that started (DEPLOYED_TAG, written once `up` has succeeded), so a deploy that failed on
+# the way doesn't count as one before, and neither does a deploy of the same commit again. A .env from before
+# DEPLOYED_TAG was kept has the import tool's tag to go by.
+was=$(grep '^DEPLOYED_TAG=' "$env_file" 2> /dev/null | cut -d= -f2 || true)
+[[ -n $was ]] || was=$(grep '^IMPORT_CLI_IMAGE=' "$env_file" 2> /dev/null | sed 's/.*://' || true)
 previous_tag=$(grep '^PREVIOUS_TAG=' "$env_file" 2> /dev/null | cut -d= -f2 || true)
 [[ -z $was || $was == "$tag" ]] || previous_tag=$was
 echo "PREVIOUS_TAG=$previous_tag" >> "$new_env"
@@ -177,8 +180,22 @@ done
 # And the import tool's, which isn't a service: scripts/deploy-import.sh runs it on demand.
 build_image import-cli "$repo/src/Tools/Catalog.ImportCli/Catalog.ImportCli.csproj" "$(current IMPORT_CLI_IMAGE)"
 
+# Tracking and Ratings became part of Catalog, which brings their rows into its own database as it starts. They stop
+# first, so nothing is written to the old databases behind that copy. Neither is in the compose file any more, so
+# they are found by their labels; on a deployment that never had them, or has already lost them, there is nothing.
+for merged in tracking-api ratings-api; do
+  while read -r container; do
+    [[ -n $container ]] || continue
+    echo "Stopping $merged, which is now part of catalog-api..."
+    docker stop "$container" > /dev/null
+  done < <(docker ps -q --filter label=com.docker.compose.project=tvtracker --filter "label=com.docker.compose.service=$merged" || true)
+done
+
 echo "Starting..."
 docker compose --project-name tvtracker --project-directory "$home" up -d --remove-orphans
+# Started: this is now the deploy the next one keeps the images of.
+sed -i '/^DEPLOYED_TAG=/d' "$env_file"
+echo "DEPLOYED_TAG=$tag" >> "$env_file"
 # A Caddy that was already running keeps the routes it started with until told otherwise.
 docker compose --project-name tvtracker --project-directory "$home" exec -T caddy caddy reload --config /etc/caddy/Caddyfile \
   > /dev/null 2>&1 || true
@@ -254,6 +271,29 @@ if pg -d postgres -Atc "select 1 from pg_database where datname = 'recommendatio
   fi
 fi
 
+# Tracking and Ratings became part of Catalog. Catalog.API copies members' rows out of their databases as it starts,
+# before it answers anything (Catalog.Data/MergedDatabases.cs), and records each database it has brought across in
+# moved_databases, in the same transaction as the rows. An old database goes once that record is there, and not
+# before: if Catalog.API isn't up, or the copy failed, the database is kept and the next deploy looks again.
+for merged in trackingdb ratingsdb; do
+  if pg -d postgres -Atc "select 1 from pg_database where datname = '$merged'" 2> /dev/null | grep -x 1 > /dev/null; then
+    echo "Waiting for catalog-api to bring $merged's rows into catalogdb..."
+    rows=
+    for _ in $(seq 60); do
+      rows=$(pg -d catalogdb -Atc "select \"Rows\" from moved_databases where \"Name\" = '$merged'" 2> /dev/null || true)
+      [[ -n $rows ]] && break
+      sleep 5
+    done
+    if [[ -n $rows ]]; then
+      echo "Dropping $merged: its $rows rows are in catalogdb now."
+      pg -d postgres -c "drop database if exists $merged with (force)" > /dev/null \
+        || echo "Couldn't drop $merged; the next deploy tries again." >&2
+    else
+      echo "catalog-api hasn't brought $merged across after five minutes (docker compose -p tvtracker logs catalog-api); $merged is kept, and the next deploy looks again." >&2
+    fi
+  fi
+done
+
 # Nobody can sign in until Identity.API has set Keycloak up (its realm's secrets, then the admin account), which
 # takes a minute or so after it starts: wait for it, so "Deployed" means it works. A deploy that left Identity.API
 # running finds it long done; its log's line saying so may be gone by then, so one up for ten minutes isn't waited on.
@@ -276,15 +316,14 @@ if [[ -n $started ]] && (( $(date +%s) - $(date -d "$started" +%s) < 600 )); the
 fi
 
 # Every deploy builds its own images (tvtracker/<service>:<commit>), and the ones before it stay on the disk until
-# they are taken off: the earlier deploys' go now, but for the one before this (PREVIOUS_TAG), with the layers nothing
-# names any more. Only ours, and only those no container uses (docker refuses the rest, which is left at that):
-# other images on this machine aren't touched.
+# they are taken off: the earlier deploys' go now, but for the one before this (PREVIOUS_TAG), and their layers with
+# them. Only ours, and only those no container uses (docker refuses the rest, which is left at that): other images
+# on this machine aren't touched, untagged ones included.
 echo "Removing images of earlier deploys..."
 before=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
 while read -r old; do
   [[ -z $old || $old == *":$tag" || ( -n $previous_tag && $old == *":$previous_tag" ) ]] || docker image rm "$old" > /dev/null 2>&1 || true
 done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 'tvtracker/*' 2> /dev/null || true)
-docker image prune -f > /dev/null 2>&1 || true
 after=$(df --output=avail -B1 /var/lib/docker 2> /dev/null | tail -1 || true)
 if [[ $before =~ ^[0-9]+$ && $after =~ ^[0-9]+$ ]] && (( after > before )); then
   echo "  freed $(numfmt --to=iec $((after - before)))"
