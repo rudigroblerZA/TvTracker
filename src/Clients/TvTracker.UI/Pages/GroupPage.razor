@@ -4,7 +4,7 @@
 @inject TrackingClient Tracking
 @inject IPlatformServices Platform
 @inject NavigationManager Navigation
-@inject TimeProvider Time
+@implements IDisposable
 
 <PageTitle>@(group?.Name ?? "Group") · @Brand.AppName</PageTitle>
 
@@ -44,7 +44,7 @@
                 @if (invite is { } link)
                 {
                     <div class="list-link small">
-                        <span class="muted">@($"One person can join with this link, until {link.ExpiresAtUtc:d MMM}: ")</span>
+                        <span class="muted">@($"One person can join with this link, until {link.ExpiresAtUtc.ToLocalTime():d MMM}: ")</span>
                         <input class="list-link-url" readonly value="@LinkFor(link.Code)" aria-label="The group's invite link" />
                         <button class="btn btn-quiet small" type="button" @onclick="() => ShareAsync(link.Code)">@(copied ? "Copied" : "Share link")</button>
                     </div>
@@ -110,7 +110,11 @@
                             <p><a class="strong" href="shows/@winner.ShowId">@winner.Title</a></p>
                             @if (added)
                             {
-                                <p class="muted small">On your list, as one you plan to watch.</p>
+                                <p class="muted small">On your list.</p>
+                            }
+                            else if (adding)
+                            {
+                                <p class="muted small">Adding it to your list…</p>
                             }
                             else
                             {
@@ -171,7 +175,17 @@
     private string? error;
     private bool copied;
     private bool added;
+    private bool adding;
     private int closesInDays;
+    private readonly CancellationTokenSource leaving = new();
+
+    /// <summary>
+    /// How long to wait between looks at the member's list after a round closes while they watch; see
+    /// <see cref="AwaitPickAsync"/>.
+    /// </summary>
+    [Parameter] public TimeSpan PickSettlesEvery { get; set; } = TimeSpan.FromSeconds(2);
+
+    private const int PickLooks = 5;
 
     protected override Task OnParametersSetAsync() => LoadAsync();
 
@@ -240,6 +254,7 @@
         }
         // The pick is put on the list of everyone who didn't vote no; whether it is there is the member's own follow.
         added = round is { Open: false, WinnerShowId: { } pick } && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick)) is not null;
+        adding = false;
     }
 
     private Task InviteAsync() => RunAsync(async () =>
@@ -251,8 +266,7 @@
     private async Task ShareAsync(string code) =>
         copied = await Platform.ShareLinkAsync($"Join {group!.Name} on {Brand.AppName}", LinkFor(code));
 
-    private Task OpenRoundAsync() => RunAsync(() =>
-        Social.OpenRoundAsync(Id, closesInDays > 0 ? Time.GetUtcNow().UtcDateTime.AddDays(closesInDays) : null));
+    private Task OpenRoundAsync() => RunAsync(() => Social.OpenRoundAsync(Id, closesInDays > 0 ? closesInDays : null));
 
     private Task SuggestAsync(ShowSummary? show) => show is null ? Task.CompletedTask : SuggestIdAsync(show.Id);
 
@@ -283,11 +297,48 @@
     /// </summary>
     private async Task RunAsync(Func<Task> action, bool reload = true)
     {
+        var wasOpen = round?.Open == true;
         var failed = await ApiCall.TryAsync(action);
         if (reload)
         {
             await LoadAsync();
         }
         error = failed ?? error;
+        if (reload && wasOpen && !added && round is { Open: false, WinnerShowId: { } pick }
+            && round.Suggestions.FirstOrDefault(s => s.ShowId == pick)?.MyVote != "no")
+        {
+            _ = AwaitPickAsync(pick);
+        }
+    }
+
+    /// <summary>
+    /// The round closed while the member watched, and the pick is on its way to their list: Catalog adds it once it
+    /// hears of the round, a moment later. Until it is there, or after a few looks, the page says it is being added
+    /// and offers no button, so the member doesn't add it a second time alongside.
+    /// </summary>
+    private async Task AwaitPickAsync(Guid pick)
+    {
+        adding = true;
+        StateHasChanged();
+        try
+        {
+            for (var look = 0; look < PickLooks && !added; look++)
+            {
+                await Task.Delay(PickSettlesEvery, leaving.Token);
+                added = round?.WinnerShowId == pick && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick, leaving.Token)) is not null;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        adding = false;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        leaving.Cancel();
+        leaving.Dispose();
     }
 }

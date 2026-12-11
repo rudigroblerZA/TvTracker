@@ -2140,13 +2140,15 @@ How events flow:
       it. Yes counts 2 and maybe 1; ties go to fewer noes, then more lists, then the earlier suggestion. A round where
       nothing got a yes or a maybe has no pick.
     - **A closing time** is chosen when the round starts: none, a day, 3 days or a week.
+    - A show the group picked before isn't offered as an idea again, and its place on members' lists doesn't count
+      for it in a tie.
     - **The pick goes on members' lists** as a show they plan to watch (Catalog.API hears
       `GroupPickDecidedIntegrationEvent`), except for a member who voted no on it or already follows it. Each member
       also gets an inbox notification, and one who voted no can still add it from the group's page.
     - Members are equal: anyone can invite, start or close a round, and leave. A group nobody is left in is removed.
     - **API:** `POST /api/v1/invites`, `GET /api/v1/invites/{code}`, `POST /api/v1/invites/{code}/accept`,
       `GET|POST /api/v1/groups`, `GET /api/v1/groups/{id}`, `DELETE /api/v1/groups/{id}/members/me`,
-      `POST /api/v1/groups/{id}/rounds`, `GET /api/v1/rounds/{id}`, `POST /api/v1/rounds/{id}/suggestions`,
+      `POST /api/v1/groups/{id}/rounds` (`closesInDays`, 1 to 30, counted by the service), `GET /api/v1/rounds/{id}`, `POST /api/v1/rounds/{id}/suggestions`,
       `PUT /api/v1/rounds/{id}/votes`, `POST /api/v1/rounds/{id}/close` on Social.API.
   - **Data:** included in the data export and deleted with the account. Behind the `social` flag.
   - **API:** `GET /api/v1/feed?before=…`, `GET /api/v1/people?q=…`, `GET /api/v1/people/{id}`,

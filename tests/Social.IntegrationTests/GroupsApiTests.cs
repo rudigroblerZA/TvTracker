@@ -159,7 +159,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var told = (await db.IntegrationEventLogs.AsNoTracking().Where(l => l.EventTypeName.Contains(nameof(GroupPickDecidedIntegrationEvent))).ToListAsync(Ct))
             .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupPickDecidedIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
             .Where(e => e.RoundId == round.Id).ToDictionary(e => e.UserId, e => e.VotedNo);
-        Assert.Equal((false, true), (told[ada], told[bob]));
+        Assert.Equal(((bool?)false, (bool?)true), (told[ada], told[bob]));
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
             .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupPickDecidedIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
             .Where(e => e.RoundId == round.Id).ToList();
         Assert.Equal(new[] { ada, bob }.Order(), told.Select(e => e.UserId).Order());
-        Assert.All(told, e => Assert.Equal(("Housemates", "Dark", dark, false), (e.GroupName, e.ShowTitle, e.ShowId, e.VotedNo)));
+        Assert.All(told, e => Assert.Equal(("Housemates", "Dark", dark, (bool?)false), (e.GroupName, e.ShowTitle, e.ShowId, e.VotedNo)));
 
         var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{groupId}");
         Assert.Null(group.OpenRoundId);
@@ -277,6 +277,46 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
 
         var idea = Assert.Single(round.Ideas);
         Assert.Equal((both, "Both", 2), (idea.ShowId, idea.Title, idea.ListedBy));
+    }
+
+    [Fact]
+    public async Task A_show_the_group_picked_before_is_not_an_idea_again_though_it_is_now_on_their_lists()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var (dark, other) = (await ShowAsync("Dark"), await ShowAsync("Other"));
+        var first = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{first.Id}/suggestions", new NewSuggestion(dark));
+        first = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{first.Id}/votes", new VoteRequest(dark, "yes"));
+        Assert.Equal(dark, first.WinnerShowId);
+        // The pick went on both lists, as Catalog puts it there; so did another show, by their own choice.
+        await app.HasAsync(
+            new UserShow { UserId = ada, ShowId = dark, Followed = true }, new UserShow { UserId = bob, ShowId = dark, Followed = true },
+            new UserShow { UserId = ada, ShowId = other, Followed = true }, new UserShow { UserId = bob, ShowId = other, Followed = true });
+
+        var next = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+
+        Assert.Equal(other, Assert.Single(next.Ideas).ShowId);
+        next = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{next.Id}/suggestions", new NewSuggestion(dark));
+        Assert.Equal(0, next.Suggestions.Single(s => s.ShowId == dark).ListedBy);
+    }
+
+    [Fact]
+    public async Task A_rounds_days_are_counted_from_the_services_clock_and_kept_to_a_month()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+
+        using var tooLong = await adaClient.PostAsJsonAsync($"/api/v1/groups/{groupId}/rounds", new NewRound(ClosesInDays: 31), Ct);
+        await SocialApp.AssertRefusedAsync(tooLong, "closesInDays", "A round can stay open for 1 to 30 days.");
+        using var none = await adaClient.PostAsJsonAsync($"/api/v1/groups/{groupId}/rounds", new NewRound(ClosesInDays: 0), Ct);
+        await SocialApp.AssertRefusedAsync(none, "closesInDays", "A round can stay open for 1 to 30 days.");
+
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound(ClosesInDays: 3));
+
+        Assert.Equal(app.Time.GetUtcNow().UtcDateTime.AddDays(3), round.ClosesAtUtc);
     }
 
     [Fact]

@@ -104,8 +104,10 @@ public sealed class SocialClient(IHttpClientFactory f, IAccessTokenProvider t, I
     public Task<AcceptedInvite?> AcceptInviteAsync(string code, CancellationToken ct = default) =>
         SendAsync<AcceptedInvite>(ApiClients.Social, HttpMethod.Post, $"api/v1/invites/{Uri.EscapeDataString(code)}/accept", null, ct);
 
-    public Task<PickRound?> OpenRoundAsync(Guid groupId, DateTime? closesAtUtc = null, CancellationToken ct = default) =>
-        SendAsync<PickRound>(ApiClients.Social, HttpMethod.Post, $"api/v1/groups/{groupId}/rounds", new { closesAtUtc }, ct);
+    /// <param name="closesInDays">How long the round stays open, counted by the service from when it opens it; null for
+    /// no closing time.</param>
+    public Task<PickRound?> OpenRoundAsync(Guid groupId, int? closesInDays = null, CancellationToken ct = default) =>
+        SendAsync<PickRound>(ApiClients.Social, HttpMethod.Post, $"api/v1/groups/{groupId}/rounds", new { closesInDays }, ct);
 
     public Task<PickRound?> GetRoundAsync(Guid roundId, CancellationToken ct = default) =>
         GetAsync<PickRound>(ApiClients.Social, $"api/v1/rounds/{roundId}", ct);

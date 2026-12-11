@@ -4,7 +4,10 @@ using Catalog.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using TvTracker.IntegrationEvents;
+using TvTracker.Persistence;
+using TvTracker.Tests;
 
 namespace Catalog.IntegrationTests;
 
@@ -15,8 +18,9 @@ namespace Catalog.IntegrationTests;
 public sealed class GroupPickFollowTests(CatalogDatabase database) : IClassFixture<CatalogDatabase>
 {
     private readonly string member = $"pick-{Guid.NewGuid():N}";
+    private readonly RecordingEventBus bus = new();
 
-    private static GroupPickDecidedIntegrationEvent Picked(string member, Guid show, bool votedNo = false) =>
+    private static GroupPickDecidedIntegrationEvent Picked(string member, Guid show, bool? votedNo = false) =>
         new(member, Guid.NewGuid(), Guid.NewGuid(), "Housemates", show, "A Show", votedNo);
 
     private async Task<Guid> AddShowAsync()
@@ -32,7 +36,8 @@ public sealed class GroupPickFollowTests(CatalogDatabase database) : IClassFixtu
     {
         var cache = new ServiceCollection().AddHybridCache().Services.BuildServiceProvider().GetRequiredService<HybridCache>();
         await using var db = database.Context();
-        await new GroupPickFollowHandler(db, new UserCache(cache), TimeProvider.System).HandleAsync(e, Ct);
+        var outbox = new IntegrationEventOutbox<CatalogContext>(db, bus, TimeProvider.System, NullLogger<IntegrationEventOutbox<CatalogContext>>.Instance);
+        await new GroupPickFollowHandler(db, outbox, new UserCache(cache)).HandleAsync(e, Ct);
     }
 
     private async Task<List<(WatchStatus Status, DateTime At)>> FollowsAsync(Guid show)
@@ -53,17 +58,20 @@ public sealed class GroupPickFollowTests(CatalogDatabase database) : IClassFixtu
         var follow = Assert.Single(await FollowsAsync(show));
         Assert.Equal(WatchStatus.PlanToWatch, follow.Status);
         Assert.Equal(picked.CreatedAt.UtcDateTime, follow.At, TimeSpan.FromMilliseconds(1));
-        await using var db = database.Context();
-        Assert.Single(await db.IntegrationEventLogs.AsNoTracking()
-            .Where(l => l.EventTypeName.Contains(nameof(ShowFollowedIntegrationEvent)) && l.Content.Contains(member)).ToListAsync(Ct));
+        // Sent straight after the save, as a follow made by hand is, and once.
+        var sent = Assert.Single(bus.Published.OfType<ShowFollowedIntegrationEvent>());
+        Assert.Equal((member, show), (sent.UserId, sent.ShowId));
     }
 
-    [Fact]
-    public async Task A_pick_the_member_voted_no_on_is_not_put_on_their_list()
+    [Theory]
+    [InlineData(true)]
+    // An event from before picks were put on lists doesn't say how the member voted.
+    [InlineData(null)]
+    public async Task A_pick_is_not_put_on_the_list_of_a_member_who_voted_no_or_whose_vote_is_not_known(bool? votedNo)
     {
         var show = await AddShowAsync();
 
-        await PickedAsync(Picked(member, show, votedNo: true));
+        await PickedAsync(Picked(member, show, votedNo));
 
         Assert.Empty(await FollowsAsync(show));
     }

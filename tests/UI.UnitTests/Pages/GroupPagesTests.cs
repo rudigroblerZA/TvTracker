@@ -183,7 +183,7 @@ public class GroupPagesTests : PageTests
         Assert.Contains("Picked before", cut.Markup);
         cut.FindAll("button").Single(b => b.TextContent == "Add to my list").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("On your list, as one you plan to watch.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("On your list.", cut.Markup));
     }
 
     [Fact]
@@ -195,28 +195,66 @@ public class GroupPagesTests : PageTests
 
         var cut = OpenGroup();
 
-        cut.WaitForAssertion(() => Assert.Contains("On your list, as one you plan to watch.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("On your list.", cut.Markup));
         Assert.DoesNotContain("Add to my list", cut.Markup);
     }
 
     [Fact]
-    public void A_round_started_with_a_closing_time_sends_it_and_one_without_sends_none()
+    public void A_round_started_with_a_closing_time_sends_its_days_and_one_without_sends_none()
     {
         Service.Get(GroupPath, Crew());
         Service.On(HttpMethod.Post, $"{GroupPath}/rounds", _ => Service.Json(Round()));
         var cut = OpenGroup();
-        var before = DateTime.UtcNow;
 
         cut.FindAll("button").Single(b => b.TextContent == "Start a round").Click();
         cut.WaitForAssertion(() => Assert.Single(Service.Sent(HttpMethod.Post, $"{GroupPath}/rounds")));
         cut.Find("select[aria-label='When the round closes']").Change("3");
         cut.FindAll("button").Single(b => b.TextContent == "Start a round").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal(2, Service.Sent(HttpMethod.Post, $"{GroupPath}/rounds").Count));
-        var sent = Service.Sent(HttpMethod.Post, $"{GroupPath}/rounds");
-        Assert.Equal("""{"closesAtUtc":null}""", sent[0]);
-        var closes = System.Text.Json.JsonDocument.Parse(sent[1]).RootElement.GetProperty("closesAtUtc").GetDateTime();
-        Assert.InRange(closes, before.AddDays(3).AddMinutes(-1), DateTime.UtcNow.AddDays(3).AddMinutes(1));
+        cut.WaitForAssertion(() => Assert.Equal(["""{"closesInDays":null}""", """{"closesInDays":3}"""], Service.Sent(HttpMethod.Post, $"{GroupPath}/rounds")));
+    }
+
+    [Fact]
+    public void The_member_whose_vote_ends_the_round_sees_the_pick_being_added_and_then_on_their_list()
+    {
+        Service.Get(GroupPath, Crew(open: RoundId));
+        Service.Get(RoundPath, Round(suggestions: [Suggested(Severance, "Severance", mine: null)]));
+        Service.On(HttpMethod.Put, $"{RoundPath}/votes", _ =>
+        {
+            // The vote ends the round; Catalog hasn't put the pick on the member's list yet.
+            Service.Get(GroupPath, Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+            Service.Get(RoundPath, Round(open: false, winner: Severance, suggestions: [Suggested(Severance, "Severance", yes: 2, mine: "yes")]));
+            return Service.Json(Round(open: false, winner: Severance));
+        });
+        SignIn();
+        var cut = Render<GroupPage>(p => p.Add(g => g.Id, GroupId).Add(g => g.PickSettlesEvery, TimeSpan.FromMilliseconds(150)));
+        cut.WaitForAssertion(() => Assert.Contains("Your vote on Severance", cut.Markup));
+
+        cut.FindAll("[aria-label='Your vote on Severance'] button").Single(b => b.TextContent == "Yes").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Adding it to your list…", cut.Markup));
+        Assert.DoesNotContain("Add to my list", cut.Markup);
+        Service.Get($"tracking/api/v1/follows/{Severance}", new Follow(Severance, "Severance", null, null, WatchStatus.PlanToWatch, 0, 0, Then));
+        cut.WaitForAssertion(() => Assert.Contains("On your list.", cut.Markup), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void A_member_who_voted_no_on_the_pick_is_offered_the_button_at_once()
+    {
+        Service.Get(GroupPath, Crew(open: RoundId));
+        Service.Get(RoundPath, Round(suggestions: [Suggested(Severance, "Severance", mine: null)]));
+        Service.On(HttpMethod.Put, $"{RoundPath}/votes", _ =>
+        {
+            Service.Get(GroupPath, Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+            Service.Get(RoundPath, Round(open: false, winner: Severance, suggestions: [Suggested(Severance, "Severance", yes: 2, mine: "no")]));
+            return Service.Json(Round(open: false, winner: Severance));
+        });
+        var cut = OpenGroup();
+
+        cut.FindAll("[aria-label='Your vote on Severance'] button").Single(b => b.TextContent == "No").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Add to my list", cut.Markup));
+        Assert.DoesNotContain("Adding it to your list…", cut.Markup);
     }
 
     [Fact]
