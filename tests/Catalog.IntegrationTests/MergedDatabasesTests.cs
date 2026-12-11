@@ -45,8 +45,10 @@ public sealed class MergedDatabasesTests(PostgresServer server) : IAsyncLifetime
         await command.ExecuteNonQueryAsync(Ct);
     }
 
+    // Retrying, as Aspire's AddNpgsqlDbContext makes Catalog.API's: such a strategy refuses a transaction begun outside it.
     private static CatalogContext Context(string connectionString) =>
-        new(new DbContextOptionsBuilder<CatalogContext>().UseNpgsql(connectionString, npgsql => npgsql.UseVector()).Options);
+        new(new DbContextOptionsBuilder<CatalogContext>()
+            .UseNpgsql(connectionString, npgsql => npgsql.UseVector().EnableRetryOnFailure()).Options);
 
     private async Task<CatalogContext> OldAsync(string database)
     {

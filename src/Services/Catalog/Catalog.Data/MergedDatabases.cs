@@ -73,27 +73,34 @@ public static partial class MergedDatabases
             await using var old = new NpgsqlConnection(settings.ConnectionString);
             await old.OpenAsync(ct);
 
-            await db.Database.OpenConnectionAsync(ct);
-            try
+            // Through the context's execution strategy: a retrying one (as Catalog.API's is) refuses a transaction
+            // begun outside it. A retry starts the whole database again, from nothing tracked.
+            var rows = await db.Database.CreateExecutionStrategy().ExecuteAsync(async ct =>
             {
-                var catalog = (NpgsqlConnection)db.Database.GetDbConnection();
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                long rows = 0;
-                foreach (var table in source.Tables)
+                db.ChangeTracker.Clear();
+                await db.Database.OpenConnectionAsync(ct);
+                try
                 {
-                    var moved = await MoveAsync(old, catalog, table, ct);
-                    Moved(logger, moved, table.Name, source.Database);
-                    rows += moved;
+                    var catalog = (NpgsqlConnection)db.Database.GetDbConnection();
+                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                    long rows = 0;
+                    foreach (var table in source.Tables)
+                    {
+                        var moved = await MoveAsync(old, catalog, table, ct);
+                        Moved(logger, moved, table.Name, source.Database);
+                        rows += moved;
+                    }
+                    db.MovedDatabases.Add(new MovedDatabase { Name = source.Database, MovedAtUtc = time.GetUtcNow().UtcDateTime, Rows = rows });
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                    return rows;
                 }
-                db.MovedDatabases.Add(new MovedDatabase { Name = source.Database, MovedAtUtc = time.GetUtcNow().UtcDateTime, Rows = rows });
-                await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
-                MovedAll(logger, source.Database, rows);
-            }
-            finally
-            {
-                await db.Database.CloseConnectionAsync();
-            }
+                finally
+                {
+                    await db.Database.CloseConnectionAsync();
+                }
+            }, ct);
+            MovedAll(logger, source.Database, rows);
         }
     }
 
