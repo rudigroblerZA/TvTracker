@@ -106,10 +106,9 @@
         _ => "low"
     };
 
-    private static string Length(int days) => days switch
-    {
-        < 60 => $"{days / 7} weeks",
-        < 730 => $"{days / 30} months",
-        _ => $"{days / 365} years"
-    };
+    // Not a switch on "< 60 =>": Razor reads a "<" starting a line in @code as the start of an element.
+    private static string Length(int days) =>
+        days < 60 ? $"{days / 7} weeks"
+        : days < 730 ? $"{days / 30} months"
+        : $"{days / 365} years";
 }
