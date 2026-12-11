@@ -92,6 +92,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         app.UseRateLimiter();
         app.MapSocialApi();
         app.MapTogetherApi();
+        app.MapGroupsApi();
         app.MapTonightTogetherApi();
         app.MapBlocksInternalApi();
         await app.StartAsync();

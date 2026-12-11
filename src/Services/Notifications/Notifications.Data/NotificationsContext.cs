@@ -136,7 +136,13 @@ public enum NotificationKind
     /// About the member's plan: a renewal coming, a payment that failed, a refund. A message about the service they
     /// pay for, so it is emailed whatever their alert settings say.
     /// </summary>
-    Billing
+    Billing,
+
+    /// <summary>
+    /// A group the member is in picked its next show. The item's link is the group. Last, as every new kind is:
+    /// rows keep the number.
+    /// </summary>
+    GroupPick
 }
 
 public class InboxItem

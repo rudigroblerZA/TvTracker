@@ -15,6 +15,11 @@ public static class FollowSources
     public const string Match = "match";
 
     /// <summary>
+    /// A group's pick, added from the group's page.
+    /// </summary>
+    public const string GroupPick = "group-pick";
+
+    /// <summary>
     /// A follow that started anywhere else: search, a list, the show's own address.
     /// </summary>
     public const string Direct = "direct";
@@ -24,7 +29,7 @@ public static class FollowSources
     /// </summary>
     public const string Parameter = "from";
 
-    private static readonly HashSet<string> Known = [Blend, Mixtape, Match];
+    private static readonly HashSet<string> Known = [Blend, Mixtape, Match, GroupPick];
 
     /// <summary>
     /// The source to count a follow under: <paramref name="from"/> when it names a known one, <see cref="Direct"/>

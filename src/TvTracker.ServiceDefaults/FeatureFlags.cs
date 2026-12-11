@@ -38,6 +38,10 @@ public static class FeatureFlags
     /// </summary>
     public const string TasteMatch = "taste-match";
     public const string TonightTogether = "tonight-together";
+    /// <summary>
+    /// Groups: a few people who pick the next show to start together, joined by invite link. Off until launch.
+    /// </summary>
+    public const string WatchGroups = "watch-groups";
     public const string CommunityInsights = "community-insights";
     public const string Corrections = "corrections";
     public const string KnownFaces = "known-faces";

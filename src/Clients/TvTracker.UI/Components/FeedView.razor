@@ -1,4 +1,4 @@
-@inject SocialClient Social
+﻿@inject SocialClient Social
 
 @* What the people you follow watch, finish, follow and rate: the Feed view of My shows. For someone signed in; the
    page around it asks for that, and for the social flag. *@
@@ -18,6 +18,9 @@
 }
 <div class="tool-links">
     <ToolLink Href="feed/people" Title="Find people">Follow friends to see what they watch and rate.</ToolLink>
+    <Feature Flag="@FeatureFlags.WatchGroups">
+        <ToolLink Href="groups" Title="Groups">Pick the next show to start with a few people.</ToolLink>
+    </Feature>
 </div>
 
 <ErrorNotice Message="@error" OnRetry="LoadAsync" />
