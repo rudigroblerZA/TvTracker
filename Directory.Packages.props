@@ -8,7 +8,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- A PackageVersion also raises a transitive dependency to it, so one entry fixes a vulnerable transitive package everywhere. -->
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <AspireVersion>17.0.0</AspireVersion>
+    <AspireVersion>17.0.1</AspireVersion>
     <AspNetCoreVersion>10.0.16</AspNetCoreVersion>
     <!-- dotnet/runtime packages (Microsoft.Extensions.*), which service on their own numbers; MobileApp uses it too. -->
     <RuntimeVersion>10.0.16</RuntimeVersion>
@@ -29,8 +29,8 @@
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Flagd" Version="17.0.0" />
   </ItemGroup>
   <ItemGroup Label="Aspire client integrations (services)">
-    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.5" />
-    <PackageVersion Include="Aspire.StackExchange.Redis.DistributedCaching" Version="17.0.0" />
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.1" />
+    <PackageVersion Include="Aspire.StackExchange.Redis.DistributedCaching" Version="17.0.1" />
   </ItemGroup>
   <ItemGroup Label="Service defaults">
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="$(ExtensionsVersion)" />
@@ -73,7 +73,7 @@
     <PackageVersion Include="OpenFeature.Providers.Flagd" Version="0.8.2" />
   </ItemGroup>
   <ItemGroup Label="Tests">
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- Renders Razor components without a browser, for UI.UnitTests. -->
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
@@ -88,7 +88,7 @@
     <PackageVersion Include="System.Formats.Cbor" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Tools">
-    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
   </ItemGroup>
   <ItemGroup Label="Build analyzers">
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
