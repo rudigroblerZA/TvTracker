@@ -44,7 +44,7 @@
             {
                 @* Friends: the two follow each other, as people in a group do. *@
                 <Feature Flag="@FeatureFlags.WatchGroups">
-                    <p class="small"><a class="group-link" href="groups">Pick a show with @person.DisplayName in a group</a></p>
+                    <p class="small"><a class="group-link" href="groups?with=@Uri.EscapeDataString(person.UserId)">Pick a show with @person.DisplayName in a group</a></p>
                 </Feature>
             }
 

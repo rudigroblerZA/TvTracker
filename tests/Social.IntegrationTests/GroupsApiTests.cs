@@ -319,6 +319,50 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         Assert.Equal(app.Time.GetUtcNow().UtcDateTime.AddDays(3), round.ClosesAtUtc);
     }
 
+    private async Task<List<GroupNewsIntegrationEvent>> NewsAsync(Guid groupId)
+    {
+        await using var db = app.Context();
+        return [.. (await db.IntegrationEventLogs.AsNoTracking().Where(l => l.EventTypeName.Contains(nameof(GroupNewsIntegrationEvent))).ToListAsync(Ct))
+            .Select(l => System.Text.Json.JsonSerializer.Deserialize<GroupNewsIntegrationEvent>(l.Content, System.Text.Json.JsonSerializerOptions.Web)!)
+            .Where(e => e.GroupId == groupId)];
+    }
+
+    [Fact]
+    public async Task A_member_can_add_a_friend_who_is_told_and_nobody_else()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, _) = await MemberAsync("Cy");
+        var group = await SendAsync<GroupDto>(adaClient, HttpMethod.Post, "/api/v1/groups", new NewGroup("Housemates"));
+        // Ada and Bob become friends by a link without a group; Cy is nobody to Ada.
+        var invite = await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite());
+        await SendAsync<AcceptedInviteDto>(bobClient, HttpMethod.Post, $"/api/v1/invites/{invite.Code}/accept");
+
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(adaClient, HttpMethod.Post, $"/api/v1/groups/{group.Id}/members", new NewMember(cy)));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bobClient, HttpMethod.Post, $"/api/v1/groups/{group.Id}/members", new NewMember(cy)));
+        group = await SendAsync<GroupDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{group.Id}/members", new NewMember(bob));
+        // Adding them again changes nothing and tells them nothing more.
+        group = await SendAsync<GroupDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{group.Id}/members", new NewMember(bob));
+
+        Assert.Equal(["Ada", "Bob"], group.Members.Select(m => m.DisplayName));
+        var news = Assert.Single(await NewsAsync(group.Id));
+        Assert.Equal((bob, "Housemates", GroupNewsIntegrationEvent.Added, "Ada"), (news.UserId, news.GroupName, news.Kind, news.ByName));
+        Assert.Contains(await SocialApp.GetAsync<List<GroupSummaryDto>>(bobClient, "/api/v1/groups"), g => g.Id == group.Id);
+    }
+
+    [Fact]
+    public async Task The_other_members_are_told_when_a_round_starts()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+
+        var news = Assert.Single(await NewsAsync(groupId));
+        Assert.Equal((bob, GroupNewsIntegrationEvent.RoundOpened, "Ada"), (news.UserId, news.Kind, news.ByName));
+    }
+
     [Fact]
     public async Task Leaving_takes_your_votes_along_and_the_last_to_leave_takes_the_group()
     {

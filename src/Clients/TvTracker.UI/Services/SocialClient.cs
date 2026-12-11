@@ -85,6 +85,12 @@ public sealed class SocialClient(IHttpClientFactory f, IAccessTokenProvider t, I
     public Task<WatchGroup?> CreateGroupAsync(string name, CancellationToken ct = default) =>
         SendAsync<WatchGroup>(ApiClients.Social, HttpMethod.Post, "api/v1/groups", new { name }, ct);
 
+    /// <summary>
+    /// Puts a friend (someone the member follows and who follows them) in the group; null when they aren't one.
+    /// </summary>
+    public Task<WatchGroup?> AddGroupMemberAsync(Guid groupId, string userId, CancellationToken ct = default) =>
+        SendAsync<WatchGroup>(ApiClients.Social, HttpMethod.Post, $"api/v1/groups/{groupId}/members", new { userId }, ct);
+
     public Task LeaveGroupAsync(Guid groupId, CancellationToken ct = default) =>
         SendAsync(ApiClients.Social, HttpMethod.Delete, $"api/v1/groups/{groupId}/members/me", null, ct);
 

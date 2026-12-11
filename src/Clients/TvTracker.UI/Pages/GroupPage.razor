@@ -44,7 +44,7 @@
                 @if (invite is { } link)
                 {
                     <div class="list-link small">
-                        <span class="muted">@($"One person can join with this link, until {link.ExpiresAtUtc.ToLocalTime():d MMM}: ")</span>
+                        <span class="muted">@($"Anyone with this link can join while there's room, until {link.ExpiresAtUtc.ToLocalTime():d MMM}: ")</span>
                         <input class="list-link-url" readonly value="@LinkFor(link.Code)" aria-label="The group's invite link" />
                         <button class="btn btn-quiet small" type="button" @onclick="() => ShareAsync(link.Code)">@(copied ? "Copied" : "Share link")</button>
                     </div>

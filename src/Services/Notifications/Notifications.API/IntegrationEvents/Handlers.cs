@@ -310,6 +310,40 @@ public sealed class GroupPickNotificationHandler(NotificationsContext db) : IInt
 }
 
 /// <summary>
+/// News of a group for a member who wasn't there (<see cref="GroupNewsIntegrationEvent"/>): a friend added them, or a
+/// round of picking a show has started. One inbox item linking to the group; in the inbox only, as the pick is. A
+/// kind this build doesn't know is left out.
+/// </summary>
+public sealed class GroupNewsNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<GroupNewsIntegrationEvent>
+{
+    public Task HandleAsync(GroupNewsIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<GroupNewsNotificationHandler>(e), () =>
+        {
+            (string Title, string Body)? text = e.Kind switch
+            {
+                GroupNewsIntegrationEvent.Added => ($"{e.ByName} added you to {e.GroupName}", "It's a group for picking the next show to start together. You can leave it from its page."),
+                GroupNewsIntegrationEvent.RoundOpened => ($"{e.GroupName} is picking a show", $"{e.ByName} started a round. Suggest shows and vote on the group's page."),
+                _ => null
+            };
+            if (text is var (title, body))
+            {
+                db.Inbox.Add(new InboxItem
+                {
+                    Id = Guid.CreateVersion7(),
+                    UserId = e.UserId,
+                    Kind = NotificationKind.GroupPick,
+                    Title = title,
+                    Body = body,
+                    Link = $"/groups/{e.GroupId}",
+                    SourceEventId = e.Id,
+                    CreatedAtUtc = e.CreatedAt.UtcDateTime
+                });
+            }
+            return Task.CompletedTask;
+        }, ct);
+}
+
+/// <summary>
 /// Something about a member's plan they should hear of (<see cref="BillingNoticeIntegrationEvent"/>): one inbox item,
 /// and an email when Notifications has their address. Emailed whatever their alert settings say and outside quiet
 /// hours' rules: it is about money they pay, not an alert about a show.

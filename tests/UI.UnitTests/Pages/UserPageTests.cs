@@ -419,7 +419,7 @@ public class UserPageTests : PageTests
         Assert.Empty(stranger.FindAll("a.group-link"));
 
         var friend = Open(Of(Sam with { IsFollowing = true, FollowsYou = true }));
-        friend.WaitForAssertion(() => Assert.Equal("groups", friend.Find("a.group-link").GetAttribute("href")));
+        friend.WaitForAssertion(() => Assert.Equal("groups?with=sam", friend.Find("a.group-link").GetAttribute("href")));
         Assert.Equal("Pick a show with Sam in a group", friend.Find("a.group-link").TextContent);
     }
 }
