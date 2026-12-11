@@ -84,6 +84,59 @@ public class GroupPagesTests : PageTests
         Assert.Equal(["""{"name":"Sunday crew"}"""], Service.Sent(HttpMethod.Post, Groups));
     }
 
+    private static readonly SocialPerson Sam = new("sam", "Sam", 2, 2, IsFollowing: true, FollowsYou: true, IsYou: false);
+
+    /// <summary>
+    /// The groups page as a friend's profile links to it.
+    /// </summary>
+    private IRenderedComponent<GroupsPage> OpenWith(SocialPerson person, params GroupSummary[] groups)
+    {
+        Service.Get(Groups, groups);
+        Service.Get("social/api/v1/people/sam", new SocialPersonPage(person, true, []));
+        SignIn();
+        Address.NavigateTo("groups?with=sam");
+        var cut = Render<GroupsPage>();
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Loading…", cut.Markup));
+        return cut;
+    }
+
+    [Fact]
+    public void A_friend_can_be_added_to_one_of_the_members_groups()
+    {
+        Service.On(HttpMethod.Post, $"{GroupPath}/members", _ => Service.Json(Crew()));
+        var cut = OpenWith(Sam, new GroupSummary(GroupId, "Sunday crew", 2, null));
+
+        cut.WaitForAssertion(() => Assert.Contains("Start a group with Sam below, or add them to one of yours.", cut.Markup));
+        cut.Find("[aria-label='Add Sam to Sunday crew']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal($"groups/{GroupId}", Address.ToBaseRelativePath(Address.Uri)));
+        Assert.Equal(["""{"userId":"sam"}"""], Service.Sent(HttpMethod.Post, $"{GroupPath}/members"));
+    }
+
+    [Fact]
+    public void A_group_started_with_a_friend_has_them_in_it()
+    {
+        Service.On(HttpMethod.Post, Groups, _ => Service.Json(Crew(members: 1)));
+        Service.On(HttpMethod.Post, $"{GroupPath}/members", _ => Service.Json(Crew()));
+        var cut = OpenWith(Sam);
+        cut.WaitForAssertion(() => Assert.Contains("Start a group with Sam", cut.Find("form button").TextContent));
+
+        cut.Find("form input").Change("Sunday crew");
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal($"groups/{GroupId}", Address.ToBaseRelativePath(Address.Uri)));
+        Assert.Equal(["""{"userId":"sam"}"""], Service.Sent(HttpMethod.Post, $"{GroupPath}/members"));
+    }
+
+    [Fact]
+    public void Someone_who_is_not_a_friend_is_not_offered()
+    {
+        var cut = OpenWith(Sam with { FollowsYou = false }, new GroupSummary(GroupId, "Sunday crew", 2, null));
+
+        Assert.DoesNotContain("Sam", cut.Markup);
+        Assert.Equal("Start a group", cut.Find("form button").TextContent);
+    }
+
     [Fact]
     public void A_group_the_member_is_not_in_says_so()
     {

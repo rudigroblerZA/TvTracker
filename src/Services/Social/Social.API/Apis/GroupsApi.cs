@@ -24,6 +24,8 @@ public record NewGroup(string? Name);
 
 public record NewInvite(Guid? GroupId = null);
 
+public record NewMember(string? UserId);
+
 public record InviteDto(string Code, DateTime ExpiresAtUtc, Guid? GroupId);
 
 /// <param name="Yours">The caller made this invite: there is nothing for them to accept.</param>
@@ -58,10 +60,12 @@ public record RoundDto(Guid Id, Guid GroupId, string GroupName, bool Open, DateT
 /// <summary>
 /// Groups and their pick rounds: a few people who choose the next show to start together.
 /// <list type="bullet">
-/// <item><b>Joining</b> is by invite link only. Accepting one makes the two people follow each other (approved), and
-/// a group's link also adds whoever accepts to the group.</item>
+/// <item><b>Joining</b> is by invite link: accepting one makes the two people follow each other (approved), and a
+/// group's link also adds whoever accepts to the group. A member can also add a friend (someone they follow and who
+/// follows them, both approved) without a link; the friend is told, and can leave.</item>
 /// <item><b>Members are equal:</b> any of them can invite, open a round and close it. Leaving is each member's own
 /// choice, and a group nobody is left in goes, with its rounds.</item>
+/// <item><b>News:</b> the other members are told when a round opens (<see cref="GroupNewsIntegrationEvent"/>).</item>
 /// <item><b>A round</b> ends when every member has voted on every suggestion, at its closing time, or when a member
 /// closes it. Its time is looked at when someone reads the group or the round: nothing runs in the background.</item>
 /// <item><b>The pick</b> is told to each member (<see cref="GroupPickDecidedIntegrationEvent"/>), and Catalog puts it
@@ -87,6 +91,7 @@ public static class GroupsApi
         api.MapGet("/groups", GetGroupsAsync);
         api.MapPost("/groups", CreateGroupAsync);
         api.MapGet("/groups/{groupId:guid}", GetGroupAsync);
+        api.MapPost("/groups/{groupId:guid}/members", AddMemberAsync);
         api.MapDelete("/groups/{groupId:guid}/members/me", LeaveAsync);
         api.MapPost("/groups/{groupId:guid}/rounds", OpenRoundAsync);
         api.MapGet("/rounds/{roundId:guid}", GetRoundAsync);
@@ -277,6 +282,50 @@ public static class GroupsApi
         return TypedResults.Ok((await GroupAsync(db, group.Id, me, ct))!);
     }
 
+    /// <summary>
+    /// Puts a friend of the caller's in the group, without an invite link. Someone who isn't their friend reads as
+    /// nobody, as a group the caller isn't in does.
+    /// </summary>
+    private static async Task<Results<Ok<GroupDto>, NotFound, ValidationProblem, Conflict>> AddMemberAsync(
+        Guid groupId, NewMember request, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+    {
+        var me = SocialApi.UserId(user);
+        if (request.UserId is not { Length: > 0 } friend || friend == me || !await IsMemberAsync(db, groupId, me, ct)
+            || await db.Follows.CountAsync(f => f.Approved && ((f.FollowerId == me && f.FolloweeId == friend) || (f.FollowerId == friend && f.FolloweeId == me)), ct) < 2)
+        {
+            return TypedResults.NotFound();
+        }
+        if (await IsMemberAsync(db, groupId, friend, ct))
+        {
+            return TypedResults.Ok((await GroupAsync(db, groupId, me, ct))!);
+        }
+        if (await db.GroupMembers.CountAsync(m => m.GroupId == groupId, ct) >= PickRules.MaxMembers)
+        {
+            return TypedResults.ValidationProblem(Error("userId", $"The group is full: it can have at most {PickRules.MaxMembers} members."));
+        }
+        if (await db.GroupMembers.CountAsync(m => m.UserId == friend, ct) >= PickRules.MaxGroupsEach)
+        {
+            return TypedResults.ValidationProblem(Error("userId", $"They are in {PickRules.MaxGroupsEach} groups already, which is the most anyone can be in."));
+        }
+        var group = await db.Groups.AsNoTracking().Where(g => g.Id == groupId).Select(g => g.Name).SingleAsync(ct);
+        db.GroupMembers.Add(new WatchGroupMember { GroupId = groupId, UserId = friend, JoinedAtUtc = time.GetUtcNow().UtcDateTime });
+        db.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(
+            new GroupNewsIntegrationEvent(friend, groupId, group, GroupNewsIntegrationEvent.Added, await NameAsync(db, me, ct)), time));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Added twice at once: they are in.
+            return TypedResults.Conflict();
+        }
+        return TypedResults.Ok((await GroupAsync(db, groupId, me, ct))!);
+    }
+
+    private static async Task<string> NameAsync(SocialContext db, string userId, CancellationToken ct) =>
+        await db.Profiles.AsNoTracking().Where(p => p.UserId == userId).Select(p => p.DisplayName).SingleOrDefaultAsync(ct) ?? "Someone";
+
     private static async Task<Results<Ok<GroupDto>, NotFound>> GetGroupAsync(Guid groupId, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
@@ -373,6 +422,12 @@ public static class GroupsApi
 
         var round = new PickRound { Id = Guid.CreateVersion7(), GroupId = groupId, OpenedByUserId = me, OpenedAtUtc = now, ClosesAtUtc = closes };
         db.PickRounds.Add(round);
+        // The others are told a round is on, in the same save as the round.
+        var others = await db.GroupMembers.AsNoTracking().Where(m => m.GroupId == groupId && m.UserId != me).Select(m => m.UserId).ToListAsync(ct);
+        var groupName = await db.Groups.AsNoTracking().Where(g => g.Id == groupId).Select(g => g.Name).SingleAsync(ct);
+        var opener = await NameAsync(db, me, ct);
+        db.IntegrationEventLogs.AddRange(others.Select(member =>
+            IntegrationEventLogEntry.For(new GroupNewsIntegrationEvent(member, groupId, groupName, GroupNewsIntegrationEvent.RoundOpened, opener), time)));
         try
         {
             await db.SaveChangesAsync(ct);

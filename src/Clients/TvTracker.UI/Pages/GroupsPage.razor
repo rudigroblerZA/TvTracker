@@ -20,6 +20,10 @@
         }
         else
         {
+            @if (friend is not null)
+            {
+                <p class="notice">@($"Start a group with {friend.DisplayName} below, or add them to one of yours. They'll be told, and can leave.")</p>
+            }
             @if (groups.Count == 0)
             {
                 <p class="muted">You're not in a group yet. Start one below, or open an invite link someone sends you.</p>
@@ -34,13 +38,17 @@
                                 <a class="strong" href="groups/@group.Id">@group.Name</a>
                                 <div class="muted small">@($"{group.Members} member{(group.Members == 1 ? "" : "s")}{(group.OpenRoundId is null ? "" : " · choosing a show now")}")</div>
                             </div>
+                            @if (friend is not null)
+                            {
+                                <button class="btn btn-quiet" type="button" @onclick="() => AddAsync(group.Id)" aria-label="Add @friend.DisplayName to @group.Name">@($"Add {friend.DisplayName}")</button>
+                            }
                         </li>
                     }
                 </ul>
             }
             <form class="inline-form" @onsubmit="CreateAsync">
                 <input type="text" maxlength="60" placeholder="Sunday night crew" aria-label="New group's name" @bind="name" />
-                <button class="btn" type="submit" disabled="@string.IsNullOrWhiteSpace(name)">Start a group</button>
+                <button class="btn" type="submit" disabled="@string.IsNullOrWhiteSpace(name)">@(friend is null ? "Start a group" : $"Start a group with {friend.DisplayName}")</button>
             </form>
         }
     </Authorized>
@@ -50,6 +58,12 @@
 </AuthorizeView>
 
 @code {
+    /// <summary>
+    /// A friend to start a group with or add to one, by their id: the link on their profile. Anyone else is ignored.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "with")] public string? With { get; set; }
+
+    private SocialPerson? friend;
     private List<GroupSummary>? groups;
     private string? name;
     private string? error;
@@ -60,12 +74,35 @@
     {
         error = null;
         (groups, error) = await ApiCall.LoadAsync(() => Social.GetGroupsAsync(), "Groups aren't available right now.");
+        friend = groups is not null && With is { Length: > 0 } id
+            && (await ApiCall.OptionalAsync(() => Social.GetPersonAsync(id)))?.Person is { IsYou: false, IsFollowing: true, FollowsYou: true } person ? person : null;
+    }
+
+    private async Task AddAsync(Guid groupId)
+    {
+        WatchGroup? joined = null;
+        error = await ApiCall.TryAsync(async () => joined = await Social.AddGroupMemberAsync(groupId, friend!.UserId));
+        if (joined is not null)
+        {
+            Navigation.NavigateTo($"groups/{groupId}");
+        }
+        else
+        {
+            error ??= $"{friend!.DisplayName} couldn't be added: you need to follow each other.";
+        }
     }
 
     private async Task CreateAsync()
     {
         WatchGroup? made = null;
-        error = await ApiCall.TryAsync(async () => made = await Social.CreateGroupAsync(name!.Trim()));
+        error = await ApiCall.TryAsync(async () =>
+        {
+            made = await Social.CreateGroupAsync(name!.Trim());
+            if (made is not null && friend is not null)
+            {
+                await Social.AddGroupMemberAsync(made.Id, friend.UserId);
+            }
+        });
         if (made is not null)
         {
             Navigation.NavigateTo($"groups/{made.Id}");

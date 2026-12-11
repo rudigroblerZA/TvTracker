@@ -2131,7 +2131,8 @@ How events flow:
     daily snapshots fill Social's copy), while the feed starts from when Social was added.
   - **Groups and picking together** (behind `watch-groups`): a group is up to 10 people who choose the next show to
     start. Start one at `/groups` (linked from the feed, the people page and a friend's profile).
-    - **Joining is by invite link** (`/invite/{code}`): one person can use it, within a week. Accepting makes the two
+    - **Joining is by invite link** (`/invite/{code}`), good for a week: a group's link for as many people as the
+      group has room for, a friend's link for one person. Accepting makes the two
       of you follow each other; a group's link also adds them to the group. Without a group it is just a way to become
       friends: "Invite a friend" on the people page makes such a link.
     - **A pick round:** each member suggests up to 3 shows and votes yes, maybe or no on every one. Shows on several
@@ -2145,6 +2146,10 @@ How events flow:
     - **The pick goes on members' lists** as a show they plan to watch (Catalog.API hears
       `GroupPickDecidedIntegrationEvent`), except for a member who voted no on it or already follows it. Each member
       also gets an inbox notification, and one who voted no can still add it from the group's page.
+    - **Adding a friend without a link:** "Pick a show with …" on the profile of someone you follow and who follows
+      you opens `/groups?with={id}`, where you start a group with them or add them to one of yours
+      (`POST /api/v1/groups/{id}/members`). They get an inbox notification and can leave.
+    - **When a round starts** the other members get an inbox notification.
     - Members are equal: anyone can invite, start or close a round, and leave. A group nobody is left in is removed.
     - **API:** `POST /api/v1/invites`, `GET /api/v1/invites/{code}`, `POST /api/v1/invites/{code}/accept`,
       `GET|POST /api/v1/groups`, `GET /api/v1/groups/{id}`, `DELETE /api/v1/groups/{id}/members/me`,

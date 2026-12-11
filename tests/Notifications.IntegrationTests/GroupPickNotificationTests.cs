@@ -46,4 +46,35 @@ public class GroupPickNotificationTests(PostgresServer server) : NotificationsDa
         Assert.Contains(says, body, StringComparison.Ordinal);
         Assert.DoesNotContain("We've put it on your list", body, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(GroupNewsIntegrationEvent.Added, "Ann added you to Sunday crew")]
+    [InlineData(GroupNewsIntegrationEvent.RoundOpened, "Sunday crew is picking a show")]
+    public async Task News_of_a_group_is_one_inbox_item_linking_to_it(string kind, string title)
+    {
+        var group = Guid.NewGuid();
+        var e = new GroupNewsIntegrationEvent("bob", group, "Sunday crew", kind, "Ann");
+
+        for (var delivery = 0; delivery < 2; delivery++)
+        {
+            await using var handling = Context();
+            await new GroupNewsNotificationHandler(handling).HandleAsync(e, Ct);
+        }
+
+        await using var db = Context();
+        var item = Assert.Single(await db.Inbox.ToListAsync(Ct));
+        Assert.Equal(("bob", title, $"/groups/{group}"), (item.UserId, item.Title, item.Link));
+    }
+
+    [Fact]
+    public async Task News_of_a_kind_this_build_does_not_know_is_left_out()
+    {
+        await using (var handling = Context())
+        {
+            await new GroupNewsNotificationHandler(handling).HandleAsync(new GroupNewsIntegrationEvent("bob", Guid.NewGuid(), "Sunday crew", "renamed", "Ann"), Ct);
+        }
+
+        await using var db = Context();
+        Assert.Empty(await db.Inbox.ToListAsync(Ct));
+    }
 }
