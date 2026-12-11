@@ -31,7 +31,10 @@ public record InvitePreviewDto(string FromName, string? FromAvatar, string? Grou
 
 public record AcceptedInviteDto(string FromUserId, Guid? GroupId);
 
-public record NewRound(DateTime? ClosesAtUtc = null);
+/// <param name="ClosesInDays">How long the round stays open, counted from when the service opens it; 1 to 30.</param>
+/// <param name="ClosesAtUtc">A time of the caller's own choosing instead, in the next 30 days. With neither, the
+/// round has no closing time.</param>
+public record NewRound(DateTime? ClosesAtUtc = null, int? ClosesInDays = null);
 
 public record NewSuggestion(Guid ShowId);
 
@@ -61,8 +64,8 @@ public record RoundDto(Guid Id, Guid GroupId, string GroupName, bool Open, DateT
 /// choice, and a group nobody is left in goes, with its rounds.</item>
 /// <item><b>A round</b> ends when every member has voted on every suggestion, at its closing time, or when a member
 /// closes it. Its time is looked at when someone reads the group or the round: nothing runs in the background.</item>
-/// <item><b>The pick</b> is suggested to the members, each of whom is told (<see cref="GroupPickDecidedIntegrationEvent"/>);
-/// nothing is added to what they follow.</item>
+/// <item><b>The pick</b> is told to each member (<see cref="GroupPickDecidedIntegrationEvent"/>), and Catalog puts it
+/// on the list of everyone who didn't vote no on it, as a show they plan to watch.</item>
 /// <item><b>What members see of each other:</b> names, suggestions and votes. What a member follows and has watched
 /// counts towards ideas and "on N lists" only while they share their activity.</item>
 /// </list>
@@ -356,7 +359,12 @@ public static class GroupsApi
         {
             return TypedResults.ValidationProblem(Error("groupId", "Invite someone first: a pick needs at least two people."));
         }
-        var closes = request.ClosesAtUtc?.ToUniversalTime();
+        if (request.ClosesInDays is { } days && (days < 1 || days > LongestRound.Days))
+        {
+            return TypedResults.ValidationProblem(Error("closesInDays", "A round can stay open for 1 to 30 days."));
+        }
+        // Days are counted from this clock, so a device whose own is wrong still gets the round it asked for.
+        var closes = request.ClosesInDays is { } inDays ? now.AddDays(inDays) : request.ClosesAtUtc?.ToUniversalTime();
         if (closes is { } at && (at <= now || at > now + LongestRound))
         {
             return TypedResults.ValidationProblem(Error("closesAtUtc", "Pick a closing time in the next 30 days, or none."));
@@ -502,7 +510,9 @@ public static class GroupsApi
 
     /// <summary>
     /// What the rules go by. Votes are the current members' only. What members follow and have started is read for
-    /// those who share their activity, so nothing here says more of a member than their page would.
+    /// those who share their activity, so nothing here says more of a member than their page would. A show the group
+    /// picked before counts as on nobody's list: a pick is put on its members' lists, which would otherwise bring it
+    /// back as the next round's first idea and favour it in a tie.
     /// </summary>
     private static async Task<Facts> FactsAsync(SocialContext db, PickRound round, CancellationToken ct)
     {
@@ -510,7 +520,9 @@ public static class GroupsApi
         var suggestions = await db.PickSuggestions.AsNoTracking().Where(s => s.RoundId == round.Id).ToListAsync(ct);
         var votes = await db.PickVotes.AsNoTracking().Where(v => v.RoundId == round.Id && members.Contains(v.UserId)).ToListAsync(ct);
         var sharing = db.Profiles.Where(p => members.Contains(p.UserId) && p.ShareActivity).Select(p => p.UserId);
-        var listed = (await db.UserShows.AsNoTracking().Where(s => s.Followed && sharing.Contains(s.UserId)).Select(s => new { s.UserId, s.ShowId }).ToListAsync(ct))
+        var picked = db.PickRounds.Where(r => r.GroupId == round.GroupId && r.Id != round.Id && r.WinnerShowId != null).Select(r => r.WinnerShowId!.Value);
+        var listed = (await db.UserShows.AsNoTracking().Where(s => s.Followed && sharing.Contains(s.UserId) && !picked.Contains(s.ShowId))
+                .Select(s => new { s.UserId, s.ShowId }).ToListAsync(ct))
             .Select(s => (s.UserId, s.ShowId)).ToList();
         var started = (await db.Watches.AsNoTracking().Where(w => sharing.Contains(w.UserId)).Select(w => w.ShowId).Distinct().ToListAsync(ct)).ToHashSet();
         return new Facts(members, suggestions, votes, listed, started);
@@ -594,8 +606,9 @@ public static class GroupsApi
         {
             var title = await db.Shows.AsNoTracking().Where(s => s.ShowId == winner).Select(s => s.Title).SingleOrDefaultAsync(ct) ?? "A show";
             var group = await db.Groups.AsNoTracking().Where(g => g.Id == round.GroupId).Select(g => g.Name).SingleAsync(ct);
+            var against = facts.Votes.Where(v => v.ShowId == winner && v.Value == PickRules.No).Select(v => v.UserId).ToHashSet();
             db.IntegrationEventLogs.AddRange(facts.Members.Select(member =>
-                IntegrationEventLogEntry.For(new GroupPickDecidedIntegrationEvent(member, round.Id, round.GroupId, group, winner, title), time)));
+                IntegrationEventLogEntry.For(new GroupPickDecidedIntegrationEvent(member, round.Id, round.GroupId, group, winner, title, against.Contains(member)), time)));
         }
         try
         {

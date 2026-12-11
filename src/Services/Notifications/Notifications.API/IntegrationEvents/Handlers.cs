@@ -280,8 +280,9 @@ public sealed class TasteMatchNotificationHandler(NotificationsContext db) : IIn
 
 /// <summary>
 /// A group's pick round closed with a winner (<see cref="GroupPickDecidedIntegrationEvent"/>, one per member): one
-/// inbox item for that member, linking to the group. In the inbox only, as a Taste Match answer is: the show is
-/// suggested, and nothing is added to what they follow.
+/// inbox item for that member, linking to the group. In the inbox only, as a Taste Match answer is. Catalog puts the
+/// show on their list unless they voted no on it or follow it already, so the words say no more than that: what
+/// Catalog did with it isn't known here.
 /// </summary>
 public sealed class GroupPickNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<GroupPickDecidedIntegrationEvent>
 {
@@ -294,7 +295,12 @@ public sealed class GroupPickNotificationHandler(NotificationsContext db) : IInt
                 UserId = e.UserId,
                 Kind = NotificationKind.GroupPick,
                 Title = $"{e.GroupName} picked {e.ShowTitle}",
-                Body = "That's the group's next show. Open the group to see how the vote went and add it to your list.",
+                Body = e.VotedNo switch
+                {
+                    true => "That's the group's next show. You voted no, so we haven't added it to your list: open the group if you want it there.",
+                    false => "That's the group's next show. We've put it on your list if it wasn't there already.",
+                    null => "That's the group's next show. Open the group to see how the vote went and add it to your list."
+                },
                 Link = $"/groups/{e.GroupId}",
                 SourceEventId = e.Id,
                 CreatedAtUtc = e.CreatedAt.UtcDateTime

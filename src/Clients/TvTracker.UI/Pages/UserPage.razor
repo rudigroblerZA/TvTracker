@@ -1,4 +1,4 @@
-@page "/users/{UserId}"
+﻿@page "/users/{UserId}"
 @attribute [RequiresFeature(FeatureFlags.Social)]
 @inject SocialClient Social
 @inject NavigationManager Navigation
@@ -39,6 +39,14 @@
                 </div>
                 <FollowButton Person="person" OnChanged="FollowChangedAsync" />
             </section>
+
+            @if (person is { IsYou: false, IsFollowing: true, FollowsYou: true })
+            {
+                @* Friends: the two follow each other, as people in a group do. *@
+                <Feature Flag="@FeatureFlags.WatchGroups">
+                    <p class="small"><a class="group-link" href="groups">Pick a show with @person.DisplayName in a group</a></p>
+                </Feature>
+            }
 
             @if (!person.IsYou)
             {

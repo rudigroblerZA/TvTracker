@@ -39,7 +39,7 @@ public static class FeatureFlags
     public const string TasteMatch = "taste-match";
     public const string TonightTogether = "tonight-together";
     /// <summary>
-    /// Groups: a few people who pick the next show to start together, joined by invite link. Off until launch.
+    /// Groups: a few people who pick the next show to start together, joined by invite link.
     /// </summary>
     public const string WatchGroups = "watch-groups";
     public const string CommunityInsights = "community-insights";
@@ -117,7 +117,7 @@ public static class FeatureFlags
     /// </summary>
     public static readonly IReadOnlySet<string> OnByDefault = new HashSet<string>(
     [
-        HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, ListLinks, TasteMatch,
+        HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, WatchGroups, ListLinks, TasteMatch,
         Plans, Payments, FamilyPlan, Affiliates,
         BacklogTriage, Blend, CallIt, Endings, EpisodeGrid, GetsGood, HolidayEpisodes, Nanogenres, ShowDna, Streaks, WeeklyDigest, WorthIt,
         CharacterVoting, ItsComplicated,

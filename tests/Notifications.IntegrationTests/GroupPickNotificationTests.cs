@@ -15,7 +15,7 @@ public class GroupPickNotificationTests(PostgresServer server) : NotificationsDa
     public async Task A_groups_pick_is_one_inbox_item_for_the_member_however_often_it_is_delivered()
     {
         var group = Guid.NewGuid();
-        var e = new GroupPickDecidedIntegrationEvent("ann", Guid.NewGuid(), group, "Sunday crew", Guid.NewGuid(), "Severance");
+        var e = new GroupPickDecidedIntegrationEvent("ann", Guid.NewGuid(), group, "Sunday crew", Guid.NewGuid(), "Severance", VotedNo: false);
 
         for (var delivery = 0; delivery < 2; delivery++)
         {
@@ -26,5 +26,24 @@ public class GroupPickNotificationTests(PostgresServer server) : NotificationsDa
         await using var db = Context();
         var item = Assert.Single(await db.Inbox.ToListAsync(Ct));
         Assert.Equal(("ann", NotificationKind.GroupPick, "Sunday crew picked Severance", $"/groups/{group}"), (item.UserId, item.Kind, item.Title, item.Link));
+        Assert.Contains("We've put it on your list if it wasn't there already.", item.Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, "You voted no, so we haven't added it to your list")]
+    // From before picks were put on lists: nothing is added, and nothing says it was.
+    [InlineData(null, "Open the group to see how the vote went and add it to your list.")]
+    public async Task A_member_whose_list_the_pick_is_not_put_on_is_not_told_it_was(bool? votedNo, string says)
+    {
+        await using (var handling = Context())
+        {
+            await new GroupPickNotificationHandler(handling).HandleAsync(
+                new GroupPickDecidedIntegrationEvent("bob", Guid.NewGuid(), Guid.NewGuid(), "Sunday crew", Guid.NewGuid(), "Severance", votedNo), Ct);
+        }
+
+        await using var db = Context();
+        var body = Assert.Single(await db.Inbox.ToListAsync(Ct)).Body;
+        Assert.Contains(says, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("We've put it on your list", body, StringComparison.Ordinal);
     }
 }
