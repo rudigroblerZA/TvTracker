@@ -103,7 +103,7 @@
                 {
                     @if (round.Suggestions.FirstOrDefault(s => s.ShowId == round.WinnerShowId) is { } winner)
                     {
-                        <div class="panel center">
+                        <div class="panel center group-pick">
                             <p class="muted small">The group's pick</p>
                             <a href="shows/@winner.ShowId"><Poster Title="@(winner.Title ?? "")" Url="@winner.PosterUrl" Size="small" /></a>
                             <p><a class="strong" href="shows/@winner.ShowId">@winner.Title</a></p>
