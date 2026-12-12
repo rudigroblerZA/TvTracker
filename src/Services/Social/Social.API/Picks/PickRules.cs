@@ -75,12 +75,14 @@ public static class PickRules
     /// Whether the round ends without waiting for its time: every member has suggested a show or said they have
     /// none to suggest, and every member has voted on every suggestion. Votes alone aren't enough: the first to
     /// suggest has voted on everything there is, so the next member's vote would end the round before they had
-    /// suggested anything themselves.
+    /// suggested anything themselves. When everyone passed there is nothing to vote on, and the round ends with no
+    /// pick.
     /// </summary>
     /// <param name="suggesters">Who suggested something this round, or passed.</param>
     public static bool Settled(IReadOnlyCollection<string> members, IReadOnlyCollection<Guid> suggestions, IReadOnlyCollection<string> suggesters,
         IEnumerable<(string UserId, Guid ShowId)> votes) =>
-        members.Count >= MinMembersToPick && members.All(suggesters.Contains) && VotedOnEverything(members, suggestions, votes) == members.Count;
+        members.Count >= MinMembersToPick && members.All(suggesters.Contains)
+        && (suggestions.Count == 0 || VotedOnEverything(members, suggestions, votes) == members.Count);
 
     /// <summary>
     /// Whether a round's own closing time has come.

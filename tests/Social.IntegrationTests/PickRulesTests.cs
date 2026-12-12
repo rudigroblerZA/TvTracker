@@ -53,6 +53,9 @@ public sealed class PickRulesTests
         Assert.True(PickRules.Settled(members, [A, B], ["ada", "bob", "cy"], [("ada", A), ("ada", B), ("bob", A), ("bob", B)]));
         // Nothing to vote on, or nobody to vote with.
         Assert.False(PickRules.Settled(members, [], [], []));
+        // Everyone passed: nothing to vote on, and nobody to wait for.
+        Assert.True(PickRules.Settled(members, [], members, []));
+        Assert.False(PickRules.Settled(members, [], ["ada"], []));
         Assert.False(PickRules.Settled(["ada"], [A], ["ada"], [("ada", A)]));
         // How many are through, for the round's "1 of 2 have voted on everything": someone who left doesn't count.
         Assert.Equal(1, PickRules.VotedOnEverything(members, [A, B], [("ada", A), ("ada", B), ("bob", A), ("cy", A), ("cy", B)]));

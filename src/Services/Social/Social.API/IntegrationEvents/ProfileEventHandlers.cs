@@ -29,32 +29,39 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
     {
         // First: from here on an event about them that arrives late is skipped, not applied.
         await db.MarkErasedAsync(e.UserId, ct);
-        await db.Activities.Where(a => a.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Follows.Where(f => f.FollowerId == e.UserId || f.FolloweeId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Blocks.Where(b => b.BlockerId == e.UserId || b.BlockedId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.UserShows.Where(s => s.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Watches.Where(w => w.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.SharedLists.Where(l => l.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        // The rest in one piece: ending a round that waited only for them needs the groups they were in, which the
+        // deleting takes away. Had it failed half way, a second delivery would no longer know them.
+        await db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => EraseAsync(e.UserId, ct), ct);
+    }
+
+    private async Task EraseAsync(string userId, CancellationToken ct)
+    {
+        await db.Activities.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Follows.Where(f => f.FollowerId == userId || f.FolloweeId == userId).ExecuteDeleteAsync(ct);
+        await db.Blocks.Where(b => b.BlockerId == userId || b.BlockedId == userId).ExecuteDeleteAsync(ct);
+        await db.UserShows.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Watches.Where(w => w.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.SharedLists.Where(l => l.UserId == userId).ExecuteDeleteAsync(ct);
         // Groups: their place, votes and invites go; what they suggested and the rounds they opened stay for the
         // others without their id, and a group they were the last of goes whole.
-        var groups = await db.GroupMembers.Where(m => m.UserId == e.UserId).Select(m => m.GroupId).ToListAsync(ct);
-        await db.GroupInvites.Where(i => i.FromUserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.PickVotes.Where(v => v.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.PickPasses.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.PickSuggestions.Where(s => s.SuggestedByUserId == e.UserId).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestedByUserId, (string?)null), ct);
-        await db.PickRounds.Where(r => r.OpenedByUserId == e.UserId).ExecuteUpdateAsync(r => r.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
-        await db.AnswerVotes.Where(v => v.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Predictions.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.PredictionPlayers.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        var groups = await db.GroupMembers.Where(m => m.UserId == userId).Select(m => m.GroupId).ToListAsync(ct);
+        await db.GroupInvites.Where(i => i.FromUserId == userId).ExecuteDeleteAsync(ct);
+        await db.PickVotes.Where(v => v.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.PickPasses.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.PickSuggestions.Where(s => s.SuggestedByUserId == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestedByUserId, (string?)null), ct);
+        await db.PickRounds.Where(r => r.OpenedByUserId == userId).ExecuteUpdateAsync(r => r.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
+        await db.AnswerVotes.Where(v => v.UserId == userId).ExecuteDeleteAsync(ct);
+        await Apis.PredictionsApi.ForgetUnsaidProposalsAsync(db, ct);
+        await db.Predictions.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.PredictionPlayers.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
         // A league they opened goes on for the others, without their id.
-        await db.PredictionLeagues.Where(l => l.OpenedByUserId == e.UserId).ExecuteUpdateAsync(l => l.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
-        await db.GroupMembers.Where(m => m.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, left: null, ct);
-        // A round that was waiting only for them ends now. Run again after a failure, this no longer knows their
-        // groups: such a round stays open until its time, the next vote or someone closing it.
+        await db.PredictionLeagues.Where(l => l.OpenedByUserId == userId).ExecuteUpdateAsync(l => l.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
+        await db.GroupMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
+        await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, groups, ct);
+        // A round that was waiting only for them ends now.
         await Apis.GroupsApi.SettleAsync(db, groups, time, outbox: null, ct);
-        await db.Profiles.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Plans.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        await db.Profiles.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Plans.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>

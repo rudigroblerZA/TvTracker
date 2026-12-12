@@ -86,7 +86,8 @@ public record LeagueOffersDto(IReadOnlyList<LeagueEpisodeDto> Episodes, IReadOnl
 /// <item><b>Open:</b> players answer and change their answers, and see nobody else's. Any player can add, remove or
 /// reorder questions, but not change or remove one somebody has answered.</item>
 /// <item><b>It locks</b> when the episode first airs, one moment for everyone, and everyone's answers are shown side
-/// by side. That time is the episode's own, read when asked, so an air date the provider moves moves the lock.</item>
+/// by side. That time is the episode's own, read when asked, so an air date the provider moves moves the lock;
+/// except that once someone has said what happened, the league stays locked whatever the air time becomes.</item>
 /// <item><b>Settling:</b> a player whose own history has the episode says what each answer was; the others who have
 /// watched say the same or something else. <see cref="PredictionRules.Settle"/> decides when that is final, at once
 /// or a day later (<see cref="Predictions.LeagueSettler"/>).</item>
@@ -150,7 +151,8 @@ public static class PredictionsApi
             }).ToListAsync(ct);
         return TypedResults.Ok(leagues.Select(l =>
         {
-            var locked = PredictionRules.IsLocked(l.AirsAtUtc, now);
+            // Shut once anyone has said what happened, whatever the air time now says.
+            var locked = PredictionRules.IsLocked(l.AirsAtUtc, now) || l.Proposed > 0 || l.Settled > 0;
             return new LeagueSummaryDto(l.Id, l.ShowId, l.Title, l.PosterUrl, l.SeasonNumber, l.EpisodeNumber, l.AirsAtUtc?.UtcDateTime, locked, l.Questions,
                 PredictionRules.State(locked, l.Questions, l.Proposed, l.Settled), l.Playing);
         }).ToList());
@@ -317,6 +319,24 @@ public static class PredictionsApi
         db.Episodes.AsNoTracking().Where(e => e.EpisodeId == episodeId).Select(e => e.AirsAtUtc).SingleOrDefaultAsync(ct);
 
     /// <summary>
+    /// Whether the league is closed to answers and question changes: its episode has aired, or someone has already
+    /// said what happened in it. The second holds it shut when the provider later moves the air time on or drops
+    /// it: by then answers have been shown and may be known, so nobody gets to answer again.
+    /// </summary>
+    private static async Task<bool> IsLockedAsync(SocialContext db, PredictionLeague league, DateTimeOffset now, CancellationToken ct) =>
+        PredictionRules.IsLocked(await AirsAsync(db, league.EpisodeId, ct), now)
+        || await db.PredictionQuestions.AnyAsync(q => q.LeagueId == league.Id && (q.ProposedAtUtc != null || q.SettledAtUtc != null), ct);
+
+    /// <summary>
+    /// A question nobody says an answer to any more (whoever did left the group, or deleted their account) goes back
+    /// to waiting for a first say, so the next one starts its own day's wait and isn't final at once on the strength
+    /// of an old one. The same done twice changes nothing more.
+    /// </summary>
+    internal static Task ForgetUnsaidProposalsAsync(SocialContext db, CancellationToken ct) =>
+        db.PredictionQuestions.Where(q => q.SettledAtUtc == null && q.ProposedAtUtc != null && !db.AnswerVotes.Any(v => v.QuestionId == q.Id))
+            .ExecuteUpdateAsync(q => q.SetProperty(x => x.ProposedAtUtc, (DateTime?)null), ct);
+
+    /// <summary>
     /// A league's writes one at a time, until the transaction ends.
     /// </summary>
     private static Task LockLeagueAsync(SocialContext db, Guid leagueId, CancellationToken ct) => GroupsApi.LockAsync(db, $"league:{leagueId}", ct);
@@ -366,7 +386,7 @@ public static class PredictionsApi
         {
             return TypedResults.ValidationProblem(Error("questions", "Join the league to change its questions."));
         }
-        if (PredictionRules.IsLocked(await AirsAsync(db, league.EpisodeId, ct), time.GetUtcNow()))
+        if (await IsLockedAsync(db, league, time.GetUtcNow(), ct))
         {
             return TypedResults.Conflict();
         }
@@ -426,9 +446,14 @@ public static class PredictionsApi
             return TypedResults.ValidationProblem(Error("answers", "Join the league to answer its questions."));
         }
         var now = time.GetUtcNow();
-        if (PredictionRules.IsLocked(await AirsAsync(db, league.EpisodeId, ct), now))
+        if (await IsLockedAsync(db, league, now, ct))
         {
             return TypedResults.Conflict();
+        }
+        // Two answers to one question would be told apart by nothing.
+        if ((request.Answers ?? []).GroupBy(a => a.QuestionId).Any(g => g.Count() > 1))
+        {
+            return TypedResults.ValidationProblem(Error("answers", "Each question takes one answer."));
         }
         var problem = await GroupsApi.InTransactionAsync(db, async () =>
         {
@@ -490,7 +515,7 @@ public static class PredictionsApi
             return TypedResults.NotFound();
         }
         var now = time.GetUtcNow();
-        if (!PredictionRules.IsLocked(await AirsAsync(db, league.EpisodeId, ct), now) || question.SettledAtUtc is not null)
+        if (!await IsLockedAsync(db, league, now, ct) || question.SettledAtUtc is not null)
         {
             return TypedResults.Conflict();
         }
@@ -631,16 +656,18 @@ public static class PredictionsApi
         var group = await db.Groups.AsNoTracking().Where(g => g.Id == league.GroupId).Select(g => g.Name).SingleOrDefaultAsync(ct) ?? "";
         var show = await db.Shows.AsNoTracking().SingleOrDefaultAsync(s => s.ShowId == league.ShowId, ct);
         var questions = await db.PredictionQuestions.AsNoTracking().Where(q => q.LeagueId == leagueId).OrderBy(q => q.Position).ToListAsync(ct);
+        // A player Social has no profile of yet (Identity's event can lag) still plays, under a name that says no more.
         var players = await (
             from player in db.PredictionPlayers.AsNoTracking().Where(p => p.LeagueId == leagueId)
-            join profile in db.Profiles.AsNoTracking() on player.UserId equals profile.UserId
+            join profile in db.Profiles.AsNoTracking() on player.UserId equals profile.UserId into profiles
+            from profile in profiles.DefaultIfEmpty()
             orderby player.JoinedAtUtc, player.UserId
-            select new { player.UserId, profile.DisplayName }).ToListAsync(ct);
+            select new { player.UserId, DisplayName = (string?)profile.DisplayName ?? "Someone" }).ToListAsync(ct);
         var playerIds = players.Select(p => p.UserId).ToList();
         var predictions = (await db.Predictions.AsNoTracking().Where(p => p.LeagueId == leagueId && playerIds.Contains(p.UserId)).ToListAsync(ct))
             .ToDictionary(p => (p.QuestionId, p.UserId), p => p.Value);
 
-        var locked = PredictionRules.IsLocked(episode.AirsAtUtc, time.GetUtcNow());
+        var locked = PredictionRules.IsLocked(episode.AirsAtUtc, time.GetUtcNow()) || questions.Any(q => q.ProposedAtUtc is not null || q.SettledAtUtc is not null);
         var playing = playerIds.Contains(me);
         var watched = await db.Watches.AnyAsync(w => w.UserId == me && w.EpisodeId == league.EpisodeId, ct);
         // How the episode went is for a player who has watched it, or who asks all the same.

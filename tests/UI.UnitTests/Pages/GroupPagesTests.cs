@@ -431,4 +431,22 @@ public class GroupPagesTests : PageTests
         cut.WaitForAssertion(() => Assert.Contains("This invite has run out or been used. Ask for a new link.", Alerts(cut)));
         Assert.Empty(cut.FindAll("button"));
     }
+
+    [Fact]
+    public void One_groups_invite_link_is_not_shown_on_the_next_group()
+    {
+        var other = Guid.Parse("70000000-0000-0000-0000-000000000009");
+        Service.Get(GroupPath, Crew());
+        Service.Get($"{Groups}/{other}", Crew() with { Id = other, Name = "Book club" });
+        Service.On(HttpMethod.Post, "social/api/v1/invites", _ => Service.Json(new GroupInvite("abc123", Then.AddDays(7), GroupId)));
+        var cut = OpenGroup();
+        cut.FindAll("button").Single(b => b.TextContent == "Invite someone").Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".list-link-url")));
+
+        // The same page, as a link from one group to another leaves it.
+        cut.Render(p => p.Add(g => g.Id, other));
+
+        cut.WaitForAssertion(() => Assert.Contains("Book club", cut.Markup));
+        Assert.Empty(cut.FindAll(".list-link-url"));
+    }
 }

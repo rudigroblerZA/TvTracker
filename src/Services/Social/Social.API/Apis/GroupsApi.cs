@@ -478,6 +478,7 @@ public static class GroupsApi
         // Their part in the group's leagues goes with them: a league's players are members of its group.
         var playing = db.PredictionLeagues.Where(l => l.GroupId == groupId).Select(l => l.Id);
         await db.AnswerVotes.Where(v => v.UserId == userId && playing.Contains(v.LeagueId)).ExecuteDeleteAsync(ct);
+        await PredictionsApi.ForgetUnsaidProposalsAsync(db, ct);
         await db.Predictions.Where(p => p.UserId == userId && playing.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
         await db.PredictionPlayers.Where(p => p.UserId == userId && playing.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
         await RemoveEmptyGroupsAsync(db, [groupId], ct);
@@ -516,8 +517,7 @@ public static class GroupsApi
     /// more.
     /// </summary>
     /// <param name="left">The groups someone just left, which are the only ones that can have emptied; null to look
-    /// at every group, as a deleted member's handler does (run again after a failure, it no longer knows which they
-    /// were in).</param>
+    /// at every group.</param>
     internal static async Task RemoveEmptyGroupsAsync(SocialContext db, IReadOnlyCollection<Guid>? left, CancellationToken ct)
     {
         var empty = await db.Groups.Where(g => (left == null || left.Contains(g.Id)) && !db.GroupMembers.Any(m => m.GroupId == g.Id)).Select(g => g.Id).ToListAsync(ct);

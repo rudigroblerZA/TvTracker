@@ -327,4 +327,26 @@ public class PlotTwistPagesTests : PageTests
         cut.WaitForAssertion(() => Assert.Contains("5 questions · results are in · you're playing", cut.Markup));
         Assert.Contains("3 questions · being settled · you're not playing", cut.Markup);
     }
+
+    [Fact]
+    public void Asking_to_see_one_leagues_results_anyway_doesnt_ask_for_the_next_leagues()
+    {
+        var other = Guid.Parse("71000000-0000-0000-0000-000000000009");
+        var hidden = TheLeague(true, Cliffhanger with { Picks = Picks("yes", "no") }) with { State = League.Scored };
+        Service.Get(LeaguePath, hidden);
+        Service.Get($"{LeaguePath}?spoilers=true", hidden with { ResultsShown = true, Questions = [Cliffhanger with { Result = new QuestionResult(true, "no", null, null, []) }] });
+        Service.Get($"social/api/v1/leagues/{other}", hidden with { Id = other, ShowTitle = "Devs" });
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+        Click(cut, "Show me anyway");
+        Click(cut, "Yes, show me");
+        cut.WaitForAssertion(() => Assert.Contains("Answer: No", cut.Markup));
+
+        // The same page, as a link from one league to another leaves it.
+        cut.Render(p => p.Add(l => l.Id, other));
+
+        cut.WaitForAssertion(() => Assert.Equal("Devs S02E10", cut.Find("h1").TextContent));
+        Assert.DoesNotContain(Service.Calls, c => c.Contains($"{other}?spoilers", StringComparison.Ordinal));
+        Assert.DoesNotContain("Answer:", cut.Markup);
+        Assert.Contains("Show me anyway", cut.FindAll("button").Select(b => b.TextContent));
+    }
 }
