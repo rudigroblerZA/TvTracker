@@ -175,6 +175,15 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         await Social.API.Picks.DueRoundCloser.CloseDueAsync(scope.ServiceProvider, Ct);
     }
 
+    /// <summary>
+    /// One look by the service's background settler of Plot twist answers.
+    /// </summary>
+    public async Task SettleDueLeaguesAsync()
+    {
+        await using var scope = app!.Services.CreateAsyncScope();
+        await Social.API.Predictions.LeagueSettler.SettleDueAsync(scope.ServiceProvider, Ct);
+    }
+
     public async Task HasAsync(params object[] rows)
     {
         await using var db = Context();

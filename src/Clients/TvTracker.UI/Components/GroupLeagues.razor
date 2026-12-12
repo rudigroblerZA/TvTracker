@@ -33,6 +33,13 @@
     private static string When(LeagueSummary league) => string.Join(" · ", new[]
     {
         Format.Count(league.Questions, "question"),
-        league.Locked ? "locked" : league.LocksAtUtc is { } at ? $"locks {at.ToLocalTime():d MMM HH:mm}" : "no air time yet"
+        league.State switch
+        {
+            League.Scored => "results are in",
+            League.Settling => "being settled",
+            League.LockedState => "locked",
+            _ => league.Locked ? "locked" : league.LocksAtUtc is { } at ? $"locks {at.ToLocalTime():d MMM HH:mm}" : "no air time yet"
+        },
+        league.Playing ? "you're playing" : "you're not playing"
     });
 }

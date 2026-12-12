@@ -27,8 +27,14 @@ public class PlotTwistPagesTests : PageTests
     private static readonly LeagueQuestion Cliffhanger = new(Guid.NewGuid(), "yes-no", "Does it end on a cliffhanger?", [], 10);
     private static readonly LeagueQuestion LastLine = new(Guid.NewGuid(), "pick-one", "Who gets the last line?", ["Mark", "Helly"], 15);
 
+    private static readonly LeagueQuestion Deaths = new(Guid.NewGuid(), "number", "How many main characters die?", [], 15);
+    private static readonly LeaguePlayer[] AnnAndBob = [new("ann", "Ann", 2), new("bob", "Bob", 1)];
+
     private static League TheLeague(bool locked = false, params LeagueQuestion[] questions) =>
-        new(LeagueId, GroupId, "Sunday crew", Severance, "Severance", null, 2, 10, Airs, locked, questions);
+        new(LeagueId, GroupId, "Sunday crew", Severance, "Severance", null, 2, 10, Airs, locked, questions,
+            locked ? League.LockedState : League.Open, Playing: true, QuestionCount: questions.Length, Players: AnnAndBob);
+
+    private static string QuestionPath(LeagueQuestion question) => $"social/api/v1/questions/{question.Id}/answer-vote";
 
     private static LeagueOffers Offers(params LeagueEpisode[] episodes) =>
         new(episodes, [new QuestionTemplate("yes-no", "Is there a time jump?"), new QuestionTemplate("number", "How many minutes long is it?")], 10);
@@ -192,6 +198,7 @@ public class PlotTwistPagesTests : PageTests
 
         Assert.Contains("Locked: the episode has aired", cut.Markup);
         Assert.DoesNotContain("Change the questions", cut.Markup);
+        Assert.DoesNotContain("Save my picks", cut.Markup);
     }
 
     [Fact]
@@ -200,5 +207,124 @@ public class PlotTwistPagesTests : PageTests
         var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
 
         Assert.Contains("This league isn't here, or you're not in its group.", cut.Markup);
+    }
+
+    [Fact]
+    public void A_member_who_isnt_playing_is_shown_no_questions_until_they_join()
+    {
+        Service.Get(LeaguePath, TheLeague() with { Playing = false, QuestionCount = 2 });
+        Service.On(HttpMethod.Post, $"{LeaguePath}/players", _ => Service.Json(TheLeague(false, Cliffhanger, LastLine)));
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+
+        Assert.Contains("2 questions, and 2 players so far.", cut.Markup);
+        Assert.Empty(cut.FindAll(".league-questions"));
+        Click(cut, "Play");
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".league-questions > li").Count));
+    }
+
+    [Fact]
+    public void A_player_answers_each_kind_of_question_and_saves()
+    {
+        Service.Get(LeaguePath, TheLeague(false, Cliffhanger, LastLine with { Mine = "Mark" }, Deaths));
+        Service.On(HttpMethod.Put, $"{LeaguePath}/predictions", _ => Service.Json(TheLeague(false, Cliffhanger with { Mine = "yes" }, LastLine, Deaths with { Mine = "2" })));
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+
+        // What they answered before is there, and nothing to save yet.
+        Assert.Equal("true", cut.FindAll("[aria-label='Your answer to: Who gets the last line?'] button").Single(b => b.TextContent.Trim() == "Mark").GetAttribute("aria-pressed"));
+        Assert.True(cut.FindAll("button").Single(b => b.TextContent == "Save my picks").HasAttribute("disabled"));
+        Assert.Contains("Ann · 2 of 3 answered", cut.Markup);
+        cut.FindAll("[aria-label='Your answer to: Does it end on a cliffhanger?'] button").Single(b => b.TextContent.Trim() == "Yes").Click();
+        // Choosing the chosen one again takes it back.
+        cut.FindAll("[aria-label='Your answer to: Who gets the last line?'] button").Single(b => b.TextContent.Trim() == "Mark").Click();
+        cut.Find("[aria-label='Your answer to: How many main characters die?']").Change("2");
+        Click(cut, "Save my picks");
+
+        cut.WaitForAssertion(() => Assert.Contains("Saved.", cut.Markup));
+        Assert.Equal([$$"""{"answers":[{"questionId":"{{Cliffhanger.Id}}","value":"yes"},{"questionId":"{{LastLine.Id}}","value":null},{"questionId":"{{Deaths.Id}}","value":"2"}]}"""],
+            Service.Sent(HttpMethod.Put, $"{LeaguePath}/predictions"));
+        Assert.Equal("false", cut.FindAll("[aria-label='Your answer to: Who gets the last line?'] button").Single(b => b.TextContent.Trim() == "Mark").GetAttribute("aria-pressed"));
+    }
+
+    private static LeaguePick[] Picks(string ann, string bob) => [new("ann", "Ann", ann), new("bob", "Bob", bob)];
+
+    [Fact]
+    public void A_locked_league_shows_everyones_answers_and_keeps_how_it_went_until_asked_twice()
+    {
+        var hidden = TheLeague(true, Cliffhanger with { Picks = Picks("yes", "no") }, Deaths) with { State = League.Scored };
+        Service.Get(LeaguePath, hidden);
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+
+        Assert.Contains("Ann: Yes · Bob: No", cut.Markup);
+        Assert.Contains("Nobody answered this one.", cut.Markup);
+        Assert.Contains("Results are in. Mark the episode watched to see them.", cut.Markup);
+        Assert.Equal($"shows/{Severance}", cut.Find("a[href^='shows/']").GetAttribute("href"));
+        Assert.DoesNotContain("Answer:", cut.Markup);
+        Assert.Empty(cut.FindAll(".league-scores"));
+
+        Click(cut, "Show me anyway");
+        Assert.Contains("This shows what happened in the episode.", cut.Markup);
+        Assert.DoesNotContain(Service.Calls, c => c.Contains("spoilers", StringComparison.Ordinal));
+        Service.Get($"{LeaguePath}?spoilers=true", hidden with
+        {
+            ResultsShown = true,
+            Players = [new("bob", "Bob", 1, 10), new("ann", "Ann", 2, 0)],
+            Questions = [Cliffhanger with { Picks = Picks("yes", "no"), Result = new QuestionResult(true, "no", null, null, []) }, Deaths with { Result = new QuestionResult(true, null, null, null, []) }]
+        });
+        Click(cut, "Yes, show me");
+
+        cut.WaitForAssertion(() => Assert.Contains("Answer: No", cut.Markup));
+        Assert.Contains("No answer: those who watched were split, so nobody scores.", cut.Markup);
+        Assert.Equal(["Bob 10 points", "Ann 0 points"], cut.FindAll(".league-scores li").Select(li => li.TextContent.Trim()));
+        // Seeing isn't settling: nothing to say what happened with.
+        Assert.Empty(cut.FindAll(".league-settle"));
+    }
+
+    [Fact]
+    public void A_player_who_has_watched_says_what_happened()
+    {
+        var settles = Airs.AddDays(1);
+        var watched = TheLeague(true, Cliffhanger with { Picks = Picks("yes", "no"), Result = new QuestionResult(false, null, settles, null, [new AnswerTally("yes", 1)]) }) with
+        {
+            State = League.Settling,
+            Watched = true,
+            ResultsShown = true,
+            Players = [new("ann", "Ann", 1, 0), new("bob", "Bob", 1, 0)]
+        };
+        Service.Get(LeaguePath, watched);
+        Service.On(HttpMethod.Put, QuestionPath(Cliffhanger), _ => Service.Json(watched with
+        {
+            State = League.Scored,
+            Players = [new("ann", "Ann", 1, 10), new("bob", "Bob", 1, 0)],
+            Questions = [Cliffhanger with { Picks = Picks("yes", "no"), Result = new QuestionResult(true, "yes", null, "yes", [new AnswerTally("yes", 2)]) }]
+        }));
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+
+        Assert.Contains("Said so far: Yes (1)", cut.Markup);
+        Assert.Contains($"Final {settles.ToLocalTime():ddd d MMM HH:mm}, or sooner if enough of you agree.", cut.Markup);
+        Assert.DoesNotContain("Mark the episode watched", cut.Markup);
+        cut.FindAll("[aria-label='What happened: Does it end on a cliffhanger?'] button").Single(b => b.TextContent.Trim() == "Yes").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Answer: Yes", cut.Markup));
+        Assert.Equal(["""{"value":"yes"}"""], Service.Sent(HttpMethod.Put, QuestionPath(Cliffhanger)));
+        Assert.Contains("Scored: every answer is final.", cut.Markup);
+        Assert.Equal("Scoreboard", cut.FindAll("h2")[0].TextContent);
+        Assert.Empty(cut.FindAll(".league-settle"));
+    }
+
+    [Fact]
+    public void A_groups_page_says_where_each_league_is_and_whether_the_member_plays()
+    {
+        HasGroup();
+        Service.Get($"{GroupPath}/leagues", new[]
+        {
+            new LeagueSummary(LeagueId, Severance, "Severance", null, 2, 10, Airs, true, 5, League.Scored, Playing: true),
+            new LeagueSummary(Guid.NewGuid(), Guid.NewGuid(), "Devs", null, 1, 8, Airs, true, 3, League.Settling)
+        });
+
+        var cut = Open<GroupPage>(p => p.Add(g => g.Id, GroupId));
+
+        cut.WaitForAssertion(() => Assert.Contains("5 questions · results are in · you're playing", cut.Markup));
+        Assert.Contains("3 questions · being settled · you're not playing", cut.Markup);
     }
 }

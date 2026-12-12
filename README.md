@@ -2164,21 +2164,35 @@ How events flow:
       `GET|POST /api/v1/groups`, `GET /api/v1/groups/{id}`, `DELETE /api/v1/groups/{id}/members/me`,
       `POST /api/v1/groups/{id}/rounds` (`closesInDays`, 1 to 30, counted by the service), `GET /api/v1/rounds/{id}`, `POST /api/v1/rounds/{id}/suggestions`,
       `PUT /api/v1/rounds/{id}/votes`, `POST /api/v1/rounds/{id}/pass`, `POST /api/v1/rounds/{id}/close` on Social.API.
-  - **Plot twist** (behind `plot-twist`, off by default; so far leagues and their questions): a group bets on what
+  - **Plot twist** (behind `plot-twist`, off by default; notifications are still to come): a group bets on what
     happens in a finale.
     - **A league** is a group's, one an episode. Any member starts it from the group's page: they choose a season
       finale airing in the next 30 days of a show the members follow (only members who share their activity count,
       and their own), and write 1 to 10 questions.
     - **A question** is yes or no (10 points), pick one of 2 to 10 options (15) or a number (15, and 8 for one off).
       Ten templates start a league quickly; none names a show or anything that happens.
+    - **Players:** a member plays by joining ("Play"); nobody has to. Only players are shown the questions, since a
+      question can itself give away what happened earlier in the show. Whoever opens a league plays it.
+    - **Open:** players answer and change their answers, and see nobody else's. Any player can add, remove or
+      reorder questions, but not change or remove one somebody has answered.
     - **It locks when the episode first airs**, read from the episode each time, so an air date that moves takes the
-      lock with it. Until then any member can change the questions.
+      lock with it. From then nobody's answers change, and everyone's are shown side by side.
+    - **Settling:** a player whose own watch history has the episode says what each answer was; the others who have
+      watched say the same or something else, and can change what they said until it is final. It is final at once
+      when at least two say the same and they are more than half of the players who have watched; otherwise 24 hours
+      after the first say, with the answer most gave. A tie leaves the question without an answer, and nobody scores
+      on it. Social.API looks for answers that have waited their day once a minute.
+    - **Results are each player's to unlock:** what was said, the answers and the scores are shown only to a player
+      who has marked the episode watched. "Show me anyway" shows them after a warning, but doesn't let them settle.
+    - **Scores:** a league has one scoreboard, the points of each player over its settled questions.
     - **Episode titles are never shown**: a finale's title can give its story away. A league is named by show and
       episode number.
-    - **Still to come:** members' picks and their reveal at the lock, settling the answers, scores, notifications.
+    - Leaving the group, or deleting the account, takes a player's answers and what they said happened with them.
     - The rules are `PredictionRules` in Social.API (`Predictions/`), with no database or HTTP code.
     - **API:** `GET|POST /api/v1/groups/{id}/leagues`, `GET /api/v1/groups/{id}/league-offers`,
-      `GET /api/v1/leagues/{id}`, `PUT /api/v1/leagues/{id}/questions` on Social.API.
+      `GET /api/v1/leagues/{id}` (`?spoilers=true` for results without having watched),
+      `PUT /api/v1/leagues/{id}/questions`, `POST /api/v1/leagues/{id}/players`,
+      `PUT /api/v1/leagues/{id}/predictions`, `PUT /api/v1/questions/{id}/answer-vote` on Social.API.
   - **Data:** included in the data export and deleted with the account. Behind the `social` flag.
   - **API:** `GET /api/v1/feed?before=…`, `GET /api/v1/people?q=…`, `GET /api/v1/people/{id}`,
     `POST|DELETE /api/v1/people/{id}/follow`, `GET /api/v1/people/{id}/followers|following`, `GET /api/v1/me/social`,

@@ -137,8 +137,28 @@ public sealed class SocialClient(IHttpClientFactory f, IAccessTokenProvider t, I
     public Task<League?> OpenLeagueAsync(Guid groupId, Guid episodeId, IEnumerable<QuestionDraft> questions, CancellationToken ct = default) =>
         SendAsync<League>(ApiClients.Social, HttpMethod.Post, $"api/v1/groups/{groupId}/leagues", new { episodeId, questions = questions.Select(q => q.ToRequest()) }, ct);
 
-    public Task<League?> GetLeagueAsync(Guid leagueId, CancellationToken ct = default) =>
-        GetAsync<League>(ApiClients.Social, $"api/v1/leagues/{leagueId}", ct);
+    /// <param name="spoilers">Asks for how the episode went although the member hasn't watched it.</param>
+    public Task<League?> GetLeagueAsync(Guid leagueId, bool spoilers = false, CancellationToken ct = default) =>
+        GetAsync<League>(ApiClients.Social, $"api/v1/leagues/{leagueId}{(spoilers ? "?spoilers=true" : "")}", ct);
+
+    /// <summary>
+    /// The member plays the league from now on, and gets its questions.
+    /// </summary>
+    public Task<League?> JoinLeagueAsync(Guid leagueId, CancellationToken ct = default) =>
+        SendAsync<League>(ApiClients.Social, HttpMethod.Post, $"api/v1/leagues/{leagueId}/players", new { }, ct);
+
+    /// <summary>
+    /// Keeps the member's answers; a blank one takes theirs back. Refused once the episode has aired.
+    /// </summary>
+    public Task<League?> PredictAsync(Guid leagueId, IEnumerable<KeyValuePair<Guid, string?>> answers, CancellationToken ct = default) =>
+        SendAsync<League>(ApiClients.Social, HttpMethod.Put, $"api/v1/leagues/{leagueId}/predictions",
+            new { answers = answers.Select(a => new { questionId = a.Key, value = a.Value }) }, ct);
+
+    /// <summary>
+    /// The member, who has watched the episode, says what a question's answer was.
+    /// </summary>
+    public Task<League?> SayAnswerAsync(Guid questionId, string value, CancellationToken ct = default) =>
+        SendAsync<League>(ApiClients.Social, HttpMethod.Put, $"api/v1/questions/{questionId}/answer-vote", new { value }, ct);
 
     /// <summary>
     /// Replaces the league's questions; refused once the episode has aired.

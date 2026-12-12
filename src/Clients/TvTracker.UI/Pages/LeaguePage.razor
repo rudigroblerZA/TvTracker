@@ -21,7 +21,7 @@
             <p class="muted">
                 @if (league.Locked)
                 {
-                    <text>Locked: the episode has aired, and the questions can't change.</text>
+                    <text>@(league.State == League.Scored ? "Scored: every answer is final." : "Locked: the episode has aired, and nobody's answers can change.")</text>
                 }
                 else if (league.LocksAtUtc is { } at)
                 {
@@ -33,40 +33,153 @@
                 }
             </p>
 
-            <section>
-                <h2>The questions</h2>
-                @if (drafts is not null)
-                {
+            @if (!league.Playing)
+            {
+                <section class="panel">
+                    <p>@($"{Format.Count(league.QuestionCount, "question")}, and {Format.Count(Players.Count, "player")} so far.")</p>
+                    <p class="muted">A question can hint at what has happened in the show up to this episode, so the questions are shown only to players.</p>
+                    <p><button class="btn" type="button" disabled="@busy" @onclick="JoinAsync">@(league.Locked ? "See the league" : "Play")</button></p>
+                </section>
+            }
+            else if (drafts is not null)
+            {
+                <section>
+                    <h2>The questions</h2>
+                    <p class="muted">A question somebody has answered can't be changed or removed.</p>
                     <QuestionBuilder Questions="drafts" Templates="templates" Max="max" />
                     <p>
-                        <button class="btn" type="button" disabled="@busy" @onclick="SaveAsync">Save the questions</button>
+                        <button class="btn" type="button" disabled="@busy" @onclick="SaveQuestionsAsync">Save the questions</button>
                         <button class="btn btn-quiet" type="button" @onclick="() => drafts = null">Cancel</button>
                     </p>
-                }
-                else
-                {
+                </section>
+            }
+            else if (!league.Locked)
+            {
+                <section>
+                    <h2>Your picks</h2>
                     @if (league.Questions.Count == 0)
                     {
                         <p class="muted">No questions yet.</p>
                     }
                     else
                     {
+                        <p class="muted">Nobody sees your answers until the league locks. You can change them until then.</p>
                         <ol class="league-questions">
                             @foreach (var question in league.Questions)
                             {
                                 <li @key="question.Id">
                                     <span class="strong">@question.Text</span>
                                     <div class="muted small">@Line(question)</div>
+                                    <AnswerInput Question="question" Label="@($"Your answer to: {question.Text}")" Clearable="true"
+                                                 Value="@picks.GetValueOrDefault(question.Id)" ValueChanged="value => Pick(question.Id, value)" />
                                 </li>
                             }
                         </ol>
+                        <p>
+                            <button class="btn" type="button" disabled="@(busy || !changed)" @onclick="SavePicksAsync">Save my picks</button>
+                            @if (saved && !changed)
+                            {
+                                <span class="muted small" role="status">Saved.</span>
+                            }
+                        </p>
                     }
-                    @if (!league.Locked)
-                    {
-                        <p><button class="btn btn-quiet" type="button" @onclick="EditAsync">Change the questions</button></p>
-                    }
+                    <p><button class="btn btn-quiet" type="button" @onclick="EditAsync">Change the questions</button></p>
+                </section>
+
+                <section>
+                    <h2>Players</h2>
+                    <ul class="league-players">
+                        @foreach (var player in Players)
+                        {
+                            <li @key="player.UserId">@($"{player.Name} · {player.Answered} of {league.Questions.Count} answered")</li>
+                        }
+                    </ul>
+                </section>
+            }
+            else
+            {
+                @if (!league.ResultsShown)
+                {
+                    <section class="panel notice">
+                        <p>@(league.State switch
+                            {
+                                League.Scored => "Results are in. Mark the episode watched to see them.",
+                                League.Settling => "The answers are being settled. Mark the episode watched to have your say and see how it went.",
+                                _ => "Once you've watched it, mark the episode watched to say what happened."
+                            })</p>
+                        <p><a href="shows/@league.ShowId">Go to the show</a></p>
+                        @if (!warned)
+                        {
+                            <p><button class="btn btn-quiet small" type="button" @onclick="() => warned = true">Show me anyway</button></p>
+                        }
+                        else
+                        {
+                            <p role="alert">This shows what happened in the episode. You still can't settle answers until you've watched it.</p>
+                            <p><button class="btn small" type="button" disabled="@busy" @onclick="ShowAnywayAsync">Yes, show me</button></p>
+                        }
+                    </section>
                 }
-            </section>
+                else if (Players.Any(p => p.Points is not null))
+                {
+                    <section>
+                        <h2>@(league.State == League.Scored ? "Scoreboard" : "Scores so far")</h2>
+                        <ol class="league-scores">
+                            @foreach (var player in Players)
+                            {
+                                <li @key="player.UserId"><span class="strong">@player.Name</span> @Format.Count(player.Points ?? 0, "point")</li>
+                            }
+                        </ol>
+                    </section>
+                }
+
+                <section>
+                    <h2>Everyone's answers</h2>
+                    @if (league.Questions.Count == 0)
+                    {
+                        <p class="muted">This league had no questions.</p>
+                    }
+                    <ol class="league-questions">
+                        @foreach (var question in league.Questions)
+                        {
+                            <li @key="question.Id">
+                                <span class="strong">@question.Text</span>
+                                <div class="muted small">@Line(question)</div>
+                                <div class="league-picks">@(question.Picks is { Count: > 0 } answers
+                                    ? string.Join(" · ", answers.Select(p => $"{p.Name}: {AnswerInput.Said(p.Value)}"))
+                                    : "Nobody answered this one.")</div>
+                                @if (question.Result is { } result)
+                                {
+                                    @if (result.Settled)
+                                    {
+                                        <div class="league-answer">@(result.Answer is { } answer
+                                            ? $"Answer: {AnswerInput.Said(answer)}"
+                                            : "No answer: those who watched were split, so nobody scores.")</div>
+                                    }
+                                    else
+                                    {
+                                        @if (result.Votes.Count > 0)
+                                        {
+                                            <div class="muted small">@($"Said so far: {string.Join(", ", result.Votes.Select(v => $"{AnswerInput.Said(v.Value)} ({v.Votes})"))}")</div>
+                                        }
+                                        @if (result.SettlesAtUtc is { } settles)
+                                        {
+                                            <div class="muted small">@($"Final {settles.ToLocalTime():ddd d MMM HH:mm}, or sooner if enough of you agree.")</div>
+                                        }
+                                        @if (league.Watched)
+                                        {
+                                            <div class="league-settle">
+                                                <span class="small">What happened?</span>
+                                                <AnswerInput Question="question" Label="@($"What happened: {question.Text}")" Disabled="busy"
+                                                             Value="@result.MyVote" ValueChanged="value => SayAsync(question.Id, value)" />
+                                            </div>
+                                        }
+                                    }
+                                }
+                            </li>
+                        }
+                    </ol>
+                </section>
+            }
         }
     </Authorized>
     <NotAuthorized>
@@ -84,12 +197,33 @@
     private string? error;
     private bool busy;
 
+    /// <summary>The member's answers as they stand on the page, saved or not.</summary>
+    private Dictionary<Guid, string?> picks = [];
+    private bool changed, saved;
+
+    /// <summary>Whether "Show me anyway" was pressed once, and whether the results were asked for that way.</summary>
+    private bool warned, anyway;
+
+    private IReadOnlyList<LeaguePlayer> Players => league?.Players ?? [];
+
     protected override Task OnParametersSetAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         drafts = null;
-        (league, error) = await ApiCall.LoadAsync(() => Social.GetLeagueAsync(Id), "This league isn't here, or you're not in its group.");
+        var (loaded, problem) = await ApiCall.LoadAsync(() => Social.GetLeagueAsync(Id, anyway), "This league isn't here, or you're not in its group.");
+        error = problem;
+        Show(loaded);
+    }
+
+    /// <summary>
+    /// The league as the service now has it, with the member's saved answers as the page's.
+    /// </summary>
+    private void Show(League? shown)
+    {
+        league = shown;
+        picks = shown?.Questions.Where(q => q.Mine is not null).ToDictionary(q => q.Id, q => q.Mine) ?? [];
+        changed = false;
     }
 
     private static string Line(LeagueQuestion question) => string.Join(" · ", new[]
@@ -103,6 +237,54 @@
         Format.Count(question.Points, "point")
     });
 
+    /// <summary>
+    /// Runs a change that answers with the league as it now is; a refusal without words (the league locked, or the
+    /// answer became final, while the page was open) reads the league again.
+    /// </summary>
+    private async Task<bool> ChangeAsync(Func<Task<League?>> change)
+    {
+        busy = true;
+        League? after = null;
+        error = await ApiCall.TryAsync(async () => after = await change());
+        busy = false;
+        if (after is not null)
+        {
+            Show(after);
+            return true;
+        }
+        if (error is null)
+        {
+            await LoadAsync();
+        }
+        return false;
+    }
+
+    private Task JoinAsync() => ChangeAsync(() => Social.JoinLeagueAsync(Id));
+
+    private void Pick(Guid questionId, string? value)
+    {
+        picks[questionId] = value;
+        (changed, saved) = (true, false);
+    }
+
+    private async Task SavePicksAsync()
+    {
+        // Every question, so one whose answer was taken back is taken back there too.
+        var answers = league!.Questions.ToDictionary(q => q.Id, q => picks.GetValueOrDefault(q.Id));
+        saved = await ChangeAsync(() => Social.PredictAsync(Id, answers));
+    }
+
+    private Task SayAsync(Guid questionId, string? value) =>
+        value is null ? Task.CompletedTask : ChangeAsync(() => Social.SayAnswerAsync(questionId, value));
+
+    private async Task ShowAnywayAsync()
+    {
+        anyway = true;
+        busy = true;
+        await LoadAsync();
+        busy = false;
+    }
+
     private async Task EditAsync()
     {
         // The templates come with the group's offers; without them the questions can still be written by hand.
@@ -113,20 +295,12 @@
         drafts = [.. league!.Questions.Select(QuestionDraft.Of)];
     }
 
-    private async Task SaveAsync()
+    private async Task SaveQuestionsAsync()
     {
-        busy = true;
-        League? saved = null;
-        error = await ApiCall.TryAsync(async () => saved = await Social.SetLeagueQuestionsAsync(Id, drafts!));
-        busy = false;
-        if (saved is not null)
+        var asked = drafts!;
+        if (await ChangeAsync(() => Social.SetLeagueQuestionsAsync(Id, asked)))
         {
-            (league, drafts) = (saved, null);
-        }
-        else if (error is null)
-        {
-            // Refused without a reason to show: the episode aired while the questions were being changed.
-            await LoadAsync();
+            drafts = null;
         }
     }
 }

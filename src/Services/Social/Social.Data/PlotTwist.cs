@@ -13,6 +13,7 @@ public enum PredictionKind
 /// <summary>
 /// Plot twist: a group's bets on one episode, usually a finale. A group has one league an episode. It locks when the
 /// episode first airs, which is read from the episode's copy and not kept here, so a moved air date moves the lock.
+/// Whether it is open, locked, being settled or scored is likewise worked out, from that time and its questions.
 /// </summary>
 public class PredictionLeague
 {
@@ -49,4 +50,60 @@ public class PredictionQuestion
     /// What a right answer is worth.
     /// </summary>
     public int Points { get; set; }
+
+    /// <summary>
+    /// When a player who had watched first said what the answer was: the day's wait before it is final counts from
+    /// here. Null until someone has.
+    /// </summary>
+    public DateTime? ProposedAtUtc { get; set; }
+
+    /// <summary>
+    /// The answer, once settled. Null while it isn't, and for a question settled without one (the players who had
+    /// watched were split), which scores nobody.
+    /// </summary>
+    public string? Answer { get; set; }
+
+    /// <summary>
+    /// When its answer became final; nothing about it changes after.
+    /// </summary>
+    public DateTime? SettledAtUtc { get; set; }
+}
+
+/// <summary>
+/// A group member who plays a league. Only players are shown its questions, which can themselves give away what
+/// happened earlier in the show.
+/// </summary>
+public class PredictionPlayer
+{
+    public Guid LeagueId { get; set; }
+    public required string UserId { get; set; }
+    public DateTime JoinedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A player's answer to a question, theirs to change until the league locks.
+/// </summary>
+public class Prediction
+{
+    public Guid QuestionId { get; set; }
+    public required string UserId { get; set; }
+    public Guid LeagueId { get; set; }
+
+    /// <summary>
+    /// "yes" or "no", one of the question's options, or a whole number, as <c>PredictionRules.Answer</c> keeps them.
+    /// </summary>
+    public required string Value { get; set; }
+    public DateTime MadeAtUtc { get; set; }
+}
+
+/// <summary>
+/// What a player who has watched the episode says a question's answer was.
+/// </summary>
+public class AnswerVote
+{
+    public Guid QuestionId { get; set; }
+    public required string UserId { get; set; }
+    public Guid LeagueId { get; set; }
+    public required string Value { get; set; }
+    public DateTime VotedAtUtc { get; set; }
 }

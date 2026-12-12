@@ -103,7 +103,10 @@ public static partial class SocialApi
             PickSuggestions = await db.PickSuggestions.AsNoTracking().Where(s => s.SuggestedByUserId == me).Select(s => new { s.RoundId, s.ShowId, s.SuggestedAtUtc }).ToListAsync(ct),
             PickVotes = await db.PickVotes.AsNoTracking().Where(v => v.UserId == me).Select(v => new { v.RoundId, v.ShowId, v.Value, v.VotedAtUtc }).ToListAsync(ct),
             PickPasses = await db.PickPasses.AsNoTracking().Where(p => p.UserId == me).Select(p => new { p.RoundId, p.PassedAtUtc }).ToListAsync(ct),
-            LeaguesOpened = await db.PredictionLeagues.AsNoTracking().Where(l => l.OpenedByUserId == me).Select(l => new { l.GroupId, l.ShowId, l.EpisodeId, l.CreatedAtUtc }).ToListAsync(ct)
+            LeaguesOpened = await db.PredictionLeagues.AsNoTracking().Where(l => l.OpenedByUserId == me).Select(l => new { l.GroupId, l.ShowId, l.EpisodeId, l.CreatedAtUtc }).ToListAsync(ct),
+            LeaguesPlayed = await db.PredictionPlayers.AsNoTracking().Where(p => p.UserId == me).Select(p => new { p.LeagueId, p.JoinedAtUtc }).ToListAsync(ct),
+            Predictions = await db.Predictions.AsNoTracking().Where(p => p.UserId == me).Select(p => new { p.LeagueId, p.QuestionId, p.Value, p.MadeAtUtc }).ToListAsync(ct),
+            AnswerVotes = await db.AnswerVotes.AsNoTracking().Where(v => v.UserId == me).Select(v => new { v.LeagueId, v.QuestionId, v.Value, v.VotedAtUtc }).ToListAsync(ct)
         });
     }
 

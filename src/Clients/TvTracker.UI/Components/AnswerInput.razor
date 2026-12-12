@@ -1,0 +1,43 @@
+﻿@* One answer to a league question: yes or no, one of its options, or a number. Used for a player's pick and for
+   saying what happened. *@
+@if (Question.Kind == QuestionDraft.Number)
+{
+    <input type="number" min="0" max="9999" step="1" inputmode="numeric" class="league-number" aria-label="@Label" value="@Value" disabled="@Disabled"
+           @onchange="e => ValueChanged.InvokeAsync(e.Value?.ToString() is { Length: > 0 } number ? number : null)" />
+}
+else
+{
+    <div class="chips" role="group" aria-label="@Label">
+        @foreach (var choice in Question.Kind == QuestionDraft.YesNo ? YesNo : Question.Options)
+        {
+            var chosen = string.Equals(choice, Value, StringComparison.OrdinalIgnoreCase);
+            <button class="btn @(chosen ? "" : "btn-quiet") small" type="button" aria-pressed="@(chosen ? "true" : "false")" disabled="@Disabled"
+                    @onclick="() => ValueChanged.InvokeAsync(chosen && Clearable ? null : choice)">
+                @(Question.Kind == QuestionDraft.YesNo ? Said(choice) : choice)
+            </button>
+        }
+    </div>
+}
+
+@code {
+    private static readonly string[] YesNo = ["yes", "no"];
+
+    [Parameter, EditorRequired] public LeagueQuestion Question { get; set; } = default!;
+
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>What the input is for, for someone who can't see the question beside it.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>Whether choosing the chosen one again takes the answer back.</summary>
+    [Parameter] public bool Clearable { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>
+    /// An answer in words for people: "yes" and "no" with a capital, the rest as kept.
+    /// </summary>
+    public static string Said(string value) => value switch { "yes" => "Yes", "no" => "No", _ => value };
+}
