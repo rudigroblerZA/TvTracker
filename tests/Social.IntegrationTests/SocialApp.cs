@@ -73,6 +73,9 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<TimeProvider>(Time);
         builder.Services.AddSingleton(new Branding());
+        // The outbox as the service has it, with a bus that only remembers what it was given.
+        builder.Services.AddSingleton<TvTracker.EventBus.IEventBus>(Bus);
+        builder.Services.AddScoped<TvTracker.Persistence.IIntegrationEventOutbox, TvTracker.Persistence.IntegrationEventOutbox<SocialContext>>();
 
         builder.Services.AddOpenFeature(openFeature => openFeature.AddInMemoryProvider(_ => TestApi.AllFlagsOn()));
         builder.Services.AddScoped<CachedFlags>();
@@ -157,6 +160,11 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// Adds the rows to the database.
     /// </summary>
+    /// <summary>
+    /// What the service has sent to the bus.
+    /// </summary>
+    public TvTracker.Tests.RecordingEventBus Bus { get; } = new();
+
     public async Task HasAsync(params object[] rows)
     {
         await using var db = Context();

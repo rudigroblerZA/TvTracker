@@ -46,7 +46,7 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
         await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, left: null, ct);
         // A round that was waiting only for them ends now. Run again after a failure, this no longer knows their
         // groups: such a round stays open until its time, the next vote or someone closing it.
-        await Apis.GroupsApi.SettleAsync(db, groups, time, ct);
+        await Apis.GroupsApi.SettleAsync(db, groups, time, outbox: null, ct);
         await db.Profiles.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Plans.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
     }

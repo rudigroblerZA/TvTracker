@@ -313,11 +313,11 @@ public static class GroupsApi
 
     // ---- Groups ----
 
-    private static async Task<Ok<List<GroupSummaryDto>>> GetGroupsAsync(ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<Ok<List<GroupSummaryDto>>> GetGroupsAsync(ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         var mine = db.GroupMembers.Where(m => m.UserId == me).Select(m => m.GroupId);
-        await CloseDueAsync(db, r => mine.Contains(r.GroupId), time, ct);
+        await CloseDueAsync(db, r => mine.Contains(r.GroupId), time, outbox, ct);
         var groups = await db.Groups.AsNoTracking().Where(g => mine.Contains(g.Id))
             .OrderBy(g => g.Name)
             .Select(g => new GroupSummaryDto(g.Id, g.Name,
@@ -360,12 +360,14 @@ public static class GroupsApi
     /// nobody, as a group the caller isn't in does.
     /// </summary>
     private static async Task<Results<Ok<GroupDto>, NotFound, ValidationProblem, Conflict>> AddMemberAsync(
-        Guid groupId, NewMember request, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+        Guid groupId, NewMember request, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         try
         {
-            return await InTransactionAsync(db, () => AddAsync(db, groupId, me, request.UserId, time, ct), ct);
+            var answer = await InTransactionAsync(db, () => AddAsync(db, groupId, me, request.UserId, time.GetUtcNow().UtcDateTime, outbox, ct), ct);
+            await outbox.PublishAddedAsync(ct);
+            return answer;
         }
         catch (DbUpdateException ex) when (SocialApi.IsUniqueViolation(ex))
         {
@@ -379,7 +381,7 @@ public static class GroupsApi
     /// as nobody too: saying more would tell the caller of a block that isn't theirs.
     /// </summary>
     private static async Task<Results<Ok<GroupDto>, NotFound, ValidationProblem, Conflict>> AddAsync(
-        SocialContext db, Guid groupId, string me, string? userId, TimeProvider time, CancellationToken ct)
+        SocialContext db, Guid groupId, string me, string? userId, DateTime now, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         if (userId is not { Length: > 0 } friend || friend == me || !await IsMemberAsync(db, groupId, me, ct)
             || await db.Follows.CountAsync(f => f.Approved && ((f.FollowerId == me && f.FolloweeId == friend) || (f.FollowerId == friend && f.FolloweeId == me)), ct) < 2)
@@ -405,9 +407,8 @@ public static class GroupsApi
             return TypedResults.ValidationProblem(Error("userId", $"They are in {PickRules.MaxGroupsEach} groups already, which is the most anyone can be in."));
         }
         var group = await GroupNameAsync(db, groupId, ct);
-        db.GroupMembers.Add(new WatchGroupMember { GroupId = groupId, UserId = friend, JoinedAtUtc = time.GetUtcNow().UtcDateTime });
-        db.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(
-            new GroupNewsIntegrationEvent(friend, groupId, group, GroupNewsIntegrationEvent.Added, await NameAsync(db, me, ct)), time));
+        db.GroupMembers.Add(new WatchGroupMember { GroupId = groupId, UserId = friend, JoinedAtUtc = now });
+        outbox.Add(new GroupNewsIntegrationEvent(friend, groupId, group, GroupNewsIntegrationEvent.Added, await NameAsync(db, me, ct)));
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok((await GroupAsync(db, groupId, me, ct))!);
     }
@@ -415,14 +416,14 @@ public static class GroupsApi
     private static async Task<string> NameAsync(SocialContext db, string userId, CancellationToken ct) =>
         await db.Profiles.AsNoTracking().Where(p => p.UserId == userId).Select(p => p.DisplayName).SingleOrDefaultAsync(ct) ?? "Someone";
 
-    private static async Task<Results<Ok<GroupDto>, NotFound>> GetGroupAsync(Guid groupId, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<Results<Ok<GroupDto>, NotFound>> GetGroupAsync(Guid groupId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         if (!await IsMemberAsync(db, groupId, me, ct))
         {
             return TypedResults.NotFound();
         }
-        await CloseDueAsync(db, r => r.GroupId == groupId, time, ct);
+        await CloseDueAsync(db, r => r.GroupId == groupId, time, outbox, ct);
         return await GroupAsync(db, groupId, me, ct) is { } group ? TypedResults.Ok(group) : TypedResults.NotFound();
     }
 
@@ -450,15 +451,16 @@ public static class GroupsApi
             PickRules.MaxMembers);
     }
 
-    private static async Task<Results<NoContent, NotFound>> LeaveAsync(Guid groupId, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct) =>
-        await LeaveGroupAsync(db, groupId, SocialApi.UserId(user), time, ct) ? TypedResults.NoContent() : TypedResults.NotFound();
+    private static async Task<Results<NoContent, NotFound>> LeaveAsync(
+        Guid groupId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct) =>
+        await LeaveGroupAsync(db, groupId, SocialApi.UserId(user), time, outbox, ct) ? TypedResults.NoContent() : TypedResults.NotFound();
 
     /// <summary>
     /// Takes a member out of a group; false when they weren't in it. Their votes in its open round and their invites
     /// to it go with them, and what they suggested stays for the others. The round isn't left waiting for someone
     /// who has gone: it ends there and then if those who remain have all voted.
     /// </summary>
-    internal static async Task<bool> LeaveGroupAsync(SocialContext db, Guid groupId, string userId, TimeProvider time, CancellationToken ct)
+    internal static async Task<bool> LeaveGroupAsync(SocialContext db, Guid groupId, string userId, TimeProvider time, IIntegrationEventOutbox? outbox, CancellationToken ct)
     {
         if (await db.GroupMembers.Where(m => m.GroupId == groupId && m.UserId == userId).ExecuteDeleteAsync(ct) == 0)
         {
@@ -468,7 +470,7 @@ public static class GroupsApi
         await db.PickVotes.Where(v => v.UserId == userId && open.Contains(v.RoundId)).ExecuteDeleteAsync(ct);
         await db.GroupInvites.Where(i => i.FromUserId == userId && i.GroupId == groupId).ExecuteDeleteAsync(ct);
         await RemoveEmptyGroupsAsync(db, [groupId], ct);
-        await SettleAsync(db, [groupId], time, ct);
+        await SettleAsync(db, [groupId], time, outbox, ct);
         return true;
     }
 
@@ -476,13 +478,13 @@ public static class GroupsApi
     /// Ends the open rounds of these groups that are settled as they now stand (<see cref="PickRules.Settled"/>):
     /// asked after someone has left, whose vote may have been the one the round was waiting for.
     /// </summary>
-    internal static async Task SettleAsync(SocialContext db, IReadOnlyCollection<Guid> groups, TimeProvider time, CancellationToken ct)
+    internal static async Task SettleAsync(SocialContext db, IReadOnlyCollection<Guid> groups, TimeProvider time, IIntegrationEventOutbox? outbox, CancellationToken ct)
     {
         foreach (var round in await db.PickRounds.AsNoTracking().Where(r => groups.Contains(r.GroupId) && r.ClosedAtUtc == null).ToListAsync(ct))
         {
             if (IsSettled(await FactsAsync(db, round, forIdeas: false, ct)))
             {
-                await CloseAsync(db, round.Id, time, ct);
+                await CloseAsync(db, round.Id, time, outbox, ct);
             }
         }
     }
@@ -518,7 +520,7 @@ public static class GroupsApi
     // ---- Rounds ----
 
     private static async Task<Results<Ok<RoundDto>, NotFound, ValidationProblem, Conflict>> OpenRoundAsync(
-        Guid groupId, NewRound request, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+        Guid groupId, NewRound request, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         if (!await IsMemberAsync(db, groupId, me, ct))
@@ -536,7 +538,7 @@ public static class GroupsApi
         }
         // Days are counted from this clock, so a device whose own is wrong still gets the round it asked for.
         var closes = request.ClosesInDays is { } inDays ? now.AddDays(inDays) : (DateTime?)null;
-        await CloseDueAsync(db, r => r.GroupId == groupId, time, ct);
+        await CloseDueAsync(db, r => r.GroupId == groupId, time, outbox, ct);
 
         var round = new PickRound { Id = Guid.CreateVersion7(), GroupId = groupId, OpenedByUserId = me, OpenedAtUtc = now, ClosesAtUtc = closes };
         db.PickRounds.Add(round);
@@ -544,8 +546,10 @@ public static class GroupsApi
         var others = await db.GroupMembers.AsNoTracking().Where(m => m.GroupId == groupId && m.UserId != me).Select(m => m.UserId).ToListAsync(ct);
         var groupName = await GroupNameAsync(db, groupId, ct);
         var opener = await NameAsync(db, me, ct);
-        db.IntegrationEventLogs.AddRange(others.Select(member =>
-            IntegrationEventLogEntry.For(new GroupNewsIntegrationEvent(member, groupId, groupName, GroupNewsIntegrationEvent.RoundOpened, opener), time)));
+        foreach (var member in others)
+        {
+            outbox.Add(new GroupNewsIntegrationEvent(member, groupId, groupName, GroupNewsIntegrationEvent.RoundOpened, opener));
+        }
         try
         {
             await db.SaveChangesAsync(ct);
@@ -555,6 +559,7 @@ public static class GroupsApi
             // The group has a round open already (the index allows one).
             return TypedResults.Conflict();
         }
+        await outbox.PublishAddedAsync(ct);
         return TypedResults.Ok(await RoundAsync(db, round, me, ct));
     }
 
@@ -566,7 +571,7 @@ public static class GroupsApi
             ? round
             : null;
 
-    private static async Task<Results<Ok<RoundDto>, NotFound>> GetRoundAsync(Guid roundId, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<Results<Ok<RoundDto>, NotFound>> GetRoundAsync(Guid roundId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         if (await RoundOfMineAsync(db, roundId, me, ct) is not { } round)
@@ -575,7 +580,7 @@ public static class GroupsApi
         }
         if (round.ClosedAtUtc is null && PickRules.Due(round.ClosesAtUtc, time.GetUtcNow().UtcDateTime))
         {
-            return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, ct))!);
+            return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, outbox, ct))!);
         }
         return TypedResults.Ok(await RoundAsync(db, round, me, ct));
     }
@@ -620,7 +625,7 @@ public static class GroupsApi
     }
 
     private static async Task<Results<Ok<RoundDto>, NotFound, ValidationProblem, Conflict>> VoteAsync(
-        Guid roundId, VoteRequest request, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+        Guid roundId, VoteRequest request, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         if (await RoundOfMineAsync(db, roundId, me, ct) is not { } round)
@@ -664,19 +669,19 @@ public static class GroupsApi
         var facts = await FactsAsync(db, round, forIdeas: true, ct);
         if (IsSettled(facts))
         {
-            return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, ct))!);
+            return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, outbox, ct))!);
         }
         return TypedResults.Ok(await RoundAsync(db, round, me, ct, facts));
     }
 
-    private static async Task<Results<Ok<RoundDto>, NotFound>> CloseRoundAsync(Guid roundId, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<Results<Ok<RoundDto>, NotFound>> CloseRoundAsync(Guid roundId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         if (await RoundOfMineAsync(db, roundId, me, ct) is null)
         {
             return TypedResults.NotFound();
         }
-        return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, ct))!);
+        return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, outbox, ct))!);
     }
 
     private sealed record Facts(List<string> Members, List<PickSuggestion> Suggestions, List<PickVote> Votes, List<(string UserId, Guid ShowId)> Listed, HashSet<Guid> Started);
@@ -723,9 +728,9 @@ public static class GroupsApi
     /// <summary>
     /// Closes the round if it is still open, and gives it as it then is.
     /// </summary>
-    private static async Task<RoundDto?> ClosedRoundAsync(SocialContext db, Guid roundId, string me, TimeProvider time, CancellationToken ct)
+    private static async Task<RoundDto?> ClosedRoundAsync(SocialContext db, Guid roundId, string me, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
-        await CloseAsync(db, roundId, time, ct);
+        await CloseAsync(db, roundId, time, outbox, ct);
         return await db.PickRounds.AsNoTracking().SingleOrDefaultAsync(r => r.Id == roundId, ct) is { } round ? await RoundAsync(db, round, me, ct) : null;
     }
 
@@ -762,14 +767,14 @@ public static class GroupsApi
     /// <summary>
     /// Closes the open rounds of these groups whose time has come.
     /// </summary>
-    private static async Task CloseDueAsync(SocialContext db, Expression<Func<PickRound, bool>> ofGroups, TimeProvider time, CancellationToken ct)
+    private static async Task CloseDueAsync(SocialContext db, Expression<Func<PickRound, bool>> ofGroups, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var due = await db.PickRounds.Where(ofGroups).Where(r => r.ClosedAtUtc == null && r.ClosesAtUtc != null && r.ClosesAtUtc <= now)
             .Select(r => r.Id).ToListAsync(ct);
         foreach (var roundId in due)
         {
-            await CloseAsync(db, roundId, time, ct);
+            await CloseAsync(db, roundId, time, outbox, ct);
         }
     }
 
@@ -777,7 +782,9 @@ public static class GroupsApi
     /// Ends the round and names its pick. Each member's news of it goes into the outbox in the same save, so a round
     /// is never closed without it or told of twice; of two people closing at once, one does and the other finds it done.
     /// </summary>
-    private static async Task CloseAsync(SocialContext db, Guid roundId, TimeProvider time, CancellationToken ct)
+    /// <param name="outbox">The request's outbox, which sends the news as soon as it is saved; null from an event
+    /// handler, whose news the background publisher sends.</param>
+    private static async Task CloseAsync(SocialContext db, Guid roundId, TimeProvider time, IIntegrationEventOutbox? outbox, CancellationToken ct)
     {
         db.ChangeTracker.Clear();
         if (await db.PickRounds.SingleOrDefaultAsync(r => r.Id == roundId, ct) is not { ClosedAtUtc: null } round)
@@ -792,8 +799,18 @@ public static class GroupsApi
             var title = await db.Shows.AsNoTracking().Where(s => s.ShowId == winner).Select(s => s.Title).SingleOrDefaultAsync(ct) ?? "A show";
             var group = await GroupNameAsync(db, round.GroupId, ct);
             var against = facts.Votes.Where(v => v.ShowId == winner && v.Value == PickRules.No).Select(v => v.UserId).ToHashSet();
-            db.IntegrationEventLogs.AddRange(facts.Members.Select(member =>
-                IntegrationEventLogEntry.For(new GroupPickDecidedIntegrationEvent(member, round.Id, round.GroupId, group, winner, title, against.Contains(member)), time)));
+            foreach (var member in facts.Members)
+            {
+                var told = new GroupPickDecidedIntegrationEvent(member, round.Id, round.GroupId, group, winner, title, against.Contains(member));
+                if (outbox is null)
+                {
+                    db.IntegrationEventLogs.Add(IntegrationEventLogEntry.For(told, time));
+                }
+                else
+                {
+                    outbox.Add(told);
+                }
+            }
         }
         try
         {
@@ -804,5 +821,11 @@ public static class GroupsApi
             // Closed by someone else between the read and the save: theirs stands.
         }
         db.ChangeTracker.Clear();
+        // Sent now, so the pick is on members' lists and in their inboxes within a moment; left to the background
+        // publisher (which waits half a minute) only where there is no outbox to hand, or the sending fails.
+        if (outbox is not null)
+        {
+            await outbox.PublishAddedAsync(ct);
+        }
     }
 }

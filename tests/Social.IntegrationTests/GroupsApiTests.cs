@@ -195,6 +195,10 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var told = (await LoggedAsync<GroupPickDecidedIntegrationEvent>()).Where(e => e.RoundId == round.Id).ToList();
         Assert.Equal(new[] { ada, bob }.Order(), told.Select(e => e.UserId).Order());
         Assert.All(told, e => Assert.Equal(("Housemates", "Dark", dark, (bool?)false), (e.GroupName, e.ShowTitle, e.ShowId, e.VotedNo)));
+        // Sent as the round closes, not left for the background publisher half a minute later: the page that closed
+        // the round is waiting for the pick to reach the member's list.
+        Assert.Equal(2, app.Bus.Of<GroupPickDecidedIntegrationEvent>().Count(e => e.RoundId == round.Id));
+        Assert.Contains(app.Bus.Of<GroupNewsIntegrationEvent>(), e => e.GroupId == groupId && e.UserId == bob && e.Kind == GroupNewsIntegrationEvent.RoundOpened);
 
         var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{groupId}");
         Assert.Null(group.OpenRoundId);
