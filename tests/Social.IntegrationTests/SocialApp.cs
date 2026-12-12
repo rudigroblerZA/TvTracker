@@ -73,6 +73,9 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<TimeProvider>(Time);
         builder.Services.AddSingleton(new Branding());
+        // The outbox as the service has it, with a bus that only remembers what it was given.
+        builder.Services.AddSingleton<TvTracker.EventBus.IEventBus>(Bus);
+        builder.Services.AddScoped<TvTracker.Persistence.IIntegrationEventOutbox, TvTracker.Persistence.IntegrationEventOutbox<SocialContext>>();
 
         builder.Services.AddOpenFeature(openFeature => openFeature.AddInMemoryProvider(_ => TestApi.AllFlagsOn()));
         builder.Services.AddScoped<CachedFlags>();
@@ -94,6 +97,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         app.MapTogetherApi();
         app.MapGroupsApi();
         app.MapTonightTogetherApi();
+        app.MapPredictionsApi();
         app.MapBlocksInternalApi();
         await app.StartAsync();
         Visitor = app.GetTestClient();
@@ -157,6 +161,20 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// Adds the rows to the database.
     /// </summary>
+    /// <summary>
+    /// What the service has sent to the bus.
+    /// </summary>
+    public TvTracker.Tests.RecordingEventBus Bus { get; } = new();
+
+    /// <summary>
+    /// One look by the service's background closer of due rounds.
+    /// </summary>
+    public async Task CloseDueRoundsAsync()
+    {
+        await using var scope = app!.Services.CreateAsyncScope();
+        await Social.API.Picks.DueRoundCloser.CloseDueAsync(scope.ServiceProvider, Ct);
+    }
+
     public async Task HasAsync(params object[] rows)
     {
         await using var db = Context();

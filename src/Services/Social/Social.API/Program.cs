@@ -56,6 +56,8 @@ builder.Services.AddHttpClient<CatalogReplayRequester>(http => http.BaseAddress 
     .AddHttpMessageHandler<ServiceTokenHandler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogReplayRequester>());
 
+builder.Services.AddHostedService<Social.API.Picks.DueRoundCloser>();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
@@ -75,6 +77,7 @@ app.MapSocialApi();
 app.MapTogetherApi();
 app.MapGroupsApi();
 app.MapTonightTogetherApi();
+app.MapPredictionsApi();
 app.MapBlocksInternalApi();
 
 app.Run();

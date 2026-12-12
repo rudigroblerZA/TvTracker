@@ -1,0 +1,38 @@
+﻿@* Plot twist on a group's page: its leagues, newest first, and the way to start one. *@
+@inject SocialClient Social
+
+<section>
+    <h2>Plot twist</h2>
+    <p class="muted">Bet on what happens in a finale. Everyone answers before it airs.</p>
+    @if (leagues is { Count: > 0 })
+    {
+        <ul class="people">
+            @foreach (var league in leagues)
+            {
+                <li class="person-row" @key="league.Id">
+                    <Poster Title="@(league.ShowTitle ?? "")" Url="@league.PosterUrl" Size="small" />
+                    <div class="feed-body">
+                        <a class="strong" href="leagues/@league.Id">@($"{league.ShowTitle} {Format.EpisodeCode(league.Season, league.Episode)}")</a>
+                        <div class="muted small">@When(league)</div>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+    <p><a class="btn btn-quiet" href="groups/@GroupId/leagues/new">Start a league</a></p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid GroupId { get; set; }
+
+    private List<LeagueSummary>? leagues;
+
+    protected override async Task OnParametersSetAsync() =>
+        leagues = await ApiCall.OptionalAsync(() => Social.GetLeaguesAsync(GroupId));
+
+    private static string When(LeagueSummary league) => string.Join(" · ", new[]
+    {
+        Format.Count(league.Questions, "question"),
+        league.Locked ? "locked" : league.LocksAtUtc is { } at ? $"locks {at.ToLocalTime():d MMM HH:mm}" : "no air time yet"
+    });
+}

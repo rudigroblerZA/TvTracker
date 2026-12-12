@@ -98,3 +98,13 @@ public class PickVote
     public int Value { get; set; }
     public DateTime VotedAtUtc { get; set; }
 }
+
+/// <summary>
+/// A member saying they have nothing to suggest this round, so the round needn't wait for a suggestion from them.
+/// </summary>
+public class PickPass
+{
+    public Guid RoundId { get; set; }
+    public string UserId { get; set; } = "";
+    public DateTime PassedAtUtc { get; set; }
+}

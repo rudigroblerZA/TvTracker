@@ -116,6 +116,25 @@ namespace Social.Data.Migrations
                     b.ToTable("group_invites", (string)null);
                 });
 
+            modelBuilder.Entity("Social.Data.PickPass", b =>
+                {
+                    b.Property<Guid>("RoundId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("PassedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RoundId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("pick_passes", (string)null);
+                });
+
             modelBuilder.Entity("Social.Data.PickRound", b =>
                 {
                     b.Property<Guid>("Id")
@@ -195,6 +214,70 @@ namespace Social.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("pick_votes", (string)null);
+                });
+
+            modelBuilder.Entity("Social.Data.PredictionLeague", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EpisodeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OpenedByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ShowId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpenedByUserId");
+
+                    b.HasIndex("GroupId", "EpisodeId")
+                        .IsUnique();
+
+                    b.ToTable("prediction_leagues", (string)null);
+                });
+
+            modelBuilder.Entity("Social.Data.PredictionQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("LeagueId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<List<string>>("Options")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeagueId");
+
+                    b.ToTable("prediction_questions", (string)null);
                 });
 
             modelBuilder.Entity("Social.Data.Profile", b =>

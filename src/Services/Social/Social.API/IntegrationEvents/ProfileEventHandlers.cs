@@ -40,13 +40,16 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
         var groups = await db.GroupMembers.Where(m => m.UserId == e.UserId).Select(m => m.GroupId).ToListAsync(ct);
         await db.GroupInvites.Where(i => i.FromUserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.PickVotes.Where(v => v.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        await db.PickPasses.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.PickSuggestions.Where(s => s.SuggestedByUserId == e.UserId).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestedByUserId, (string?)null), ct);
         await db.PickRounds.Where(r => r.OpenedByUserId == e.UserId).ExecuteUpdateAsync(r => r.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
+        // A league they opened goes on for the others, without their id.
+        await db.PredictionLeagues.Where(l => l.OpenedByUserId == e.UserId).ExecuteUpdateAsync(l => l.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
         await db.GroupMembers.Where(m => m.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, left: null, ct);
         // A round that was waiting only for them ends now. Run again after a failure, this no longer knows their
         // groups: such a round stays open until its time, the next vote or someone closing it.
-        await Apis.GroupsApi.SettleAsync(db, groups, time, ct);
+        await Apis.GroupsApi.SettleAsync(db, groups, time, outbox: null, ct);
         await db.Profiles.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.Plans.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
     }

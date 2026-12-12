@@ -1,0 +1,132 @@
+﻿@page "/leagues/{Id:guid}"
+@attribute [RequiresFeature(FeatureFlags.PlotTwist)]
+@inject SocialClient Social
+
+<PageTitle>@(league is null ? "League" : $"{league.ShowTitle} {Format.EpisodeCode(league.Season, league.Episode)}") · @Brand.AppName</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <ErrorNotice Message="@error" OnRetry="@(league is null ? EventCallback.Factory.Create(this, LoadAsync) : default)" />
+        @if (league is null)
+        {
+            @if (error is null)
+            {
+                <p class="muted">Loading…</p>
+            }
+        }
+        else
+        {
+            <p><a href="groups/@league.GroupId">@($"← {league.GroupName}")</a></p>
+            <h1>@($"{league.ShowTitle} {Format.EpisodeCode(league.Season, league.Episode)}")</h1>
+            <p class="muted">
+                @if (league.Locked)
+                {
+                    <text>Locked: the episode has aired, and the questions can't change.</text>
+                }
+                else if (league.LocksAtUtc is { } at)
+                {
+                    <text>@($"Locks when the episode airs, {at.ToLocalTime():ddd d MMM HH:mm}.")</text>
+                }
+                else
+                {
+                    <text>The episode has no air time at the moment. The league locks when it airs.</text>
+                }
+            </p>
+
+            <section>
+                <h2>The questions</h2>
+                @if (drafts is not null)
+                {
+                    <QuestionBuilder Questions="drafts" Templates="templates" Max="max" />
+                    <p>
+                        <button class="btn" type="button" disabled="@busy" @onclick="SaveAsync">Save the questions</button>
+                        <button class="btn btn-quiet" type="button" @onclick="() => drafts = null">Cancel</button>
+                    </p>
+                }
+                else
+                {
+                    @if (league.Questions.Count == 0)
+                    {
+                        <p class="muted">No questions yet.</p>
+                    }
+                    else
+                    {
+                        <ol class="league-questions">
+                            @foreach (var question in league.Questions)
+                            {
+                                <li @key="question.Id">
+                                    <span class="strong">@question.Text</span>
+                                    <div class="muted small">@Line(question)</div>
+                                </li>
+                            }
+                        </ol>
+                    }
+                    @if (!league.Locked)
+                    {
+                        <p><button class="btn btn-quiet" type="button" @onclick="EditAsync">Change the questions</button></p>
+                    }
+                }
+            </section>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <SignInPrompt Message="Sign in to see this league." />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private League? league;
+    private List<QuestionDraft>? drafts;
+    private IReadOnlyList<QuestionTemplate> templates = [];
+    private int max = 10;
+    private string? error;
+    private bool busy;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        drafts = null;
+        (league, error) = await ApiCall.LoadAsync(() => Social.GetLeagueAsync(Id), "This league isn't here, or you're not in its group.");
+    }
+
+    private static string Line(LeagueQuestion question) => string.Join(" · ", new[]
+    {
+        question.Kind switch
+        {
+            QuestionDraft.YesNo => "Yes or no",
+            QuestionDraft.PickOne => $"Pick one: {string.Join(", ", question.Options)}",
+            _ => "A number"
+        },
+        Format.Count(question.Points, "point")
+    });
+
+    private async Task EditAsync()
+    {
+        // The templates come with the group's offers; without them the questions can still be written by hand.
+        if (await ApiCall.OptionalAsync(() => Social.GetLeagueOffersAsync(league!.GroupId)) is { } offers)
+        {
+            (templates, max) = (offers.Templates, offers.MaxQuestions);
+        }
+        drafts = [.. league!.Questions.Select(QuestionDraft.Of)];
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        League? saved = null;
+        error = await ApiCall.TryAsync(async () => saved = await Social.SetLeagueQuestionsAsync(Id, drafts!));
+        busy = false;
+        if (saved is not null)
+        {
+            (league, drafts) = (saved, null);
+        }
+        else if (error is null)
+        {
+            // Refused without a reason to show: the episode aired while the questions were being changed.
+            await LoadAsync();
+        }
+    }
+}

@@ -1,0 +1,90 @@
+﻿@page "/groups/{GroupId:guid}/leagues/new"
+@attribute [RequiresFeature(FeatureFlags.PlotTwist)]
+@inject SocialClient Social
+@inject NavigationManager Navigation
+
+<PageTitle>Start a league · @Brand.AppName</PageTitle>
+
+<p><a href="groups/@GroupId">← Back to the group</a></p>
+<h1>Start a league</h1>
+
+<AuthorizeView>
+    <Authorized>
+        <ErrorNotice Message="@error" OnRetry="@(offers is null ? EventCallback.Factory.Create(this, LoadAsync) : default)" />
+        @if (offers is null)
+        {
+            @if (error is null)
+            {
+                <p class="muted">Loading…</p>
+            }
+        }
+        else if (offers.Episodes.Count == 0)
+        {
+            <p class="muted">No finale is coming up in the next month for a show your group follows. Follow the show, or come back nearer the time.</p>
+        }
+        else
+        {
+            <section>
+                <h2>Which finale?</h2>
+                <ul class="people" role="radiogroup" aria-label="The episode to bet on">
+                    @foreach (var episode in offers.Episodes)
+                    {
+                        <li class="person-row" @key="episode.EpisodeId">
+                            <Poster Title="@(episode.ShowTitle ?? "")" Url="@episode.PosterUrl" Size="small" />
+                            <div class="feed-body">
+                                <span class="strong">@($"{episode.ShowTitle} {Format.EpisodeCode(episode.Season, episode.Episode)}")</span>
+                                <div class="muted small">@($"Airs {episode.AirsAtUtc.ToLocalTime():ddd d MMM HH:mm}; answers lock then")</div>
+                            </div>
+                            <button class="btn @(chosen == episode.EpisodeId ? "" : "btn-quiet")" type="button" role="radio" aria-checked="@(chosen == episode.EpisodeId ? "true" : "false")"
+                                    aria-label="@($"{episode.ShowTitle} {Format.EpisodeCode(episode.Season, episode.Episode)}")" @onclick="() => chosen = episode.EpisodeId">
+                                @(chosen == episode.EpisodeId ? "Chosen" : "Choose")
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            <section>
+                <h2>The questions</h2>
+                <p class="muted">Yes or no is worth 10 points; picking one of several, or an exact number, 15. Anyone in the group can change the questions until the episode airs.</p>
+                <QuestionBuilder Questions="questions" Templates="offers.Templates" Max="offers.MaxQuestions" />
+            </section>
+
+            <p><button class="btn" type="button" disabled="@(chosen is null || questions.Count == 0 || busy)" @onclick="OpenAsync">Open the league</button></p>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <SignInPrompt Message="Sign in to start a league." />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Parameter] public Guid GroupId { get; set; }
+
+    private LeagueOffers? offers;
+    private Guid? chosen;
+    private readonly List<QuestionDraft> questions = [];
+    private string? error;
+    private bool busy;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        (offers, error) = await ApiCall.LoadAsync(() => Social.GetLeagueOffersAsync(GroupId), "This group isn't here, or you're not in it.");
+        // One to choose from is chosen.
+        chosen = offers?.Episodes is [var only] ? only.EpisodeId : null;
+    }
+
+    private async Task OpenAsync()
+    {
+        busy = true;
+        League? league = null;
+        error = await ApiCall.TryAsync(async () => league = await Social.OpenLeagueAsync(GroupId, chosen!.Value, questions));
+        busy = false;
+        if (league is not null)
+        {
+            Navigation.NavigateTo($"leagues/{league.Id}");
+        }
+    }
+}

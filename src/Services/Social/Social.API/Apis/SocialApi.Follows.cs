@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Social.Data;
 using TvTracker;
+using TvTracker.Persistence;
 
 namespace Social.API.Apis;
 
@@ -73,7 +74,7 @@ public static partial class SocialApi
     /// Blocking ends any follow between the two, either way, and requests too.
     /// </summary>
     private static async Task<Results<NoContent, NotFound, ValidationProblem>> BlockAsync(
-        string userId, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+        string userId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = UserId(user);
         if (userId == me)
@@ -98,7 +99,7 @@ public static partial class SocialApi
             .Select(m => m.GroupId).ToListAsync(ct);
         foreach (var groupId in shared)
         {
-            await GroupsApi.LeaveGroupAsync(db, groupId, me, time, ct);
+            await GroupsApi.LeaveGroupAsync(db, groupId, me, time, outbox, ct);
         }
         return TypedResults.NoContent();
     }
