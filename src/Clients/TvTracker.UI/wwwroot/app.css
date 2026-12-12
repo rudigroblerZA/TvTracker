@@ -1510,3 +1510,9 @@ h1:focus, h2:focus { outline: none; }
 .match-answer { position: sticky; bottom: var(--bar-clear, 0px); z-index: 2; padding: 10px 0; background: var(--bg); }
 .match-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 20px 0 8px; }
 .match-card img { width: 100%; max-width: 560px; height: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+
+/* Plot twist: a league's questions, numbered, and the box each is written in. */
+.league-questions { padding-left: 1.4rem; display: grid; gap: 10px; }
+.league-questions .panel { margin-bottom: 0; }
+.league-questions .inline-form { margin-bottom: 8px; }
+.league-question-text { flex: 1 1 260px; }

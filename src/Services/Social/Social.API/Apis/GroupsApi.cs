@@ -110,7 +110,7 @@ public static class GroupsApi
 
     private static Dictionary<string, string[]> Error(string field, string message) => new() { [field] = [message] };
 
-    private static Task<bool> IsMemberAsync(SocialContext db, Guid groupId, string me, CancellationToken ct) =>
+    internal static Task<bool> IsMemberAsync(SocialContext db, Guid groupId, string me, CancellationToken ct) =>
         db.GroupMembers.AnyAsync(m => m.GroupId == groupId && m.UserId == me, ct);
 
     private static Task<int> MemberCountAsync(SocialContext db, Guid groupId, CancellationToken ct) => db.GroupMembers.CountAsync(m => m.GroupId == groupId, ct);
@@ -507,7 +507,7 @@ public static class GroupsApi
         facts.Votes.Select(v => (v.UserId, v.ShowId)));
 
     /// <summary>
-    /// Deletes the groups nobody is in any more, with their rounds and invites. The same done twice changes nothing
+    /// Deletes the groups nobody is in any more, with their rounds, leagues and invites. The same done twice changes nothing
     /// more.
     /// </summary>
     /// <param name="left">The groups someone just left, which are the only ones that can have emptied; null to look
@@ -525,6 +525,9 @@ public static class GroupsApi
         await db.PickPasses.Where(p => rounds.Contains(p.RoundId)).ExecuteDeleteAsync(ct);
         await db.PickSuggestions.Where(s => rounds.Contains(s.RoundId)).ExecuteDeleteAsync(ct);
         await db.PickRounds.Where(r => empty.Contains(r.GroupId)).ExecuteDeleteAsync(ct);
+        var leagues = db.PredictionLeagues.Where(l => empty.Contains(l.GroupId)).Select(l => l.Id);
+        await db.PredictionQuestions.Where(q => leagues.Contains(q.LeagueId)).ExecuteDeleteAsync(ct);
+        await db.PredictionLeagues.Where(l => empty.Contains(l.GroupId)).ExecuteDeleteAsync(ct);
         await db.GroupInvites.Where(i => i.GroupId != null && empty.Contains(i.GroupId.Value)).ExecuteDeleteAsync(ct);
         // Only while still empty: someone may have joined by a link since.
         await db.Groups.Where(g => empty.Contains(g.Id) && !db.GroupMembers.Any(m => m.GroupId == g.Id)).ExecuteDeleteAsync(ct);

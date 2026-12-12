@@ -1,0 +1,55 @@
+﻿@* A league's questions while they are written: the list, and templates to start from. The list is the parent's. *@
+@if (Questions.Count == 0)
+{
+    <p class="muted">No questions yet. Start from a template below, or write your own.</p>
+}
+else
+{
+    <ol class="league-questions">
+        @foreach (var (question, index) in Questions.Select((q, i) => (q, i)))
+        {
+            var number = index + 1;
+            <li class="panel">
+                <div class="inline-form">
+                    <select aria-label="Question @number's kind" @bind="question.Kind">
+                        <option value="@QuestionDraft.YesNo">Yes or no</option>
+                        <option value="@QuestionDraft.PickOne">Pick one</option>
+                        <option value="@QuestionDraft.Number">Number</option>
+                    </select>
+                    <input class="league-question-text" aria-label="Question @number" placeholder="What do you want to bet on?" maxlength="200" @bind="question.Text" />
+                    <button class="btn btn-quiet small" type="button" aria-label="Remove question @number" @onclick="() => Questions.RemoveAt(index)">Remove</button>
+                </div>
+                @if (question.Kind == QuestionDraft.PickOne)
+                {
+                    <textarea aria-label="Question @number's options, one a line" placeholder="The options, one a line" @bind="question.Options"></textarea>
+                }
+            </li>
+        }
+    </ol>
+}
+@if (Questions.Count < Max)
+{
+    <p><button class="btn btn-quiet" type="button" @onclick="() => Questions.Add(new QuestionDraft())">Add a question</button></p>
+    @if (Templates.Count > 0)
+    {
+        <div class="chips" role="group" aria-label="Question templates">
+            @foreach (var template in Templates.Where(t => !Questions.Any(q => q.Text == t.Text)))
+            {
+                <button class="chip" type="button" @onclick="() => Questions.Add(new QuestionDraft { Kind = template.Kind, Text = template.Text })">@template.Text</button>
+            }
+        </div>
+    }
+}
+else
+{
+    <p class="muted small">@($"That's the most a league can have: {Max} questions.")</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public List<QuestionDraft> Questions { get; set; } = default!;
+
+    [Parameter] public IReadOnlyList<QuestionTemplate> Templates { get; set; } = [];
+
+    /// <summary>The most questions a league can have.</summary>
+    [Parameter] public int Max { get; set; } = 10;
+}

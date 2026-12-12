@@ -42,6 +42,11 @@ public static class FeatureFlags
     /// Groups: a few people who pick the next show to start together, joined by invite link.
     /// </summary>
     public const string WatchGroups = "watch-groups";
+    /// <summary>
+    /// Plot twist: a group's prediction league on one episode, usually a finale. Needs Social and Groups; off until
+    /// its picks, lock and scoring are built.
+    /// </summary>
+    public const string PlotTwist = "plot-twist";
     public const string CommunityInsights = "community-insights";
     public const string Corrections = "corrections";
     public const string KnownFaces = "known-faces";

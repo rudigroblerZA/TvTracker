@@ -102,7 +102,8 @@ public static partial class SocialApi
             PickRoundsOpened = await db.PickRounds.AsNoTracking().Where(r => r.OpenedByUserId == me).Select(r => new { r.GroupId, r.OpenedAtUtc, r.ClosedAtUtc, r.WinnerShowId }).ToListAsync(ct),
             PickSuggestions = await db.PickSuggestions.AsNoTracking().Where(s => s.SuggestedByUserId == me).Select(s => new { s.RoundId, s.ShowId, s.SuggestedAtUtc }).ToListAsync(ct),
             PickVotes = await db.PickVotes.AsNoTracking().Where(v => v.UserId == me).Select(v => new { v.RoundId, v.ShowId, v.Value, v.VotedAtUtc }).ToListAsync(ct),
-            PickPasses = await db.PickPasses.AsNoTracking().Where(p => p.UserId == me).Select(p => new { p.RoundId, p.PassedAtUtc }).ToListAsync(ct)
+            PickPasses = await db.PickPasses.AsNoTracking().Where(p => p.UserId == me).Select(p => new { p.RoundId, p.PassedAtUtc }).ToListAsync(ct),
+            LeaguesOpened = await db.PredictionLeagues.AsNoTracking().Where(l => l.OpenedByUserId == me).Select(l => new { l.GroupId, l.ShowId, l.EpisodeId, l.CreatedAtUtc }).ToListAsync(ct)
         });
     }
 

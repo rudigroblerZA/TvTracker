@@ -97,6 +97,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         app.MapTogetherApi();
         app.MapGroupsApi();
         app.MapTonightTogetherApi();
+        app.MapPredictionsApi();
         app.MapBlocksInternalApi();
         await app.StartAsync();
         Visitor = app.GetTestClient();

@@ -77,6 +77,7 @@ app.MapSocialApi();
 app.MapTogetherApi();
 app.MapGroupsApi();
 app.MapTonightTogetherApi();
+app.MapPredictionsApi();
 app.MapBlocksInternalApi();
 
 app.Run();

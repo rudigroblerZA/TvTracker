@@ -125,6 +125,27 @@ public sealed class SocialClient(IHttpClientFactory f, IAccessTokenProvider t, I
     public Task<PickRound?> VoteAsync(Guid roundId, Guid showId, string value, CancellationToken ct = default) =>
         SendAsync<PickRound>(ApiClients.Social, HttpMethod.Put, $"api/v1/rounds/{roundId}/votes", new { showId, value }, ct);
 
+    public Task<List<LeagueSummary>?> GetLeaguesAsync(Guid groupId, CancellationToken ct = default) =>
+        GetAsync<List<LeagueSummary>>(ApiClients.Social, $"api/v1/groups/{groupId}/leagues", ct);
+
+    /// <summary>
+    /// The episodes a league can be opened on (finales soon, of shows the group follows) and the question templates.
+    /// </summary>
+    public Task<LeagueOffers?> GetLeagueOffersAsync(Guid groupId, CancellationToken ct = default) =>
+        GetAsync<LeagueOffers>(ApiClients.Social, $"api/v1/groups/{groupId}/league-offers", ct);
+
+    public Task<League?> OpenLeagueAsync(Guid groupId, Guid episodeId, IEnumerable<QuestionDraft> questions, CancellationToken ct = default) =>
+        SendAsync<League>(ApiClients.Social, HttpMethod.Post, $"api/v1/groups/{groupId}/leagues", new { episodeId, questions = questions.Select(q => q.ToRequest()) }, ct);
+
+    public Task<League?> GetLeagueAsync(Guid leagueId, CancellationToken ct = default) =>
+        GetAsync<League>(ApiClients.Social, $"api/v1/leagues/{leagueId}", ct);
+
+    /// <summary>
+    /// Replaces the league's questions; refused once the episode has aired.
+    /// </summary>
+    public Task<League?> SetLeagueQuestionsAsync(Guid leagueId, IEnumerable<QuestionDraft> questions, CancellationToken ct = default) =>
+        SendAsync<League>(ApiClients.Social, HttpMethod.Put, $"api/v1/leagues/{leagueId}/questions", new { questions = questions.Select(q => q.ToRequest()) }, ct);
+
     /// <summary>
     /// Says the member has nothing to suggest this round, so it doesn't wait for them.
     /// </summary>

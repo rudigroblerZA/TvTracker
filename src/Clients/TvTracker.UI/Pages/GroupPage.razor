@@ -138,6 +138,10 @@
                 }
             </section>
 
+            <Feature Flag="@FeatureFlags.PlotTwist">
+                <GroupLeagues GroupId="group.Id" />
+            </Feature>
+
             @if (group.Picks.Any(p => p.ShowId is not null))
             {
                 <section>

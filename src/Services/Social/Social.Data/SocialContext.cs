@@ -23,6 +23,9 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
     public DbSet<PickVote> PickVotes => Set<PickVote>();
     public DbSet<PickPass> PickPasses => Set<PickPass>();
 
+    public DbSet<PredictionLeague> PredictionLeagues => Set<PredictionLeague>();
+    public DbSet<PredictionQuestion> PredictionQuestions => Set<PredictionQuestion>();
+
     public DbSet<UserPlanCopy> Plans => Set<UserPlanCopy>();
 
     public DbSet<IntegrationEventLogEntry> IntegrationEventLogs => Set<IntegrationEventLogEntry>();
@@ -177,6 +180,26 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.HasKey(p => new { p.RoundId, p.UserId });
             entity.Property(p => p.UserId).HasMaxLength(64);
             entity.HasIndex(p => p.UserId);
+        });
+
+        modelBuilder.Entity<PredictionLeague>(entity =>
+        {
+            entity.ToTable("prediction_leagues");
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.Id).ValueGeneratedNever();
+            entity.Property(l => l.OpenedByUserId).HasMaxLength(64);
+            // One league an episode a group: two members opening at once leave one.
+            entity.HasIndex(l => new { l.GroupId, l.EpisodeId }).IsUnique();
+            entity.HasIndex(l => l.OpenedByUserId);
+        });
+
+        modelBuilder.Entity<PredictionQuestion>(entity =>
+        {
+            entity.ToTable("prediction_questions");
+            entity.HasKey(q => q.Id);
+            entity.Property(q => q.Id).ValueGeneratedNever();
+            entity.Property(q => q.Text).HasMaxLength(200);
+            entity.HasIndex(q => q.LeagueId);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals();

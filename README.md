@@ -1195,6 +1195,7 @@ the rest off (built and documented below, but hidden, with their endpoints answe
 | `tonight-plan` | `/tonight` and its links on Home and Up Next |
 | `tonight-together` | Tonight for two: the "Watching" choice on `/tonight`, the link on people's pages, and its endpoint |
 | `watch-groups` | Groups and pick rounds: `/groups`, invite links (`/invite/{code}`), the links on the feed, the people page and friends' profiles, and their endpoints. Also needs `social` |
+| `plot-twist` | Plot twist, a group's prediction league on a finale: the section on a group's page, `/groups/{id}/leagues/new`, `/leagues/{id}`, and their endpoints. Off by default while it is being built. Also needs `social` and `watch-groups` |
 | `reunion-radar` | `/reunions` and its link on For you |
 | `makers` | From the same creators on show pages, and its endpoint |
 | `makers-for-you` | `/makers` and its link on For you, and the loved-shows and for-you endpoints (Pro and Family) |
@@ -2163,6 +2164,21 @@ How events flow:
       `GET|POST /api/v1/groups`, `GET /api/v1/groups/{id}`, `DELETE /api/v1/groups/{id}/members/me`,
       `POST /api/v1/groups/{id}/rounds` (`closesInDays`, 1 to 30, counted by the service), `GET /api/v1/rounds/{id}`, `POST /api/v1/rounds/{id}/suggestions`,
       `PUT /api/v1/rounds/{id}/votes`, `POST /api/v1/rounds/{id}/pass`, `POST /api/v1/rounds/{id}/close` on Social.API.
+  - **Plot twist** (behind `plot-twist`, off by default; so far leagues and their questions): a group bets on what
+    happens in a finale.
+    - **A league** is a group's, one an episode. Any member starts it from the group's page: they choose a season
+      finale airing in the next 30 days of a show the members follow (only members who share their activity count,
+      and their own), and write 1 to 10 questions.
+    - **A question** is yes or no (10 points), pick one of 2 to 10 options (15) or a number (15, and 8 for one off).
+      Ten templates start a league quickly; none names a show or anything that happens.
+    - **It locks when the episode first airs**, read from the episode each time, so an air date that moves takes the
+      lock with it. Until then any member can change the questions.
+    - **Episode titles are never shown**: a finale's title can give its story away. A league is named by show and
+      episode number.
+    - **Still to come:** members' picks and their reveal at the lock, settling the answers, scores, notifications.
+    - The rules are `PredictionRules` in Social.API (`Predictions/`), with no database or HTTP code.
+    - **API:** `GET|POST /api/v1/groups/{id}/leagues`, `GET /api/v1/groups/{id}/league-offers`,
+      `GET /api/v1/leagues/{id}`, `PUT /api/v1/leagues/{id}/questions` on Social.API.
   - **Data:** included in the data export and deleted with the account. Behind the `social` flag.
   - **API:** `GET /api/v1/feed?before=…`, `GET /api/v1/people?q=…`, `GET /api/v1/people/{id}`,
     `POST|DELETE /api/v1/people/{id}/follow`, `GET /api/v1/people/{id}/followers|following`, `GET /api/v1/me/social`,
