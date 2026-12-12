@@ -2137,8 +2137,12 @@ How events flow:
       friends: "Invite a friend" on the people page makes such a link.
     - **A pick round:** each member suggests up to 3 shows and votes yes, maybe or no on every one. Shows on several
       members' lists that none of them has started are offered as ideas (only from members who share their activity).
-    - **It ends** when everyone has voted on everything, at its closing time if one was set, or when a member closes
-      it. Yes counts 2 and maybe 1; ties go to fewer noes, then more lists, then the earlier suggestion. A round where
+    - **It ends** when everyone has suggested a show and voted on everything, at its closing time if one was set, or
+      when a member closes it. Votes alone don't end it, so nobody's vote closes the round before they have
+      suggested anything; a member who leaves isn't waited for.
+    - **Blocks:** nobody joins a group with someone in it they have blocked or been blocked by, and blocking someone
+      takes you out of the groups you share with them.
+    - **Asking for an invite link again** gives the same link while it has more than half its week left. Yes counts 2 and maybe 1; ties go to fewer noes, then more lists, then the earlier suggestion. A round where
       nothing got a yes or a maybe has no pick.
     - **A closing time** is chosen when the round starts: none, a day, 3 days or a week.
     - A show the group picked before isn't offered as an idea again, and its place on members' lists doesn't count

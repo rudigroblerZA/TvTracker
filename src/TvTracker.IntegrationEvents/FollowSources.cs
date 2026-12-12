@@ -15,7 +15,7 @@ public static class FollowSources
     public const string Match = "match";
 
     /// <summary>
-    /// A group's pick, added from the group's page.
+    /// A group's pick: put on a member's list when the round ended, or added by them from the group's page.
     /// </summary>
     public const string GroupPick = "group-pick";
 

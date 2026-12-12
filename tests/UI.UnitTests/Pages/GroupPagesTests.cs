@@ -34,7 +34,7 @@ public class GroupPagesTests : PageTests
         new(show, title, null, yours ? "Ann" : "Bob", yours, yes, 0, 0, mine, 0);
 
     private static PickRound Round(bool open = true, Guid? winner = null, PickSuggestion[]? suggestions = null, PickIdea[]? ideas = null, int left = 3) =>
-        new(RoundId, GroupId, "Sunday crew", open, Then, null, open ? null : Then.AddHours(1), winner, suggestions ?? [], ideas ?? [], 2, 0, left);
+        new(RoundId, open, null, winner, suggestions ?? [], ideas ?? [], 2, 0, left);
 
     private IRenderedComponent<GroupPage> OpenGroup()
     {
@@ -164,21 +164,25 @@ public class GroupPagesTests : PageTests
     }
 
     [Fact]
-    public void An_open_round_shows_the_suggestions_in_order_and_a_vote_is_sent_and_the_round_read_again()
+    public void An_open_round_shows_the_suggestions_in_order_and_a_vote_is_sent_and_shown_from_its_answer()
     {
         Service.Get(GroupPath, Crew(open: RoundId));
         Service.Get(RoundPath, Round(suggestions: [Suggested(Severance, "Severance", mine: "yes", yours: true), Suggested(Devs, "Devs")]));
-        Service.On(HttpMethod.Put, $"{RoundPath}/votes", _ => Service.Json(Round()));
+        Service.On(HttpMethod.Put, $"{RoundPath}/votes", _ => Service.Json(
+            Round(suggestions: [Suggested(Severance, "Severance", mine: "yes", yours: true), Suggested(Devs, "Devs", mine: "maybe")])));
         var cut = OpenGroup();
 
         Assert.Equal(["Severance", "Devs"], Texts(cut, ".pick-suggestions a.strong"));
         Assert.Contains("1 yes, 0 maybe, 0 no · suggested by you", cut.Markup);
         Assert.Contains("1 yes, 0 maybe, 0 no · suggested by Bob", cut.Markup);
         Assert.Equal("true", cut.Find("[aria-label='Your vote on Severance'] button").GetAttribute("aria-pressed"));
-        var reads = Service.Calls.Count(c => c == $"GET {RoundPath}");
+        var reads = Service.Calls.Count(c => c.StartsWith("GET ", StringComparison.Ordinal));
         cut.FindAll("[aria-label='Your vote on Devs'] button").Single(b => b.TextContent == "Maybe").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal(reads + 1, Service.Calls.Count(c => c == $"GET {RoundPath}")));
+        cut.WaitForAssertion(() => Assert.Equal("true",
+            cut.FindAll("[aria-label='Your vote on Devs'] button").Single(b => b.TextContent == "Maybe").GetAttribute("aria-pressed")));
+        // The answer is the round as it now is: nothing is read again for a vote that leaves it open.
+        Assert.Equal(reads, Service.Calls.Count(c => c.StartsWith("GET ", StringComparison.Ordinal)));
         Assert.Equal([$$"""{"showId":"{{Devs}}","value":"maybe"}"""], Service.Sent(HttpMethod.Put, $"{RoundPath}/votes"));
     }
 

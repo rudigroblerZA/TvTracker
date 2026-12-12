@@ -148,9 +148,11 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.Property(r => r.OpenedByUserId).HasMaxLength(64);
             // Two people closing at once: one save finds it closed.
             entity.Property(r => r.ClosedAtUtc).IsConcurrencyToken();
-            entity.HasIndex(r => r.GroupId);
-            // One open round a group: two members opening at once leave one.
-            entity.HasIndex(r => r.GroupId).HasDatabaseName("IX_pick_rounds_open").IsUnique().HasFilter("\"ClosedAtUtc\" IS NULL");
+            // A group's rounds, newest first: its page, and the shows it picked before.
+            entity.HasIndex(r => new { r.GroupId, r.OpenedAtUtc });
+            // One open round a group: two members opening at once leave one. Named, so it is an index of its own
+            // beside the one above.
+            entity.HasIndex(r => r.GroupId, "IX_pick_rounds_open").IsUnique().HasFilter("\"ClosedAtUtc\" IS NULL");
         });
 
         modelBuilder.Entity<PickSuggestion>(entity =>

@@ -294,6 +294,27 @@ public sealed class EventBusTests(RabbitMqServer server) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_dead_letter_from_a_service_that_became_part_of_this_one_is_replayed_to_this_one()
+    {
+        await using var catalog = await StandInService.StartAsync(connectionString, "catalog", ToAired, takesOver: ["ratings"]);
+        await BrokerAsync(async channel =>
+        {
+            // It failed in Ratings before the merge; the takeover has since deleted Ratings' queue.
+            var properties = new BasicProperties { Type = nameof(ShowAired), Headers = new Dictionary<string, object?> { [RabbitMQEventBus.QueueHeader] = "ratings" } };
+            await channel.BasicPublishAsync("", RabbitMQEventBus.DeadLetterQueue, mandatory: true, properties, "{\"title\":\"Friends\"}"u8.ToArray(), Ct);
+            return true;
+        });
+        await DeadLettersAsync(catalog, 1);
+
+        var replayed = await catalog.Bus.ReplayDeadLettersAsync(max: 10, Ct);
+
+        Assert.Equal(new Dictionary<string, int> { ["catalog"] = 1 }, replayed);
+        await Wait.UntilAsync(() => catalog.Heard.Events.Count == 1, "the letter that was Ratings'");
+        Assert.Equal("Friends", Assert.IsType<ShowAired>(catalog.Heard.Events[0]).Title);
+        Assert.Equal(0u, await catalog.Bus.DeadLetterCountAsync(Ct));
+    }
+
+    [Fact]
     public async Task Before_any_service_has_subscribed_there_are_no_dead_letters_to_count_or_replay()
     {
         await using var catalog = await ServiceAsync("catalog");

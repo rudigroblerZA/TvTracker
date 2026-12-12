@@ -36,7 +36,7 @@
                         <li class="person-row" @key="group.Id">
                             <div class="feed-body">
                                 <a class="strong" href="groups/@group.Id">@group.Name</a>
-                                <div class="muted small">@($"{group.Members} member{(group.Members == 1 ? "" : "s")}{(group.OpenRoundId is null ? "" : " · choosing a show now")}")</div>
+                                <div class="muted small">@($"{Format.Count(group.Members, "member")}{(group.OpenRoundId is null ? "" : " · choosing a show now")}")</div>
                             </div>
                             @if (friend is not null)
                             {

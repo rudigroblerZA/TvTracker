@@ -53,7 +53,7 @@
                 <p class="small">
                     @if (confirmingBlock)
                     {
-                        <span>Block @person.DisplayName? Neither of you will see the other, and any follows between you end. </span>
+                        <span>Block @person.DisplayName? Neither of you will see the other, any follows between you end, and you leave any groups you share. </span>
                         <button class="btn btn-danger" @onclick="BlockAsync">Block</button>
                         <button class="btn btn-quiet" @onclick="() => confirmingBlock = false">Cancel</button>
                     }

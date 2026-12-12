@@ -289,24 +289,32 @@ public sealed class GroupPickNotificationHandler(NotificationsContext db) : IInt
     public Task HandleAsync(GroupPickDecidedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<GroupPickNotificationHandler>(e), () =>
         {
-            db.Inbox.Add(new InboxItem
+            db.Inbox.Add(GroupInbox.Item(e, e.UserId, e.GroupId, $"{e.GroupName} picked {e.ShowTitle}", e.VotedNo switch
             {
-                Id = Guid.CreateVersion7(),
-                UserId = e.UserId,
-                Kind = NotificationKind.GroupPick,
-                Title = $"{e.GroupName} picked {e.ShowTitle}",
-                Body = e.VotedNo switch
-                {
-                    true => "That's the group's next show. You voted no, so we haven't added it to your list: open the group if you want it there.",
-                    false => "That's the group's next show. We've put it on your list if it wasn't there already.",
-                    null => "That's the group's next show. Open the group to see how the vote went and add it to your list."
-                },
-                Link = $"/groups/{e.GroupId}",
-                SourceEventId = e.Id,
-                CreatedAtUtc = e.CreatedAt.UtcDateTime
-            });
+                true => "That's the group's next show. You voted no, so we haven't added it to your list: open the group if you want it there.",
+                false => "That's the group's next show. We've put it on your list if it wasn't there already.",
+                null => "That's the group's next show. Open the group to see how the vote went and add it to your list."
+            }));
             return Task.CompletedTask;
         }, ct);
+}
+
+/// <summary>
+/// What a group's news looks like in a member's inbox, whatever the news: an item that links to the group.
+/// </summary>
+internal static class GroupInbox
+{
+    public static InboxItem Item(IntegrationEvent e, string userId, Guid groupId, string title, string body) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        UserId = userId,
+        Kind = NotificationKind.GroupPick,
+        Title = title,
+        Body = body,
+        Link = $"/groups/{groupId}",
+        SourceEventId = e.Id,
+        CreatedAtUtc = e.CreatedAt.UtcDateTime
+    };
 }
 
 /// <summary>
@@ -327,17 +335,7 @@ public sealed class GroupNewsNotificationHandler(NotificationsContext db) : IInt
             };
             if (text is var (title, body))
             {
-                db.Inbox.Add(new InboxItem
-                {
-                    Id = Guid.CreateVersion7(),
-                    UserId = e.UserId,
-                    Kind = NotificationKind.GroupPick,
-                    Title = title,
-                    Body = body,
-                    Link = $"/groups/{e.GroupId}",
-                    SourceEventId = e.Id,
-                    CreatedAtUtc = e.CreatedAt.UtcDateTime
-                });
+                db.Inbox.Add(GroupInbox.Item(e, e.UserId, e.GroupId, title, body));
             }
             return Task.CompletedTask;
         }, ct);
