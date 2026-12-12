@@ -1064,6 +1064,9 @@ dotnet run -- cleanup --prefix seed-                     # remove them and every
 - **Ratings that agree:** stars follow a quality each show has for everyone, the user's taste for its genres and a
   little noise (lower for a show they stopped), so taste twins and the community figures look real. Some episodes are
   rated too, a few get a short comment, and each user follows a few of the others.
+- **A group with a league:** the first four users seeded form the group "Finale club". With `plot-twist` on and a
+  season finale in the next 30 days among the shows they follow, they open a Plot twist league on it and each answers
+  its questions; otherwise the run says why there is none.
 - **Once per user:** a user's display name keeps where they are: while seeding it says so and names the seed ("Ava K.
   (seeding, seed 1)"), and once every write has gone through it's the plain name. So running it again, with any
   `--seed`, skips finished users and finishes a half-done one with the seed it started with; new users also follow
@@ -2164,7 +2167,7 @@ How events flow:
       `GET|POST /api/v1/groups`, `GET /api/v1/groups/{id}`, `DELETE /api/v1/groups/{id}/members/me`,
       `POST /api/v1/groups/{id}/rounds` (`closesInDays`, 1 to 30, counted by the service), `GET /api/v1/rounds/{id}`, `POST /api/v1/rounds/{id}/suggestions`,
       `PUT /api/v1/rounds/{id}/votes`, `POST /api/v1/rounds/{id}/pass`, `POST /api/v1/rounds/{id}/close` on Social.API.
-  - **Plot twist** (behind `plot-twist`, off by default; notifications are still to come): a group bets on what
+  - **Plot twist** (behind `plot-twist`, off by default): a group bets on what
     happens in a finale.
     - **A league** is a group's, one an episode. Any member starts it from the group's page: they choose a season
       finale airing in the next 30 days of a show the members follow (only members who share their activity count,
@@ -2187,7 +2190,12 @@ How events flow:
     - **Scores:** a league has one scoreboard, the points of each player over its settled questions.
     - **Episode titles are never shown**: a finale's title can give its story away. A league is named by show and
       episode number.
+    - **Inbox notifications**, each once and none saying anything of the story, anyone's answers or who won: the
+      other members when a league opens; 24 hours before the lock, the members who haven't answered every question
+      (not for a league opened inside that day); the players when every answer is final. Social.API publishes
+      `PlotTwistNewsIntegrationEvent` and Notifications.API files it; inbox only, as a group's pick is.
     - Leaving the group, or deleting the account, takes a player's answers and what they said happened with them.
+    - An air time that moves moves the lock, and an older schedule arriving late doesn't move it back.
     - The rules are `PredictionRules` in Social.API (`Predictions/`), with no database or HTTP code.
     - **API:** `GET|POST /api/v1/groups/{id}/leagues`, `GET /api/v1/groups/{id}/league-offers`,
       `GET /api/v1/leagues/{id}` (`?spoilers=true` for results without having watched),

@@ -23,4 +23,10 @@ public class EpisodeCopy
     /// For planning an evening for two; null when the provider has none.
     /// </summary>
     public int? RuntimeMinutes { get; set; }
+
+    /// <summary>
+    /// When Catalog sent the newest schedule applied here: an older one that arrives late is left out, so an air
+    /// time that moved (and a Plot twist league's lock with it) isn't moved back.
+    /// </summary>
+    public DateTime AsOfUtc { get; set; }
 }

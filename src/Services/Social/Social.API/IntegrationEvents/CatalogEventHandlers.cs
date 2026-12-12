@@ -29,25 +29,40 @@ public sealed class CatalogEventHandlers(SocialContext db) :
             var existing = await db.Episodes.Where(x => ids.Contains(x.EpisodeId)).ToDictionaryAsync(x => x.EpisodeId, ct);
             foreach (var episode in e.Episodes)
             {
-                Upsert(existing.GetValueOrDefault(episode.EpisodeId), e.ShowId, episode.EpisodeId, episode.SeasonNumber, episode.EpisodeNumber, episode.AirsAtUtc, episode.RuntimeMinutes);
+                Upsert(existing.GetValueOrDefault(episode.EpisodeId), e.ShowId, episode.EpisodeId, episode.SeasonNumber, episode.EpisodeNumber, episode.AirsAtUtc, episode.RuntimeMinutes, e.CreatedAt.UtcDateTime);
             }
         }, ct);
 
     public Task HandleAsync(EpisodeScheduledIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<CatalogEventHandlers>(e), async () =>
-            Upsert(await db.Episodes.FindAsync([e.EpisodeId], ct), e.ShowId, e.EpisodeId, e.SeasonNumber, e.EpisodeNumber, e.AirsAtUtc, e.RuntimeMinutes), ct);
+            Upsert(await db.Episodes.FindAsync([e.EpisodeId], ct), e.ShowId, e.EpisodeId, e.SeasonNumber, e.EpisodeNumber, e.AirsAtUtc, e.RuntimeMinutes, e.CreatedAt.UtcDateTime), ct);
 
-    private void Upsert(EpisodeCopy? episode, Guid showId, Guid episodeId, int season, int number, DateTimeOffset? airsAtUtc, int? runtimeMinutes)
+    private void Upsert(EpisodeCopy? episode, Guid showId, Guid episodeId, int season, int number, DateTimeOffset? airsAtUtc, int? runtimeMinutes, DateTime sentAtUtc)
     {
         if (episode is null)
         {
-            db.Episodes.Add(new EpisodeCopy { EpisodeId = episodeId, ShowId = showId, SeasonNumber = season, EpisodeNumber = number, AirsAtUtc = airsAtUtc, RuntimeMinutes = runtimeMinutes });
+            db.Episodes.Add(new EpisodeCopy
+            {
+                EpisodeId = episodeId,
+                ShowId = showId,
+                SeasonNumber = season,
+                EpisodeNumber = number,
+                AirsAtUtc = airsAtUtc,
+                RuntimeMinutes = runtimeMinutes,
+                AsOfUtc = sentAtUtc
+            });
+            return;
+        }
+        if (sentAtUtc < episode.AsOfUtc)
+        {
+            // Sent before what is here: it arrived late.
             return;
         }
         episode.SeasonNumber = season;
         episode.EpisodeNumber = number;
         episode.AirsAtUtc = airsAtUtc;
         episode.RuntimeMinutes = runtimeMinutes;
+        episode.AsOfUtc = sentAtUtc;
     }
 
     private async Task UpsertShowAsync(Guid showId, string title, string? posterUrl, CancellationToken ct)

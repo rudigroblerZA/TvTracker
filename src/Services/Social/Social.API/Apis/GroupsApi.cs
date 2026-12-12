@@ -117,7 +117,7 @@ public static class GroupsApi
 
     private static Task<int> GroupCountAsync(SocialContext db, string userId, CancellationToken ct) => db.GroupMembers.CountAsync(m => m.UserId == userId, ct);
 
-    private static Task<string> GroupNameAsync(SocialContext db, Guid groupId, CancellationToken ct) =>
+    internal static Task<string> GroupNameAsync(SocialContext db, Guid groupId, CancellationToken ct) =>
         db.Groups.AsNoTracking().Where(g => g.Id == groupId).Select(g => g.Name).SingleAsync(ct);
 
     /// <summary>
@@ -418,7 +418,7 @@ public static class GroupsApi
         return TypedResults.Ok((await GroupAsync(db, groupId, me, ct))!);
     }
 
-    private static async Task<string> NameAsync(SocialContext db, string userId, CancellationToken ct) =>
+    internal static async Task<string> NameAsync(SocialContext db, string userId, CancellationToken ct) =>
         await db.Profiles.AsNoTracking().Where(p => p.UserId == userId).Select(p => p.DisplayName).SingleOrDefaultAsync(ct) ?? "Someone";
 
     private static async Task<Results<Ok<GroupDto>, NotFound>> GetGroupAsync(Guid groupId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)

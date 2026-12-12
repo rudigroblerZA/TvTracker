@@ -95,6 +95,9 @@ namespace Social.Data.Migrations
                     b.Property<DateTimeOffset?>("AirsAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime>("AsOfUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("EpisodeNumber")
                         .HasColumnType("integer");
 
@@ -288,14 +291,23 @@ namespace Social.Data.Migrations
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("LocksSoonToldAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("OpenedByUserId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("ResultsToldAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("ShowId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EpisodeId")
+                        .HasFilter("\"LocksSoonToldAtUtc\" IS NULL");
 
                     b.HasIndex("OpenedByUserId");
 

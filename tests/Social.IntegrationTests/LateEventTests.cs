@@ -41,6 +41,7 @@ public sealed class LateEventTests(SocialDatabase database) : IClassFixture<Soci
                 case ListUnsharedIntegrationEvent x: await new SharedListHandlers(db).HandleAsync(x, Ct); break;
                 case RatingsSnapshotIntegrationEvent x: await state.HandleAsync(x, Ct); break;
                 case UserProfileUpdatedIntegrationEvent x: await profiles.HandleAsync(x, Ct); break;
+                case EpisodesScheduledIntegrationEvent x: await new CatalogEventHandlers(db).HandleAsync(x, Ct); break;
                 default: throw new NotSupportedException(e.GetType().Name);
             }
         }
@@ -167,5 +168,19 @@ public sealed class LateEventTests(SocialDatabase database) : IClassFixture<Soci
 
         await using var db = database.Context();
         Assert.Equal("New name", (await db.Profiles.AsNoTracking().SingleAsync(p => p.UserId == user, Ct)).DisplayName);
+    }
+
+    [Fact]
+    public async Task An_older_schedule_that_arrives_late_does_not_move_an_air_time_back()
+    {
+        // The air time is a Plot twist league's lock: moved a week on, it stays moved.
+        DateTimeOffset first = Start.AddDays(3), moved = Start.AddDays(10);
+        EpisodesScheduledIntegrationEvent Scheduled(DateTimeOffset airs) => new(show, "Severed", [new ScheduledEpisode(episode, 1, 8, "The finale", airs, 50)]);
+
+        await ApplyAsync(At(Scheduled(first), 1), At(Scheduled(moved), 3), At(Scheduled(first), 2));
+
+        await using var db = database.Context();
+        var copy = await db.Episodes.AsNoTracking().SingleAsync(e => e.EpisodeId == episode, Ct);
+        Assert.Equal((moved, Start.AddMinutes(3).UtcDateTime), (copy.AirsAtUtc, copy.AsOfUtc));
     }
 }

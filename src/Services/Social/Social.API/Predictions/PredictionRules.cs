@@ -157,6 +157,23 @@ public static class PredictionRules
         return nowUtc - proposed >= SettleWait ? new Settlement(tied ? null : counts[0].Answer) : null;
     }
 
+    /// <summary>
+    /// How long before the lock the members who haven't answered everything are reminded.
+    /// </summary>
+    public static readonly TimeSpan RemindedAhead = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Whether it is time to remind a league's members that it locks: within <see cref="RemindedAhead"/> of an air
+    /// time that hasn't come.
+    /// </summary>
+    public static bool LocksSoon(DateTimeOffset? airsAtUtc, DateTimeOffset nowUtc) => airsAtUtc is { } airs && airs > nowUtc && airs - nowUtc <= RemindedAhead;
+
+    /// <summary>
+    /// Whether that reminder says anything new: not for a league opened so close to its lock that the members were
+    /// only just told of it.
+    /// </summary>
+    public static bool WorthReminding(DateTime createdAtUtc, DateTimeOffset airsAtUtc) => airsAtUtc.UtcDateTime - createdAtUtc > RemindedAhead;
+
     public const string Open = "open", Locked = "locked", Settling = "settling", Scored = "scored";
 
     /// <summary>

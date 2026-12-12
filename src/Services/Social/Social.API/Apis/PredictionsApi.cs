@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Social.API.Predictions;
 using Social.Data;
 using TvTracker;
+using TvTracker.IntegrationEvents;
+using TvTracker.Persistence;
 
 namespace Social.API.Apis;
 
@@ -93,6 +95,9 @@ public record LeagueOffersDto(IReadOnlyList<LeagueEpisodeDto> Episodes, IReadOnl
 /// <item><b>What is offered</b> to open one on: season finales in the next month of shows the members follow. Only
 /// the follows of members who share their activity count, and the caller's own.</item>
 /// <item><b>Episode titles</b> are never part of an answer here: a finale's title can give its story away.</item>
+/// <item><b>News</b> (<see cref="PlotTwistNewsIntegrationEvent"/>, for Notifications): the other members when a
+/// league opens; a day before the lock, the members who haven't answered everything; the players when every answer
+/// is final. Each once, and none says anything of the story.</item>
 /// </list>
 /// The rules themselves are <see cref="PredictionRules"/>.
 /// </summary>
@@ -225,7 +230,7 @@ public static class PredictionsApi
     }
 
     private static async Task<Results<Ok<LeagueDto>, NotFound, ValidationProblem, Conflict>> OpenLeagueAsync(
-        Guid groupId, NewLeague request, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+        Guid groupId, NewLeague request, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         if (!await GroupsApi.IsMemberAsync(db, groupId, me, ct))
@@ -257,6 +262,9 @@ public static class PredictionsApi
         db.PredictionLeagues.Add(league);
         db.PredictionQuestions.AddRange(questions);
         db.PredictionPlayers.Add(new PredictionPlayer { LeagueId = league.Id, UserId = me, JoinedAtUtc = league.CreatedAtUtc });
+        // The others are told there is a league to play, in the same save as the league.
+        var others = await db.GroupMembers.AsNoTracking().Where(m => m.GroupId == groupId && m.UserId != me).Select(m => m.UserId).ToListAsync(ct);
+        await TellAsync(db, outbox, league, PlotTwistNewsIntegrationEvent.Opened, others, await GroupsApi.NameAsync(db, me, ct), ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -266,7 +274,26 @@ public static class PredictionsApi
             // The group has a league on this episode already (the index allows one).
             return TypedResults.Conflict();
         }
+        await outbox.PublishAddedAsync(ct);
         return TypedResults.Ok((await LeagueAsync(db, league.Id, me, anyway: false, time, ct))!);
+    }
+
+    /// <summary>
+    /// Adds the league's news for each of these members to what the caller saves.
+    /// </summary>
+    private static async Task TellAsync(SocialContext db, IIntegrationEventOutbox outbox, PredictionLeague league, string kind, List<string> members,
+        string? byName, CancellationToken ct)
+    {
+        if (members.Count == 0)
+        {
+            return;
+        }
+        var group = await GroupsApi.GroupNameAsync(db, league.GroupId, ct);
+        var show = await db.Shows.AsNoTracking().Where(s => s.ShowId == league.ShowId).Select(s => s.Title).SingleOrDefaultAsync(ct) ?? "a show";
+        foreach (var member in members)
+        {
+            outbox.Add(new PlotTwistNewsIntegrationEvent(member, league.Id, group, show, kind, byName));
+        }
     }
 
     /// <summary>
@@ -453,7 +480,7 @@ public static class PredictionsApi
     /// rest agree or say otherwise, and anyone can change what they said until it is final.
     /// </summary>
     private static async Task<Results<Ok<LeagueDto>, NotFound, ValidationProblem, Conflict>> VoteOnAnswerAsync(
-        Guid questionId, NewAnswerVote request, ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+        Guid questionId, NewAnswerVote request, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
         if (await db.PredictionQuestions.AsNoTracking().SingleOrDefaultAsync(q => q.Id == questionId, ct) is not { } question
@@ -493,17 +520,20 @@ public static class PredictionsApi
                 db.AnswerVotes.Add(new AnswerVote { QuestionId = questionId, UserId = me, LeagueId = league.Id, Value = value, VotedAtUtc = now.UtcDateTime });
             }
             await db.SaveChangesAsync(ct);
-            await SettleAsync(db, league, [mine], now.UtcDateTime, ct);
+            await SettleAsync(db, league, [mine], now.UtcDateTime, outbox, ct);
             return false;
         }, ct);
+        await outbox.PublishAddedAsync(ct);
         return settled ? TypedResults.Conflict() : TypedResults.Ok((await LeagueAsync(db, league.Id, me, anyway: false, time, ct))!);
     }
 
     /// <summary>
     /// Makes final the answers of these questions that <see cref="PredictionRules.Settle"/> says are, inside the
-    /// caller's transaction and under the league's lock.
+    /// caller's transaction and under the league's lock. When that leaves every question of the league final, its
+    /// players are told the results are in, once; the caller publishes after its transaction.
     /// </summary>
-    private static async Task SettleAsync(SocialContext db, PredictionLeague league, IReadOnlyList<PredictionQuestion> questions, DateTime now, CancellationToken ct)
+    private static async Task SettleAsync(SocialContext db, PredictionLeague league, IReadOnlyList<PredictionQuestion> questions, DateTime now,
+        IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var players = db.PredictionPlayers.Where(p => p.LeagueId == league.Id).Select(p => p.UserId);
         var watched = await db.Watches.CountAsync(w => w.EpisodeId == league.EpisodeId && players.Contains(w.UserId), ct);
@@ -517,13 +547,20 @@ public static class PredictionsApi
             }
         }
         await db.SaveChangesAsync(ct);
+
+        if (!await db.PredictionQuestions.AnyAsync(q => q.LeagueId == league.Id && q.SettledAtUtc == null, ct)
+            && await db.PredictionLeagues.Where(l => l.Id == league.Id && l.ResultsToldAtUtc == null).ExecuteUpdateAsync(l => l.SetProperty(x => x.ResultsToldAtUtc, now), ct) == 1)
+        {
+            await TellAsync(db, outbox, league, PlotTwistNewsIntegrationEvent.Results, await players.ToListAsync(ct), byName: null, ct);
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     /// <summary>
     /// Makes final every answer that has waited its day (<see cref="PredictionRules.SettleWait"/>): the background
     /// look of <see cref="Predictions.LeagueSettler"/>.
     /// </summary>
-    internal static async Task SettleDueAsync(SocialContext db, TimeProvider time, CancellationToken ct)
+    internal static async Task SettleDueAsync(SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var due = now - PredictionRules.SettleWait;
@@ -537,10 +574,49 @@ public static class PredictionsApi
                 if (await db.PredictionLeagues.AsNoTracking().SingleOrDefaultAsync(l => l.Id == leagueId, ct) is { } league)
                 {
                     var questions = await db.PredictionQuestions.Where(q => q.LeagueId == leagueId && q.SettledAtUtc == null && q.ProposedAtUtc != null && q.ProposedAtUtc <= due).ToListAsync(ct);
-                    await SettleAsync(db, league, questions, now, ct);
+                    await SettleAsync(db, league, questions, now, outbox, ct);
                 }
                 return true;
             }, ct);
+            await outbox.PublishAddedAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// Reminds the members of each league that locks within a day, once a league: those who haven't answered every
+    /// question, players or not. A league with no questions, or opened inside that day, reminds nobody. The other
+    /// half of the background look.
+    /// </summary>
+    internal static async Task RemindDueAsync(SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var until = now + PredictionRules.RemindedAhead;
+        var due = await (
+            from league in db.PredictionLeagues.AsNoTracking().Where(l => l.LocksSoonToldAtUtc == null)
+            join episode in db.Episodes.AsNoTracking() on league.EpisodeId equals episode.EpisodeId
+            where episode.AirsAtUtc > now && episode.AirsAtUtc <= until
+            select new { League = league, episode.AirsAtUtc }).ToListAsync(ct);
+        foreach (var item in due.Where(d => PredictionRules.LocksSoon(d.AirsAtUtc, now)))
+        {
+            var league = item.League;
+            await GroupsApi.InTransactionAsync(db, async () =>
+            {
+                // Whoever marks it tells: of two instances looking at once, one.
+                if (await db.PredictionLeagues.Where(l => l.Id == league.Id && l.LocksSoonToldAtUtc == null)
+                        .ExecuteUpdateAsync(l => l.SetProperty(x => x.LocksSoonToldAtUtc, now.UtcDateTime), ct) == 0
+                    || !PredictionRules.WorthReminding(league.CreatedAtUtc, item.AirsAtUtc!.Value))
+                {
+                    return false;
+                }
+                var questions = await db.PredictionQuestions.CountAsync(q => q.LeagueId == league.Id, ct);
+                var behind = questions == 0 ? [] : await db.GroupMembers.AsNoTracking()
+                    .Where(m => m.GroupId == league.GroupId && db.Predictions.Count(p => p.LeagueId == league.Id && p.UserId == m.UserId) < questions)
+                    .Select(m => m.UserId).ToListAsync(ct);
+                await TellAsync(db, outbox, league, PlotTwistNewsIntegrationEvent.LocksSoon, behind, byName: null, ct);
+                await db.SaveChangesAsync(ct);
+                return true;
+            }, ct);
+            await outbox.PublishAddedAsync(ct);
         }
     }
 
