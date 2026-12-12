@@ -56,6 +56,8 @@ builder.Services.AddHttpClient<CatalogReplayRequester>(http => http.BaseAddress 
     .AddHttpMessageHandler<ServiceTokenHandler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogReplayRequester>());
 
+builder.Services.AddHostedService<Social.API.Picks.DueRoundCloser>();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 

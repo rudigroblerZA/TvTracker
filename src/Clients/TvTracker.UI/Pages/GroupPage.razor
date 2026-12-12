@@ -61,14 +61,14 @@
                     }
                     else
                     {
-                        <p class="muted">Everyone suggests up to three shows and votes on each. The round ends when everyone has suggested a show and voted on them all, at its closing time, or when one of you closes it.</p>
+                        <p class="muted">Everyone suggests up to three shows and votes on each. The round ends when everyone has suggested a show (or said they have none) and voted on them all, at its closing time, or when one of you closes it.</p>
                         @StartRound("Start a round", "btn")
                     }
                 }
                 else if (round.Open)
                 {
                     <p class="muted small">
-                        @($"{round.Voted} of {round.Members} have voted on everything")@(round.ClosesAtUtc is { } closes ? $" · closes {closes.ToLocalTime():d MMM HH:mm}" : "")
+                        @($"{round.Voted} of {round.Members} have voted on everything")@(round.ToSuggest > 0 ? $" · waiting for {Format.Count(round.ToSuggest, "member")} to suggest a show" : "")@(round.ClosesAtUtc is { } closes ? $" · closes {closes.ToLocalTime():d MMM HH:mm}" : "")
                     </p>
                     @Suggestions(round, true)
 
@@ -93,6 +93,14 @@
                                 }
                             </ul>
                         }
+                    }
+                    @if (round.Passed)
+                    {
+                        <p class="muted small">You've said you have nothing to suggest. You still can, if something comes to mind.</p>
+                    }
+                    else if (!round.Suggestions.Any(s => s.Yours))
+                    {
+                        <p><button class="btn btn-quiet small" type="button" @onclick="PassAsync">I've nothing to suggest</button></p>
                     }
                     <p><button class="link small" type="button" @onclick="CloseAsync">Close the round now</button></p>
                 }
@@ -259,6 +267,8 @@
     private Task SuggestIdAsync(Guid showId) => ChangeRoundAsync(() => Social.SuggestAsync(round!.Id, showId));
 
     private Task VoteAsync(Guid showId, string value) => ChangeRoundAsync(() => Social.VoteAsync(round!.Id, showId, value));
+
+    private Task PassAsync() => ChangeRoundAsync(() => Social.PassAsync(round!.Id));
 
     private Task CloseAsync() => ChangeRoundAsync(() => Social.CloseRoundAsync(round!.Id));
 

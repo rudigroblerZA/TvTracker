@@ -116,6 +116,25 @@ namespace Social.Data.Migrations
                     b.ToTable("group_invites", (string)null);
                 });
 
+            modelBuilder.Entity("Social.Data.PickPass", b =>
+                {
+                    b.Property<Guid>("RoundId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("PassedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RoundId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("pick_passes", (string)null);
+                });
+
             modelBuilder.Entity("Social.Data.PickRound", b =>
                 {
                     b.Property<Guid>("Id")

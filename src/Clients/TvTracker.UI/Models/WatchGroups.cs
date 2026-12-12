@@ -28,4 +28,5 @@ public record PickIdea(Guid ShowId, string? Title, string? PosterUrl, int Listed
 /// A group's round of choosing a show: suggestions best placed first, and while it is open, ideas to suggest.
 /// </summary>
 public record PickRound(Guid Id, bool Open, DateTime? ClosesAtUtc,
-    Guid? WinnerShowId, IReadOnlyList<PickSuggestion> Suggestions, IReadOnlyList<PickIdea> Ideas, int Members, int Voted, int SuggestionsLeft);
+    Guid? WinnerShowId, IReadOnlyList<PickSuggestion> Suggestions, IReadOnlyList<PickIdea> Ideas, int Members, int Voted, int SuggestionsLeft,
+    int ToSuggest = 0, bool Passed = false);

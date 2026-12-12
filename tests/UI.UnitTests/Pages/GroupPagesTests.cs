@@ -187,6 +187,33 @@ public class GroupPagesTests : PageTests
     }
 
     [Fact]
+    public void A_member_who_has_suggested_nothing_can_say_they_have_nothing_to_suggest()
+    {
+        Service.Get(GroupPath, Crew(open: RoundId));
+        Service.Get(RoundPath, Round(suggestions: [Suggested(Devs, "Devs")]) with { ToSuggest = 1 });
+        Service.On(HttpMethod.Post, $"{RoundPath}/pass", _ => Service.Json(Round(suggestions: [Suggested(Devs, "Devs")]) with { Passed = true }));
+        var cut = OpenGroup();
+
+        Assert.Contains("waiting for 1 member to suggest a show", cut.Markup);
+        cut.FindAll("button").Single(b => b.TextContent == "I've nothing to suggest").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("You've said you have nothing to suggest.", cut.Markup));
+        Assert.DoesNotContain("I've nothing to suggest", cut.FindAll("button").Select(b => b.TextContent));
+        Assert.DoesNotContain("waiting for", cut.Markup);
+    }
+
+    [Fact]
+    public void A_member_who_has_suggested_a_show_is_not_asked_whether_they_have_nothing_to_suggest()
+    {
+        Service.Get(GroupPath, Crew(open: RoundId));
+        Service.Get(RoundPath, Round(suggestions: [Suggested(Severance, "Severance", mine: "yes", yours: true)]));
+
+        var cut = OpenGroup();
+
+        Assert.DoesNotContain("I've nothing to suggest", cut.Markup);
+    }
+
+    [Fact]
     public void An_idea_from_the_members_lists_can_be_suggested()
     {
         Service.Get(GroupPath, Crew(open: RoundId));

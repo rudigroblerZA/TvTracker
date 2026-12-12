@@ -72,12 +72,12 @@ public static class PickRules
             : votes.Where(v => members.Contains(v.UserId) && suggestions.Contains(v.ShowId)).Distinct().GroupBy(v => v.UserId).Count(g => g.Count() == suggestions.Count);
 
     /// <summary>
-    /// Whether the round ends without waiting for its time: every member has suggested a show, and every member has
-    /// voted on every suggestion. Votes alone aren't enough: the first to suggest has voted on everything there is,
-    /// so the next member's vote would end the round before they had suggested anything themselves. A member with
-    /// nothing to suggest leaves the round to its closing time, or to whoever closes it.
+    /// Whether the round ends without waiting for its time: every member has suggested a show or said they have
+    /// none to suggest, and every member has voted on every suggestion. Votes alone aren't enough: the first to
+    /// suggest has voted on everything there is, so the next member's vote would end the round before they had
+    /// suggested anything themselves.
     /// </summary>
-    /// <param name="suggesters">Who suggested something this round.</param>
+    /// <param name="suggesters">Who suggested something this round, or passed.</param>
     public static bool Settled(IReadOnlyCollection<string> members, IReadOnlyCollection<Guid> suggestions, IReadOnlyCollection<string> suggesters,
         IEnumerable<(string UserId, Guid ShowId)> votes) =>
         members.Count >= MinMembersToPick && members.All(suggesters.Contains) && VotedOnEverything(members, suggestions, votes) == members.Count;

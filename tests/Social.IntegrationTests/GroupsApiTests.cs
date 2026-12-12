@@ -574,4 +574,72 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{groupId}");
         Assert.Equal(PickRules.MaxMembers, group.Members.Count);
     }
+
+    [Fact]
+    public async Task A_member_with_nothing_to_suggest_says_so_and_the_round_no_longer_waits_for_them()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (_, cyClient) = await MemberAsync("Cy");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var dark = await ShowAsync("Dark");
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(cyClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/pass"));
+
+        // Passing before voting ends nothing; it is the vote that then does.
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/pass");
+        Assert.Equal((true, true, 0), (round.Open, round.Passed, round.ToSuggest));
+        round = await SocialApp.GetAsync<RoundDto>(adaClient, $"/api/v1/rounds/{round.Id}");
+        Assert.Equal((false, 0), (round.Passed, round.ToSuggest));
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "maybe"));
+
+        Assert.Equal((false, dark), (round.Open, round.WinnerShowId));
+        Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/pass"));
+    }
+
+    [Fact]
+    public async Task Saying_there_is_nothing_to_suggest_ends_a_round_that_was_waiting_only_for_that()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var dark = await ShowAsync("Dark");
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "yes"));
+        Assert.Equal((true, 1), (round.Open, round.ToSuggest));
+
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/pass");
+
+        Assert.Equal((false, dark), (round.Open, round.WinnerShowId));
+    }
+
+    [Fact]
+    public async Task A_round_whose_time_has_come_is_closed_and_its_pick_sent_though_nobody_looks_at_it()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var dark = await ShowAsync("Dark");
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound(ClosesInDays: 1));
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+
+        // Not yet due: a look leaves it open.
+        await app.CloseDueRoundsAsync();
+        await using (var db = app.Context())
+        {
+            Assert.Null((await db.PickRounds.SingleAsync(r => r.Id == round.Id, Ct)).ClosedAtUtc);
+        }
+        app.Time.Advance(TimeSpan.FromHours(25));
+
+        await app.CloseDueRoundsAsync();
+
+        await using (var db = app.Context())
+        {
+            var closed = await db.PickRounds.SingleAsync(r => r.Id == round.Id, Ct);
+            Assert.Equal((app.Time.GetUtcNow().UtcDateTime, dark), (closed.ClosedAtUtc, closed.WinnerShowId));
+        }
+        Assert.Equal(new[] { ada, bob }.Order(), app.Bus.Of<GroupPickDecidedIntegrationEvent>().Where(e => e.RoundId == round.Id).Select(e => e.UserId).Order());
+    }
 }

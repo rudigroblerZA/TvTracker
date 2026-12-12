@@ -125,6 +125,12 @@ public sealed class SocialClient(IHttpClientFactory f, IAccessTokenProvider t, I
     public Task<PickRound?> VoteAsync(Guid roundId, Guid showId, string value, CancellationToken ct = default) =>
         SendAsync<PickRound>(ApiClients.Social, HttpMethod.Put, $"api/v1/rounds/{roundId}/votes", new { showId, value }, ct);
 
+    /// <summary>
+    /// Says the member has nothing to suggest this round, so it doesn't wait for them.
+    /// </summary>
+    public Task<PickRound?> PassAsync(Guid roundId, CancellationToken ct = default) =>
+        SendAsync<PickRound>(ApiClients.Social, HttpMethod.Post, $"api/v1/rounds/{roundId}/pass", null, ct);
+
     public Task<PickRound?> CloseRoundAsync(Guid roundId, CancellationToken ct = default) =>
         SendAsync<PickRound>(ApiClients.Social, HttpMethod.Post, $"api/v1/rounds/{roundId}/close", null, ct);
 }

@@ -40,6 +40,7 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
         var groups = await db.GroupMembers.Where(m => m.UserId == e.UserId).Select(m => m.GroupId).ToListAsync(ct);
         await db.GroupInvites.Where(i => i.FromUserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.PickVotes.Where(v => v.UserId == e.UserId).ExecuteDeleteAsync(ct);
+        await db.PickPasses.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
         await db.PickSuggestions.Where(s => s.SuggestedByUserId == e.UserId).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestedByUserId, (string?)null), ct);
         await db.PickRounds.Where(r => r.OpenedByUserId == e.UserId).ExecuteUpdateAsync(r => r.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
         await db.GroupMembers.Where(m => m.UserId == e.UserId).ExecuteDeleteAsync(ct);

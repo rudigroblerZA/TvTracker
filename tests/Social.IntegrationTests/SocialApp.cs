@@ -165,6 +165,15 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public TvTracker.Tests.RecordingEventBus Bus { get; } = new();
 
+    /// <summary>
+    /// One look by the service's background closer of due rounds.
+    /// </summary>
+    public async Task CloseDueRoundsAsync()
+    {
+        await using var scope = app!.Services.CreateAsyncScope();
+        await Social.API.Picks.DueRoundCloser.CloseDueAsync(scope.ServiceProvider, Ct);
+    }
+
     public async Task HasAsync(params object[] rows)
     {
         await using var db = Context();

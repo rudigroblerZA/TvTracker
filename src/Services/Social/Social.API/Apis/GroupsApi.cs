@@ -54,7 +54,10 @@ public record IdeaDto(Guid ShowId, string? Title, string? PosterUrl, int ListedB
 /// <param name="Ideas">Shows to suggest, while the round is open: on several members' lists and started by none.</param>
 /// <param name="Voted">How many members have voted on everything suggested so far.</param>
 /// <param name="SuggestionsLeft">How many more the caller may add.</param>
-public record RoundDto(Guid Id, bool Open, DateTime? ClosesAtUtc, Guid? WinnerShowId, IReadOnlyList<SuggestionDto> Suggestions, IReadOnlyList<IdeaDto> Ideas, int Members, int Voted, int SuggestionsLeft);
+/// <param name="ToSuggest">How many members have neither suggested a show nor said they have none: the round waits for them.</param>
+/// <param name="Passed">Whether the caller has said they have nothing to suggest.</param>
+public record RoundDto(Guid Id, bool Open, DateTime? ClosesAtUtc, Guid? WinnerShowId, IReadOnlyList<SuggestionDto> Suggestions, IReadOnlyList<IdeaDto> Ideas, int Members, int Voted, int SuggestionsLeft,
+    int ToSuggest, bool Passed);
 
 /// <summary>
 /// Groups and their pick rounds: a few people who choose the next show to start together.
@@ -69,8 +72,9 @@ public record RoundDto(Guid Id, bool Open, DateTime? ClosesAtUtc, Guid? WinnerSh
 /// <item><b>Limits</b> on a group's size and on how many groups one person is in are counted and added to under a
 /// lock (<see cref="LockAsync"/>), so two people joining at once can't both take the last place.</item>
 /// <item><b>News:</b> the other members are told when a round opens (<see cref="GroupNewsIntegrationEvent"/>).</item>
-/// <item><b>A round</b> ends when every member has suggested a show and voted on every suggestion, at its closing
-/// time, or when a member closes it. Its time is looked at when someone reads the group or the round: nothing runs in the background.</item>
+/// <item><b>A round</b> ends when every member has suggested a show (or said they have none to suggest) and voted on
+/// every suggestion, at its closing time, or when a member closes it. Its time is looked at when someone reads the
+/// group or the round, and once a minute by <see cref="DueRoundCloser"/> for the rounds nobody is looking at.</item>
 /// <item><b>The pick</b> is told to each member (<see cref="GroupPickDecidedIntegrationEvent"/>), and Catalog puts it
 /// on the list of everyone who didn't vote no on it, as a show they plan to watch.</item>
 /// <item><b>What members see of each other:</b> names, suggestions and votes. What a member follows and has watched
@@ -100,6 +104,7 @@ public static class GroupsApi
         api.MapGet("/rounds/{roundId:guid}", GetRoundAsync);
         api.MapPost("/rounds/{roundId:guid}/suggestions", SuggestAsync);
         api.MapPut("/rounds/{roundId:guid}/votes", VoteAsync);
+        api.MapPost("/rounds/{roundId:guid}/pass", PassAsync);
         api.MapPost("/rounds/{roundId:guid}/close", CloseRoundAsync);
     }
 
@@ -468,6 +473,7 @@ public static class GroupsApi
         }
         var open = db.PickRounds.Where(r => r.GroupId == groupId && r.ClosedAtUtc == null).Select(r => r.Id);
         await db.PickVotes.Where(v => v.UserId == userId && open.Contains(v.RoundId)).ExecuteDeleteAsync(ct);
+        await db.PickPasses.Where(p => p.UserId == userId && open.Contains(p.RoundId)).ExecuteDeleteAsync(ct);
         await db.GroupInvites.Where(i => i.FromUserId == userId && i.GroupId == groupId).ExecuteDeleteAsync(ct);
         await RemoveEmptyGroupsAsync(db, [groupId], ct);
         await SettleAsync(db, [groupId], time, outbox, ct);
@@ -489,9 +495,15 @@ public static class GroupsApi
         }
     }
 
+    /// <summary>
+    /// Who the round isn't waiting on for a suggestion: they made one, or passed.
+    /// </summary>
+    private static HashSet<string> HadTheirSay(Facts facts) =>
+        [.. facts.Suggestions.Where(s => s.SuggestedByUserId != null).Select(s => s.SuggestedByUserId!), .. facts.Passed];
+
     private static bool IsSettled(Facts facts) => PickRules.Settled(facts.Members,
         facts.Suggestions.Select(s => s.ShowId).ToList(),
-        facts.Suggestions.Where(s => s.SuggestedByUserId != null).Select(s => s.SuggestedByUserId!).ToHashSet(),
+        HadTheirSay(facts),
         facts.Votes.Select(v => (v.UserId, v.ShowId)));
 
     /// <summary>
@@ -510,6 +522,7 @@ public static class GroupsApi
         }
         var rounds = db.PickRounds.Where(r => empty.Contains(r.GroupId)).Select(r => r.Id);
         await db.PickVotes.Where(v => rounds.Contains(v.RoundId)).ExecuteDeleteAsync(ct);
+        await db.PickPasses.Where(p => rounds.Contains(p.RoundId)).ExecuteDeleteAsync(ct);
         await db.PickSuggestions.Where(s => rounds.Contains(s.RoundId)).ExecuteDeleteAsync(ct);
         await db.PickRounds.Where(r => empty.Contains(r.GroupId)).ExecuteDeleteAsync(ct);
         await db.GroupInvites.Where(i => i.GroupId != null && empty.Contains(i.GroupId.Value)).ExecuteDeleteAsync(ct);
@@ -674,6 +687,44 @@ public static class GroupsApi
         return TypedResults.Ok(await RoundAsync(db, round, me, ct, facts));
     }
 
+    /// <summary>
+    /// The caller has nothing to suggest this round, so it needn't wait for them: with everyone's votes in, that can
+    /// be what ends it. Saying so twice, or after suggesting, changes nothing.
+    /// </summary>
+    private static async Task<Results<Ok<RoundDto>, NotFound, Conflict>> PassAsync(
+        Guid roundId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
+    {
+        var me = SocialApi.UserId(user);
+        if (await RoundOfMineAsync(db, roundId, me, ct) is not { } round)
+        {
+            return TypedResults.NotFound();
+        }
+        var now = time.GetUtcNow().UtcDateTime;
+        if (IsOver(round, now))
+        {
+            return TypedResults.Conflict();
+        }
+        if (!await db.PickPasses.AnyAsync(p => p.RoundId == roundId && p.UserId == me, ct))
+        {
+            db.PickPasses.Add(new PickPass { RoundId = roundId, UserId = me, PassedAtUtc = now });
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (SocialApi.IsUniqueViolation(ex))
+            {
+                // Said twice at once: it is said.
+                db.ChangeTracker.Clear();
+            }
+        }
+        var facts = await FactsAsync(db, round, forIdeas: true, ct);
+        if (IsSettled(facts))
+        {
+            return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, outbox, ct))!);
+        }
+        return TypedResults.Ok(await RoundAsync(db, round, me, ct, facts));
+    }
+
     private static async Task<Results<Ok<RoundDto>, NotFound>> CloseRoundAsync(Guid roundId, ClaimsPrincipal user, SocialContext db, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var me = SocialApi.UserId(user);
@@ -684,7 +735,7 @@ public static class GroupsApi
         return TypedResults.Ok((await ClosedRoundAsync(db, roundId, me, time, outbox, ct))!);
     }
 
-    private sealed record Facts(List<string> Members, List<PickSuggestion> Suggestions, List<PickVote> Votes, List<(string UserId, Guid ShowId)> Listed, HashSet<Guid> Started);
+    private sealed record Facts(List<string> Members, List<PickSuggestion> Suggestions, List<PickVote> Votes, List<string> Passed, List<(string UserId, Guid ShowId)> Listed, HashSet<Guid> Started);
 
     /// <summary>
     /// What the rules go by. Votes are the current members' only. What members follow and have started is read for
@@ -699,6 +750,7 @@ public static class GroupsApi
         var members = await db.GroupMembers.AsNoTracking().Where(m => m.GroupId == round.GroupId).Select(m => m.UserId).ToListAsync(ct);
         var suggestions = await db.PickSuggestions.AsNoTracking().Where(s => s.RoundId == round.Id).ToListAsync(ct);
         var votes = await db.PickVotes.AsNoTracking().Where(v => v.RoundId == round.Id && members.Contains(v.UserId)).ToListAsync(ct);
+        var passed = await db.PickPasses.AsNoTracking().Where(p => p.RoundId == round.Id && members.Contains(p.UserId)).Select(p => p.UserId).ToListAsync(ct);
         var sharing = db.Profiles.Where(p => members.Contains(p.UserId) && p.ShareActivity).Select(p => p.UserId);
         var picked = db.PickRounds.Where(r => r.GroupId == round.GroupId && r.Id != round.Id && r.WinnerShowId != null).Select(r => r.WinnerShowId!.Value);
         var follows = db.UserShows.AsNoTracking().Where(s => s.Followed && sharing.Contains(s.UserId) && !picked.Contains(s.ShowId));
@@ -711,7 +763,7 @@ public static class GroupsApi
         var started = forIdeas
             ? (await db.Watches.AsNoTracking().Where(w => sharing.Contains(w.UserId)).Select(w => w.ShowId).Distinct().ToListAsync(ct)).ToHashSet()
             : [];
-        return new Facts(members, suggestions, votes, listed, started);
+        return new Facts(members, suggestions, votes, passed, listed, started);
     }
 
     private static List<PickRules.Candidate> Ranked(Facts facts)
@@ -761,17 +813,19 @@ public static class GroupsApi
         return new RoundDto(round.Id, open, round.ClosesAtUtc, round.WinnerShowId, suggestions,
             ideas.Select(i => new IdeaDto(i.ShowId, shows.GetValueOrDefault(i.ShowId)?.Title, shows.GetValueOrDefault(i.ShowId)?.PosterUrl, i.ListedBy)).ToList(),
             facts.Members.Count, voted,
-            open ? Math.Max(0, PickRules.MaxSuggestionsEach - facts.Suggestions.Count(s => s.SuggestedByUserId == me)) : 0);
+            open ? Math.Max(0, PickRules.MaxSuggestionsEach - facts.Suggestions.Count(s => s.SuggestedByUserId == me)) : 0,
+            open ? facts.Members.Except(HadTheirSay(facts)).Count() : 0,
+            facts.Passed.Contains(me));
     }
 
     /// <summary>
-    /// Closes the open rounds of these groups whose time has come.
+    /// Closes the open rounds of these groups whose time has come: up to a hundred at a go, the longest overdue first.
     /// </summary>
-    private static async Task CloseDueAsync(SocialContext db, Expression<Func<PickRound, bool>> ofGroups, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
+    internal static async Task CloseDueAsync(SocialContext db, Expression<Func<PickRound, bool>> ofGroups, TimeProvider time, IIntegrationEventOutbox outbox, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var due = await db.PickRounds.Where(ofGroups).Where(r => r.ClosedAtUtc == null && r.ClosesAtUtc != null && r.ClosesAtUtc <= now)
-            .Select(r => r.Id).ToListAsync(ct);
+            .OrderBy(r => r.ClosesAtUtc).Select(r => r.Id).Take(100).ToListAsync(ct);
         foreach (var roundId in due)
         {
             await CloseAsync(db, roundId, time, outbox, ct);

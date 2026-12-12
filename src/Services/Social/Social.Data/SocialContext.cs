@@ -21,6 +21,7 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
     public DbSet<PickRound> PickRounds => Set<PickRound>();
     public DbSet<PickSuggestion> PickSuggestions => Set<PickSuggestion>();
     public DbSet<PickVote> PickVotes => Set<PickVote>();
+    public DbSet<PickPass> PickPasses => Set<PickPass>();
 
     public DbSet<UserPlanCopy> Plans => Set<UserPlanCopy>();
 
@@ -168,6 +169,14 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.HasKey(v => new { v.RoundId, v.ShowId, v.UserId });
             entity.Property(v => v.UserId).HasMaxLength(64);
             entity.HasIndex(v => v.UserId);
+        });
+
+        modelBuilder.Entity<PickPass>(entity =>
+        {
+            entity.ToTable("pick_passes");
+            entity.HasKey(p => new { p.RoundId, p.UserId });
+            entity.Property(p => p.UserId).HasMaxLength(64);
+            entity.HasIndex(p => p.UserId);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals();

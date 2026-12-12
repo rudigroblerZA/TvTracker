@@ -2139,7 +2139,11 @@ How events flow:
       members' lists that none of them has started are offered as ideas (only from members who share their activity).
     - **It ends** when everyone has suggested a show and voted on everything, at its closing time if one was set, or
       when a member closes it. Votes alone don't end it, so nobody's vote closes the round before they have
-      suggested anything; a member who leaves isn't waited for.
+      suggested anything; a member with nothing to suggest says so ("I've nothing to suggest",
+      `POST /api/v1/rounds/{id}/pass`), and a member who leaves isn't waited for.
+    - **A closing time is kept** whether or not anyone is looking: Social.API closes due rounds once a minute, and
+      at once when someone opens the group or the round.
+    - **The pick is sent as the round closes**, so it is on members' lists and in their inboxes within a moment.
     - **Blocks:** nobody joins a group with someone in it they have blocked or been blocked by, and blocking someone
       takes you out of the groups you share with them.
     - **Asking for an invite link again** gives the same link while it has more than half its week left. Yes counts 2 and maybe 1; ties go to fewer noes, then more lists, then the earlier suggestion. A round where
@@ -2158,7 +2162,7 @@ How events flow:
     - **API:** `POST /api/v1/invites`, `GET /api/v1/invites/{code}`, `POST /api/v1/invites/{code}/accept`,
       `GET|POST /api/v1/groups`, `GET /api/v1/groups/{id}`, `DELETE /api/v1/groups/{id}/members/me`,
       `POST /api/v1/groups/{id}/rounds` (`closesInDays`, 1 to 30, counted by the service), `GET /api/v1/rounds/{id}`, `POST /api/v1/rounds/{id}/suggestions`,
-      `PUT /api/v1/rounds/{id}/votes`, `POST /api/v1/rounds/{id}/close` on Social.API.
+      `PUT /api/v1/rounds/{id}/votes`, `POST /api/v1/rounds/{id}/pass`, `POST /api/v1/rounds/{id}/close` on Social.API.
   - **Data:** included in the data export and deleted with the account. Behind the `social` flag.
   - **API:** `GET /api/v1/feed?before=…`, `GET /api/v1/people?q=…`, `GET /api/v1/people/{id}`,
     `POST|DELETE /api/v1/people/{id}/follow`, `GET /api/v1/people/{id}/followers|following`, `GET /api/v1/me/social`,
