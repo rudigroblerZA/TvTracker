@@ -142,7 +142,23 @@ public enum NotificationKind
     /// A group the member is in picked its next show. The item's link is the group. Last, as every new kind is:
     /// rows keep the number.
     /// </summary>
-    GroupPick
+    GroupPick,
+
+    /// <summary>
+    /// Someone in a group the member is in opened a Plot twist league. The item's link is the league, as for the two
+    /// kinds after it.
+    /// </summary>
+    PlotTwistOpened,
+
+    /// <summary>
+    /// A league locks within a day, and the member hasn't answered everything.
+    /// </summary>
+    PlotTwistLocksSoon,
+
+    /// <summary>
+    /// A league the member plays has all its answers. Says nothing of them.
+    /// </summary>
+    PlotTwistResults
 }
 
 public class InboxItem

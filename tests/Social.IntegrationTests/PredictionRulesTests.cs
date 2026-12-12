@@ -168,4 +168,22 @@ public sealed class PredictionRulesTests
     [InlineData(true, 0, 0, 0, "locked")]
     public void A_league_is_open_locked_settling_or_scored(bool locked, int questions, int proposed, int settled, string state) =>
         Assert.Equal(state, PredictionRules.State(locked, questions, proposed, settled));
+
+    [Fact]
+    public void Members_are_reminded_within_a_day_of_a_lock_that_hasnt_come()
+    {
+        Assert.False(PredictionRules.LocksSoon(Now.AddHours(25), Now));
+        Assert.True(PredictionRules.LocksSoon(Now.AddHours(24), Now));
+        Assert.True(PredictionRules.LocksSoon(Now.AddMinutes(1), Now));
+        Assert.False(PredictionRules.LocksSoon(Now, Now));
+        Assert.False(PredictionRules.LocksSoon(null, Now));
+    }
+
+    [Fact]
+    public void A_league_opened_inside_that_day_has_nothing_to_remind_of()
+    {
+        Assert.True(PredictionRules.WorthReminding(Now.UtcDateTime, Now.AddHours(25)));
+        Assert.False(PredictionRules.WorthReminding(Now.UtcDateTime, Now.AddHours(24)));
+        Assert.False(PredictionRules.WorthReminding(Now.UtcDateTime, Now.AddHours(2)));
+    }
 }

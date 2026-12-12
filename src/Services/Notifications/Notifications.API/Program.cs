@@ -29,6 +29,7 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<TasteMatchAnsweredIntegrationEvent, TasteMatchNotificationHandler>()
     .AddSubscription<GroupPickDecidedIntegrationEvent, GroupPickNotificationHandler>()
     .AddSubscription<GroupNewsIntegrationEvent, GroupNewsNotificationHandler>()
+    .AddSubscription<PlotTwistNewsIntegrationEvent, PlotTwistNotificationHandler>()
     .AddSubscription<BillingNoticeIntegrationEvent, BillingNoticeHandler>();
 builder.Services.AddIntegrationEventOutbox<NotificationsContext>();
 

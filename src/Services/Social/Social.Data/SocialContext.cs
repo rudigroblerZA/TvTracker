@@ -194,6 +194,8 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             // One league an episode a group: two members opening at once leave one.
             entity.HasIndex(l => new { l.GroupId, l.EpisodeId }).IsUnique();
             entity.HasIndex(l => l.OpenedByUserId);
+            // What the reminder looks through: leagues nobody has been reminded of yet.
+            entity.HasIndex(l => l.EpisodeId).HasFilter("\"LocksSoonToldAtUtc\" IS NULL");
         });
 
         modelBuilder.Entity<PredictionQuestion>(entity =>

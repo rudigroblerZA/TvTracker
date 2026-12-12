@@ -342,6 +342,45 @@ public sealed class GroupNewsNotificationHandler(NotificationsContext db) : IInt
 }
 
 /// <summary>
+/// News of a Plot twist league (<see cref="PlotTwistNewsIntegrationEvent"/>): a league opened in the member's group,
+/// one locks within a day, or one they play has its results. One inbox item linking to the league; in the inbox
+/// only, as a group's pick is. The words say nothing of the story, of anyone's answers or of who won: the member may
+/// not have watched the episode. A kind this build doesn't know is left out.
+/// </summary>
+public sealed class PlotTwistNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<PlotTwistNewsIntegrationEvent>
+{
+    public Task HandleAsync(PlotTwistNewsIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<PlotTwistNotificationHandler>(e), () =>
+        {
+            (NotificationKind Kind, string Title, string Body)? text = e.Kind switch
+            {
+                PlotTwistNewsIntegrationEvent.Opened => (NotificationKind.PlotTwistOpened, $"{e.ByName ?? "Someone"} started a Plot twist league for {e.ShowTitle}",
+                    $"{e.GroupName} is betting on what happens. Join in and answer before the episode airs."),
+                PlotTwistNewsIntegrationEvent.LocksSoon => (NotificationKind.PlotTwistLocksSoon, $"The {e.ShowTitle} league locks within a day",
+                    $"You haven't answered every question in {e.GroupName}'s league. Answers close when the episode airs."),
+                PlotTwistNewsIntegrationEvent.Results => (NotificationKind.PlotTwistResults, $"Plot twist results are in for {e.ShowTitle}",
+                    "Once you've watched the episode, open the league to see how you did."),
+                _ => null
+            };
+            if (text is var (kind, title, body))
+            {
+                db.Inbox.Add(new InboxItem
+                {
+                    Id = Guid.CreateVersion7(),
+                    UserId = e.UserId,
+                    Kind = kind,
+                    Title = title,
+                    Body = body,
+                    Link = $"/leagues/{e.LeagueId}",
+                    SourceEventId = e.Id,
+                    CreatedAtUtc = e.CreatedAt.UtcDateTime
+                });
+            }
+            return Task.CompletedTask;
+        }, ct);
+}
+
+/// <summary>
 /// Something about a member's plan they should hear of (<see cref="BillingNoticeIntegrationEvent"/>): one inbox item,
 /// and an email when Notifications has their address. Emailed whatever their alert settings say and outside quiet
 /// hours' rules: it is about money they pay, not an alert about a show.

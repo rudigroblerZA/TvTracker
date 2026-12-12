@@ -24,6 +24,8 @@ public sealed record SeedOptions(string BffUrl, int Users, string Password, stri
 /// mechanical; these agree the way people do.</item>
 /// <item><b>A few posts and follows:</b> a short comment on some watched episodes (through moderation, so no links), and
 /// each user follows a few of the others with the prefix, earlier runs' included (Keycloak lists them).</item>
+/// <item><b>A group with a league:</b> the first few users seeded form a group and, with Plot twist on and a finale
+/// coming up among their shows, play a league on it.</item>
 /// <item><b>Once:</b> the display name keeps the state: while seeding it names the seed, and the plain name, set only
 /// once every write went through, marks a finished user. Seeding again, with any seed, skips finished users and finishes
 /// a half-done one with its own seed (imports, follows and ratings are idempotent; a comment may be posted again).</item>
@@ -138,6 +140,10 @@ public sealed partial class Seeder(HttpClient http, Keycloak keycloak, SeedOptio
         {
             await FollowEachOtherAsync(seeded, ct);
         }
+        if (seeded.Count >= 2)
+        {
+            Console.WriteLine(await SeedLeagueAsync([.. seeded.Take(4).Select(s => s.User)], new Random(options.Seed * 15485863), ct));
+        }
         Console.WriteLine($"Seeded {seeded.Count} users{(skipped > 0 ? $", skipped {skipped} already seeded" : "")}" +
                           $"{(unfinished > 0 ? $", {unfinished} not finished" : "")}.");
         return unfinished > 0 ? 1 : 0;
@@ -168,6 +174,70 @@ public sealed partial class Seeder(HttpClient http, Keycloak keycloak, SeedOptio
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A group of the first few users seeded now, with a Plot twist league on the first finale it is offered (one in
+    /// the next 30 days of a show they follow): everyone joins and answers, so the group's page and the league have
+    /// something on them. What it did, or why it did nothing, in a line: the groups or Plot twist flag being off, or
+    /// no finale coming up among their shows, is no failure of seeding.
+    /// </summary>
+    private async Task<string> SeedLeagueAsync(List<Session> players, Random rng, CancellationToken ct)
+    {
+        const string groupName = "Finale club";
+        var opener = players[0];
+        using var groups = await GetJsonAsync(opener, "/social/api/v1/groups", ct);
+        if (groups is null)
+        {
+            return "No group seeded: the watch-groups flag is off.";
+        }
+        var groupId = groups.RootElement.EnumerateArray().Where(g => g.GetProperty("name").GetString() == groupName)
+            .Select(g => (Guid?)g.GetProperty("id").GetGuid()).FirstOrDefault();
+        if (groupId is null)
+        {
+            using var group = await SendJsonAsync(opener, HttpMethod.Post, "/social/api/v1/groups", new { name = groupName }, ct);
+            groupId = group?.RootElement.GetProperty("id").GetGuid();
+            using var invite = groupId is null ? null : await SendJsonAsync(opener, HttpMethod.Post, "/social/api/v1/invites", new { groupId }, ct);
+            if (invite?.RootElement.GetProperty("code").GetString() is not { } code)
+            {
+                return "No group seeded: it could not be made.";
+            }
+            foreach (var player in players.Skip(1))
+            {
+                await SendAsync(player, HttpMethod.Post, $"/social/api/v1/invites/{code}/accept", new { }, ct);
+            }
+        }
+
+        using var offers = await GetJsonAsync(opener, $"/social/api/v1/groups/{groupId}/league-offers", ct);
+        if (offers is null)
+        {
+            return $"Seeded the group \"{groupName}\"; no league, as the plot-twist flag is off.";
+        }
+        if (offers.RootElement.GetProperty("episodes").EnumerateArray().Select(e => (Guid?)e.GetProperty("episodeId").GetGuid()).FirstOrDefault() is not { } episodeId)
+        {
+            return $"Seeded the group \"{groupName}\"; no league, as no show its members follow has a finale in the next 30 days.";
+        }
+        // Yes-or-no and number templates: a pick-one question needs options that fit the show.
+        var questions = offers.RootElement.GetProperty("templates").EnumerateArray()
+            .Where(t => t.GetProperty("kind").GetString() != "pick-one").Take(5)
+            .Select(t => new { kind = t.GetProperty("kind").GetString(), text = t.GetProperty("text").GetString() }).ToList();
+        using var league = await SendJsonAsync(opener, HttpMethod.Post, $"/social/api/v1/groups/{groupId}/leagues", new { episodeId, questions }, ct);
+        if (league is null)
+        {
+            return $"Seeded the group \"{groupName}\"; its league could not be opened (it may have one on that episode already).";
+        }
+        var leagueId = league.RootElement.GetProperty("id").GetGuid();
+        var asked = league.RootElement.GetProperty("questions").EnumerateArray()
+            .Select(q => (Id: q.GetProperty("id").GetGuid(), Number: q.GetProperty("kind").GetString() == "number")).ToList();
+        foreach (var player in players)
+        {
+            await SendAsync(player, HttpMethod.Post, $"/social/api/v1/leagues/{leagueId}/players", new { }, ct);
+            await SendAsync(player, HttpMethod.Put, $"/social/api/v1/leagues/{leagueId}/predictions", new
+            {
+                answers = asked.Select(q => new { questionId = q.Id, value = q.Number ? rng.Next(0, 4).ToString(CultureInfo.InvariantCulture) : rng.Next(2) == 0 ? "yes" : "no" })
+            }, ct);
+        }
+        return $"Seeded the group \"{groupName}\" with a Plot twist league of {asked.Count} questions, answered by {players.Count} players.";
     }
 
     /// <summary>
@@ -467,6 +537,24 @@ public sealed partial class Seeder(HttpClient http, Keycloak keycloak, SeedOptio
         using var request = await user.RequestAsync(HttpMethod.Get, path, null, ct);
         using var response = await http.SendAsync(request, ct);
         return response.IsSuccessStatusCode ? JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct)) : null;
+    }
+
+    /// <summary>
+    /// Sends a request and returns what it answered, or null when it was refused (409 quietly, the rest to stderr).
+    /// </summary>
+    private async Task<JsonDocument?> SendJsonAsync(Session user, HttpMethod method, string path, object body, CancellationToken ct)
+    {
+        using var request = await user.RequestAsync(method, path, body, ct);
+        using var response = await http.SendAsync(request, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            return JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        }
+        if ((int)response.StatusCode != 409)
+        {
+            Console.Error.WriteLine($"  {method} {path}: {(int)response.StatusCode} {Shorten(await response.Content.ReadAsStringAsync(ct))}");
+        }
+        return null;
     }
 
     /// <summary>

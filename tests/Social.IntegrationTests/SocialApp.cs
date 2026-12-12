@@ -176,12 +176,12 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     }
 
     /// <summary>
-    /// One look by the service's background settler of Plot twist answers.
+    /// One look by the service's background settler of Plot twist answers, which also reminds of leagues about to lock.
     /// </summary>
     public async Task SettleDueLeaguesAsync()
     {
         await using var scope = app!.Services.CreateAsyncScope();
-        await Social.API.Predictions.LeagueSettler.SettleDueAsync(scope.ServiceProvider, Ct);
+        await Social.API.Predictions.LeagueSettler.LookAsync(scope.ServiceProvider, Ct);
     }
 
     public async Task HasAsync(params object[] rows)

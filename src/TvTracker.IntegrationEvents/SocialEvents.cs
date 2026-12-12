@@ -29,3 +29,28 @@ public record GroupNewsIntegrationEvent(string UserId, Guid GroupId, string Grou
     /// </summary>
     public const string RoundOpened = "round-opened";
 }
+
+/// <summary>
+/// Something happened in a Plot twist league that a member should hear of: one of these for each member to tell.
+/// Nothing in it says how the episode went, or what anyone guessed: no question, answer, score or episode title.
+/// </summary>
+/// <param name="Kind"><see cref="Opened"/>, <see cref="LocksSoon"/> or <see cref="Results"/>.</param>
+/// <param name="ByName">Who opened the league, as their profile names them; only with <see cref="Opened"/>.</param>
+public record PlotTwistNewsIntegrationEvent(string UserId, Guid LeagueId, string GroupName, string ShowTitle, string Kind, string? ByName = null)
+    : IntegrationEvent, IAboutMember
+{
+    /// <summary>
+    /// Someone in the member's group opened a league.
+    /// </summary>
+    public const string Opened = "opened";
+
+    /// <summary>
+    /// The league locks within a day, and the member hasn't answered everything.
+    /// </summary>
+    public const string LocksSoon = "locks-soon";
+
+    /// <summary>
+    /// Every answer is final: the member, a player, has a score to see once they have watched.
+    /// </summary>
+    public const string Results = "results";
+}

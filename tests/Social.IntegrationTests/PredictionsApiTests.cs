@@ -287,6 +287,10 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         // Bob: last line 15 + twists exact 15. Ada: cliffhanger 10 + twists one off 8. Cy: cliffhanger 10.
         Assert.Equal([("Bob", 30), ("Ada", 18), ("Cy", 10)], scored.Players!.Select(p => (p.Name, p.Points!.Value)));
         Assert.Equal("scored", Assert.Single(await SocialApp.GetAsync<List<LeagueSummaryDto>>(adaClient, $"/api/v1/groups/{groupId}/leagues")).State);
+        // Each player is told the results are in, once, and nothing of how it went.
+        var told = News(league.Id, PlotTwistNewsIntegrationEvent.Results);
+        Assert.Equal(new[] { ada, bob, cy }.Order(), told.Select(e => e.UserId).Order());
+        Assert.All(told, e => Assert.Equal(("Housemates", "Severed", null), (e.GroupName, e.ShowTitle, e.ByName)));
     }
 
     [Fact]
@@ -315,7 +319,76 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         Assert.Equal((true, null), (after.Questions[1].Result!.Settled, after.Questions[1].Result!.Answer));
         // The third was never said, so the league isn't scored yet.
         Assert.Equal("settling", after.State);
+        Assert.Empty(News(league.Id, PlotTwistNewsIntegrationEvent.Results));
+
+        // The last answer waits its day too, and with it the results are in: told by the background look.
+        await SayAsync(bobClient, league.Questions[2].Id, "2");
+        app.Time.Advance(TimeSpan.FromHours(24));
+        await app.SettleDueLeaguesAsync();
+        await app.SettleDueLeaguesAsync();
+        Assert.Equal(new[] { ada, bob }.Order(), News(league.Id, PlotTwistNewsIntegrationEvent.Results).Select(e => e.UserId).Order());
         Assert.Equal([("Ada", 10), ("Bob", 0)], after.Players!.Select(p => (p.Name, p.Points!.Value)));
+    }
+
+    private List<PlotTwistNewsIntegrationEvent> News(Guid leagueId, string kind) =>
+        [.. app.Bus.Of<PlotTwistNewsIntegrationEvent>().Where(e => e.LeagueId == leagueId && e.Kind == kind)];
+
+    [Fact]
+    public async Task Opening_a_league_tells_the_other_members()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, cyClient) = await MemberAsync("Cy");
+        var groupId = await GroupOfAsync(adaClient, bobClient, cyClient);
+        var (_, finale) = await ShowAsync("Severed", TimeSpan.FromDays(3));
+
+        var league = await SendAsync<LeagueDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/leagues", new NewLeague(finale, Two));
+
+        var told = News(league.Id, PlotTwistNewsIntegrationEvent.Opened);
+        Assert.Equal(new[] { bob, cy }.Order(), told.Select(e => e.UserId).Order());
+        Assert.All(told, e => Assert.Equal(("Housemates", "Severed", "Ada"), (e.GroupName, e.ShowTitle, e.ByName)));
+        Assert.DoesNotContain(told, e => e.UserId == ada);
+    }
+
+    [Fact]
+    public async Task A_day_before_the_lock_those_who_havent_answered_everything_are_reminded_once()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, cyClient) = await MemberAsync("Cy");
+        var (league, _, _, groupId) = await LeagueOfAsync(adaClient, bobClient);
+        // Cy is in the group and doesn't play; Ada has answered everything, Bob one of three.
+        var invite = await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite(groupId));
+        await SendAsync<AcceptedInviteDto>(cyClient, HttpMethod.Post, $"/api/v1/invites/{invite.Code}/accept");
+        await PredictAsync(adaClient, league.Id, (league.Questions[0].Id, "yes"), (league.Questions[1].Id, "Ada"), (league.Questions[2].Id, "1"));
+        await PredictAsync(bobClient, league.Id, (league.Questions[0].Id, "no"));
+
+        // More than a day to go: nobody is told.
+        app.Time.Advance(TimeSpan.FromDays(1));
+        await app.SettleDueLeaguesAsync();
+        Assert.Empty(News(league.Id, PlotTwistNewsIntegrationEvent.LocksSoon));
+
+        app.Time.Advance(TimeSpan.FromDays(1) + TimeSpan.FromHours(1));
+        await app.SettleDueLeaguesAsync();
+        await app.SettleDueLeaguesAsync();
+
+        Assert.Equal(new[] { bob, cy }.Order(), News(league.Id, PlotTwistNewsIntegrationEvent.LocksSoon).Select(e => e.UserId).Order());
+        _ = ada;
+    }
+
+    [Fact]
+    public async Task A_league_opened_within_a_day_of_its_lock_reminds_nobody()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var (_, finale) = await ShowAsync("Severed", TimeSpan.FromHours(20));
+        var league = await SendAsync<LeagueDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/leagues", new NewLeague(finale, Two));
+
+        await app.SettleDueLeaguesAsync();
+
+        Assert.Empty(News(league.Id, PlotTwistNewsIntegrationEvent.LocksSoon));
+        Assert.Single(News(league.Id, PlotTwistNewsIntegrationEvent.Opened));
     }
 
     [Fact]

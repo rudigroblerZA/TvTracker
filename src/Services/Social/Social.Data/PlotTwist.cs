@@ -27,6 +27,16 @@ public class PredictionLeague
     /// </summary>
     public string? OpenedByUserId { get; set; }
     public DateTime CreatedAtUtc { get; set; }
+
+    /// <summary>
+    /// When the members were told it locks within a day, which they are once; null until then.
+    /// </summary>
+    public DateTime? LocksSoonToldAtUtc { get; set; }
+
+    /// <summary>
+    /// When the players were told the results are in, which they are once; null until every answer is final.
+    /// </summary>
+    public DateTime? ResultsToldAtUtc { get; set; }
 }
 
 public class PredictionQuestion
