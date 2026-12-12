@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Social.API.Apis;
 using Social.API.IntegrationEvents;
+using Social.API.Picks;
 using Social.Data;
 using TvTracker.IntegrationEvents;
 
@@ -148,9 +149,13 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var (ada, adaClient) = await MemberAsync("Ada");
         var (bob, bobClient) = await MemberAsync("Bob");
         var groupId = await GroupOfAsync(adaClient, bobClient);
-        var dark = await ShowAsync("Dark");
+        var (dark, other) = (await ShowAsync("Dark"), await ShowAsync("Other"));
         var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
         await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+        app.Time.Advance(TimeSpan.FromSeconds(1));
+        await SendAsync<RoundDto>(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(other));
+        // A yes and a no each: the one suggested first wins.
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(other, "no"));
 
         round = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "no"));
 
@@ -278,7 +283,8 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var (dark, other) = (await ShowAsync("Dark"), await ShowAsync("Other"));
         var first = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
         await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{first.Id}/suggestions", new NewSuggestion(dark));
-        first = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{first.Id}/votes", new VoteRequest(dark, "yes"));
+        await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{first.Id}/votes", new VoteRequest(dark, "yes"));
+        first = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{first.Id}/close");
         Assert.Equal(dark, first.WinnerShowId);
         // The pick went on both lists, as Catalog puts it there; so did another show, by their own choice.
         await app.HasAsync(
@@ -404,5 +410,164 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         Assert.Equal((0, null, 1), (suggestion.Yes, suggestion.SuggestedBy, round.Members));
         var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{groupId}");
         Assert.Equal(ada, Assert.Single(group.Members).UserId);
+    }
+
+    [Fact]
+    public async Task A_vote_does_not_end_the_round_before_the_voter_has_suggested_anything()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var (dark, severance) = (await ShowAsync("Dark"), await ShowAsync("Severance"));
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+
+        // Bob says no to Ada's show, meaning to suggest his own next: both have voted on all there is so far.
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "no"));
+
+        Assert.True(round.Open);
+        Assert.Equal((2, 3), (round.Voted, round.SuggestionsLeft));
+        await SendAsync<RoundDto>(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(severance));
+        round = await SendAsync<RoundDto>(adaClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(severance, "yes"));
+        Assert.Equal((false, severance), (round.Open, round.WinnerShowId));
+    }
+
+    /// <summary>
+    /// A round of three where Ada and Bob have suggested and voted on everything and Cy has done nothing.
+    /// </summary>
+    private async Task<(Guid GroupId, Guid RoundId, Guid Dark, string Cy, HttpClient Ada, HttpClient CyClient)> WaitingOnCyAsync()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (cy, cyClient) = await MemberAsync("Cy");
+        var groupId = await GroupOfAsync(adaClient, bobClient, cyClient);
+        var (dark, severance) = (await ShowAsync("Dark"), await ShowAsync("Severance"));
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+        await SendAsync<RoundDto>(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(severance));
+        await SendAsync<RoundDto>(adaClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(severance, "maybe"));
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Put, $"/api/v1/rounds/{round.Id}/votes", new VoteRequest(dark, "yes"));
+        Assert.Equal((true, 2, 3), (round.Open, round.Voted, round.Members));
+        return (groupId, round.Id, dark, cy, adaClient, cyClient);
+    }
+
+    [Fact]
+    public async Task A_round_that_was_waiting_only_for_someone_who_leaves_ends_when_they_do()
+    {
+        var (groupId, roundId, dark, _, adaClient, cyClient) = await WaitingOnCyAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(cyClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me"));
+
+        var round = await SocialApp.GetAsync<RoundDto>(adaClient, $"/api/v1/rounds/{roundId}");
+        Assert.Equal((false, dark, 2), (round.Open, round.WinnerShowId, round.Members));
+        Assert.Equal(2, (await LoggedAsync<GroupPickDecidedIntegrationEvent>()).Count(e => e.RoundId == roundId));
+    }
+
+    [Fact]
+    public async Task A_round_that_was_waiting_only_for_a_deleted_member_ends_when_they_go()
+    {
+        var (_, roundId, dark, cy, adaClient, _) = await WaitingOnCyAsync();
+
+        await using (var db = app.Context())
+        {
+            await new ProfileEventHandlers(db, app.Time).HandleAsync(new UserDeletedIntegrationEvent(cy), Ct);
+        }
+
+        var round = await SocialApp.GetAsync<RoundDto>(adaClient, $"/api/v1/rounds/{roundId}");
+        Assert.Equal((false, dark), (round.Open, round.WinnerShowId));
+        Assert.DoesNotContain(await LoggedAsync<GroupPickDecidedIntegrationEvent>(), e => e.UserId == cy);
+    }
+
+    [Fact]
+    public async Task Nobody_joins_a_group_with_someone_they_are_blocked_with_by_link_or_by_being_added()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (_, cyClient) = await MemberAsync("Cy");
+        var groupId = await GroupOfAsync(adaClient, cyClient);
+        await app.HasAsync(new UserBlock { BlockerId = ada, BlockedId = bob, CreatedAtUtc = app.Time.GetUtcNow().UtcDateTime });
+        // Cy and Bob are friends, and have nothing against each other.
+        var friends = await SendAsync<InviteDto>(cyClient, HttpMethod.Post, "/api/v1/invites", new NewInvite());
+        await SendAsync<AcceptedInviteDto>(bobClient, HttpMethod.Post, $"/api/v1/invites/{friends.Code}/accept");
+        var link = await SendAsync<InviteDto>(cyClient, HttpMethod.Post, "/api/v1/invites", new NewInvite(groupId));
+
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bobClient, HttpMethod.Get, $"/api/v1/invites/{link.Code}"));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bobClient, HttpMethod.Post, $"/api/v1/invites/{link.Code}/accept"));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(cyClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/members", new NewMember(bob)));
+
+        var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{groupId}");
+        Assert.DoesNotContain(group.Members, m => m.UserId == bob);
+    }
+
+    [Fact]
+    public async Task Blocking_someone_takes_the_one_who_blocks_out_of_the_groups_they_share()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var shared = await GroupOfAsync(adaClient, bobClient);
+        var own = (await SendAsync<GroupDto>(adaClient, HttpMethod.Post, "/api/v1/groups", new NewGroup("Just me"))).Id;
+
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(adaClient, HttpMethod.Post, $"/api/v1/people/{bob}/block"));
+
+        Assert.Equal(own, Assert.Single(await SocialApp.GetAsync<List<GroupSummaryDto>>(adaClient, "/api/v1/groups")).Id);
+        var group = await SocialApp.GetAsync<GroupDto>(bobClient, $"/api/v1/groups/{shared}");
+        Assert.DoesNotContain(group.Members, m => m.UserId == ada);
+    }
+
+    [Fact]
+    public async Task Asking_for_a_link_again_gives_the_one_already_given_until_it_is_used_or_half_spent()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var groupId = (await SendAsync<GroupDto>(adaClient, HttpMethod.Post, "/api/v1/groups", new NewGroup("Housemates"))).Id;
+
+        var toGroup = await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite(groupId));
+        var toFriend = await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite());
+
+        Assert.NotEqual(toGroup.Code, toFriend.Code);
+        Assert.Equal(toGroup.Code, (await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite(groupId))).Code);
+        Assert.Equal(toFriend.Code, (await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite())).Code);
+        // A friend's link is for one person: once used, the next ask is a new link.
+        await SendAsync<AcceptedInviteDto>(bobClient, HttpMethod.Post, $"/api/v1/invites/{toFriend.Code}/accept");
+        Assert.NotEqual(toFriend.Code, (await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite())).Code);
+        // And a link with under half its week left is replaced, so nobody is handed one about to run out.
+        await using (var db = app.Context())
+        {
+            await db.GroupInvites.Where(i => i.Code == toGroup.Code).ExecuteUpdateAsync(i => i.SetProperty(x => x.ExpiresAtUtc, app.Time.GetUtcNow().UtcDateTime.AddDays(3)), Ct);
+        }
+        Assert.NotEqual(toGroup.Code, (await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite(groupId))).Code);
+    }
+
+    [Fact]
+    public async Task Two_people_accepting_different_links_at_once_cannot_both_take_a_groups_last_place()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (_, cyClient) = await MemberAsync("Cy");
+        var groupId = (await SendAsync<GroupDto>(adaClient, HttpMethod.Post, "/api/v1/groups", new NewGroup("Full house"))).Id;
+        var now = app.Time.GetUtcNow().UtcDateTime;
+        // One place left, and two links that each still have a use.
+        var others = new List<string>();
+        for (var i = 0; i < PickRules.MaxMembers - 2; i++)
+        {
+            others.Add(await app.PersonAsync($"Member {i}"));
+        }
+        await app.HasAsync([.. others.Select(object (id) => new WatchGroupMember { GroupId = groupId, UserId = id, JoinedAtUtc = now })]);
+        await app.HasAsync(
+            new GroupInvite { Code = Guid.NewGuid().ToString("N"), FromUserId = ada, GroupId = groupId, UsesLeft = 1, CreatedAtUtc = now, ExpiresAtUtc = now.AddDays(7) },
+            new GroupInvite { Code = Guid.NewGuid().ToString("N"), FromUserId = others[0], GroupId = groupId, UsesLeft = 1, CreatedAtUtc = now, ExpiresAtUtc = now.AddDays(7) });
+        List<string> codes;
+        await using (var db = app.Context())
+        {
+            codes = await db.GroupInvites.Where(i => i.GroupId == groupId).Select(i => i.Code).ToListAsync(Ct);
+        }
+
+        var answers = await Task.WhenAll(
+            StatusAsync(bobClient, HttpMethod.Post, $"/api/v1/invites/{codes[0]}/accept"),
+            StatusAsync(cyClient, HttpMethod.Post, $"/api/v1/invites/{codes[1]}/accept"));
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], answers.Order());
+        var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{groupId}");
+        Assert.Equal(PickRules.MaxMembers, group.Members.Count);
     }
 }

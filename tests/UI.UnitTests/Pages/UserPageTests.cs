@@ -213,7 +213,7 @@ public class UserPageTests : PageTests
 
         Button(cut, "Block")!.Click();
 
-        Assert.Contains("Block Sam? Neither of you will see the other, and any follows between you end.", Words(Button(cut, "Cancel")!.ParentElement!));
+        Assert.Contains("Block Sam? Neither of you will see the other, any follows between you end, and you leave any groups you share.", Words(Button(cut, "Cancel")!.ParentElement!));
         Button(cut, "Cancel")!.Click();
         Assert.DoesNotContain("Block Sam?", cut.Markup);
         Assert.NotNull(Button(cut, "Block"));

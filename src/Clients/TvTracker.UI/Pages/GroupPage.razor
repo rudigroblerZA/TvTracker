@@ -61,7 +61,7 @@
                     }
                     else
                     {
-                        <p class="muted">Everyone suggests up to three shows and votes on each. The round ends when everyone has voted, at its closing time, or when one of you closes it.</p>
+                        <p class="muted">Everyone suggests up to three shows and votes on each. The round ends when everyone has suggested a show and voted on them all, at its closing time, or when one of you closes it.</p>
                         @StartRound("Start a round", "btn")
                     }
                 }
@@ -141,7 +141,7 @@
                                 <Poster Title="@(pick.Title ?? "")" Url="@pick.PosterUrl" Size="small" />
                                 <div class="feed-body">
                                     <a class="strong" href="shows/@pick.ShowId">@pick.Title</a>
-                                    <div class="muted small">@($"{pick.ClosedAtUtc:d MMM yyyy}")</div>
+                                    <div class="muted small">@($"{pick.ClosedAtUtc.ToLocalTime():d MMM yyyy}")</div>
                                 </div>
                             </li>
                         }
@@ -312,12 +312,15 @@
     {
         adding = true;
         StateHasChanged();
+        // Taken once: the source is disposed with the page, and asking a disposed one for its token throws.
+        var left = leaving.Token;
         try
         {
             for (var look = 0; look < PickLooks && !added; look++)
             {
-                await Task.Delay(PickSettlesEvery, leaving.Token);
-                added = round?.WinnerShowId == pick && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick, leaving.Token)) is not null;
+                await Task.Delay(PickSettlesEvery, left);
+                added = round?.WinnerShowId == pick && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick, left)) is not null;
+                left.ThrowIfCancellationRequested();
             }
         }
         catch (OperationCanceledException)

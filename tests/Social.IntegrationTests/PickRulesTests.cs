@@ -40,17 +40,20 @@ public sealed class PickRulesTests
     }
 
     [Fact]
-    public void Everyone_has_voted_once_each_member_voted_on_each_suggestion()
+    public void A_round_is_settled_once_each_member_has_suggested_and_voted_on_each_suggestion()
     {
         string[] members = ["ada", "bob"];
 
-        Assert.False(PickRules.EveryoneVoted(members, [A, B], [("ada", A), ("ada", B), ("bob", A)]));
-        Assert.True(PickRules.EveryoneVoted(members, [A, B], [("ada", A), ("ada", B), ("bob", A), ("bob", B)]));
-        // Someone who left, and a show no longer suggested, count for nothing.
-        Assert.False(PickRules.EveryoneVoted(members, [A], [("ada", A), ("cy", A), ("bob", B)]));
+        Assert.False(PickRules.Settled(members, [A, B], members, [("ada", A), ("ada", B), ("bob", A)]));
+        Assert.True(PickRules.Settled(members, [A, B], members, [("ada", A), ("ada", B), ("bob", A), ("bob", B)]));
+        // Bob has voted on all there is, but hasn't suggested anything yet: his vote doesn't end the round under him.
+        Assert.False(PickRules.Settled(members, [A], ["ada"], [("ada", A), ("bob", A)]));
+        // Someone who left, and a show no longer suggested, count for nothing; what they suggested still stands.
+        Assert.False(PickRules.Settled(members, [A], members, [("ada", A), ("cy", A), ("bob", B)]));
+        Assert.True(PickRules.Settled(members, [A, B], ["ada", "bob", "cy"], [("ada", A), ("ada", B), ("bob", A), ("bob", B)]));
         // Nothing to vote on, or nobody to vote with.
-        Assert.False(PickRules.EveryoneVoted(members, [], []));
-        Assert.False(PickRules.EveryoneVoted(["ada"], [A], [("ada", A)]));
+        Assert.False(PickRules.Settled(members, [], [], []));
+        Assert.False(PickRules.Settled(["ada"], [A], ["ada"], [("ada", A)]));
         // How many are through, for the round's "1 of 2 have voted on everything": someone who left doesn't count.
         Assert.Equal(1, PickRules.VotedOnEverything(members, [A, B], [("ada", A), ("ada", B), ("bob", A), ("cy", A), ("cy", B)]));
     }
