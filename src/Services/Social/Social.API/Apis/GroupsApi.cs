@@ -132,7 +132,7 @@ public static class GroupsApi
     /// <summary>
     /// Runs <paramref name="work"/> in a transaction, which is what the locks it takes last for.
     /// </summary>
-    private static Task<T> InTransactionAsync<T>(SocialContext db, Func<Task<T>> work, CancellationToken ct) =>
+    internal static Task<T> InTransactionAsync<T>(SocialContext db, Func<Task<T>> work, CancellationToken ct) =>
         db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
@@ -147,7 +147,7 @@ public static class GroupsApi
     /// members and then adds one holds this in between. Always the group before the person, so two never wait on
     /// each other.
     /// </summary>
-    private static async Task LockAsync(SocialContext db, string what, CancellationToken ct) =>
+    internal static async Task LockAsync(SocialContext db, string what, CancellationToken ct) =>
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({what}, 0))", ct);
 
     private static Task LockGroupAsync(SocialContext db, Guid groupId, CancellationToken ct) => LockAsync(db, $"group:{groupId}", ct);
@@ -475,6 +475,11 @@ public static class GroupsApi
         await db.PickVotes.Where(v => v.UserId == userId && open.Contains(v.RoundId)).ExecuteDeleteAsync(ct);
         await db.PickPasses.Where(p => p.UserId == userId && open.Contains(p.RoundId)).ExecuteDeleteAsync(ct);
         await db.GroupInvites.Where(i => i.FromUserId == userId && i.GroupId == groupId).ExecuteDeleteAsync(ct);
+        // Their part in the group's leagues goes with them: a league's players are members of its group.
+        var playing = db.PredictionLeagues.Where(l => l.GroupId == groupId).Select(l => l.Id);
+        await db.AnswerVotes.Where(v => v.UserId == userId && playing.Contains(v.LeagueId)).ExecuteDeleteAsync(ct);
+        await db.Predictions.Where(p => p.UserId == userId && playing.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
+        await db.PredictionPlayers.Where(p => p.UserId == userId && playing.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
         await RemoveEmptyGroupsAsync(db, [groupId], ct);
         await SettleAsync(db, [groupId], time, outbox, ct);
         return true;
@@ -526,6 +531,9 @@ public static class GroupsApi
         await db.PickSuggestions.Where(s => rounds.Contains(s.RoundId)).ExecuteDeleteAsync(ct);
         await db.PickRounds.Where(r => empty.Contains(r.GroupId)).ExecuteDeleteAsync(ct);
         var leagues = db.PredictionLeagues.Where(l => empty.Contains(l.GroupId)).Select(l => l.Id);
+        await db.AnswerVotes.Where(v => leagues.Contains(v.LeagueId)).ExecuteDeleteAsync(ct);
+        await db.Predictions.Where(p => leagues.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
+        await db.PredictionPlayers.Where(p => leagues.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
         await db.PredictionQuestions.Where(q => leagues.Contains(q.LeagueId)).ExecuteDeleteAsync(ct);
         await db.PredictionLeagues.Where(l => empty.Contains(l.GroupId)).ExecuteDeleteAsync(ct);
         await db.GroupInvites.Where(i => i.GroupId != null && empty.Contains(i.GroupId.Value)).ExecuteDeleteAsync(ct);

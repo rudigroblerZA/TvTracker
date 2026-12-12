@@ -25,6 +25,9 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
 
     public DbSet<PredictionLeague> PredictionLeagues => Set<PredictionLeague>();
     public DbSet<PredictionQuestion> PredictionQuestions => Set<PredictionQuestion>();
+    public DbSet<PredictionPlayer> PredictionPlayers => Set<PredictionPlayer>();
+    public DbSet<Prediction> Predictions => Set<Prediction>();
+    public DbSet<AnswerVote> AnswerVotes => Set<AnswerVote>();
 
     public DbSet<UserPlanCopy> Plans => Set<UserPlanCopy>();
 
@@ -199,7 +202,38 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.HasKey(q => q.Id);
             entity.Property(q => q.Id).ValueGeneratedNever();
             entity.Property(q => q.Text).HasMaxLength(200);
+            entity.Property(q => q.Answer).HasMaxLength(60);
             entity.HasIndex(q => q.LeagueId);
+            // What the settler looks for: proposed, not yet final.
+            entity.HasIndex(q => q.ProposedAtUtc).HasFilter("\"SettledAtUtc\" IS NULL AND \"ProposedAtUtc\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<PredictionPlayer>(entity =>
+        {
+            entity.ToTable("prediction_players");
+            entity.HasKey(p => new { p.LeagueId, p.UserId });
+            entity.Property(p => p.UserId).HasMaxLength(64);
+            entity.HasIndex(p => p.UserId);
+        });
+
+        modelBuilder.Entity<Prediction>(entity =>
+        {
+            entity.ToTable("predictions");
+            entity.HasKey(p => new { p.QuestionId, p.UserId });
+            entity.Property(p => p.UserId).HasMaxLength(64);
+            entity.Property(p => p.Value).HasMaxLength(60);
+            entity.HasIndex(p => p.LeagueId);
+            entity.HasIndex(p => p.UserId);
+        });
+
+        modelBuilder.Entity<AnswerVote>(entity =>
+        {
+            entity.ToTable("prediction_answer_votes");
+            entity.HasKey(v => new { v.QuestionId, v.UserId });
+            entity.Property(v => v.UserId).HasMaxLength(64);
+            entity.Property(v => v.Value).HasMaxLength(60);
+            entity.HasIndex(v => v.LeagueId);
+            entity.HasIndex(v => v.UserId);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals();

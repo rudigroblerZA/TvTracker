@@ -1516,3 +1516,9 @@ h1:focus, h2:focus { outline: none; }
 .league-questions .panel { margin-bottom: 0; }
 .league-questions .inline-form { margin-bottom: 8px; }
 .league-question-text { flex: 1 1 260px; }
+.league-questions .chips { margin-top: 6px; }
+.league-number { width: 7rem; margin-top: 6px; }
+.league-picks { margin-top: 4px; }
+.league-answer { margin-top: 4px; font-weight: 600; }
+.league-settle { margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.league-players, .league-scores { padding-left: 1.4rem; display: grid; gap: 4px; }

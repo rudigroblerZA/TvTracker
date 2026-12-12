@@ -94,6 +94,81 @@ public static class PredictionRules
         return null;
     }
 
+    public const string Yes = "yes", No = "no";
+
+    /// <summary>
+    /// The most a number answer can be: enough for minutes, deaths and episodes alike.
+    /// </summary>
+    public const int MaxNumber = 9999;
+
+    /// <summary>
+    /// An answer as it is kept, whether a player's prediction or what someone who watched says happened: "yes" or
+    /// "no", the option as the question spells it, or a whole number from 0 without leading zeros. Null for anything
+    /// that isn't an answer to this kind of question.
+    /// </summary>
+    public static string? Answer(PredictionKind kind, IReadOnlyCollection<string> options, string? raw)
+    {
+        var value = raw?.Trim();
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+        return kind switch
+        {
+            PredictionKind.YesNo => value.ToLowerInvariant() is Yes or No ? value.ToLowerInvariant() : null,
+            PredictionKind.PickOne => options.FirstOrDefault(o => string.Equals(o, value, StringComparison.OrdinalIgnoreCase)),
+            _ => int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) && number <= MaxNumber
+                ? number.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : null
+        };
+    }
+
+    /// <summary>
+    /// How long an answer someone proposed waits for the others who have watched before it is final anyway.
+    /// </summary>
+    public static readonly TimeSpan SettleWait = TimeSpan.FromHours(24);
+
+    /// <param name="Answer">Null when the players who had watched were split: the question scores nobody.</param>
+    public sealed record Settlement(string? Answer);
+
+    /// <summary>
+    /// Whether a question's answer is final, and what it is; null while it is still open.
+    /// <list type="bullet">
+    /// <item><b>At once</b> when at least two players say the same and they are more than half of the players who have
+    /// watched: nobody settles a question alone before the others have had a look.</item>
+    /// <item><b>After <see cref="SettleWait"/></b> from the first say: the answer most of them gave, which with no
+    /// dispute is the one proposed. A tie for most leaves the question without an answer.</item>
+    /// </list>
+    /// </summary>
+    /// <param name="votes">What each player who has watched says the answer was, as <see cref="Answer"/> keeps them.</param>
+    /// <param name="watched">How many of the league's players have watched the episode.</param>
+    public static Settlement? Settle(IReadOnlyCollection<string> votes, int watched, DateTime? proposedAtUtc, DateTime nowUtc)
+    {
+        if (votes.Count == 0 || proposedAtUtc is not { } proposed)
+        {
+            return null;
+        }
+        var counts = votes.GroupBy(v => v, StringComparer.OrdinalIgnoreCase).Select(g => (Answer: g.Key, Count: g.Count())).OrderByDescending(g => g.Count).ToList();
+        var tied = counts.Count > 1 && counts[1].Count == counts[0].Count;
+        if (!tied && counts[0].Count >= 2 && counts[0].Count * 2 > Math.Max(watched, votes.Count))
+        {
+            return new Settlement(counts[0].Answer);
+        }
+        return nowUtc - proposed >= SettleWait ? new Settlement(tied ? null : counts[0].Answer) : null;
+    }
+
+    public const string Open = "open", Locked = "locked", Settling = "settling", Scored = "scored";
+
+    /// <summary>
+    /// Where a league is: open until its episode airs, then locked; settling once someone who watched has said an
+    /// answer; scored when every question is final.
+    /// </summary>
+    public static string State(bool locked, int questions, int proposed, int settled) =>
+        !locked ? Open
+        : questions > 0 && settled == questions ? Scored
+        : proposed > 0 ? Settling
+        : Locked;
+
     /// <summary>
     /// Whether a league can be opened on an episode: it has a time to lock at, which hasn't come.
     /// </summary>

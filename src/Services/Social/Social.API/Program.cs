@@ -57,6 +57,7 @@ builder.Services.AddHttpClient<CatalogReplayRequester>(http => http.BaseAddress 
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogReplayRequester>());
 
 builder.Services.AddHostedService<Social.API.Picks.DueRoundCloser>();
+builder.Services.AddHostedService<Social.API.Predictions.LeagueSettler>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();

@@ -58,6 +58,35 @@ namespace Social.Data.Migrations
                     b.ToTable("activities", (string)null);
                 });
 
+            modelBuilder.Entity("Social.Data.AnswerVote", b =>
+                {
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("LeagueId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("VotedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("QuestionId", "UserId");
+
+                    b.HasIndex("LeagueId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("prediction_answer_votes", (string)null);
+                });
+
             modelBuilder.Entity("Social.Data.EpisodeCopy", b =>
                 {
                     b.Property<Guid>("EpisodeId")
@@ -216,6 +245,35 @@ namespace Social.Data.Migrations
                     b.ToTable("pick_votes", (string)null);
                 });
 
+            modelBuilder.Entity("Social.Data.Prediction", b =>
+                {
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("LeagueId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("MadeAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("QuestionId", "UserId");
+
+                    b.HasIndex("LeagueId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("predictions", (string)null);
+                });
+
             modelBuilder.Entity("Social.Data.PredictionLeague", b =>
                 {
                     b.Property<Guid>("Id")
@@ -247,10 +305,33 @@ namespace Social.Data.Migrations
                     b.ToTable("prediction_leagues", (string)null);
                 });
 
+            modelBuilder.Entity("Social.Data.PredictionPlayer", b =>
+                {
+                    b.Property<Guid>("LeagueId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("JoinedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("LeagueId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("prediction_players", (string)null);
+                });
+
             modelBuilder.Entity("Social.Data.PredictionQuestion", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
@@ -268,6 +349,12 @@ namespace Social.Data.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ProposedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SettledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -276,6 +363,9 @@ namespace Social.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("LeagueId");
+
+                    b.HasIndex("ProposedAtUtc")
+                        .HasFilter("\"SettledAtUtc\" IS NULL AND \"ProposedAtUtc\" IS NOT NULL");
 
                     b.ToTable("prediction_questions", (string)null);
                 });

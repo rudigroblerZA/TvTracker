@@ -73,12 +73,282 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         return (show.ShowId, rows[^1].EpisodeId);
     }
 
+    /// <summary>
+    /// The episode airs. The clock of these tests only goes forward, so the air time comes to it.
+    /// </summary>
+    private async Task AirsAsync(Guid episodeId)
+    {
+        await using var db = app.Context();
+        await db.Episodes.Where(e => e.EpisodeId == episodeId).ExecuteUpdateAsync(e => e.SetProperty(x => x.AirsAtUtc, app.Time.GetUtcNow()), Ct);
+    }
+
+    private Task WatchedAsync(Guid showId, Guid episodeId, params string[] members) =>
+        app.HasAsync([.. members.Select(m => new UserWatch { UserId = m, ShowId = showId, EpisodeId = episodeId, WatchedAtUtc = app.Time.GetUtcNow().UtcDateTime })]);
+
+    private static Task<LeagueDto> PredictAsync(HttpClient client, Guid leagueId, params (Guid Question, string? Value)[] answers) =>
+        SendAsync<LeagueDto>(client, HttpMethod.Put, $"/api/v1/leagues/{leagueId}/predictions", new NewPredictions([.. answers.Select(a => new NewPrediction(a.Question, a.Value))]));
+
+    private static Task<LeagueDto> SayAsync(HttpClient client, Guid questionId, string value) =>
+        SendAsync<LeagueDto>(client, HttpMethod.Put, $"/api/v1/questions/{questionId}/answer-vote", new NewAnswerVote(value));
+
+    private static readonly NewQuestion[] Three = [.. Two, new("number", "How many twists?")];
+
+    /// <summary>
+    /// A league of the three, all playing, on a finale three days off; its questions are <see cref="Three"/>.
+    /// </summary>
+    private async Task<(LeagueDto League, Guid ShowId, Guid Finale, Guid GroupId)> LeagueOfAsync(HttpClient opener, params HttpClient[] others)
+    {
+        var groupId = await GroupOfAsync(opener, others);
+        var (showId, finale) = await ShowAsync("Severed", TimeSpan.FromDays(3));
+        var league = await SendAsync<LeagueDto>(opener, HttpMethod.Post, $"/api/v1/groups/{groupId}/leagues", new NewLeague(finale, Three));
+        foreach (var other in others)
+        {
+            // Players are listed in the order they joined.
+            app.Time.Advance(TimeSpan.FromSeconds(1));
+            await SendAsync<LeagueDto>(other, HttpMethod.Post, $"/api/v1/leagues/{league.Id}/players");
+        }
+        return (league, showId, finale, groupId);
+    }
+
+    [Fact]
+    public async Task A_player_answers_and_changes_their_answers_and_sees_nobody_elses()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (league, _, _, _) = await LeagueOfAsync(adaClient, bobClient);
+        Guid cliffhanger = league.Questions[0].Id, lastLine = league.Questions[1].Id, twists = league.Questions[2].Id;
+
+        await PredictAsync(bobClient, league.Id, (cliffhanger, "no"));
+        var mine = await PredictAsync(adaClient, league.Id, (cliffhanger, " YES "), (lastLine, "bob"), (twists, "03"));
+
+        Assert.Equal(["yes", "Bob", "3"], mine.Questions.Select(q => q.Mine));
+        Assert.All(mine.Questions, q => Assert.Empty(q.Picks!));
+        Assert.All(mine.Questions, q => Assert.Null(q.Result));
+        Assert.Equal([("Ada", 3), ("Bob", 1)], mine.Players!.Select(p => (p.Name, p.Answered)));
+        Assert.All(mine.Players!, p => Assert.Null(p.Points));
+
+        // One changed, one taken back, one left alone.
+        mine = await PredictAsync(adaClient, league.Id, (cliffhanger, "no"), (lastLine, ""));
+        Assert.Equal(["no", null, "3"], mine.Questions.Select(q => q.Mine));
+        Assert.Equal(["no", null, null], (await SocialApp.GetAsync<LeagueDto>(bobClient, $"/api/v1/leagues/{league.Id}")).Questions.Select(q => q.Mine));
+    }
+
+    [Theory]
+    [InlineData(0, "maybe")]
+    [InlineData(1, "Cy")]
+    [InlineData(2, "a few")]
+    [InlineData(2, "-1")]
+    public async Task An_answer_that_isnt_one_is_refused_and_nothing_is_kept(int question, string value)
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (league, _, _, _) = await LeagueOfAsync(adaClient);
+
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/predictions",
+            new NewPredictions([new(league.Questions[0].Id, "yes"), new(league.Questions[question].Id, value)])));
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/predictions",
+            new NewPredictions([new(Guid.NewGuid(), "yes")])));
+
+        Assert.All((await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Questions, q => Assert.Null(q.Mine));
+    }
+
+    [Fact]
+    public async Task A_question_somebody_has_answered_cant_be_changed_or_removed()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (league, _, _, _) = await LeagueOfAsync(adaClient, bobClient);
+        await PredictAsync(bobClient, league.Id, (league.Questions[0].Id, "yes"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions", new NewQuestions([Three[1], Three[2]])));
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions",
+            new NewQuestions([new("yes-no", "Does it end on a cliffhanger, really?"), Three[1], Three[2]])));
+        Assert.Equal(3, (await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Questions.Count);
+
+        // Around it, questions come, go and move, and the answer stays with its question.
+        var changed = await SendAsync<LeagueDto>(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions",
+            new NewQuestions([new("yes-no", "Is there a time jump?"), Three[2], Three[0]]));
+        Assert.Equal(["Is there a time jump?", "How many twists?", "Does it end on a cliffhanger?"], changed.Questions.Select(q => q.Text));
+        Assert.Equal(league.Questions[0].Id, changed.Questions[2].Id);
+        Assert.Equal("yes", (await SocialApp.GetAsync<LeagueDto>(bobClient, $"/api/v1/leagues/{league.Id}")).Questions[2].Mine);
+    }
+
+    [Fact]
+    public async Task At_the_lock_answers_are_closed_and_everyones_are_shown()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (_, cyClient) = await MemberAsync("Cy");
+        var (league, _, finale, groupId) = await LeagueOfAsync(adaClient, bobClient);
+        var cliffhanger = league.Questions[0].Id;
+        await PredictAsync(adaClient, league.Id, (cliffhanger, "yes"), (league.Questions[2].Id, "2"));
+        await PredictAsync(bobClient, league.Id, (cliffhanger, "no"));
+
+        await AirsAsync(finale);
+
+        Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/predictions", new NewPredictions([new(cliffhanger, "no")])));
+        var locked = await SocialApp.GetAsync<LeagueDto>(bobClient, $"/api/v1/leagues/{league.Id}");
+        Assert.Equal(("locked", true, false, false), (locked.State, locked.Locked, locked.Watched, locked.ResultsShown));
+        Assert.Equal([("Ada", "yes"), ("Bob", "no")], locked.Questions[0].Picks!.Select(p => (p.Name, p.Value)));
+        Assert.Empty(locked.Questions[1].Picks!);
+        Assert.Equal([("Ada", "2")], locked.Questions[2].Picks!.Select(p => (p.Name, p.Value)));
+        // A member who joins after the lock sees them too, and has none of their own.
+        var invite = await SendAsync<InviteDto>(adaClient, HttpMethod.Post, "/api/v1/invites", new NewInvite(groupId));
+        await SendAsync<AcceptedInviteDto>(cyClient, HttpMethod.Post, $"/api/v1/invites/{invite.Code}/accept");
+        Assert.Empty((await SocialApp.GetAsync<LeagueDto>(cyClient, $"/api/v1/leagues/{league.Id}")).Questions);
+        var late = await SendAsync<LeagueDto>(cyClient, HttpMethod.Post, $"/api/v1/leagues/{league.Id}/players");
+        Assert.Equal(2, late.Questions[0].Picks!.Count);
+        Assert.All(late.Questions, q => Assert.Null(q.Mine));
+    }
+
+    [Fact]
+    public async Task Only_a_player_who_has_watched_says_what_happened_and_only_after_the_lock()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (league, showId, finale, _) = await LeagueOfAsync(adaClient, bobClient);
+        var cliffhanger = league.Questions[0].Id;
+        await WatchedAsync(showId, finale, ada);
+
+        // Not before it has aired, whatever their history says.
+        Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/questions/{cliffhanger}/answer-vote", new NewAnswerVote("yes")));
+        await AirsAsync(finale);
+
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(bobClient, HttpMethod.Put, $"/api/v1/questions/{cliffhanger}/answer-vote", new NewAnswerVote("yes")));
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/questions/{cliffhanger}/answer-vote", new NewAnswerVote("maybe")));
+        var said = await SayAsync(adaClient, cliffhanger, "Yes");
+
+        // Alone, she proposes: it waits a day for the others.
+        Assert.Equal(("settling", true, true), (said.State, said.Watched, said.ResultsShown));
+        var result = said.Questions[0].Result!;
+        Assert.Equal((false, null, "yes", (app.Time.GetUtcNow() + TimeSpan.FromHours(24)).UtcDateTime), (result.Settled, result.Answer, result.MyVote, result.SettlesAtUtc));
+        Assert.Equal([("yes", 1)], result.Votes.Select(v => (v.Value, v.Votes)));
+    }
+
+    [Fact]
+    public async Task How_it_went_is_kept_from_a_player_who_hasnt_watched_unless_they_ask()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (_, cyClient) = await MemberAsync("Cy");
+        var (league, showId, finale, _) = await LeagueOfAsync(adaClient, bobClient, cyClient);
+        var cliffhanger = league.Questions[0].Id;
+        await PredictAsync(cyClient, league.Id, (cliffhanger, "yes"));
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob);
+        await SayAsync(adaClient, cliffhanger, "yes");
+        await SayAsync(bobClient, cliffhanger, "yes");
+
+        var unwatched = await SocialApp.GetAsync<LeagueDto>(cyClient, $"/api/v1/leagues/{league.Id}");
+
+        Assert.Equal(("settling", false, false), (unwatched.State, unwatched.Watched, unwatched.ResultsShown));
+        Assert.All(unwatched.Questions, q => Assert.Null(q.Result));
+        Assert.All(unwatched.Players!, p => Assert.Null(p.Points));
+        // Their own and the others' picks aren't the story: those they see.
+        Assert.Equal("yes", Assert.Single(unwatched.Questions[0].Picks!).Value);
+
+        var anyway = await SocialApp.GetAsync<LeagueDto>(cyClient, $"/api/v1/leagues/{league.Id}?spoilers=true");
+        Assert.Equal((true, false), (anyway.ResultsShown, anyway.Watched));
+        Assert.Equal((true, "yes"), (anyway.Questions[0].Result!.Settled, anyway.Questions[0].Result!.Answer));
+        Assert.Equal(("Cy", 10), (anyway.Players![0].Name, anyway.Players[0].Points));
+        // Seeing isn't settling.
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(cyClient, HttpMethod.Put, $"/api/v1/questions/{league.Questions[1].Id}/answer-vote", new NewAnswerVote("Ada")));
+    }
+
+    [Fact]
+    public async Task Two_who_agree_settle_an_answer_at_once_and_it_scores()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, cyClient) = await MemberAsync("Cy");
+        var (league, showId, finale, groupId) = await LeagueOfAsync(adaClient, bobClient, cyClient);
+        Guid cliffhanger = league.Questions[0].Id, lastLine = league.Questions[1].Id, twists = league.Questions[2].Id;
+        await PredictAsync(adaClient, league.Id, (cliffhanger, "yes"), (lastLine, "Ada"), (twists, "3"));
+        await PredictAsync(bobClient, league.Id, (cliffhanger, "no"), (lastLine, "Bob"), (twists, "4"));
+        await PredictAsync(cyClient, league.Id, (cliffhanger, "yes"), (twists, "9"));
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob, cy);
+
+        await SayAsync(adaClient, cliffhanger, "yes");
+        var settled = await SayAsync(bobClient, cliffhanger, "yes");
+
+        Assert.Equal((true, "yes", null), (settled.Questions[0].Result!.Settled, settled.Questions[0].Result!.Answer, settled.Questions[0].Result!.SettlesAtUtc));
+        Assert.Equal("settling", settled.State);
+        // Final is final.
+        Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(cyClient, HttpMethod.Put, $"/api/v1/questions/{cliffhanger}/answer-vote", new NewAnswerVote("no")));
+        // Bob first says one thing and then agrees: what he says last counts.
+        await SayAsync(bobClient, lastLine, "Ada");
+        await SayAsync(bobClient, lastLine, "Bob");
+        await SayAsync(cyClient, lastLine, "Bob");
+        await SayAsync(adaClient, twists, "4");
+        var scored = await SayAsync(cyClient, twists, "4");
+
+        Assert.Equal("scored", scored.State);
+        Assert.Equal(["yes", "Bob", "4"], scored.Questions.Select(q => q.Result!.Answer));
+        // Bob: last line 15 + twists exact 15. Ada: cliffhanger 10 + twists one off 8. Cy: cliffhanger 10.
+        Assert.Equal([("Bob", 30), ("Ada", 18), ("Cy", 10)], scored.Players!.Select(p => (p.Name, p.Points!.Value)));
+        Assert.Equal("scored", Assert.Single(await SocialApp.GetAsync<List<LeagueSummaryDto>>(adaClient, $"/api/v1/groups/{groupId}/leagues")).State);
+    }
+
+    [Fact]
+    public async Task What_one_player_said_is_final_a_day_later_and_a_tie_scores_nobody()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (league, showId, finale, _) = await LeagueOfAsync(adaClient, bobClient);
+        Guid cliffhanger = league.Questions[0].Id, lastLine = league.Questions[1].Id;
+        await PredictAsync(adaClient, league.Id, (cliffhanger, "yes"), (lastLine, "Ada"));
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob);
+        await SayAsync(adaClient, cliffhanger, "yes");
+        await SayAsync(adaClient, lastLine, "Ada");
+        await SayAsync(bobClient, lastLine, "Bob");
+
+        app.Time.Advance(TimeSpan.FromHours(23));
+        await app.SettleDueLeaguesAsync();
+        Assert.All((await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Questions, q => Assert.False(q.Result!.Settled));
+
+        app.Time.Advance(TimeSpan.FromHours(1));
+        await app.SettleDueLeaguesAsync();
+
+        var after = await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}");
+        Assert.Equal((true, "yes"), (after.Questions[0].Result!.Settled, after.Questions[0].Result!.Answer));
+        Assert.Equal((true, null), (after.Questions[1].Result!.Settled, after.Questions[1].Result!.Answer));
+        // The third was never said, so the league isn't scored yet.
+        Assert.Equal("settling", after.State);
+        Assert.Equal([("Ada", 10), ("Bob", 0)], after.Players!.Select(p => (p.Name, p.Points!.Value)));
+    }
+
+    [Fact]
+    public async Task Leaving_the_group_takes_a_players_part_in_its_leagues()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (league, showId, finale, groupId) = await LeagueOfAsync(adaClient, bobClient);
+        await PredictAsync(bobClient, league.Id, (league.Questions[0].Id, "yes"));
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob);
+        await SayAsync(bobClient, league.Questions[0].Id, "yes");
+
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me"));
+
+        var left = await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}");
+        Assert.Equal("Ada", Assert.Single(left.Players!).Name);
+        Assert.Empty(left.Questions[0].Picks!);
+        Assert.Empty(left.Questions[0].Result!.Votes);
+        await using var db = app.Context();
+        Assert.False(await db.Predictions.AnyAsync(p => p.UserId == bob, Ct));
+        Assert.False(await db.AnswerVotes.AnyAsync(v => v.UserId == bob, Ct));
+    }
+
     [Theory]
     [InlineData("GET", "/api/v1/groups/00000000-0000-0000-0000-000000000001/leagues")]
     [InlineData("GET", "/api/v1/groups/00000000-0000-0000-0000-000000000001/league-offers")]
     [InlineData("POST", "/api/v1/groups/00000000-0000-0000-0000-000000000001/leagues")]
     [InlineData("GET", "/api/v1/leagues/00000000-0000-0000-0000-000000000001")]
     [InlineData("PUT", "/api/v1/leagues/00000000-0000-0000-0000-000000000001/questions")]
+    [InlineData("POST", "/api/v1/leagues/00000000-0000-0000-0000-000000000001/players")]
+    [InlineData("PUT", "/api/v1/leagues/00000000-0000-0000-0000-000000000001/predictions")]
+    [InlineData("PUT", "/api/v1/questions/00000000-0000-0000-0000-000000000001/answer-vote")]
     public async Task A_visitor_is_turned_away(string method, string url)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), url);
@@ -102,6 +372,9 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(eveClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/leagues", new NewLeague(finale)));
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(eveClient, HttpMethod.Get, $"/api/v1/leagues/{league.Id}"));
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(eveClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions", new NewQuestions([])));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(eveClient, HttpMethod.Post, $"/api/v1/leagues/{league.Id}/players"));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(eveClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/predictions", new NewPredictions([])));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(eveClient, HttpMethod.Put, $"/api/v1/questions/{league.Questions[0].Id}/answer-vote", new NewAnswerVote("yes")));
     }
 
     [Fact]
@@ -154,9 +427,44 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         Assert.Equal(["Ada", "Bob"], league.Questions[1].Options);
         Assert.Empty(league.Questions[2].Options);
 
-        Assert.Equivalent(league, await SocialApp.GetAsync<LeagueDto>(bobClient, $"/api/v1/leagues/{league.Id}"));
+        // Whoever opens it plays it.
+        Assert.True(league.Playing);
+        Assert.Equal(ada, Assert.Single(league.Players!).UserId);
+
+        Assert.Equivalent(league, await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}"));
         var listed = Assert.Single(await SocialApp.GetAsync<List<LeagueSummaryDto>>(bobClient, $"/api/v1/groups/{groupId}/leagues"));
-        Assert.Equal((league.Id, "Severed", 3, false), (listed.Id, listed.ShowTitle, listed.Questions, listed.Locked));
+        Assert.Equal((league.Id, "Severed", 3, false, "open", false), (listed.Id, listed.ShowTitle, listed.Questions, listed.Locked, listed.State, listed.Playing));
+        Assert.True(Assert.Single(await SocialApp.GetAsync<List<LeagueSummaryDto>>(adaClient, $"/api/v1/groups/{groupId}/leagues")).Playing);
+    }
+
+    [Fact]
+    public async Task Only_players_are_shown_the_questions()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var (_, finale) = await ShowAsync("Severed", TimeSpan.FromDays(3));
+        var league = await SendAsync<LeagueDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/leagues", new NewLeague(finale, Two));
+
+        var outside = await SocialApp.GetAsync<LeagueDto>(bobClient, $"/api/v1/leagues/{league.Id}");
+
+        Assert.False(outside.Playing);
+        Assert.Empty(outside.Questions);
+        Assert.Equal((2, "Severed", 1), (outside.QuestionCount, outside.ShowTitle, outside.Players!.Count));
+        // Nor can they change or answer what they aren't shown.
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(bobClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions", new NewQuestions(Two)));
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(bobClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/predictions",
+            new NewPredictions([new(league.Questions[0].Id, "yes")])));
+
+        app.Time.Advance(TimeSpan.FromSeconds(1));
+        var joined = await SendAsync<LeagueDto>(bobClient, HttpMethod.Post, $"/api/v1/leagues/{league.Id}/players");
+        // Twice is once.
+        await SendAsync<LeagueDto>(bobClient, HttpMethod.Post, $"/api/v1/leagues/{league.Id}/players");
+
+        Assert.True(joined.Playing);
+        Assert.Equal(2, joined.Questions.Count);
+        Assert.Equal(["Ada", "Bob"], (await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Players!.Select(p => p.Name));
+        Assert.Equal(bob, joined.Players![1].UserId);
     }
 
     [Fact]
@@ -225,17 +533,18 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         var (_, finale) = await ShowAsync("Severed", TimeSpan.FromDays(3));
         var league = await SendAsync<LeagueDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/leagues", new NewLeague(finale, Two));
 
+        await SendAsync<LeagueDto>(bobClient, HttpMethod.Post, $"/api/v1/leagues/{league.Id}/players");
+
         var changed = await SendAsync<LeagueDto>(bobClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions",
             new NewQuestions([new("number", "How many twists?"), Two[0]]));
 
         Assert.Equal(["How many twists?", "Does it end on a cliffhanger?"], changed.Questions.Select(q => q.Text));
-        Assert.Equivalent(changed, await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}"));
+        Assert.Equal(changed.Questions.Select(q => q.Id), (await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Questions.Select(q => q.Id));
+        // The one that stayed as it was is the same question.
+        Assert.Equal(league.Questions[0].Id, changed.Questions[1].Id);
 
         // It airs (the clock of these tests only goes forward, so the air time comes to it): locked, for reading too.
-        await using (var db = app.Context())
-        {
-            await db.Episodes.Where(e => e.EpisodeId == finale).ExecuteUpdateAsync(e => e.SetProperty(x => x.AirsAtUtc, app.Time.GetUtcNow()), Ct);
-        }
+        await AirsAsync(finale);
         Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions", new NewQuestions(Two)));
         var locked = await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}");
         Assert.True(locked.Locked);
@@ -269,8 +578,14 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         var (_, finale) = await ShowAsync("Severed", TimeSpan.FromDays(3));
         var league = await SendAsync<LeagueDto>(bobClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/leagues", new NewLeague(finale, Two));
 
+        await SendAsync<LeagueDto>(adaClient, HttpMethod.Post, $"/api/v1/leagues/{league.Id}/players");
+        await PredictAsync(bobClient, league.Id, (league.Questions[0].Id, "yes"));
+
         var export = await SocialApp.GetAsync<System.Text.Json.JsonElement>(bobClient, "/api/v1/me/export");
         Assert.Equal(finale, Assert.Single(export.GetProperty("leaguesOpened").EnumerateArray()).GetProperty("episodeId").GetGuid());
+        Assert.Equal(league.Id, Assert.Single(export.GetProperty("leaguesPlayed").EnumerateArray()).GetProperty("leagueId").GetGuid());
+        Assert.Equal("yes", Assert.Single(export.GetProperty("predictions").EnumerateArray()).GetProperty("value").GetString());
+        Assert.Empty(export.GetProperty("answerVotes").EnumerateArray());
 
         await using (var db = app.Context())
         {
@@ -280,6 +595,8 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         Assert.Equal(2, (await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Questions.Count);
         await using var check = app.Context();
         Assert.Null((await check.PredictionLeagues.SingleAsync(l => l.Id == league.Id, Ct)).OpenedByUserId);
+        Assert.False(await check.PredictionPlayers.AnyAsync(p => p.UserId == bob, Ct));
+        Assert.False(await check.Predictions.AnyAsync(p => p.UserId == bob, Ct));
     }
 
     [Fact]

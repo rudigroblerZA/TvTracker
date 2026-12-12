@@ -105,4 +105,67 @@ public sealed class PredictionRulesTests
 
         Assert.Equal([(a, 1, 2), (a, 2, 1), (b, 1, 8)], finales.OrderBy(e => e.Show == a ? 0 : 1).ThenBy(e => e.Season));
     }
+
+    [Theory]
+    [InlineData(PredictionKind.YesNo, " Yes ", "yes")]
+    [InlineData(PredictionKind.YesNo, "NO", "no")]
+    [InlineData(PredictionKind.YesNo, "maybe", null)]
+    [InlineData(PredictionKind.PickOne, "helly", "Helly")]
+    [InlineData(PredictionKind.PickOne, "Irving", null)]
+    [InlineData(PredictionKind.Number, "007", "7")]
+    [InlineData(PredictionKind.Number, "0", "0")]
+    [InlineData(PredictionKind.Number, "9999", "9999")]
+    [InlineData(PredictionKind.Number, "10000", null)]
+    [InlineData(PredictionKind.Number, "-1", null)]
+    [InlineData(PredictionKind.Number, "2.5", null)]
+    [InlineData(PredictionKind.Number, "two", null)]
+    [InlineData(PredictionKind.YesNo, "", null)]
+    [InlineData(PredictionKind.YesNo, null, null)]
+    public void An_answer_is_kept_one_way_or_isnt_an_answer(PredictionKind kind, string? raw, string? kept) =>
+        Assert.Equal(kept, PredictionRules.Answer(kind, ["Mark", "Helly"], raw));
+
+    private static readonly DateTime Proposed = Now.UtcDateTime;
+
+    [Fact]
+    public void Nothing_is_settled_before_someone_says_an_answer() =>
+        Assert.Null(PredictionRules.Settle([], watched: 3, null, Proposed.AddDays(5)));
+
+    [Fact]
+    public void Two_who_agree_and_are_most_of_those_who_watched_settle_it_at_once()
+    {
+        Assert.Equal("yes", PredictionRules.Settle(["yes", "Yes"], watched: 3, Proposed, Proposed)?.Answer);
+        Assert.Equal("yes", PredictionRules.Settle(["yes", "yes"], watched: 2, Proposed, Proposed)?.Answer);
+        // Half isn't most.
+        Assert.Null(PredictionRules.Settle(["yes", "yes"], watched: 4, Proposed, Proposed));
+        Assert.Null(PredictionRules.Settle(["yes", "yes", "no", "no"], watched: 4, Proposed, Proposed));
+    }
+
+    [Fact]
+    public void Nobody_settles_a_question_alone_before_the_wait_is_over()
+    {
+        Assert.Null(PredictionRules.Settle(["yes"], watched: 1, Proposed, Proposed.AddHours(23)));
+        Assert.Equal("yes", PredictionRules.Settle(["yes"], watched: 1, Proposed, Proposed + PredictionRules.SettleWait)?.Answer);
+    }
+
+    [Fact]
+    public void After_the_wait_the_answer_most_gave_stands_and_a_tie_leaves_none()
+    {
+        var after = Proposed + PredictionRules.SettleWait;
+
+        Assert.Equal("no", PredictionRules.Settle(["yes", "no", "no", "3"], watched: 6, Proposed, after)?.Answer);
+        var tie = PredictionRules.Settle(["yes", "no"], watched: 2, Proposed, after);
+        Assert.NotNull(tie);
+        Assert.Null(tie.Answer);
+    }
+
+    [Theory]
+    [InlineData(false, 3, 0, 0, "open")]
+    [InlineData(true, 3, 0, 0, "locked")]
+    [InlineData(true, 3, 1, 0, "settling")]
+    [InlineData(true, 3, 3, 2, "settling")]
+    [InlineData(true, 3, 3, 3, "scored")]
+    // With nothing to settle there is nothing to score.
+    [InlineData(true, 0, 0, 0, "locked")]
+    public void A_league_is_open_locked_settling_or_scored(bool locked, int questions, int proposed, int settled, string state) =>
+        Assert.Equal(state, PredictionRules.State(locked, questions, proposed, settled));
 }
