@@ -686,4 +686,106 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         Assert.False(await db.PredictionLeagues.AnyAsync(l => l.Id == league.Id, Ct));
         Assert.False(await db.PredictionQuestions.AnyAsync(q => q.LeagueId == league.Id, Ct));
     }
+
+    [Fact]
+    public async Task Once_someone_has_said_what_happened_a_moved_air_time_doesnt_reopen_the_answers()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (league, showId, finale, groupId) = await LeagueOfAsync(adaClient, bobClient);
+        var cliffhanger = league.Questions[0].Id;
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada);
+        await SayAsync(adaClient, cliffhanger, "yes");
+
+        // The provider puts the air time a week on, then drops it.
+        foreach (var airs in new DateTimeOffset?[] { app.Time.GetUtcNow() + TimeSpan.FromDays(7), null })
+        {
+            await using (var db = app.Context())
+            {
+                await db.Episodes.Where(e => e.EpisodeId == finale).ExecuteUpdateAsync(e => e.SetProperty(x => x.AirsAtUtc, airs), Ct);
+            }
+
+            Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(bobClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/predictions", new NewPredictions([new(cliffhanger, "yes")])));
+            Assert.Equal(HttpStatusCode.Conflict, await StatusAsync(bobClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/questions", new NewQuestions(Two)));
+            var still = await SocialApp.GetAsync<LeagueDto>(bobClient, $"/api/v1/leagues/{league.Id}");
+            Assert.Equal((true, "settling"), (still.Locked, still.State));
+            Assert.True(Assert.Single(await SocialApp.GetAsync<List<LeagueSummaryDto>>(bobClient, $"/api/v1/groups/{groupId}/leagues")).Locked);
+        }
+    }
+
+    [Fact]
+    public async Task An_answer_only_said_by_someone_who_left_waits_for_a_first_say_again()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, cyClient) = await MemberAsync("Cy");
+        var (league, showId, finale, groupId) = await LeagueOfAsync(adaClient, bobClient, cyClient);
+        var cliffhanger = league.Questions[0].Id;
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob, cy);
+        await SayAsync(bobClient, cliffhanger, "yes");
+
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me"));
+        app.Time.Advance(TimeSpan.FromDays(2));
+        await app.SettleDueLeaguesAsync();
+
+        var waiting = await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}");
+        Assert.Equal((false, null), (waiting.Questions[0].Result!.Settled, waiting.Questions[0].Result!.SettlesAtUtc));
+        // The next say starts its own day: it isn't final on the strength of the one that left.
+        var said = await SayAsync(cyClient, cliffhanger, "no");
+        Assert.Equal((false, (app.Time.GetUtcNow() + TimeSpan.FromHours(24)).UtcDateTime), (said.Questions[0].Result!.Settled, said.Questions[0].Result!.SettlesAtUtc));
+        _ = bob;
+    }
+
+    [Fact]
+    public async Task A_player_social_has_no_profile_of_still_plays_under_a_name_that_says_no_more()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var (league, _, _, _) = await LeagueOfAsync(adaClient, bobClient);
+        await PredictAsync(adaClient, league.Id, (league.Questions[0].Id, "yes"));
+        await using (var db = app.Context())
+        {
+            await db.Profiles.Where(p => p.UserId == ada).ExecuteDeleteAsync(Ct);
+        }
+
+        var mine = await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}");
+
+        Assert.True(mine.Playing);
+        Assert.Equal(3, mine.Questions.Count);
+        Assert.Equal("yes", mine.Questions[0].Mine);
+        Assert.Equal([("Someone", 1), ("Bob", 0)], (await SocialApp.GetAsync<LeagueDto>(bobClient, $"/api/v1/leagues/{league.Id}")).Players!.Select(p => (p.Name, p.Answered)));
+    }
+
+    [Fact]
+    public async Task A_question_answered_twice_in_one_request_is_refused()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (league, _, _, _) = await LeagueOfAsync(adaClient);
+        var cliffhanger = league.Questions[0].Id;
+        await PredictAsync(adaClient, league.Id, (cliffhanger, "no"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(adaClient, HttpMethod.Put, $"/api/v1/leagues/{league.Id}/predictions",
+            new NewPredictions([new(cliffhanger, ""), new(cliffhanger, "yes")])));
+
+        Assert.Equal("no", (await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Questions[0].Mine);
+    }
+
+    [Fact]
+    public async Task A_members_deletion_delivered_twice_is_applied_once()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (league, _, _, _) = await LeagueOfAsync(adaClient, bobClient);
+        var deleted = new UserDeletedIntegrationEvent(bob);
+
+        for (var delivery = 0; delivery < 2; delivery++)
+        {
+            await using var db = app.Context();
+            await new ProfileEventHandlers(db, app.Time).HandleAsync(deleted, Ct);
+        }
+
+        Assert.Equal("Ada", Assert.Single((await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Players!).Name);
+    }
 }

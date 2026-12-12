@@ -616,6 +616,22 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
     }
 
     [Fact]
+    public async Task A_round_everyone_passes_on_ends_with_no_pick_and_the_group_can_start_another()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (_, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/pass");
+        Assert.True(round.Open);
+
+        round = await SendAsync<RoundDto>(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/pass");
+
+        Assert.Equal((false, null), (round.Open, round.WinnerShowId));
+        Assert.True((await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound())).Open);
+    }
+
+    [Fact]
     public async Task A_round_whose_time_has_come_is_closed_and_its_pick_sent_though_nobody_looks_at_it()
     {
         var (ada, adaClient) = await MemberAsync("Ada");

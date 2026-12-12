@@ -206,7 +206,18 @@
 
     private IReadOnlyList<LeaguePlayer> Players => league?.Players ?? [];
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    /// <summary>The league the page's state is about: the page is reused when only the address's id changes.</summary>
+    private Guid shownId;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (shownId != Id)
+        {
+            // What was asked for and answered on another league stays with that league.
+            (shownId, league, error, anyway, warned, saved) = (Id, null, null, false, false, false);
+        }
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {

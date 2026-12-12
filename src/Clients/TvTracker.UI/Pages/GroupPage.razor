@@ -194,7 +194,18 @@
 
     private const int PickLooks = 5;
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    /// <summary>The group the page's state is about: the page is reused when only the address's id changes.</summary>
+    private Guid shownId;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (shownId != Id)
+        {
+            // One group's invite link and closing time aren't the next group's.
+            (shownId, invite, closesInDays) = (Id, null, 0);
+        }
+        return LoadAsync();
+    }
 
     private RenderFragment StartRound(string label, string look) =>
         @<div class="inline-form">
