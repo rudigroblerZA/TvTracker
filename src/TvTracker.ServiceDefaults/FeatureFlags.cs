@@ -43,8 +43,7 @@ public static class FeatureFlags
     /// </summary>
     public const string WatchGroups = "watch-groups";
     /// <summary>
-    /// Plot twist: a group's prediction league on one episode, usually a finale. Needs Social and Groups; off until
-    /// its picks, lock and scoring are built.
+    /// Plot twist: a group's prediction league on one episode, usually a finale. Needs Social and Groups.
     /// </summary>
     public const string PlotTwist = "plot-twist";
     public const string CommunityInsights = "community-insights";
@@ -122,7 +121,7 @@ public static class FeatureFlags
     /// </summary>
     public static readonly IReadOnlySet<string> OnByDefault = new HashSet<string>(
     [
-        HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, WatchGroups, ListLinks, TasteMatch,
+        HistoryImport, SpoilerShield, WatchNow, WaitingRoom, Universes, Social, WatchGroups, PlotTwist, ListLinks, TasteMatch,
         Plans, Payments, FamilyPlan, Affiliates,
         BacklogTriage, Blend, CallIt, Endings, EpisodeGrid, GetsGood, HolidayEpisodes, Nanogenres, ShowDna, Streaks, WeeklyDigest, WorthIt,
         CharacterVoting, ItsComplicated,

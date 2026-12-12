@@ -151,8 +151,8 @@
     "plot-twist": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": { "description": "Plot twist: a group's prediction league on one episode, usually a finale (on the group's page). Needs Social and Groups. Unfinished: leagues and questions only, no picks or scoring yet." }
+      "defaultVariant": "on",
+      "metadata": { "description": "Plot twist: a group's prediction league on one episode, usually a finale (on the group's page). Needs Social and Groups." }
     },
     "tonight-together": {
       "state": "ENABLED",
