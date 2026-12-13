@@ -3,6 +3,7 @@ using Catalog.Embeddings;
 using Catalog.SyncWorker;
 using Catalog.SyncWorker.Alerts;
 using Catalog.SyncWorker.JustWatch;
+using Catalog.SyncWorker.Tmdb;
 using Catalog.SyncWorker.Nanogenres;
 using Catalog.SyncWorker.Providers;
 using Catalog.SyncWorker.Providers.Tvdb;
@@ -127,6 +128,19 @@ builder.Services.AddHttpClient<JustWatchClient>(JustWatchClient.HttpClientName, 
     .WithoutResilience()
     .RemoveAllLoggers();
 builder.Services.AddHostedService<JustWatchService>();
+
+// What TMDB's users rate each show, when there's a token (Tmdb:Token). One try per request: a round that fails is
+// simply tried again.
+builder.Services.Configure<TmdbOptions>(builder.Configuration.GetSection("Tmdb"));
+builder.Services.AddHttpClient<TmdbClient>(TmdbClient.HttpClientName, (sp, http) =>
+    {
+        var baseUrl = sp.GetRequiredService<IOptions<TmdbOptions>>().Value.BaseUrl;
+        http.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+        http.Timeout = TimeSpan.FromSeconds(20);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker/1.0");
+    })
+    .WithoutResilience();
+builder.Services.AddHostedService<TmdbRatingsService>();
 // Where shows are set, from Wikidata, for the TV atlas.
 // Each can be run now from the import CLI (tvtracker-import wikidata): the job and the endpoint share its JobRun.
 builder.Services.AddKeyedSingleton(WikidataJobs.Atlas, new JobRun(WikidataJobs.Atlas, "Shows whose setting and filming places are looked up."));

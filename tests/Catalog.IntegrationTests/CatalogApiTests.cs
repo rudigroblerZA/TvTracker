@@ -41,6 +41,9 @@ public sealed class CatalogApiTests(CatalogApp app) : IClassFixture<CatalogApp>,
             ExternalId = "1",
             Title = "Harbour Lights",
             Popularity = 90,
+            TmdbId = 4242,
+            TmdbRating = 8.44,
+            TmdbVotes = 250,
             Status = ShowStatus.Airing,
             Network = "BBC One",
             Genres = ["Drama"],
@@ -76,6 +79,10 @@ public sealed class CatalogApiTests(CatalogApp app) : IClassFixture<CatalogApp>,
             ExternalId = "2",
             Title = "Night Bakery",
             Popularity = 50,
+            // Too few votes to show.
+            TmdbId = 4343,
+            TmdbRating = 10,
+            TmdbVotes = 3,
             Status = ShowStatus.Ended,
             Genres = ["Comedy"],
             Nanogenres = ["baking-comedy"],
@@ -190,6 +197,18 @@ public sealed class CatalogApiTests(CatalogApp app) : IClassFixture<CatalogApp>,
         Assert.Equal(("Noor Haddad", true), (maker.Name, maker.Career!.Prolific));
         // A maker's notable shows leave out the one being looked at.
         Assert.Equal(["Salt Road"], maker.Career.NotableShows);
+    }
+
+    [Fact]
+    public async Task A_show_comes_with_tmdbs_rating_once_enough_have_voted()
+    {
+        var rated = await app.GetAsync<ShowDetailDto>($"/api/v1/shows/{Harbour}");
+        var barely = await app.GetAsync<ShowDetailDto>($"/api/v1/shows/{Bakery}");
+        var never = await app.GetAsync<ShowDetailDto>($"/api/v1/shows/{Patrol}");
+
+        Assert.Equal(new TmdbRatingDto(8.4, 250, "https://www.themoviedb.org/tv/4242"), rated.Tmdb);
+        Assert.Null(barely.Tmdb);
+        Assert.Null(never.Tmdb);
     }
 
     [Fact]

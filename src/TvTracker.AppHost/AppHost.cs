@@ -272,6 +272,13 @@ if (builder.ExecutionContext.IsPublishMode || builder.Configuration["Parameters:
 {
     catalogSync.WithEnvironment("JustWatch__Token", builder.AddParameter("justwatch-token", secret: true));
 }
+// TMDB's API, for its users' rating of each show: a secret parameter (locally, user secrets: Parameters:tmdb-token),
+// the "API Read Access Token" of a TMDB account. Without one, shows have no TMDB rating. A deployment always has the
+// parameter, empty until there is a token (TMDB_TOKEN).
+if (builder.ExecutionContext.IsPublishMode || builder.Configuration["Parameters:tmdb-token"] is { Length: > 0 })
+{
+    catalogSync.WithEnvironment("Tmdb__Token", builder.AddParameter("tmdb-token", secret: true));
+}
 // Another address for it (JustWatch:BaseUrl), for trying the integration against a stand-in before there is a contract.
 if (!builder.ExecutionContext.IsPublishMode && builder.Configuration["JustWatch:BaseUrl"] is { Length: > 0 } justWatchUrl)
 {

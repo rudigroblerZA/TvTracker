@@ -77,6 +77,22 @@ public class ShowPageTests : PageTests
     }
 
     [Fact]
+    public void Tmdbs_rating_links_to_the_shows_page_there_with_tmdbs_notice()
+    {
+        InTheCatalog();
+        Assert.Empty(Open().FindAll("a.tmdb-rating"));
+
+        Service.Get(ShowPath, new ShowDetail(Friends, "Friends", null, null, null, new DateOnly(1994, 9, 22), ShowStatus.Ended,
+            "NBC", ["Comedy"], [new SeasonSummary(1, "Season 1", 4, null)], [], "US", [], null, null, null,
+            Tmdb: new TmdbRating(8.4, 7500, "https://www.themoviedb.org/tv/1668")));
+        var rating = Open().Find("a.tmdb-rating");
+
+        Assert.Equal("TMDB 8.4 (7500)", rating.TextContent);
+        Assert.Equal("https://www.themoviedb.org/tv/1668", rating.GetAttribute("href"));
+        Assert.Equal("This product uses the TMDB API but is not endorsed or certified by TMDB.", rating.GetAttribute("title"));
+    }
+
+    [Fact]
     public void Anyone_sees_the_show_and_its_latest_season_and_is_asked_to_sign_in_to_follow_it()
     {
         InTheCatalog();

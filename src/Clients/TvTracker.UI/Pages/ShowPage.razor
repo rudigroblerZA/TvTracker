@@ -1,4 +1,4 @@
-@page "/shows/{Id:guid}"
+﻿@page "/shows/{Id:guid}"
 @inject CatalogClient Catalog
 @inject TrackingClient Tracking
 @inject RatingsClient Ratings
@@ -74,6 +74,12 @@ else
                 @if (summary is { Count: > 0 })
                 {
                     <span>★ @summary.Average.ToString("0.0") <span class="muted">(@summary.Count)</span></span>
+                }
+                @if (show.Tmdb is { } tmdb)
+                {
+                    @* TMDB's terms ask for this notice wherever its data is shown. *@
+                    <a class="tmdb-rating" href="@tmdb.Url" target="_blank" rel="noopener noreferrer"
+                       title="This product uses the TMDB API but is not endorsed or certified by TMDB.">TMDB @Format.Rating(tmdb.Average) <span class="muted">(@tmdb.Votes)</span></a>
                 }
                 <AuthorizeView>
                     <Authorized>
