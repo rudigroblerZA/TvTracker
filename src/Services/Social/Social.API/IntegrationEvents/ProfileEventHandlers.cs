@@ -50,10 +50,7 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
         await db.PickPasses.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
         await db.PickSuggestions.Where(s => s.SuggestedByUserId == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestedByUserId, (string?)null), ct);
         await db.PickRounds.Where(r => r.OpenedByUserId == userId).ExecuteUpdateAsync(r => r.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
-        await db.AnswerVotes.Where(v => v.UserId == userId).ExecuteDeleteAsync(ct);
-        await Apis.PredictionsApi.ForgetUnsaidProposalsAsync(db, ct);
-        await db.Predictions.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.PredictionPlayers.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+        await Apis.PredictionsApi.RemovePlayerAsync(db, userId, leagues: null, ct);
         // A league they opened goes on for the others, without their id.
         await db.PredictionLeagues.Where(l => l.OpenedByUserId == userId).ExecuteUpdateAsync(l => l.SetProperty(x => x.OpenedByUserId, (string?)null), ct);
         await db.GroupMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);

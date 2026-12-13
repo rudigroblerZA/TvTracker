@@ -192,10 +192,14 @@ public static class PredictionRules
     public static bool CanOpen(DateTimeOffset? airsAtUtc, DateTimeOffset nowUtc) => airsAtUtc is { } airs && airs > nowUtc;
 
     /// <summary>
-    /// Whether predictions and questions are closed to change: the episode has started airing somewhere. An episode
-    /// that lost its air date isn't locked, and locks when it gets one that has come.
+    /// Whether predictions and questions are closed to change: the episode has started airing somewhere, or someone
+    /// has already said what happened in it. An episode that lost its air date isn't locked, and locks when it gets
+    /// one that has come; but once an answer has been said the league stays shut whatever the air time becomes, since
+    /// answers have been shown by then and may be known.
     /// </summary>
-    public static bool IsLocked(DateTimeOffset? airsAtUtc, DateTimeOffset nowUtc) => airsAtUtc is { } airs && airs <= nowUtc;
+    /// <param name="answerSaid">Whether any of the league's questions has an answer proposed or settled.</param>
+    public static bool IsLocked(DateTimeOffset? airsAtUtc, DateTimeOffset nowUtc, bool answerSaid = false) =>
+        answerSaid || (airsAtUtc is { } airs && airs <= nowUtc);
 
     /// <summary>
     /// What a prediction scores against the settled answer. Yes-or-no and pick-one are right or wrong, whatever the

@@ -201,8 +201,9 @@
     {
         if (shownId != Id)
         {
-            // One group's invite link and closing time aren't the next group's.
-            (shownId, invite, closesInDays) = (Id, null, 0);
+            // One group's round, invite link and closing time aren't the next group's: nothing of the last one is
+            // shown, or acted on, while the next loads.
+            (shownId, group, round, invite, error, added, closesInDays) = (Id, null, null, null, null, false, 0);
         }
         return LoadAsync();
     }

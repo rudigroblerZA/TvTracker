@@ -76,6 +76,9 @@ public sealed class PredictionRulesTests
         Assert.True(PredictionRules.IsLocked(Now.AddDays(-1), Now));
         // An episode that lost its air date isn't locked.
         Assert.False(PredictionRules.IsLocked(null, Now));
+        // Once an answer has been said, a later or lost air time doesn't reopen it.
+        Assert.True(PredictionRules.IsLocked(Now.AddDays(7), Now, answerSaid: true));
+        Assert.True(PredictionRules.IsLocked(null, Now, answerSaid: true));
     }
 
     [Theory]

@@ -735,7 +735,6 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         // The next say starts its own day: it isn't final on the strength of the one that left.
         var said = await SayAsync(cyClient, cliffhanger, "no");
         Assert.Equal((false, (app.Time.GetUtcNow() + TimeSpan.FromHours(24)).UtcDateTime), (said.Questions[0].Result!.Settled, said.Questions[0].Result!.SettlesAtUtc));
-        _ = bob;
     }
 
     [Fact]

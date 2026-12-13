@@ -523,7 +523,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
     public async Task Blocking_someone_in_a_group_another_made_takes_the_one_who_blocks_out_of_it()
     {
         var (ada, adaClient) = await MemberAsync("Ada");
-        var (bob, bobClient) = await MemberAsync("Bob");
+        var (_, bobClient) = await MemberAsync("Bob");
         var (cy, cyClient) = await MemberAsync("Cy");
         var shared = await GroupOfAsync(adaClient, bobClient, cyClient);
 
@@ -533,7 +533,6 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         Assert.Empty(await SocialApp.GetAsync<List<GroupSummaryDto>>(bobClient, "/api/v1/groups"));
         var group = await SocialApp.GetAsync<GroupDto>(cyClient, $"/api/v1/groups/{shared}");
         Assert.Equal(new[] { ada, cy }.Order(), group.Members.Select(m => m.UserId).Order());
-        _ = bob;
     }
 
     [Fact]
