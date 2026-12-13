@@ -67,8 +67,9 @@ public record RoundDto(Guid Id, bool Open, DateTime? ClosesAtUtc, Guid? WinnerSh
 /// follows them, both approved) without a link; the friend is told, and can leave.</item>
 /// <item><b>Members are equal:</b> any of them can invite, open a round and close it. Leaving is each member's own
 /// choice, and a group nobody is left in goes, with its rounds.</item>
-/// <item><b>Blocks:</b> nobody joins a group that has someone in it they have blocked or been blocked by, and someone
-/// blocked by a member of a group they share is taken out of it, as if they had left.</item>
+/// <item><b>Blocks:</b> nobody joins a group that has someone in it they have blocked or been blocked by, and the two
+/// of a block don't stay in one: whoever made the group, and has been in it since, puts the member they block out
+/// of it, as if that member had left, and anyone else who blocks a member leaves it themselves.</item>
 /// <item><b>Limits</b> on a group's size and on how many groups one person is in are counted and added to under a
 /// lock (<see cref="LockAsync"/>), so two people joining at once can't both take the last place.</item>
 /// <item><b>News:</b> the other members are told when a round opens (<see cref="GroupNewsIntegrationEvent"/>).</item>
@@ -351,7 +352,7 @@ public static class GroupsApi
             }
             var group = new WatchGroup { Id = Guid.CreateVersion7(), Name = name, CreatedAtUtc = now };
             db.Groups.Add(group);
-            db.GroupMembers.Add(new WatchGroupMember { GroupId = group.Id, UserId = me, JoinedAtUtc = now });
+            db.GroupMembers.Add(new WatchGroupMember { GroupId = group.Id, UserId = me, JoinedAtUtc = now, MadeIt = true });
             await db.SaveChangesAsync(ct);
             return group.Id;
         }, ct);

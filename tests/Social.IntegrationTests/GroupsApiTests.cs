@@ -504,7 +504,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
     }
 
     [Fact]
-    public async Task Blocking_someone_takes_the_one_who_is_blocked_out_of_the_groups_they_share()
+    public async Task Blocking_someone_takes_them_out_of_a_group_the_one_who_blocks_made()
     {
         var (ada, adaClient) = await MemberAsync("Ada");
         var (bob, bobClient) = await MemberAsync("Bob");
@@ -517,6 +517,23 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{shared}");
         Assert.Equal(ada, Assert.Single(group.Members).UserId);
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bobClient, HttpMethod.Get, $"/api/v1/groups/{shared}"));
+    }
+
+    [Fact]
+    public async Task Blocking_someone_in_a_group_another_made_takes_the_one_who_blocks_out_of_it()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, cyClient) = await MemberAsync("Cy");
+        var shared = await GroupOfAsync(adaClient, bobClient, cyClient);
+
+        // Bob didn't make the group, so he can't put anyone out of it: not Cy, and not Ada who made it.
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(bobClient, HttpMethod.Post, $"/api/v1/people/{cy}/block"));
+
+        Assert.Empty(await SocialApp.GetAsync<List<GroupSummaryDto>>(bobClient, "/api/v1/groups"));
+        var group = await SocialApp.GetAsync<GroupDto>(cyClient, $"/api/v1/groups/{shared}");
+        Assert.Equal(new[] { ada, cy }.Order(), group.Members.Select(m => m.UserId).Order());
+        _ = bob;
     }
 
     [Fact]

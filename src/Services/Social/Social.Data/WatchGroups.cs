@@ -16,6 +16,12 @@ public class WatchGroupMember
     public Guid GroupId { get; set; }
     public required string UserId { get; set; }
     public DateTime JoinedAtUtc { get; set; }
+
+    /// <summary>
+    /// Whether this member made the group and has been in it since. It goes with their place when they leave, and
+    /// nobody takes it over.
+    /// </summary>
+    public bool MadeIt { get; set; }
 }
 
 /// <summary>

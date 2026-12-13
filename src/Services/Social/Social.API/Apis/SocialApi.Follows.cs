@@ -93,13 +93,14 @@ public static partial class SocialApi
             db.Blocks.Add(new UserBlock { BlockerId = me, BlockedId = userId, CreatedAtUtc = time.GetUtcNow().UtcDateTime });
             await db.SaveChangesAsync(ct);
         }
-        // A group shows its members each other's names, suggestions and votes, so the two can't stay in one. The one
-        // who is blocked is the one who goes, as if they had left: whoever blocks keeps their groups.
+        // A group shows its members each other's names, suggestions and votes, so the two can't stay in one. In a
+        // group the one who blocks made, the blocked member goes, as if they had left. In any other it is the one who
+        // blocks who leaves: only whoever made a group can put a member out of it this way.
         var shared = await db.GroupMembers.Where(m => m.UserId == me && db.GroupMembers.Any(o => o.GroupId == m.GroupId && o.UserId == userId))
-            .Select(m => m.GroupId).ToListAsync(ct);
-        foreach (var groupId in shared)
+            .Select(m => new { m.GroupId, m.MadeIt }).ToListAsync(ct);
+        foreach (var group in shared)
         {
-            await GroupsApi.LeaveGroupAsync(db, groupId, userId, time, outbox, ct);
+            await GroupsApi.LeaveGroupAsync(db, group.GroupId, group.MadeIt ? userId : me, time, outbox, ct);
         }
         return TypedResults.NoContent();
     }
