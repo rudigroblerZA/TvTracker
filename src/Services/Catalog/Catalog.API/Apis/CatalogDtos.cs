@@ -111,7 +111,25 @@ public record ShowDetailDto(
     IReadOnlyList<NanogenreRefDto>? Nanogenres = null,
     string? Source = null,
     string? ExternalId = null,
-    string? JustWatchUrl = null);
+    string? JustWatchUrl = null,
+    TmdbRatingDto? Tmdb = null);
+
+/// <summary>
+/// What TMDB's users rate the show: shown beside the app's own rating, with a link to the show's page there.
+/// </summary>
+/// <param name="Average">0 to 10.</param>
+public record TmdbRatingDto(double Average, int Votes, string Url)
+{
+    /// <summary>
+    /// Fewer votes than this say too little to show.
+    /// </summary>
+    public const int MinVotes = 10;
+
+    public static TmdbRatingDto? Of(int? id, double? rating, int? votes) =>
+        id is { } tmdb && rating is { } average && votes is { } count && count >= MinVotes
+            ? new TmdbRatingDto(Math.Round(average, 1), count, $"https://www.themoviedb.org/tv/{tmdb}")
+            : null;
+}
 
 /// <summary>
 /// A nanogenre the show is in (see <see cref="Catalog.Data.Nanogenre"/>), most specific first.

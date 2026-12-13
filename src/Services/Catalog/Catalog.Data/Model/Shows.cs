@@ -53,6 +53,24 @@ public class Show
     public double? ExternalRating { get; set; }
 
     /// <summary>
+    /// The show's id at TMDB, once TMDB has been asked and knows it: what its page there is linked by.
+    /// </summary>
+    public int? TmdbId { get; set; }
+
+    /// <summary>
+    /// TMDB's average rating (0-10) and how many votes are behind it; null until asked, and when TMDB doesn't know
+    /// the show. Kept beside <see cref="ExternalRating"/>, never in its place: the insights go by the provider's.
+    /// </summary>
+    public double? TmdbRating { get; set; }
+
+    public int? TmdbVotes { get; set; }
+
+    /// <summary>
+    /// When TMDB was last asked about the show, whatever it answered.
+    /// </summary>
+    public DateTime? TmdbCheckedAtUtc { get; set; }
+
+    /// <summary>
     /// Analytics' tags for the show ("bingeable", "fan-favorite", …), kept current from its events so search can filter
     /// by them. Empty until Analytics has computed the show.
     /// </summary>

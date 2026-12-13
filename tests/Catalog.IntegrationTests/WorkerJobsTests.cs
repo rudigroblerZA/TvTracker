@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Text;
 using Catalog.Data;
 using Catalog.Embeddings;
 using Catalog.SyncWorker;
@@ -6,6 +7,7 @@ using Catalog.SyncWorker.JustWatch;
 using Catalog.SyncWorker.Namesakes;
 using Catalog.SyncWorker.Providers;
 using Catalog.SyncWorker.Quotes;
+using Catalog.SyncWorker.Tmdb;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -724,6 +726,78 @@ public sealed class JobsOutliveTimeoutsTests(PostgresServer server) : WorkerJobT
             {
                 Interlocked.Increment(ref failures);
             }
+        }
+    }
+}
+
+/// <summary>
+/// TMDB's ratings: which shows are asked about, and what each answer leaves on the show.
+/// </summary>
+public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(server)
+{
+    [Fact]
+    public async Task Shows_with_an_imdb_id_are_asked_about_most_popular_first_and_keep_what_tmdb_says()
+    {
+        var now = Worker.Time.GetUtcNow().UtcDateTime;
+        Guid known = Guid.NewGuid(), unknown = Guid.NewGuid(), unvoted = Guid.NewGuid(), noImdb = Guid.NewGuid(), fresh = Guid.NewGuid(), stale = Guid.NewGuid();
+        await using (var db = Database.Context())
+        {
+            Show Of(Guid id, string title, double popularity, string? imdb) =>
+                new() { Id = id, Source = CatalogSources.TvMaze, ExternalId = title, Title = title, Popularity = popularity, ImdbId = imdb };
+            var asked = Of(fresh, "Asked yesterday", 95, "tt0000005");
+            (asked.TmdbId, asked.TmdbRating, asked.TmdbVotes, asked.TmdbCheckedAtUtc) = (5, 7.0, 40, now.AddDays(-1));
+            var old = Of(stale, "Asked last month", 60, "tt0000006");
+            (old.TmdbId, old.TmdbRating, old.TmdbVotes, old.TmdbCheckedAtUtc) = (6, 6.1, 90, now.AddDays(-30));
+            db.Shows.AddRange(Of(known, "Known", 90, "tt0000001"), Of(unknown, "Unknown", 80, "tt0000002"), Of(unvoted, "Unvoted", 70, "tt0000003"),
+                Of(noImdb, "No IMDb id", 99, null), asked, old);
+            await db.SaveChangesAsync(Ct);
+        }
+        using var tmdb = new CannedTmdb(new()
+        {
+            ["tt0000001"] = """{ "tv_results": [ { "id": 1396, "vote_average": 8.9, "vote_count": 15000 } ] }""",
+            ["tt0000002"] = """{ "tv_results": [] }""",
+            ["tt0000003"] = """{ "tv_results": [ { "id": 77, "vote_average": 0, "vote_count": 0 } ] }""",
+            // TMDB no longer has the show it once knew.
+            ["tt0000006"] = """{ "tv_results": [] }""",
+        });
+        var options = Options.Create(new TmdbOptions { Token = "read-token" });
+        using var http = new HttpClient(tmdb) { BaseAddress = new Uri("https://tmdb.test/3/") };
+        await Worker.StartAsync(new TmdbRatingsService(Worker.Scopes, new TmdbClient(http, options), options, Worker.Time, Worker.Log<TmdbRatingsService>()));
+
+        // The first round, three minutes in: a show, a pause, the next show; then the wait for the next round.
+        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(3));
+        for (var i = 0; i < 4; i++)
+        {
+            await Worker.Time.RoundAsync(TimeSpan.FromSeconds(1));
+        }
+
+        // The show without an IMDb id and the one asked about yesterday are left alone.
+        Assert.Equal(["tt0000001", "tt0000002", "tt0000003", "tt0000006"], tmdb.Asked);
+        await using var after = Database.Context();
+        var shows = await after.Shows.AsNoTracking().ToDictionaryAsync(s => s.Id, s => (s.TmdbId, s.TmdbRating, s.TmdbVotes, Checked: s.TmdbCheckedAtUtc != null), Ct);
+        Assert.Equal((1396, 8.9, 15000, true), shows[known]);
+        Assert.Equal((null, null, null, true), shows[unknown]);
+        Assert.Equal((77, null, null, true), shows[unvoted]);
+        Assert.Equal((null, null, null, false), shows[noImdb]);
+        Assert.Equal((5, 7.0, 40, true), shows[fresh]);
+        Assert.Equal((null, null, null, true), shows[stale]);
+    }
+
+    /// <summary>
+    /// TMDB with an answer for each IMDb id it is asked about.
+    /// </summary>
+    private sealed class CannedTmdb(Dictionary<string, string> answers) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var imdb = request.RequestUri!.Segments[^1];
+            lock (Asked)
+            {
+                Asked.Add(imdb);
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers[imdb], Encoding.UTF8, "application/json") });
         }
     }
 }

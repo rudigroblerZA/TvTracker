@@ -648,6 +648,27 @@ what JustWatch lists for the show in each country (stream, free, rent, buy) inst
   token yet): shows known, unknown and with no offers in a country, the credit, and a click through `/go`. The first
   run with a real token is the first real test; `JustWatch:BaseUrl` on the AppHost points the worker elsewhere.
 
+**TMDB's rating** (off until there is a token): with a TMDB API token, a show page says what TMDB's users rate the
+show ("TMDB 8.4 (7500)") beside the app's own stars, as a link to the show's page on themoviedb.org.
+
+- **The token** is the "API Read Access Token" of a TMDB account (Settings, API). Locally:
+  ```bash
+  aspire secret set "Parameters:tmdb-token" "<your token>"
+  ```
+  In a deployment it's `TMDB_TOKEN` in the `.env` file (empty by default).
+- **Which shows:** those TVmaze gives an IMDb id for; TMDB is asked by that id and nothing else, so a show is never
+  given another's rating by a likeness of titles. The sync worker asks about the most popular first, 50 shows a
+  round with a minute between rounds, at most `Tmdb:RequestsPerMinute` (120) requests a minute, and asks again after
+  `Tmdb:RefreshDays` (7).
+- **What shows:** the average to one decimal and the number of votes, once at least 10 have voted. A show TMDB
+  doesn't know, or with fewer votes, has nothing.
+- **Beside, not instead:** TVmaze's rating stays what the insights, forecasts and tags go by. TMDB's is only shown.
+- **TMDB's notice** ("This product uses the TMDB API but is not endorsed or certified by TMDB.") is the link's
+  tooltip. TMDB's terms also ask for its logo where its data is credited, and for an agreement with TMDB before
+  commercial use: neither is in place.
+- **Tried:** against canned answers shaped like TMDB's documented `find` response, not the real API (there is no
+  token here). The first run with a real token is the first real test.
+
 **Affiliate links, measured** (`affiliates` flag): with the flag on, the "Watch on" button and the Where to watch links go
 through the web app's `/go/{showId}` redirect, which asks Catalog.API to count the click and sends the viewer on, in a
 new tab, to the same link the page lists. When an affiliate program covers the service and region, the link is the
@@ -2535,7 +2556,8 @@ Deploying works (above). This is what still stands between that and charging the
 - **Data terms.** TVmaze's data is CC BY-SA and its posters are hot-linked; where-to-watch is inferred from TVmaze's
   network and web-channel fields, not a licensed availability feed. Check TVmaze's terms for commercial use before
   charging for the app, and TheTVDB's before turning it on. JustWatch's data comes under its partner
-  contract: follow its terms on attribution, linking and caching before turning the token on.
+  contract: follow its terms on attribution, linking and caching before turning the token on. TMDB's API is free for
+  non-commercial use with attribution; an app that sells plans needs TMDB's agreement, and its logo beside the rating.
 - **A lawyer's reading.** The privacy policy and terms were reviewed against the code and rewritten,
   which leaves things for someone qualified to confirm, starting with where the operator is
   established.

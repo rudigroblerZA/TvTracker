@@ -117,7 +117,8 @@ public static class ShowDetailApi
             await NanogenreApi.RefsAsync(db, show.Nanogenres, ct),
             show.Source,
             show.ExternalId,
-            justWatch is null ? null : JustWatchSite + justWatch.Path);
+            justWatch is null ? null : JustWatchSite + justWatch.Path,
+            TmdbRatingDto.Of(show.TmdbId, show.TmdbRating, show.TmdbVotes));
     }
 
     private const string JustWatchSite = "https://www.justwatch.com";
