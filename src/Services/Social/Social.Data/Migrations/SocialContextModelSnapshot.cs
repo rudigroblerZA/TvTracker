@@ -598,6 +598,9 @@ namespace Social.Data.Migrations
                     b.Property<DateTime>("JoinedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("MadeIt")
+                        .HasColumnType("boolean");
+
                     b.HasKey("GroupId", "UserId");
 
                     b.HasIndex("UserId");
