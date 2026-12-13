@@ -2149,7 +2149,7 @@ How events flow:
       at once when someone opens the group or the round.
     - **The pick is sent as the round closes**, so it is on members' lists and in their inboxes within a moment.
     - **Blocks:** nobody joins a group with someone in it they have blocked or been blocked by, and blocking someone
-      takes you out of the groups you share with them.
+      takes them out of the groups you share with them.
     - **Asking for an invite link again** gives the same link while it has more than half its week left. Yes counts 2 and maybe 1; ties go to fewer noes, then more lists, then the earlier suggestion. A round where
       nothing got a yes or a maybe has no pick.
     - **A closing time** is chosen when the round starts: none, a day, 3 days or a week.

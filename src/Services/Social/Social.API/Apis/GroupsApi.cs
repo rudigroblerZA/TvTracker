@@ -68,7 +68,7 @@ public record RoundDto(Guid Id, bool Open, DateTime? ClosesAtUtc, Guid? WinnerSh
 /// <item><b>Members are equal:</b> any of them can invite, open a round and close it. Leaving is each member's own
 /// choice, and a group nobody is left in goes, with its rounds.</item>
 /// <item><b>Blocks:</b> nobody joins a group that has someone in it they have blocked or been blocked by, and someone
-/// who blocks a member of a group they share leaves it, as if by their own hand.</item>
+/// blocked by a member of a group they share is taken out of it, as if they had left.</item>
 /// <item><b>Limits</b> on a group's size and on how many groups one person is in are counted and added to under a
 /// lock (<see cref="LockAsync"/>), so two people joining at once can't both take the last place.</item>
 /// <item><b>News:</b> the other members are told when a round opens (<see cref="GroupNewsIntegrationEvent"/>).</item>

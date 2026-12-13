@@ -504,18 +504,19 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
     }
 
     [Fact]
-    public async Task Blocking_someone_takes_the_one_who_blocks_out_of_the_groups_they_share()
+    public async Task Blocking_someone_takes_the_one_who_is_blocked_out_of_the_groups_they_share()
     {
         var (ada, adaClient) = await MemberAsync("Ada");
         var (bob, bobClient) = await MemberAsync("Bob");
         var shared = await GroupOfAsync(adaClient, bobClient);
-        var own = (await SendAsync<GroupDto>(adaClient, HttpMethod.Post, "/api/v1/groups", new NewGroup("Just me"))).Id;
+        var own = (await SendAsync<GroupDto>(bobClient, HttpMethod.Post, "/api/v1/groups", new NewGroup("Just me"))).Id;
 
         Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(adaClient, HttpMethod.Post, $"/api/v1/people/{bob}/block"));
 
-        Assert.Equal(own, Assert.Single(await SocialApp.GetAsync<List<GroupSummaryDto>>(adaClient, "/api/v1/groups")).Id);
-        var group = await SocialApp.GetAsync<GroupDto>(bobClient, $"/api/v1/groups/{shared}");
-        Assert.DoesNotContain(group.Members, m => m.UserId == ada);
+        Assert.Equal(own, Assert.Single(await SocialApp.GetAsync<List<GroupSummaryDto>>(bobClient, "/api/v1/groups")).Id);
+        var group = await SocialApp.GetAsync<GroupDto>(adaClient, $"/api/v1/groups/{shared}");
+        Assert.Equal(ada, Assert.Single(group.Members).UserId);
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bobClient, HttpMethod.Get, $"/api/v1/groups/{shared}"));
     }
 
     [Fact]
