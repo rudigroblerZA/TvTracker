@@ -1,4 +1,33 @@
-# TvTracker
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+TvTracker is a TV Time–style show tracker: eShop-style microservices on .NET 10 and Aspire, a Blazor web app and a MAUI Blazor Hybrid app sharing one Razor library. `README.md` describes every feature, flag and setting at length; search it rather than read it through.
+
+## Commands
+
+```bash
+dotnet run --project src/TvTracker.AppHost            # everything, in containers (needs Docker and the Aspire CLI); sign in demo/demo or admin/admin
+dotnet tool restore                                   # dotnet-ef and reportgenerator
+dotnet build TvTracker.slnx -c Release -p:TvTrackerEnforceWarnings=true   # as CI builds: every warning is an error
+dotnet format whitespace . --folder --verify-no-changes                   # CI's format check
+dotnet test tests/Social.IntegrationTests -c Release  # one test project
+```
+
+- The solution build fails only in `src/Clients/MobileApp` (error XA5300) where the Android SDK is missing; that is expected. CI builds `src/TvTracker.AppHost` and the two projects under `src/Tools` instead.
+- Tests are xUnit v3 on Microsoft.Testing.Platform (`global.json`), so each test project builds to an executable. Run one class or test from it: `tests/Social.IntegrationTests/bin/Release/net10.0/Social.IntegrationTests -class "*PredictionsApiTests"` or `-method "*name_of_test*"`.
+- `*.UnitTests` need nothing running. `*.IntegrationTests` start their own Postgres (and RabbitMQ for `EventBus.IntegrationTests`) with Testcontainers, so they need Docker; each test class gets its own migrated database.
+- CI (`.github/workflows/ci.yml`) runs format, build and every project in `tests/`, and fails under the line-coverage `FLOOR` set there.
+- C# and Razor files start with a UTF-8 BOM; keep it when rewriting a file.
+- `BannedSymbols.txt` rejects `DateTime.UtcNow` and `new HttpClient(...)` outside tests, `src/Tools` and the mobile app: take an injected `TimeProvider` and `IHttpClientFactory`.
+
+## Architecture
+
+- **Services** (`src/Services/X`): Catalog (shows, and what members do with them), Identity (profiles; Keycloak does sign-in), Social (following, feed, groups and their pick rounds, Plot twist leagues), Notifications, Analytics (insights and recommendations), Financials (plans, payments, affiliates). Each has its own Postgres database and usually `X.API` plus `X.Data`; Catalog and Analytics also have a worker (`Catalog.SyncWorker` imports from TVmaze, `Analytics.Worker` recomputes insights).
+- **Between services** there are integration events (`src/TvTracker.IntegrationEvents`) over RabbitMQ, not shared tables: a change and its event are saved together in the service's outbox (`IIntegrationEventOutbox.Add` inside the save, `PublishAddedAsync` after), consumers go through an inbox, and a service keeps its own copy of what another owns. The rules for those copies are below.
+- **Clients**: every page and component is in `src/Clients/TvTracker.UI`, used by `WebApp` (Blazor, OIDC, tokens server-side) and `MobileApp` (MAUI). The UI calls services through `ApiClients` by way of the YARP gateway `src/ApiGateways/Mobile.Bff` (`/catalog/...`, `/social/...`). Pages are tested with bUnit in `tests/UI.UnitTests`.
+- **`src/TvTracker.AppHost`** wires it all for Aspire; `ServiceDefaults` holds telemetry, auth and the feature-flag names.
+- **Feature flags** are served by flagd. A new flag is a const in `src/TvTracker.ServiceDefaults/FeatureFlags.cs` and an entry in `src/TvTracker.AppHost/Flags/flagd.json`; one that is on by default is also in `FeatureFlags.OnByDefault`, and `FlagDefaultsTests` fails when the two disagree. An endpoint behind a flag that is off answers 404. The README's flag tables are kept in step.
 
 ## Where things live
 
