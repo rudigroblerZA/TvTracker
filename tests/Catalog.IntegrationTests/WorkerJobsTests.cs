@@ -793,7 +793,11 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var imdb = request.RequestUri!.Segments[^1];
-            Asked.Add(imdb);
+            // The job asks one show at a time today; the lock keeps the list whole if that changes.
+            lock (Asked)
+            {
+                Asked.Add(imdb);
+            }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers[imdb], Encoding.UTF8, "application/json") });
         }
     }

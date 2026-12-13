@@ -323,6 +323,40 @@ public class GroupPagesTests : PageTests
     }
 
     [Fact]
+    public void Waiting_for_one_groups_pick_doesnt_touch_the_next_groups_page()
+    {
+        Guid other = Guid.Parse("70000000-0000-0000-0000-000000000009"), otherRound = Guid.Parse("70000000-0000-0000-0000-00000000000a");
+        Service.Get(GroupPath, Crew(open: RoundId));
+        Service.Get(RoundPath, Round(suggestions: [Suggested(Severance, "Severance", mine: null)]));
+        Service.On(HttpMethod.Put, $"{RoundPath}/votes", _ =>
+        {
+            Service.Get(GroupPath, Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+            Service.Get(RoundPath, Round(open: false, winner: Severance, suggestions: [Suggested(Severance, "Severance", yes: 2, mine: "yes")]));
+            return Service.Json(Round(open: false, winner: Severance));
+        });
+        // The next group's last pick is already on the member's list.
+        Service.Get($"{Groups}/{other}", Crew(picks: [new PastPick(otherRound, Devs, "Devs", null, Then)]) with { Id = other, Name = "Book club" });
+        Service.Get($"social/api/v1/rounds/{otherRound}", Round(open: false, winner: Devs, suggestions: [Suggested(Devs, "Devs", yes: 2, mine: "yes")]) with { Id = otherRound });
+        Service.Get($"tracking/api/v1/follows/{Devs}", new Follow(Devs, "Devs", null, null, WatchStatus.PlanToWatch, 0, 0, Then));
+        SignIn();
+        var cut = Render<GroupPage>(p => p.Add(g => g.Id, GroupId).Add(g => g.PickSettlesEvery, TimeSpan.FromMilliseconds(150)));
+        cut.WaitForAssertion(() => Assert.Contains("Your vote on Severance", cut.Markup));
+        cut.FindAll("[aria-label='Your vote on Severance'] button").Single(b => b.TextContent == "Yes").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Adding it to your list…", cut.Markup));
+
+        // The looks for Severance are still going when the page moves to the other group.
+        cut.Render(p => p.Add(g => g.Id, other));
+        cut.WaitForAssertion(() => Assert.Contains("On your list.", cut.Markup));
+        // Long enough for every one of the looks (five, 150 ms apart) to have come and gone.
+        Thread.Sleep(1200);
+
+        Assert.Contains("Book club", cut.Markup);
+        Assert.Contains("On your list.", cut.Markup);
+        Assert.DoesNotContain("Add to my list", cut.Markup);
+        Assert.DoesNotContain("Adding it to your list…", cut.Markup);
+    }
+
+    [Fact]
     public void A_member_who_voted_no_on_the_pick_is_offered_the_button_at_once()
     {
         Service.Get(GroupPath, Crew(open: RoundId));
