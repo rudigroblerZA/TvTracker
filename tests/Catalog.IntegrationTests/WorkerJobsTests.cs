@@ -777,7 +777,7 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
         var shows = await after.Shows.AsNoTracking().ToDictionaryAsync(s => s.Id, s => (s.TmdbId, s.TmdbRating, s.TmdbVotes, Checked: s.TmdbCheckedAtUtc != null), Ct);
         Assert.Equal((1396, 8.9, 15000, true), shows[known]);
         Assert.Equal((null, null, null, true), shows[unknown]);
-        Assert.Equal((77, null, null, true), shows[unvoted]);
+        Assert.Equal((77, 0.0, 0, true), shows[unvoted]);
         Assert.Equal((null, null, null, false), shows[noImdb]);
         Assert.Equal((5, 7.0, 40, true), shows[fresh]);
         Assert.Equal((null, null, null, true), shows[stale]);
@@ -793,10 +793,7 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var imdb = request.RequestUri!.Segments[^1];
-            lock (Asked)
-            {
-                Asked.Add(imdb);
-            }
+            Asked.Add(imdb);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers[imdb], Encoding.UTF8, "application/json") });
         }
     }

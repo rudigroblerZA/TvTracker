@@ -118,10 +118,23 @@ public static class ShowDetailApi
             show.Source,
             show.ExternalId,
             justWatch is null ? null : JustWatchSite + justWatch.Path,
-            TmdbRatingDto.Of(show.TmdbId, show.TmdbRating, show.TmdbVotes));
+            TmdbRatingOf(show));
     }
 
     private const string JustWatchSite = "https://www.justwatch.com";
+
+    /// <summary>
+    /// Fewer TMDB votes than this say too little to show.
+    /// </summary>
+    private const int MinTmdbVotes = 10;
+
+    /// <summary>
+    /// TMDB's rating of the show, to one decimal, once enough have voted; null before, and for a show TMDB doesn't know.
+    /// </summary>
+    private static TmdbRatingDto? TmdbRatingOf(Show show) =>
+        show is { TmdbId: { } id, TmdbRating: { } average, TmdbVotes: >= MinTmdbVotes and var votes }
+            ? new TmdbRatingDto(Math.Round(average, 1), votes, $"https://www.themoviedb.org/tv/{id}")
+            : null;
 
     private static async Task<Results<Ok<SeasonDetailDto>, NotFound>> GetSeasonAsync(
         Guid id, int number, CatalogContext db, CancellationToken ct)

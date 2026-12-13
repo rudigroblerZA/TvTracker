@@ -3,7 +3,6 @@ using Catalog.Embeddings;
 using Catalog.SyncWorker;
 using Catalog.SyncWorker.Alerts;
 using Catalog.SyncWorker.JustWatch;
-using Catalog.SyncWorker.Tmdb;
 using Catalog.SyncWorker.Nanogenres;
 using Catalog.SyncWorker.Providers;
 using Catalog.SyncWorker.Providers.Tvdb;
@@ -11,6 +10,7 @@ using Catalog.SyncWorker.Providers.Wikidata;
 using Catalog.SyncWorker.Quotes;
 using Catalog.SyncWorker.Settings;
 using Catalog.SyncWorker.Supplement;
+using Catalog.SyncWorker.Tmdb;
 using Microsoft.Extensions.Options;
 using TvTracker;
 using TvTracker.IntegrationEvents;
@@ -118,13 +118,8 @@ builder.Services.AddHostedService<QuotesService>();
 // Where to watch from JustWatch's Partner API, when there's a token (JustWatch:Token). One try per request and no
 // request logging: the token travels in the query string.
 builder.Services.Configure<JustWatchOptions>(builder.Configuration.GetSection("JustWatch"));
-builder.Services.AddHttpClient<JustWatchClient>(JustWatchClient.HttpClientName, (sp, http) =>
-    {
-        var baseUrl = sp.GetRequiredService<IOptions<JustWatchOptions>>().Value.BaseUrl;
-        http.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
-        http.Timeout = TimeSpan.FromSeconds(20);
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker/1.0");
-    })
+builder.Services.AddHttpClient<JustWatchClient>(JustWatchClient.HttpClientName,
+        (sp, http) => CallsOutside(http, sp.GetRequiredService<IOptions<JustWatchOptions>>().Value.BaseUrl))
     .WithoutResilience()
     .RemoveAllLoggers();
 builder.Services.AddHostedService<JustWatchService>();
@@ -132,13 +127,8 @@ builder.Services.AddHostedService<JustWatchService>();
 // What TMDB's users rate each show, when there's a token (Tmdb:Token). One try per request: a round that fails is
 // simply tried again.
 builder.Services.Configure<TmdbOptions>(builder.Configuration.GetSection("Tmdb"));
-builder.Services.AddHttpClient<TmdbClient>(TmdbClient.HttpClientName, (sp, http) =>
-    {
-        var baseUrl = sp.GetRequiredService<IOptions<TmdbOptions>>().Value.BaseUrl;
-        http.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
-        http.Timeout = TimeSpan.FromSeconds(20);
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker/1.0");
-    })
+builder.Services.AddHttpClient<TmdbClient>(TmdbClient.HttpClientName,
+        (sp, http) => CallsOutside(http, sp.GetRequiredService<IOptions<TmdbOptions>>().Value.BaseUrl))
     .WithoutResilience();
 builder.Services.AddHostedService<TmdbRatingsService>();
 // Where shows are set, from Wikidata, for the TV atlas.
@@ -168,3 +158,11 @@ app.MapOverridesApi();
 app.MapWikidataJobsApi();
 
 app.Run();
+
+// A client for a service outside (JustWatch, TMDB): its address, a timeout of its own and the app's name.
+static void CallsOutside(HttpClient http, string baseUrl)
+{
+    http.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+    http.Timeout = TimeSpan.FromSeconds(20);
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker/1.0");
+}

@@ -151,8 +151,7 @@ public static class PredictionsApi
             }).ToListAsync(ct);
         return TypedResults.Ok(leagues.Select(l =>
         {
-            // Shut once anyone has said what happened, whatever the air time now says.
-            var locked = PredictionRules.IsLocked(l.AirsAtUtc, now) || l.Proposed > 0 || l.Settled > 0;
+            var locked = PredictionRules.IsLocked(l.AirsAtUtc, now, answerSaid: l.Proposed > 0 || l.Settled > 0);
             return new LeagueSummaryDto(l.Id, l.ShowId, l.Title, l.PosterUrl, l.SeasonNumber, l.EpisodeNumber, l.AirsAtUtc?.UtcDateTime, locked, l.Questions,
                 PredictionRules.State(locked, l.Questions, l.Proposed, l.Settled), l.Playing);
         }).ToList());
@@ -319,22 +318,39 @@ public static class PredictionsApi
         db.Episodes.AsNoTracking().Where(e => e.EpisodeId == episodeId).Select(e => e.AirsAtUtc).SingleOrDefaultAsync(ct);
 
     /// <summary>
-    /// Whether the league is closed to answers and question changes: its episode has aired, or someone has already
-    /// said what happened in it. The second holds it shut when the provider later moves the air time on or drops
-    /// it: by then answers have been shown and may be known, so nobody gets to answer again.
+    /// Whether the league is closed to answers and question changes (<see cref="PredictionRules.IsLocked"/>), from
+    /// what the database holds now.
     /// </summary>
     private static async Task<bool> IsLockedAsync(SocialContext db, PredictionLeague league, DateTimeOffset now, CancellationToken ct) =>
-        PredictionRules.IsLocked(await AirsAsync(db, league.EpisodeId, ct), now)
-        || await db.PredictionQuestions.AnyAsync(q => q.LeagueId == league.Id && (q.ProposedAtUtc != null || q.SettledAtUtc != null), ct);
+        PredictionRules.IsLocked(await AirsAsync(db, league.EpisodeId, ct), now,
+            answerSaid: await db.PredictionQuestions.AnyAsync(q => q.LeagueId == league.Id && (q.ProposedAtUtc != null || q.SettledAtUtc != null), ct));
 
     /// <summary>
-    /// A question nobody says an answer to any more (whoever did left the group, or deleted their account) goes back
-    /// to waiting for a first say, so the next one starts its own day's wait and isn't final at once on the strength
-    /// of an old one. The same done twice changes nothing more.
+    /// Takes a member out of leagues: what they said happened, their predictions and their place as a player. The
+    /// same done twice changes nothing more.
+    /// <para>
+    /// A question only they had said an answer to goes back to waiting for a first say, so the next one starts its
+    /// own day's wait and isn't final at once on the strength of one that is gone.
+    /// </para>
     /// </summary>
-    internal static Task ForgetUnsaidProposalsAsync(SocialContext db, CancellationToken ct) =>
-        db.PredictionQuestions.Where(q => q.SettledAtUtc == null && q.ProposedAtUtc != null && !db.AnswerVotes.Any(v => v.QuestionId == q.Id))
+    /// <param name="leagues">The leagues to take them out of; null for every league.</param>
+    internal static async Task RemovePlayerAsync(SocialContext db, string userId, IQueryable<Guid>? leagues, CancellationToken ct)
+    {
+        var votes = db.AnswerVotes.Where(v => v.UserId == userId);
+        var predictions = db.Predictions.Where(p => p.UserId == userId);
+        var places = db.PredictionPlayers.Where(p => p.UserId == userId);
+        if (leagues is not null)
+        {
+            (votes, predictions, places) = (votes.Where(v => leagues.Contains(v.LeagueId)), predictions.Where(p => leagues.Contains(p.LeagueId)),
+                places.Where(p => leagues.Contains(p.LeagueId)));
+        }
+        var said = await votes.Select(v => v.QuestionId).Distinct().ToListAsync(ct);
+        await votes.ExecuteDeleteAsync(ct);
+        await db.PredictionQuestions.Where(q => said.Contains(q.Id) && q.SettledAtUtc == null && !db.AnswerVotes.Any(v => v.QuestionId == q.Id))
             .ExecuteUpdateAsync(q => q.SetProperty(x => x.ProposedAtUtc, (DateTime?)null), ct);
+        await predictions.ExecuteDeleteAsync(ct);
+        await places.ExecuteDeleteAsync(ct);
+    }
 
     /// <summary>
     /// A league's writes one at a time, until the transaction ends.
@@ -667,7 +683,7 @@ public static class PredictionsApi
         var predictions = (await db.Predictions.AsNoTracking().Where(p => p.LeagueId == leagueId && playerIds.Contains(p.UserId)).ToListAsync(ct))
             .ToDictionary(p => (p.QuestionId, p.UserId), p => p.Value);
 
-        var locked = PredictionRules.IsLocked(episode.AirsAtUtc, time.GetUtcNow()) || questions.Any(q => q.ProposedAtUtc is not null || q.SettledAtUtc is not null);
+        var locked = PredictionRules.IsLocked(episode.AirsAtUtc, time.GetUtcNow(), answerSaid: questions.Any(q => q.ProposedAtUtc is not null || q.SettledAtUtc is not null));
         var playing = playerIds.Contains(me);
         var watched = await db.Watches.AnyAsync(w => w.UserId == me && w.EpisodeId == league.EpisodeId, ct);
         // How the episode went is for a player who has watched it, or who asks all the same.

@@ -11,7 +11,7 @@ namespace Catalog.SyncWorker.Tmdb;
 /// <item><b>Off without a token.</b> Shows keep whatever TMDB rating they have.</item>
 /// <item><b>Which show:</b> by IMDb id only. A show the provider gave no IMDb id for is never asked about: a match
 /// by title could put another show's rating on it.</item>
-/// <item><b>Not known, or no votes yet:</b> the show has no TMDB rating; it is asked about again when its turn comes.</item>
+/// <item><b>Not known:</b> the show has no TMDB rating; it is asked about again when its turn comes.</item>
 /// <item><b>Gently:</b> one request at a time at <see cref="TmdbOptions.RequestsPerMinute"/>; a failure ends the
 /// round, and a refused token stops the asking for <see cref="RefusedWait"/>.</item>
 /// </list>
@@ -87,19 +87,15 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
     }
 
     /// <summary>
-    /// Stores one answer on the show. <paramref name="answer"/> is null when TMDB doesn't know the show; a show it
-    /// knows but nobody has voted on has its id and no rating.
+    /// Stores one answer on the show, as TMDB gave it. <paramref name="answer"/> is null when TMDB doesn't know the
+    /// show. Whether there are votes enough to show is the reader's to say.
     /// </summary>
-    internal static Task ApplyAsync(CatalogContext db, Guid showId, TmdbShow? answer, DateTime nowUtc, CancellationToken ct)
-    {
-        var rated = answer is { VoteCount: > 0 };
-        var (id, rating, votes) = (answer?.Id, rated ? answer!.VoteAverage : (double?)null, rated ? answer!.VoteCount : (int?)null);
-        return db.Shows.Where(s => s.Id == showId).ExecuteUpdateAsync(s => s
-            .SetProperty(x => x.TmdbId, id)
-            .SetProperty(x => x.TmdbRating, rating)
-            .SetProperty(x => x.TmdbVotes, votes)
+    internal static Task ApplyAsync(CatalogContext db, Guid showId, TmdbShow? answer, DateTime nowUtc, CancellationToken ct) =>
+        db.Shows.Where(s => s.Id == showId).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.TmdbId, answer == null ? null : (int?)answer.Id)
+            .SetProperty(x => x.TmdbRating, answer == null ? null : (double?)answer.VoteAverage)
+            .SetProperty(x => x.TmdbVotes, answer == null ? null : (int?)answer.VoteCount)
             .SetProperty(x => x.TmdbCheckedAtUtc, nowUtc), ct);
-    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "TMDB ratings: off, since there is no API token (Tmdb:Token)")]
     private static partial void TurnedOff(ILogger logger);

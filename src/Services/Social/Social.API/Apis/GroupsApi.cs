@@ -477,14 +477,26 @@ public static class GroupsApi
         await db.PickPasses.Where(p => p.UserId == userId && open.Contains(p.RoundId)).ExecuteDeleteAsync(ct);
         await db.GroupInvites.Where(i => i.FromUserId == userId && i.GroupId == groupId).ExecuteDeleteAsync(ct);
         // Their part in the group's leagues goes with them: a league's players are members of its group.
-        var playing = db.PredictionLeagues.Where(l => l.GroupId == groupId).Select(l => l.Id);
-        await db.AnswerVotes.Where(v => v.UserId == userId && playing.Contains(v.LeagueId)).ExecuteDeleteAsync(ct);
-        await PredictionsApi.ForgetUnsaidProposalsAsync(db, ct);
-        await db.Predictions.Where(p => p.UserId == userId && playing.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
-        await db.PredictionPlayers.Where(p => p.UserId == userId && playing.Contains(p.LeagueId)).ExecuteDeleteAsync(ct);
+        await PredictionsApi.RemovePlayerAsync(db, userId, db.PredictionLeagues.Where(l => l.GroupId == groupId).Select(l => l.Id), ct);
         await RemoveEmptyGroupsAsync(db, [groupId], ct);
         await SettleAsync(db, [groupId], time, outbox, ct);
         return true;
+    }
+
+    /// <summary>
+    /// Parts the two of a block in every group they share: a group shows its members each other's names, suggestions
+    /// and votes, so they can't stay in one. In a group the one who blocks made, the blocked member goes, as if they
+    /// had left. In any other it is the one who blocks who leaves: only whoever made a group can put a member out of
+    /// it this way.
+    /// </summary>
+    internal static async Task PartAsync(SocialContext db, string blocker, string blocked, TimeProvider time, IIntegrationEventOutbox? outbox, CancellationToken ct)
+    {
+        var shared = await db.GroupMembers.Where(m => m.UserId == blocker && db.GroupMembers.Any(o => o.GroupId == m.GroupId && o.UserId == blocked))
+            .Select(m => new { m.GroupId, m.MadeIt }).ToListAsync(ct);
+        foreach (var group in shared)
+        {
+            await LeaveGroupAsync(db, group.GroupId, group.MadeIt ? blocked : blocker, time, outbox, ct);
+        }
     }
 
     /// <summary>
@@ -517,11 +529,10 @@ public static class GroupsApi
     /// Deletes the groups nobody is in any more, with their rounds, leagues and invites. The same done twice changes nothing
     /// more.
     /// </summary>
-    /// <param name="left">The groups someone just left, which are the only ones that can have emptied; null to look
-    /// at every group.</param>
-    internal static async Task RemoveEmptyGroupsAsync(SocialContext db, IReadOnlyCollection<Guid>? left, CancellationToken ct)
+    /// <param name="left">The groups someone just left, which are the only ones that can have emptied.</param>
+    internal static async Task RemoveEmptyGroupsAsync(SocialContext db, IReadOnlyCollection<Guid> left, CancellationToken ct)
     {
-        var empty = await db.Groups.Where(g => (left == null || left.Contains(g.Id)) && !db.GroupMembers.Any(m => m.GroupId == g.Id)).Select(g => g.Id).ToListAsync(ct);
+        var empty = await db.Groups.Where(g => left.Contains(g.Id) && !db.GroupMembers.Any(m => m.GroupId == g.Id)).Select(g => g.Id).ToListAsync(ct);
         if (empty.Count == 0)
         {
             return;

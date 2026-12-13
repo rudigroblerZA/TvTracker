@@ -58,8 +58,8 @@ public class Show
     public int? TmdbId { get; set; }
 
     /// <summary>
-    /// TMDB's average rating (0-10) and how many votes are behind it; null until asked, and when TMDB doesn't know
-    /// the show. Kept beside <see cref="ExternalRating"/>, never in its place: the insights go by the provider's.
+    /// TMDB's average rating (0-10) and how many votes are behind it (0 of both when nobody has voted); null until
+    /// asked, and when TMDB doesn't know the show. Kept beside <see cref="ExternalRating"/>, never in its place: the insights go by the provider's.
     /// </summary>
     public double? TmdbRating { get; set; }
 
