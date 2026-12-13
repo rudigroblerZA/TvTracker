@@ -202,8 +202,9 @@
         if (shownId != Id)
         {
             // One group's round, invite link and closing time aren't the next group's: nothing of the last one is
-            // shown, or acted on, while the next loads.
-            (shownId, group, round, invite, error, added, closesInDays) = (Id, null, null, null, null, false, 0);
+            // shown, or acted on, while the next loads. Work still under way for the last one sees shownId has moved
+            // on and leaves the page alone.
+            (shownId, group, round, invite, error, added, adding, closesInDays) = (Id, null, null, null, null, false, false, 0);
         }
         return LoadAsync();
     }
@@ -310,9 +311,15 @@
     /// </summary>
     private async Task ChangeRoundAsync(Func<Task<PickRound?>> change)
     {
+        var of = shownId;
         var wasOpen = round?.Open == true;
         PickRound? changed = null;
         var failed = await ApiCall.TryAsync(async () => changed = await change());
+        if (shownId != of)
+        {
+            // The answer is about a group the page has since left.
+            return;
+        }
         if (changed is null || changed.Open != wasOpen)
         {
             await LoadAsync();
@@ -336,6 +343,7 @@
     /// </summary>
     private async Task AwaitPickAsync(Guid pick)
     {
+        var of = shownId;
         adding = true;
         StateHasChanged();
         // Taken once: the source is disposed with the page, and asking a disposed one for its token throws.
@@ -345,8 +353,18 @@
             for (var look = 0; look < PickLooks && !added; look++)
             {
                 await Task.Delay(PickSettlesEvery, left);
-                added = round?.WinnerShowId == pick && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick, left)) is not null;
+                if (shownId != of)
+                {
+                    // The page shows another group now: its own load says what is on the list.
+                    return;
+                }
+                var listed = round?.WinnerShowId == pick && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick, left)) is not null;
                 left.ThrowIfCancellationRequested();
+                if (shownId != of)
+                {
+                    return;
+                }
+                added = listed;
             }
         }
         catch (OperationCanceledException)
