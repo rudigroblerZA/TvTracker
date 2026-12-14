@@ -1,9 +1,9 @@
 ﻿using System.Globalization;
 using System.Security.Claims;
-using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
 using Catalog.API.Services;
 using Catalog.Data;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using TvTracker;
 
 namespace Catalog.API.Apis;

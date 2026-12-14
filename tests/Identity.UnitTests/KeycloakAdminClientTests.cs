@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using Identity.API.Services;
 using static Identity.UnitTests.FakeKeycloak;
 
 namespace Identity.UnitTests;

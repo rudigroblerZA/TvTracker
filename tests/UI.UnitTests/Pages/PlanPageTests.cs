@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenFeature;
 using OpenFeature.Model;
 using TvTracker;
-using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;

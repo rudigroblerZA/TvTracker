@@ -24,8 +24,6 @@
     <Project Path="src/Services/Notifications/Notifications.API/Notifications.API.csproj" />
     <Project Path="src/Services/Notifications/Notifications.Data/Notifications.Data.csproj" />
   </Folder>
-  <Folder Name="/Services/Recomedations/">
-  </Folder>
   <Folder Name="/Services/Social/">
     <Project Path="src/Services/Social/Social.API/Social.API.csproj" />
     <Project Path="src/Services/Social/Social.Data/Social.Data.csproj" />
@@ -74,7 +72,9 @@
     <Project Path="src/ApiGateways/Mobile.Bff/Mobile.Bff.csproj" />
   </Folder>
   <Folder Name="/Clients/">
-    <Project Path="src/Clients/MobileApp/MobileApp.csproj" />
+    <Project Path="src/Clients/MobileApp/MobileApp.csproj">
+      <Deploy Solution="Debug|*" />
+    </Project>
     <Project Path="src/Clients/TvTracker.UI/TvTracker.UI.csproj" />
     <Project Path="src/Clients/WebApp/WebApp.csproj" />
   </Folder>

@@ -1,7 +1,7 @@
 ﻿using System.Security.Claims;
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using Catalog.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.API.Services;
 

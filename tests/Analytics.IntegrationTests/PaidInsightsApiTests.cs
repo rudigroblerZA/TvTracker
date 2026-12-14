@@ -1,6 +1,5 @@
 ﻿using System.Net;
 using Analytics.Data;
-using TvTracker;
 using TvTracker.IntegrationEvents;
 
 namespace Analytics.IntegrationTests;

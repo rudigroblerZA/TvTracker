@@ -1,5 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
-using Analytics.Data;
+﻿using Analytics.Data;
+using Microsoft.EntityFrameworkCore;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
 

@@ -1,5 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
-using Catalog.Data;
+﻿using Catalog.Data;
+using Microsoft.EntityFrameworkCore;
 using TvTracker.IntegrationEvents;
 
 namespace Catalog.IntegrationTests;

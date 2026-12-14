@@ -1,6 +1,6 @@
 ﻿using System.Security.Claims;
-using Microsoft.Extensions.Configuration;
 using Catalog.API.Services;
+using Microsoft.Extensions.Configuration;
 
 namespace Catalog.UnitTests;
 

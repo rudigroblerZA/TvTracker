@@ -1,9 +1,8 @@
 ﻿using System.Security.Claims;
+using Catalog.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Catalog.API.Services;
-using Catalog.Data;
 using TvTracker;
 
 namespace Catalog.API.Apis;

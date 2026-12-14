@@ -1,11 +1,11 @@
 ﻿using System.Diagnostics.Metrics;
+using Catalog.API.Services;
+using Catalog.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
-using Catalog.API.Services;
-using Catalog.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
 using TvTracker.Tests;

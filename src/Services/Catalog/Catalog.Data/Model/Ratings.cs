@@ -1,7 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
-using TvTracker.Persistence;
-
-namespace Catalog.Data;
+﻿namespace Catalog.Data;
 
 public class ShowRating
 {

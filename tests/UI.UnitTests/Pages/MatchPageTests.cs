@@ -7,7 +7,6 @@ using TvTracker;
 using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
-using TvTracker.UI.Services;
 
 namespace UI.UnitTests.Pages;
 

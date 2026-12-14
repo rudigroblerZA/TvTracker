@@ -1,9 +1,9 @@
 ﻿using System.Security.Claims;
+using Catalog.API.Services;
+using Catalog.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Catalog.API.Services;
-using Catalog.Data;
 
 namespace Catalog.API.Apis;
 

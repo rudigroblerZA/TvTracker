@@ -1,5 +1,4 @@
-﻿using AngleSharp.Dom;
-using Bunit;
+﻿using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using TvTracker.UI.Models;

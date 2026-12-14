@@ -1,8 +1,8 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
-using Microsoft.EntityFrameworkCore;
 using Catalog.API.Apis;
 using Catalog.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.IntegrationTests;
 

@@ -1,10 +1,10 @@
 ﻿using System.Buffers.Text;
 using System.Security.Claims;
 using System.Security.Cryptography;
-using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
 using Catalog.API.Services;
 using Catalog.Data;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using TvTracker;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;

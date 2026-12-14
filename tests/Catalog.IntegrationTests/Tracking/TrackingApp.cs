@@ -1,4 +1,7 @@
 ﻿using System.Net.Http.Json;
+using Catalog.API.Apis;
+using Catalog.API.Services;
+using Catalog.Data;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -8,9 +11,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using OpenFeature;
 using OpenFeature.Hosting.Providers.Memory;
-using Catalog.API.Apis;
-using Catalog.API.Services;
-using Catalog.Data;
 using TvTracker;
 using TvTracker.Persistence;
 using TvTracker.Tests;

@@ -1,7 +1,6 @@
 ﻿using System.Text.Json;
 using AngleSharp.Dom;
 using Bunit;
-using Microsoft.Extensions.DependencyInjection;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 using TvTracker.UI.Services;

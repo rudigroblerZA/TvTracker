@@ -1,6 +1,5 @@
 ﻿using System.Net;
 using Analytics.API.Apis;
-using Analytics.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Analytics.IntegrationTests;

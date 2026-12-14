@@ -1,6 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Analytics.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
-using Analytics.Data;
 using TvTracker.Tests;
 
 namespace Analytics.IntegrationTests;

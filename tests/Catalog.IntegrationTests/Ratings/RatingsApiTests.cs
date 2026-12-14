@@ -1,7 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
-using Microsoft.EntityFrameworkCore;
 using Catalog.API.Apis;
+using Microsoft.EntityFrameworkCore;
 using TvTracker.IntegrationEvents;
 
 namespace Catalog.IntegrationTests;

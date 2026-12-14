@@ -1,8 +1,8 @@
 ﻿using System.Security.Claims;
+using Catalog.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
-using Catalog.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
 

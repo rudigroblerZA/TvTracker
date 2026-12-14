@@ -1,5 +1,4 @@
-﻿using Catalog.Data;
-using Catalog.SyncWorker;
+﻿using Catalog.SyncWorker;
 using Microsoft.EntityFrameworkCore;
 using TvTracker.IntegrationEvents;
 
