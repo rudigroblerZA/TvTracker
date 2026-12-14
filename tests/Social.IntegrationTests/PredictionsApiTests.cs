@@ -755,7 +755,15 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         await GroupsApi.LockAsync(saying, $"league:{league.Id}", Ct);
 
         var leaving = StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me");
-        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        // Until the leave is seen waiting for a lock; on a leave that doesn't wait, until it has had its time to end.
+        await using (var watching = app.Context())
+        {
+            for (var i = 0; i < 300 && !leaving.IsCompleted
+                && await watching.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").SingleAsync(Ct) == 0; i++)
+            {
+                await Task.Delay(10, Ct);
+            }
+        }
         Assert.False(leaving.IsCompleted, "Bob left without waiting for the say in flight.");
 
         saying.AnswerVotes.Add(new AnswerVote { QuestionId = cliffhanger, UserId = cy, LeagueId = league.Id, Value = "no", VotedAtUtc = app.Time.GetUtcNow().UtcDateTime });
@@ -782,13 +790,7 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         await WatchedAsync(showId, finale, ada, bob, cy);
         await SayAsync(bobClient, cliffhanger, "yes");
 
-        string connectionString;
-        await using (var plain = app.Context())
-        {
-            connectionString = plain.Database.GetConnectionString()!;
-        }
-        await using (var failing = new SocialContext(new DbContextOptionsBuilder<SocialContext>().UseNpgsql(connectionString)
-            .AddInterceptors(new FailsOn("UPDATE prediction_questions")).Options))
+        await using (var failing = app.Context(new TvTracker.Tests.FailsOn("UPDATE prediction_questions")))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => PredictionsApi.RemovePlayerAsync(failing, bob, null, Ct));
         }
@@ -799,19 +801,6 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         Assert.NotNull((await db.PredictionQuestions.AsNoTracking().SingleAsync(q => q.Id == cliffhanger, Ct)).ProposedAtUtc);
         Assert.True(await db.Predictions.AnyAsync(p => p.UserId == bob && p.LeagueId == league.Id, Ct));
         Assert.True(await db.PredictionPlayers.AnyAsync(p => p.UserId == bob && p.LeagueId == league.Id, Ct));
-    }
-
-    /// <summary>
-    /// A database that fails the first command whose text has <paramref name="sql"/> in it.
-    /// </summary>
-    private sealed class FailsOn(string sql) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
-    {
-        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
-            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
-            CancellationToken cancellationToken = default) =>
-            command.CommandText.Contains(sql, StringComparison.Ordinal)
-                ? throw new InvalidOperationException("Cut short.")
-                : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
     }
 
     [Fact]

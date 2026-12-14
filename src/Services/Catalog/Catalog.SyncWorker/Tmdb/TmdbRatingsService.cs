@@ -1,5 +1,4 @@
-﻿using System.Net;
-using Catalog.Data;
+﻿using Catalog.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +14,7 @@ namespace Catalog.SyncWorker.Tmdb;
 /// <item><b>Not known:</b> the show has no TMDB rating; it is asked about again when its turn comes.</item>
 /// <item><b>Gently:</b> one request at a time at <see cref="TmdbOptions.RequestsPerMinute"/>; a failure ends the
 /// round, and a refused token stops the asking for <see cref="RefusedWait"/>.</item>
-/// <item><b>A show that fails</b> keeps the rating it has and is put off for <see cref="RetryAfter"/>, so the next
+/// <item><b>A show that fails</b> keeps the rating it has and is put off for <see cref="PutOff.RetryAfter"/>, so the next
 /// round starts with other shows: one show TMDB can't answer for doesn't hold up the rest.</item>
 /// </list>
 /// </summary>
@@ -26,7 +25,6 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
     private static readonly TimeSpan FirstDelay = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan Round = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RefusedWait = TimeSpan.FromHours(1);
-    internal static readonly TimeSpan RetryAfter = TimeSpan.FromDays(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -84,11 +82,9 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             {
                 answer = await client.ShowByImdbAsync(show.ImdbId!, ct);
             }
-            // "Slow down" is about the asking, not the show: it only ends the round.
-            catch (Exception ex) when (ex is not TmdbRefusedException and not HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
-                                       && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is not TmdbRefusedException && PutOff.IsTheShows(ex, ct))
             {
-                await PutOffAsync(db, show.Id, time.GetUtcNow().UtcDateTime, keptFor, ct);
+                await PutOffAsync(db, show.Id, PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor), ct);
                 throw;
             }
             await ApplyAsync(db, show.Id, answer, time.GetUtcNow().UtcDateTime, ct);
@@ -114,14 +110,11 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             .SetProperty(x => x.TmdbCheckedAtUtc, nowUtc), ct);
 
     /// <summary>
-    /// Marks a show TMDB failed on as asked about, so that it's due again <see cref="RetryAfter"/> from now. What the
-    /// show has from TMDB stays.
+    /// Marks a show TMDB failed on as asked about at <paramref name="checkedAt"/> (<see cref="PutOff.CheckedAt"/>). What
+    /// the show has from TMDB stays.
     /// </summary>
-    internal static Task PutOffAsync(CatalogContext db, Guid showId, DateTime nowUtc, TimeSpan keptFor, CancellationToken ct)
-    {
-        var checkedAt = nowUtc - (keptFor > RetryAfter ? keptFor - RetryAfter : TimeSpan.Zero);
-        return db.Shows.Where(s => s.Id == showId).ExecuteUpdateAsync(s => s.SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), ct);
-    }
+    private static Task PutOffAsync(CatalogContext db, Guid showId, DateTime checkedAt, CancellationToken ct) =>
+        db.Shows.Where(s => s.Id == showId).ExecuteUpdateAsync(s => s.SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), ct);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "TMDB ratings: off, since there is no API token (Tmdb:Token)")]
     private static partial void TurnedOff(ILogger logger);

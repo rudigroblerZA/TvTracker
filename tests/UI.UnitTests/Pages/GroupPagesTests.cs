@@ -339,7 +339,7 @@ public class GroupPagesTests : PageTests
         Service.Get($"social/api/v1/rounds/{otherRound}", Round(open: false, winner: Devs, suggestions: [Suggested(Devs, "Devs", yes: 2, mine: "yes")]) with { Id = otherRound });
         Service.Get($"tracking/api/v1/follows/{Devs}", new Follow(Devs, "Devs", null, null, WatchStatus.PlanToWatch, 0, 0, Then));
         SignIn();
-        var cut = Render<GroupPage>(p => p.Add(g => g.Id, GroupId).Add(g => g.PickSettlesEvery, TimeSpan.FromMilliseconds(150)));
+        var cut = Render<GroupPage>(p => p.Add(g => g.Id, GroupId).Add(g => g.PickSettlesEvery, TimeSpan.FromMilliseconds(40)));
         cut.WaitForAssertion(() => Assert.Contains("Your vote on Severance", cut.Markup));
         cut.FindAll("[aria-label='Your vote on Severance'] button").Single(b => b.TextContent == "Yes").Click();
         cut.WaitForAssertion(() => Assert.Contains("Adding it to your list…", cut.Markup));
@@ -347,8 +347,8 @@ public class GroupPagesTests : PageTests
         // The looks for Severance are still going when the page moves to the other group.
         cut.Render(p => p.Add(g => g.Id, other));
         cut.WaitForAssertion(() => Assert.Contains("On your list.", cut.Markup));
-        // Long enough for every one of the looks (five, 150 ms apart) to have come and gone.
-        Thread.Sleep(1200);
+        // Long enough for every one of the looks (five, 40 ms apart) to have come and gone.
+        Thread.Sleep(400);
 
         Assert.Contains("Book club", cut.Markup);
         Assert.Contains("On your list.", cut.Markup);
