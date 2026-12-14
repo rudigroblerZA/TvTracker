@@ -968,6 +968,9 @@ namespace Catalog.Data.Migrations
 
                     b.HasIndex("Title");
 
+                    b.HasIndex("TmdbCheckedAtUtc")
+                        .HasFilter("\"ImdbId\" IS NOT NULL AND \"ImdbId\" <> ''");
+
                     b.HasIndex("Source", "ExternalId")
                         .IsUnique();
 

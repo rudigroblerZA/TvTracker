@@ -633,7 +633,8 @@ what JustWatch lists for the show in each country (stream, free, rent, buy) inst
 - **How it's filled:** the sync worker asks about the most popular shows first, in batches of 25 per country, and asks
   again after `JustWatch:RefreshDays` (7). The countries are `JustWatch:Regions`, or `TvMaze:WatchRegions` when that's
   empty; a country JustWatch isn't active in is left to the guess. At most `JustWatch:RequestsPerMinute` (60) requests
-  a minute: JustWatch publishes no limit.
+  a minute: JustWatch publishes no limit. A show JustWatch fails on (an error, a timeout) keeps what it has for the
+  country and is asked about again a day later, so it doesn't hold up the shows after it.
 - **Which show:** by IMDb id (stored from TVmaze on a show's next refresh); a show without one is looked up by title
   and premiere year, and taken only when both match what comes back.
 - **What a country shows:**
@@ -659,7 +660,8 @@ show ("TMDB 8.4 (7500)") beside the app's own stars, as a link to the show's pag
 - **Which shows:** those TVmaze gives an IMDb id for; TMDB is asked by that id and nothing else, so a show is never
   given another's rating by a likeness of titles. The sync worker asks about the most popular first, 50 shows a
   round with a minute between rounds, at most `Tmdb:RequestsPerMinute` (120) requests a minute, and asks again after
-  `Tmdb:RefreshDays` (7).
+  `Tmdb:RefreshDays` (7). A show TMDB fails on (an error, a timeout) keeps the rating it has and is asked about
+  again a day later, so it doesn't hold up the shows after it.
 - **What shows:** the average to one decimal and the number of votes, once at least 10 have voted. A show TMDB
   doesn't know, or with fewer votes, has nothing.
 - **Beside, not instead:** TVmaze's rating stays what the insights, forecasts and tags go by. TMDB's is only shown.
