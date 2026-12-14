@@ -77,6 +77,9 @@ public class CatalogContext(DbContextOptions<CatalogContext> options) : DbContex
             entity.HasIndex(s => s.Title);
             entity.HasIndex(s => s.Popularity);
             entity.HasIndex(s => s.NextRefreshAtUtc);
+            // The TMDB job's "which shows are due" (TmdbRatingsService), asked every minute: once most shows have an
+            // answer, the due ones are few and found here rather than by walking every show in order of popularity.
+            entity.HasIndex(s => s.TmdbCheckedAtUtc).HasFilter("\"ImdbId\" IS NOT NULL AND \"ImdbId\" <> ''");
             entity.Property(s => s.Source).HasMaxLength(32);
             entity.Property(s => s.ExternalId).HasMaxLength(64);
             entity.Property(s => s.Title).HasMaxLength(256);

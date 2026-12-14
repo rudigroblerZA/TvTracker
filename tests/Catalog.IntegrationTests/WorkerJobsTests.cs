@@ -731,6 +731,78 @@ public sealed class JobsOutliveTimeoutsTests(PostgresServer server) : WorkerJobT
 }
 
 /// <summary>
+/// JustWatch's where to watch: a show it fails on doesn't hold up the shows after it.
+/// </summary>
+public sealed class JustWatchFailuresTests(PostgresServer server) : WorkerJobTests(server)
+{
+    [Fact]
+    public async Task A_show_justwatch_fails_on_keeps_what_it_has_and_lets_the_next_round_start_with_the_others()
+    {
+        var now = Worker.Time.GetUtcNow().UtcDateTime;
+        Guid failing = Guid.NewGuid(), next = Guid.NewGuid();
+        await using (var db = Database.Context())
+        {
+            db.Shows.AddRange(
+                new Show { Id = failing, Source = CatalogSources.TvMaze, ExternalId = "broken", Title = "Broken", Popularity = 90, ImdbId = "tt0000001" },
+                new Show { Id = next, Source = CatalogSources.TvMaze, ExternalId = "next", Title = "Next", Popularity = 80, ImdbId = "tt0000002" });
+            await db.SaveChangesAsync(Ct);
+            await JustWatchService.ApplyAsync(db, failing, "US", [new("Apple TV", WatchProviderType.Stream, "https://click.justwatch.com/a?r=x")], "/us/tv-show/broken", now.AddDays(-30), Ct);
+        }
+        using var justWatch = new CannedJustWatch(new() { ["tt0000002"] = """{ "title": "Next", "full_path": "/us/tv-show/next", "offers": [] }""" });
+        var options = Options.Create(new JustWatchOptions { Token = "partner-token", Regions = ["US"] });
+        using var http = new HttpClient(justWatch) { BaseAddress = new Uri("https://justwatch.test/contentpartner/") };
+        await Worker.StartAsync(new JustWatchService(Worker.Scopes, new JustWatchClient(http, options), options, new ConfigurationBuilder().Build(), Worker.Time, Worker.Log<JustWatchService>()));
+
+        // The first round ends at the failing show; the second, a minute on, asks about the next one.
+        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(2));
+        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+        await Worker.Time.RoundAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(["tt0000001", "tt0000002"], justWatch.Asked);
+        await using (var after = Database.Context())
+        {
+            var listing = await after.JustWatchListings.AsNoTracking().SingleAsync(l => l.ShowId == failing, Ct);
+            Assert.Equal((true, "/us/tv-show/broken"), (listing.Found, listing.Path));
+            Assert.Equal("Apple TV", (await after.WatchProviders.AsNoTracking().SingleAsync(w => w.ShowId == failing, Ct)).ProviderName);
+            Assert.True((await after.JustWatchListings.AsNoTracking().SingleAsync(l => l.ShowId == next, Ct)).Found);
+        }
+
+        // A day later the failing show is asked about again.
+        await Worker.Time.RoundAsync(TimeSpan.FromDays(1));
+        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(["tt0000001", "tt0000002", "tt0000001"], justWatch.Asked);
+    }
+
+    /// <summary>
+    /// JustWatch, active in the US, with an answer for each IMDb id it is asked about and an error for any other.
+    /// </summary>
+    private sealed class CannedJustWatch(Dictionary<string, string> answers) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/countries", StringComparison.Ordinal))
+            {
+                return Task.FromResult(Json("""[ { "full_locale": "en_US", "status": "active" } ]"""));
+            }
+            if (path.Contains("/providers/", StringComparison.Ordinal))
+            {
+                return Task.FromResult(Json("[]"));
+            }
+            var imdb = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query)["id"]!;
+            lock (Asked)
+            {
+                Asked.Add(imdb);
+            }
+            return Task.FromResult(answers.TryGetValue(imdb, out var answer) ? Json(answer) : new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        }
+    }
+}
+
+/// <summary>
 /// TMDB's ratings: which shows are asked about, and what each answer leaves on the show.
 /// </summary>
 public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(server)
@@ -783,8 +855,45 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
         Assert.Equal((null, null, null, true), shows[stale]);
     }
 
+    [Fact]
+    public async Task A_show_tmdb_fails_on_keeps_its_rating_and_lets_the_next_round_start_with_the_others()
+    {
+        var now = Worker.Time.GetUtcNow().UtcDateTime;
+        Guid failing = Guid.NewGuid(), next = Guid.NewGuid();
+        await using (var db = Database.Context())
+        {
+            var broken = new Show { Id = failing, Source = CatalogSources.TvMaze, ExternalId = "broken", Title = "Broken", Popularity = 90, ImdbId = "tt0000001" };
+            (broken.TmdbId, broken.TmdbRating, broken.TmdbVotes, broken.TmdbCheckedAtUtc) = (9, 7.7, 300, now.AddDays(-30));
+            db.Shows.AddRange(broken, new Show { Id = next, Source = CatalogSources.TvMaze, ExternalId = "next", Title = "Next", Popularity = 80, ImdbId = "tt0000002" });
+            await db.SaveChangesAsync(Ct);
+        }
+        // No answer for tt0000001: the canned TMDB says 500 to it.
+        using var tmdb = new CannedTmdb(new() { ["tt0000002"] = """{ "tv_results": [ { "id": 2, "vote_average": 8.1, "vote_count": 50 } ] }""" });
+        var options = Options.Create(new TmdbOptions { Token = "read-token" });
+        using var http = new HttpClient(tmdb) { BaseAddress = new Uri("https://tmdb.test/3/") };
+        await Worker.StartAsync(new TmdbRatingsService(Worker.Scopes, new TmdbClient(http, options), options, Worker.Time, Worker.Log<TmdbRatingsService>()));
+
+        // The first round ends at the failing show; the second, a minute on, asks about the next one.
+        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(3));
+        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+        await Worker.Time.RoundAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(["tt0000001", "tt0000002"], tmdb.Asked);
+        await using (var after = Database.Context())
+        {
+            var broken = await after.Shows.AsNoTracking().SingleAsync(s => s.Id == failing, Ct);
+            Assert.Equal((9, 7.7, 300), (broken.TmdbId, broken.TmdbRating, broken.TmdbVotes));
+            Assert.Equal(8.1, (await after.Shows.AsNoTracking().SingleAsync(s => s.Id == next, Ct)).TmdbRating);
+        }
+
+        // A day later the failing show is asked about again.
+        await Worker.Time.RoundAsync(TimeSpan.FromDays(1));
+        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(["tt0000001", "tt0000002", "tt0000001"], tmdb.Asked);
+    }
+
     /// <summary>
-    /// TMDB with an answer for each IMDb id it is asked about.
+    /// TMDB with an answer for each IMDb id it is asked about, and an error for any other.
     /// </summary>
     private sealed class CannedTmdb(Dictionary<string, string> answers) : HttpMessageHandler
     {
@@ -798,7 +907,9 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
             {
                 Asked.Add(imdb);
             }
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers[imdb], Encoding.UTF8, "application/json") });
+            return Task.FromResult(answers.TryGetValue(imdb, out var answer)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, Encoding.UTF8, "application/json") }
+                : new HttpResponseMessage(HttpStatusCode.InternalServerError));
         }
     }
 }
