@@ -84,7 +84,9 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             }
             catch (Exception ex) when (ex is not TmdbRefusedException && PutOff.IsTheShows(ex, ct))
             {
-                await PutOffAsync(db, show.Id, PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor), ct);
+                // Asked about, as far as its turn goes; what the show has from TMDB stays.
+                var checkedAt = PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor);
+                await db.Shows.Where(s => s.Id == show.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), ct);
                 throw;
             }
             await ApplyAsync(db, show.Id, answer, time.GetUtcNow().UtcDateTime, ct);
@@ -108,13 +110,6 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             .SetProperty(x => x.TmdbRating, answer == null ? null : (double?)answer.VoteAverage)
             .SetProperty(x => x.TmdbVotes, answer == null ? null : (int?)answer.VoteCount)
             .SetProperty(x => x.TmdbCheckedAtUtc, nowUtc), ct);
-
-    /// <summary>
-    /// Marks a show TMDB failed on as asked about at <paramref name="checkedAt"/> (<see cref="PutOff.CheckedAt"/>). What
-    /// the show has from TMDB stays.
-    /// </summary>
-    private static Task PutOffAsync(CatalogContext db, Guid showId, DateTime checkedAt, CancellationToken ct) =>
-        db.Shows.Where(s => s.Id == showId).ExecuteUpdateAsync(s => s.SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), ct);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "TMDB ratings: off, since there is no API token (Tmdb:Token)")]
     private static partial void TurnedOff(ILogger logger);
