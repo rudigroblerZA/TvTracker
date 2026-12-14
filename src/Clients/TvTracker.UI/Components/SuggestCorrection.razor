@@ -1,4 +1,4 @@
-@inject RatingsClient Ratings
+﻿@inject RatingsClient Ratings
 
 @* "Suggest a correction" for a show's or an episode's data. A moderator reviews it; accepted, it replaces TVmaze's value. *@
 <div class="suggest-correction">
@@ -24,7 +24,7 @@
             </label>
             @if (Current.GetValueOrDefault(field) is { Length: > 0 } now)
             {
-                <div class="small"><span class="muted">Now: </span>@Shorten(now)</div>
+                <div class="small now-value"><span class="muted">Now: </span>@Shorten(now)</div>
             }
             <label>
                 @(field == "other" ? "What should it say?" : "Correct value")
