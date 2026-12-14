@@ -738,6 +738,83 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
     }
 
     [Fact]
+    public async Task Leaving_waits_for_an_answer_being_said_and_then_leaves_its_day_running()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, _) = await MemberAsync("Cy");
+        var (league, showId, finale, groupId) = await LeagueOfAsync(adaClient, bobClient, app.ClientFor(cy, "Cy"));
+        var cliffhanger = league.Questions[0].Id;
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob, cy);
+        await SayAsync(bobClient, cliffhanger, "yes");
+
+        // Cy's say, partway: it holds the league and hasn't saved its vote yet.
+        await using var saying = app.Context();
+        await using var transaction = await saying.Database.BeginTransactionAsync(Ct);
+        await GroupsApi.LockAsync(saying, $"league:{league.Id}", Ct);
+
+        var leaving = StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me");
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        Assert.False(leaving.IsCompleted, "Bob left without waiting for the say in flight.");
+
+        saying.AnswerVotes.Add(new AnswerVote { QuestionId = cliffhanger, UserId = cy, LeagueId = league.Id, Value = "no", VotedAtUtc = app.Time.GetUtcNow().UtcDateTime });
+        await saying.SaveChangesAsync(Ct);
+        await transaction.CommitAsync(Ct);
+        Assert.Equal(HttpStatusCode.NoContent, await leaving);
+
+        // Cy's answer is still one that has been said: its day runs, though Bob's went with him.
+        await using var db = app.Context();
+        Assert.Equal([cy], await db.AnswerVotes.Where(v => v.QuestionId == cliffhanger).Select(v => v.UserId).ToListAsync(Ct));
+        Assert.NotNull((await db.PredictionQuestions.AsNoTracking().SingleAsync(q => q.Id == cliffhanger, Ct)).ProposedAtUtc);
+    }
+
+    [Fact]
+    public async Task Taking_a_player_out_that_is_cut_short_takes_nothing()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, _) = await MemberAsync("Cy");
+        var (league, showId, finale, _) = await LeagueOfAsync(adaClient, bobClient, app.ClientFor(cy, "Cy"));
+        var cliffhanger = league.Questions[0].Id;
+        await PredictAsync(bobClient, league.Id, (cliffhanger, "yes"));
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob, cy);
+        await SayAsync(bobClient, cliffhanger, "yes");
+
+        string connectionString;
+        await using (var plain = app.Context())
+        {
+            connectionString = plain.Database.GetConnectionString()!;
+        }
+        await using (var failing = new SocialContext(new DbContextOptionsBuilder<SocialContext>().UseNpgsql(connectionString)
+            .AddInterceptors(new FailsOn("UPDATE prediction_questions")).Options))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => PredictionsApi.RemovePlayerAsync(failing, bob, null, Ct));
+        }
+
+        // His vote was deleted before the failure, and is back: a question is never left said with nobody saying it.
+        await using var db = app.Context();
+        Assert.True(await db.AnswerVotes.AnyAsync(v => v.QuestionId == cliffhanger && v.UserId == bob, Ct));
+        Assert.NotNull((await db.PredictionQuestions.AsNoTracking().SingleAsync(q => q.Id == cliffhanger, Ct)).ProposedAtUtc);
+        Assert.True(await db.Predictions.AnyAsync(p => p.UserId == bob && p.LeagueId == league.Id, Ct));
+        Assert.True(await db.PredictionPlayers.AnyAsync(p => p.UserId == bob && p.LeagueId == league.Id, Ct));
+    }
+
+    /// <summary>
+    /// A database that fails the first command whose text has <paramref name="sql"/> in it.
+    /// </summary>
+    private sealed class FailsOn(string sql) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains(sql, StringComparison.Ordinal)
+                ? throw new InvalidOperationException("Cut short.")
+                : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
+    [Fact]
     public async Task A_player_social_has_no_profile_of_still_plays_under_a_name_that_says_no_more()
     {
         var (ada, adaClient) = await MemberAsync("Ada");
