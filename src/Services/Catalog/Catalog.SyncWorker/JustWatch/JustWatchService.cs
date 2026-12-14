@@ -1,5 +1,4 @@
-﻿using System.Net;
-using Catalog.Data;
+﻿using Catalog.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -18,7 +17,7 @@ namespace Catalog.SyncWorker.JustWatch;
 /// <item><b>Not known:</b> JustWatch's rows for the country go, and the catalog's guess returns on the show's next refresh.</item>
 /// <item><b>Gently:</b> one request at a time at <see cref="JustWatchOptions.RequestsPerMinute"/>; a failure ends the
 /// round, and a refused token stops the asking for <see cref="RefusedWait"/>.</item>
-/// <item><b>A show that fails</b> keeps what it has for the country and is put off for <see cref="RetryAfter"/>, so
+/// <item><b>A show that fails</b> keeps what it has for the country and is put off for <see cref="PutOff.RetryAfter"/>, so
 /// the next round starts with other shows: one show JustWatch can't answer for doesn't hold up the rest.</item>
 /// </list>
 /// </summary>
@@ -30,7 +29,6 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
     private static readonly TimeSpan Round = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RefusedWait = TimeSpan.FromHours(1);
     private static readonly TimeSpan ReferenceFor = TimeSpan.FromDays(1);
-    internal static readonly TimeSpan RetryAfter = TimeSpan.FromDays(1);
 
     // JustWatch's countries and each locale's services, kept for a day. Only this service's loop touches them.
     private IReadOnlyList<JustWatchCountry> _countries = [];
@@ -131,11 +129,9 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
                     title = byTitle;
                 }
             }
-            // "Slow down" is about the asking, not the show: it only ends the round.
-            catch (Exception ex) when (ex is not JustWatchRefusedException and not HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
-                                       && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is not JustWatchRefusedException && PutOff.IsTheShows(ex, ct))
             {
-                await PutOffAsync(db, show.Id, region, time.GetUtcNow().UtcDateTime, keptFor, ct);
+                await PutOffAsync(db, show.Id, region, PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor), ct);
                 throw;
             }
             await ApplyAsync(db, show.Id, region, title is null ? null : JustWatchMapping.Options(title, providers),
@@ -160,12 +156,7 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
         {
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var listing = await db.JustWatchListings.FirstOrDefaultAsync(l => l.ShowId == showId && l.Region == region, ct);
-            if (listing is null)
-            {
-                listing = new JustWatchListing { ShowId = showId, Region = region };
-                db.JustWatchListings.Add(listing);
-            }
+            var listing = await ListingAsync(db, showId, region, ct);
             (listing.Found, listing.Path, listing.CheckedAtUtc) = (offers is not null, path, nowUtc);
 
             // Known: every row of the country goes, the catalog's guess included. Unknown: only JustWatch's own.
@@ -188,21 +179,28 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
     }
 
     /// <summary>
-    /// Marks a show JustWatch failed on as asked about in the country, so that it's due again <see cref="RetryAfter"/>
-    /// from now. Its listing and where-to-watch rows stay as they are.
+    /// Marks a show JustWatch failed on as asked about in the country at <paramref name="checkedAt"/>
+    /// (<see cref="PutOff.CheckedAt"/>). Its listing and where-to-watch rows stay as they are.
     /// </summary>
-    internal static async Task PutOffAsync(CatalogContext db, Guid showId, string region, DateTime nowUtc, TimeSpan keptFor, CancellationToken ct)
+    private static async Task PutOffAsync(CatalogContext db, Guid showId, string region, DateTime checkedAt, CancellationToken ct)
     {
-        var checkedAt = nowUtc - (keptFor > RetryAfter ? keptFor - RetryAfter : TimeSpan.Zero);
         db.ChangeTracker.Clear();
+        (await ListingAsync(db, showId, region, ct)).CheckedAtUtc = checkedAt;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// The show's listing in the country, tracked; a new one when it has none yet.
+    /// </summary>
+    private static async Task<JustWatchListing> ListingAsync(CatalogContext db, Guid showId, string region, CancellationToken ct)
+    {
         var listing = await db.JustWatchListings.FirstOrDefaultAsync(l => l.ShowId == showId && l.Region == region, ct);
         if (listing is null)
         {
             listing = new JustWatchListing { ShowId = showId, Region = region };
             db.JustWatchListings.Add(listing);
         }
-        listing.CheckedAtUtc = checkedAt;
-        await db.SaveChangesAsync(ct);
+        return listing;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "JustWatch: off, since there is no partner token (JustWatch:Token)")]

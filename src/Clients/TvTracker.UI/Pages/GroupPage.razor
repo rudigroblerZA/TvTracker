@@ -184,7 +184,7 @@
     private bool added;
     private bool adding;
     private int closesInDays;
-    private readonly CancellationTokenSource leaving = new();
+    private CancellationTokenSource leaving = new();
 
     /// <summary>
     /// How long to wait between looks at the member's list after a round closes while they watch; see
@@ -202,8 +202,11 @@
         if (shownId != Id)
         {
             // One group's round, invite link and closing time aren't the next group's: nothing of the last one is
-            // shown, or acted on, while the next loads. Work still under way for the last one sees shownId has moved
-            // on and leaves the page alone.
+            // shown, or acted on, while the next loads. Work still under way for the last one finds its token
+            // cancelled and leaves the page alone. The old source is left to the collector: what still holds its token
+            // may yet ask it something.
+            leaving.Cancel();
+            leaving = new();
             (shownId, group, round, invite, error, added, adding, closesInDays) = (Id, null, null, null, null, false, false, 0);
         }
         return LoadAsync();
@@ -260,22 +263,42 @@
         s.ListedBy > 0 ? $"on {Format.Count(s.ListedBy, "list")}" : null,
     }.Where(part => part is not null));
 
+    // Every method below that waits takes the shown group's token first and, once the wait is over, touches the page
+    // only if that group is still the one shown.
     private async Task LoadAsync()
     {
+        var left = leaving.Token;
         error = null;
-        (group, error) = await ApiCall.LoadAsync(() => Social.GetGroupAsync(Id), "This group isn't here, or you're not in it.");
-        round = null;
-        var latest = group?.OpenRoundId ?? group?.Picks.FirstOrDefault()?.RoundId;
-        if (latest is { } id)
+        var (loaded, failed) = await ApiCall.LoadAsync(() => Social.GetGroupAsync(Id), "This group isn't here, or you're not in it.");
+        if (left.IsCancellationRequested)
         {
-            round = await ApiCall.OptionalAsync(() => Social.GetRoundAsync(id));
+            return;
+        }
+        (group, error, round) = (loaded, failed, null);
+        PickRound? latest = null;
+        if ((loaded?.OpenRoundId ?? loaded?.Picks.FirstOrDefault()?.RoundId) is { } id)
+        {
+            latest = await ApiCall.OptionalAsync(() => Social.GetRoundAsync(id));
         }
         // The pick is put on the list of everyone who didn't vote no; whether it is there is the member's own follow.
-        added = round is { Open: false, WinnerShowId: { } pick } && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick)) is not null;
-        adding = false;
+        var listed = latest is { Open: false, WinnerShowId: { } pick } && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick)) is not null;
+        if (left.IsCancellationRequested)
+        {
+            return;
+        }
+        (round, added, adding) = (latest, listed, false);
     }
 
-    private async Task InviteAsync() => error = await ApiCall.TryAsync(async () => invite = await Social.CreateInviteAsync(Id));
+    private async Task InviteAsync()
+    {
+        var left = leaving.Token;
+        GroupInvite? made = null;
+        var failed = await ApiCall.TryAsync(async () => made = await Social.CreateInviteAsync(Id));
+        if (!left.IsCancellationRequested)
+        {
+            (invite, error) = (made ?? invite, failed);
+        }
+    }
 
     private Task OpenRoundAsync() => ChangeRoundAsync(() => Social.OpenRoundAsync(Id, closesInDays > 0 ? closesInDays : null));
 
@@ -291,8 +314,12 @@
 
     private async Task AddAsync(Guid showId)
     {
-        error = await ApiCall.TryAsync(() => Tracking.FollowAsync(showId, WatchStatus.PlanToWatch, from: FollowSources.GroupPick));
-        added = error is null;
+        var left = leaving.Token;
+        var failed = await ApiCall.TryAsync(() => Tracking.FollowAsync(showId, WatchStatus.PlanToWatch, from: FollowSources.GroupPick));
+        if (!left.IsCancellationRequested)
+        {
+            (error, added) = (failed, failed is null);
+        }
     }
 
     private async Task LeaveAsync()
@@ -311,11 +338,11 @@
     /// </summary>
     private async Task ChangeRoundAsync(Func<Task<PickRound?>> change)
     {
-        var of = shownId;
+        var left = leaving.Token;
         var wasOpen = round?.Open == true;
         PickRound? changed = null;
         var failed = await ApiCall.TryAsync(async () => changed = await change());
-        if (shownId != of)
+        if (left.IsCancellationRequested)
         {
             // The answer is about a group the page has since left.
             return;
@@ -343,27 +370,17 @@
     /// </summary>
     private async Task AwaitPickAsync(Guid pick)
     {
-        var of = shownId;
+        // Taken once: the source is disposed with the page or the group, and asking a disposed one for its token throws.
+        var left = leaving.Token;
         adding = true;
         StateHasChanged();
-        // Taken once: the source is disposed with the page, and asking a disposed one for its token throws.
-        var left = leaving.Token;
         try
         {
             for (var look = 0; look < PickLooks && !added; look++)
             {
                 await Task.Delay(PickSettlesEvery, left);
-                if (shownId != of)
-                {
-                    // The page shows another group now: its own load says what is on the list.
-                    return;
-                }
                 var listed = round?.WinnerShowId == pick && await ApiCall.OptionalAsync(() => Tracking.GetFollowAsync(pick, left)) is not null;
                 left.ThrowIfCancellationRequested();
-                if (shownId != of)
-                {
-                    return;
-                }
                 added = listed;
             }
         }

@@ -115,7 +115,8 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A context of its own, for a test to fill the database with or read it back.
     /// </summary>
-    public SocialContext Context() => new(new DbContextOptionsBuilder<SocialContext>().UseNpgsql(connectionString).Options);
+    public SocialContext Context(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<SocialContext>().UseNpgsql(connectionString).AddInterceptors(interceptors).Options);
 
     /// <summary>
     /// A client whose requests are the member's.
