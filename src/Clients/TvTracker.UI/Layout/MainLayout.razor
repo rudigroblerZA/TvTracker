@@ -36,7 +36,18 @@
     <ConnectionBanner />
 
     <main class="app-main">
-        @Body
+        @* A page that breaks takes only itself down: the header and the sections stay, and going to another page
+           (or trying again) puts a page back. *@
+        <ErrorBoundary @ref="boundary">
+            <ChildContent>@Body</ChildContent>
+            <ErrorContent>
+                <div class="page-broke" role="alert">
+                    <h1>This page hit a problem</h1>
+                    <p class="muted">Something went wrong showing it. The rest of the app still works.</p>
+                    <p><button type="button" class="btn" @onclick="() => boundary?.Recover()">Try again</button></p>
+                </div>
+            </ErrorContent>
+        </ErrorBoundary>
     </main>
 
     @* The credit the catalog's source asks for: TVmaze's data is CC BY-SA, as are the Wikipedia overviews that come with
@@ -81,6 +92,11 @@
 </div>
 
 @code {
+    private ErrorBoundary? boundary;
+
+    // The body changes when the member goes to another page: a page that broke shouldn't hold the next one back.
+    protected override void OnParametersSet() => boundary?.Recover();
+
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnChanged;
