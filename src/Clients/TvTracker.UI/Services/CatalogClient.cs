@@ -195,15 +195,6 @@ public sealed class CatalogClient(IHttpClientFactory f, IAccessTokenProvider t, 
         GetAsync<DegreesChallenge>(ApiClients.Catalog, "api/v1/degrees/challenge", ct);
 
     /// <summary>
-    /// Guess the show for a day (the device's date); null while the flag is off or there's no puzzle that day.
-    /// </summary>
-    public Task<Puzzle?> GetPuzzleAsync(DateOnly date, CancellationToken ct = default) =>
-        GetAsync<Puzzle>(ApiClients.Catalog, $"api/v1/puzzles/{date:yyyy-MM-dd}", ct);
-
-    public Task<PuzzleGuess?> GuessPuzzleAsync(DateOnly date, Guid showId, int attempt, CancellationToken ct = default) =>
-        SendAsync<PuzzleGuess>(ApiClients.Catalog, HttpMethod.Post, $"api/v1/puzzles/{date:yyyy-MM-dd}/guesses", new { showId, attempt }, ct);
-
-    /// <summary>
     /// The holidays with episodes made for them, the next one first.
     /// </summary>
     public Task<List<HolidaySummary>?> GetHolidaysAsync(CancellationToken ct = default) =>

@@ -174,14 +174,14 @@ public class PlanPageTests : PageTests
                 [FeatureFlags.EssentialCut] = ("Essential cut", "plus, family", true),
                 [FeatureFlags.WhoSaidIt] = (null, "plus,family", true),
                 [FeatureFlags.Birthdays] = ("Birthdays", "plus,family", false),
-                [FeatureFlags.ShowPuzzle] = ("Show puzzle", "free,plus,family", true),
+                [FeatureFlags.KnownFaces] = ("Known faces", "free,plus,family", true),
                 [FeatureFlags.SixDegrees] = ("Six degrees", "family", true)
             }
         }.ClientAsync());
 
         var cut = Open(Free);
 
-        Assert.Equal("And 1 insight: Show puzzle", Has(cut, "Free")[^1]);
+        Assert.Equal("And 1 insight: Known faces", Has(cut, "Free")[^1]);
         Assert.Equal("And 3 insights: Essential cut, TV life, who-said-it", Has(cut, "Pro")[^1]);
         // Family builds on Pro: only what Pro doesn't have.
         Assert.Equal("And 1 insight: Six degrees", Has(cut, "Family")[^1]);
