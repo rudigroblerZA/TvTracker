@@ -1,3 +1,4 @@
+@using Microsoft.Extensions.Logging
 @using Microsoft.JSInterop
 @inherits LayoutComponentBase
 @implements IDisposable
@@ -6,6 +7,7 @@
 @inject BrandingLoader BrandLoader
 @inject IPlatformServices Platform
 @inject IJSRuntime JS
+@inject ILogger<MainLayout> Log
 
 @* An accent colour set in Settings replaces the stylesheet's: as given on a light background, lightened on a dark one
    so it stays readable, and the second colour of the gradients follows it. The filled things take the same colour
@@ -119,9 +121,10 @@
                     await using var remote = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/tv.js");
                     await remote.InvokeVoidAsync("start");
                 }
-                catch (JSException)
+                catch (Exception ex) when (ex is InvalidOperationException or TaskCanceledException or JSException)
                 {
                     // A TV whose browser can't run the script is left without the arrows, not without the app.
+                    Log.LogWarning(ex, "The TV remote script didn't start; the arrows won't move the focus.");
                 }
             }
         }
