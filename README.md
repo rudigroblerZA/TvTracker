@@ -1610,6 +1610,7 @@ The Android app installs on Android TV and Google TV as it is: the same package,
 - **Getting around** is the remote's arrows and OK. On a TV the app loads `tv.js`, which moves the focus to the nearest
   link, button or field in the arrow's direction (along a row or column first), scrolls through long stretches of
   reading, and leaves the arrows to a text field's caret or a slider until its end. OK presses what has the focus.
+  Back goes back a page, and leaves the app from the first one (on a phone too).
 - **How it looks on a TV:** the header's links instead of the phone's bottom bar, everything a size larger, a margin
   at the screen's edges, and a thick ring round what has the focus (`html.tv` in `app.css`).
 - **Try it:** `dotnet build src/Clients/MobileApp -t:Run -f net10.0-android` with an Android TV emulator or a TV
