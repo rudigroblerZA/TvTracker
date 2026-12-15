@@ -95,4 +95,28 @@ public class BottomBarTests : PageTests
         cut.WaitForAssertion(() => Assert.Contains("Discover", Sections(cut, ".app-header .nav")));
         Assert.Empty(cut.FindAll(".bottom-bar"));
     }
+
+    [Fact]
+    public void On_a_tv_the_sections_are_in_the_header_and_the_remote_is_listened_for()
+    {
+        Device.Tv = true;
+        SignIn();
+
+        var cut = Layout();
+
+        cut.WaitForAssertion(() => Assert.Contains("Up Next", Sections(cut, ".app-header .nav")));
+        Assert.Empty(cut.FindAll(".bottom-bar"));
+        cut.WaitForAssertion(() => Assert.Contains(JSInterop.Invocations, i => i.Identifier == "import" && (string?)i.Arguments[0] == "./_content/TvTracker.UI/tv.js"));
+    }
+
+    [Fact]
+    public void Off_a_tv_the_remotes_script_isnt_loaded()
+    {
+        SignIn();
+
+        var cut = Layout();
+
+        cut.WaitForAssertion(() => Assert.Contains("Up Next", Sections(cut, ".app-header .nav")));
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "import");
+    }
 }

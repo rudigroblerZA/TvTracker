@@ -151,6 +151,13 @@ p { text-wrap: pretty; }
 
 /* The Android app's main sections: a bar floating clear of the screen's edges, in place of the header's links
    (Layout/BottomBar.razor). The page and its footer end above it, so nothing is left underneath. */
+/* A TV, seen from across the room and worked with a remote (tv.js sets the class): everything a size up, kept off
+   the screen's edges, and what has the focus plain to see. */
+html.tv { font-size: 118%; }
+html.tv .app { padding-inline: 3vw; }
+html.tv :is(a, button, input, select, textarea, summary):focus { outline: 4px solid var(--accent); outline-offset: 3px; border-radius: 6px; box-shadow: none; }
+html.tv .show-card:focus .poster { outline: 4px solid var(--accent); outline-offset: 3px; }
+html.tv .show-card:focus { outline: none; }
 /* The app's host page shows this when something went wrong that the page can't recover from: say so, over everything. */
 #blazor-error-ui { position: fixed; z-index: 100; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     background: #b91c1c; color: #fff; font-weight: 600; }

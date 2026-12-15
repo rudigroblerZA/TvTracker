@@ -88,6 +88,13 @@ public interface IPlatformServices
     bool BottomBarWhenNarrow => false;
 
     /// <summary>
+    /// Whether this is a TV, worked with a remote from across the room: the arrows move the focus (tv.js), and the
+    /// page is bigger with what has the focus plain to see (app.css, under html.tv). Only the Android app on a TV
+    /// says so.
+    /// </summary>
+    bool Tv => false;
+
+    /// <summary>
     /// Shares a link: the share sheet on a phone, else copies it. True when it was shared or copied.
     /// </summary>
     Task<bool> ShareLinkAsync(string title, string url);
