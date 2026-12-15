@@ -817,6 +817,32 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
     }
 
     [Fact]
+    public async Task Leaving_doesnt_wait_on_a_league_whose_results_are_in()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, _) = await MemberAsync("Cy");
+        var (league, _, _, groupId) = await LeagueOfAsync(adaClient, bobClient, app.ClientFor(cy, "Cy"));
+        await using (var told = app.Context())
+        {
+            await told.PredictionLeagues.Where(l => l.Id == league.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ResultsToldAtUtc, app.Time.GetUtcNow().UtcDateTime), Ct);
+        }
+
+        // Someone holds the league (reading its results, say): with every answer final there is nothing for a leaver
+        // to wait for.
+        await using var holding = app.Context();
+        await using var transaction = await holding.Database.BeginTransactionAsync(Ct);
+        await GroupsApi.LockAsync(holding, $"league:{league.Id}", Ct);
+
+        var left = await StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me").WaitAsync(TimeSpan.FromSeconds(20), Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, left);
+        await using var db = app.Context();
+        Assert.Empty(await db.PredictionPlayers.Where(p => p.UserId == bob).ToListAsync(Ct));
+    }
+
+    [Fact]
     public async Task Taking_a_player_out_that_is_cut_short_takes_nothing()
     {
         var (ada, adaClient) = await MemberAsync("Ada");

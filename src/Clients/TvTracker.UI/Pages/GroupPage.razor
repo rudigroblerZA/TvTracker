@@ -31,7 +31,7 @@
                         <li class="person-row" @key="member.UserId">
                             <Avatar Name="@member.DisplayName" Src="@member.Avatar" UserId="@member.UserId" />
                             <div class="feed-body">
-                                <a class="strong" href="users/@member.UserId">@member.DisplayName</a>
+                                <a class="strong row-link" href="users/@member.UserId">@member.DisplayName</a>
                                 @if (member.IsYou)
                                 {
                                     <span class="muted small"> (you)</span>
@@ -85,7 +85,7 @@
                                     <li class="person-row" @key="idea.ShowId">
                                         <Poster Title="@(idea.Title ?? "")" Url="@idea.PosterUrl" Size="small" />
                                         <div class="feed-body">
-                                            <a class="strong" href="shows/@idea.ShowId">@idea.Title</a>
+                                            <a class="strong row-link" href="shows/@idea.ShowId">@idea.Title</a>
                                             <div class="muted small">@($"On {idea.ListedBy} lists, started by none of you")</div>
                                         </div>
                                         <button class="btn btn-quiet" type="button" @onclick="() => SuggestIdAsync(idea.ShowId)" aria-label="Suggest @idea.Title">Suggest</button>
@@ -152,7 +152,7 @@
                             <li class="person-row" @key="pick.RoundId">
                                 <Poster Title="@(pick.Title ?? "")" Url="@pick.PosterUrl" Size="small" />
                                 <div class="feed-body">
-                                    <a class="strong" href="shows/@pick.ShowId">@pick.Title</a>
+                                    <a class="strong row-link" href="shows/@pick.ShowId">@pick.Title</a>
                                     <div class="muted small">@($"{pick.ClosedAtUtc.ToLocalTime():d MMM yyyy}")</div>
                                 </div>
                             </li>
@@ -237,7 +237,7 @@
                         <li class="person-row" @key="s.ShowId">
                             <a href="shows/@s.ShowId"><Poster Title="@(s.Title ?? "")" Url="@s.PosterUrl" Size="small" /></a>
                             <div class="feed-body">
-                                <a class="strong" href="shows/@s.ShowId">@s.Title</a>
+                                <a class="strong row-link" href="shows/@s.ShowId">@s.Title</a>
                                 <div class="muted small">@Line(s)</div>
                             </div>
                             @if (voting)

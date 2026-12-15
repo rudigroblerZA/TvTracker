@@ -43,7 +43,7 @@
                                 </Authorized>
                             </AuthorizeView>
                             <span class="code">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)</span>
-                            <Spoiler Hidden="!Watched.Contains(episode.Id)"><a href="episodes/@episode.Id">@episode.Title</a></Spoiler>
+                            <Spoiler Hidden="!Watched.Contains(episode.Id)"><a class="row-link" href="episodes/@episode.Id">@episode.Title</a></Spoiler>
                             @if (Format.Label(episode.Label) is { } label)
                             {
                                 <span class="tag">@label</span>

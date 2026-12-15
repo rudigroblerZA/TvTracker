@@ -1564,22 +1564,21 @@ h1:focus, h2:focus { outline: none; }
     .back-link a { display: inline-flex; align-items: center; min-height: 44px; padding-right: 12px; }
     .star { font-size: 1.9rem; padding: 6px 3px; }
     .lp-example { min-height: 40px; }
-    .episode-list li > input[type=checkbox] { width: 26px; height: 26px; flex: none; }
+    .episode-list li > input[type=checkbox] { width: 32px; height: 32px; flex: none; }
+    input[type=range] { min-height: 40px; }
     input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
     /* A tick box with its words: the label is what a thumb lands on, so it is the one that is tall enough. */
     input[type=checkbox], input[type=radio] { width: 20px; height: 20px; flex: none; }
     label:has(> input[type=checkbox]), label:has(> input[type=radio]) { min-height: 40px; align-items: center; }
     /* A row's own link (an episode in a season, a show on a day, a list, a cast member) is a line of text in a row
-       of them: it gets its height in the row, which grows by as much. */
-    .episode-list li > a, .episode-rank li > a, .calendar-day li > a, .cast li > a, .lists li > a, .legal-links li > a, .crossover-parts li > a,
-    .actions > a:not(.btn), .section-head > a, :is(.feed-body, .backlog-body, .up-next-body, .flag-body) > a.strong { padding-block: 7px; }
-    .life-show > a, .life-row > a, .time-travel > a, .up-next-body > a.small, .afterwards .roles a { padding-block: 7px; }
+       of them: marked row-link, it gets its height in the row, which grows by as much. */
+    .row-link { padding-block: 7px; }
     .lp-more, .tmdb-rating, .refresher-body > a, .affiliate-note { display: inline-block; padding-block: 7px; }
     /* Small things to press, a little bigger. */
     .grid-cell { height: 2.25rem; }
     .cut-ep { min-width: 36px; height: 36px; }
     a.tag, button.tag { padding: 7px 12px; }
-    .spoiler-hidden { padding: 6px 10px; }
+    .spoiler-hidden { padding: 8px 10px; }
     .comment-emoji button { padding: 9px 8px; }
     .timeline-track { height: 22px; }
     .timeline-ongoing { top: 6px; }

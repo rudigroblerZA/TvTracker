@@ -98,7 +98,7 @@
         @<li @key="show.ShowId" class="tone-@(show.Landing is "sticks" or "great-finale" ? "good" : "info")">
             <a href="shows/@show.ShowId"><Poster Title="@show.Title" Url="@show.PosterUrl" Size="small" /></a>
             <div class="backlog-body">
-                <a class="strong" href="shows/@show.ShowId">@show.Title</a>
+                <a class="strong row-link" href="shows/@show.ShowId">@show.Title</a>
                 <div class="muted small">
                     <span>@(show.Episodes == 1 ? "1 episode" : $"{show.Episodes} episodes") · @Format.Hours(show.Minutes)@(show.Limited ? " · limited series" : "")</span>
                 </div>

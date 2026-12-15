@@ -86,7 +86,7 @@
                                 <li class="person-row" @key="show.ShowId">
                                     <a href="shows/@show.ShowId"><Poster Title="@(show.Title ?? "")" Url="@show.PosterUrl" Size="small" /></a>
                                     <div class="feed-body">
-                                        <a class="strong" href="shows/@show.ShowId">@(show.Title ?? "A show")</a>
+                                        <a class="strong row-link" href="shows/@show.ShowId">@(show.Title ?? "A show")</a>
                                         <div class="small"><span class="muted">You: </span>@FriendsOnShowSection.Describe(show.You, true)</div>
                                         <div class="small"><span class="muted">@(person.DisplayName + ": ")</span>@FriendsOnShowSection.Describe(show.Them, true)</div>
                                     </div>
@@ -109,7 +109,7 @@
                             {
                                 <li class="person-row" @key="list.ListId">
                                     <div class="feed-body">
-                                        <a class="strong" href="users/@person.UserId/lists/@list.ListId">@list.Name</a>
+                                        <a class="strong row-link" href="users/@person.UserId/lists/@list.ListId">@list.Name</a>
                                         <div class="muted small">@Format.Count(list.Shows, "show")@(string.IsNullOrEmpty(list.Description) ? "" : " · " + list.Description)</div>
                                     </div>
                                 </li>

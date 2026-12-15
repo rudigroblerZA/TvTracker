@@ -14,13 +14,13 @@
                 <li @key="c.Id">
                     <a href="universes/@c.UniverseId"><Poster Title="@c.Parts[0].ShowTitle" Url="@c.Parts[0].PosterUrl" Size="small" /></a>
                     <div class="up-next-body">
-                        <a class="strong" href="universes/@c.UniverseId">@c.Name</a>
+                        <a class="strong row-link" href="universes/@c.UniverseId">@c.Name</a>
                         <div class="muted small">@($"{c.UniverseName} · starts {When(c.StartsAtUtc)}")</div>
                         <ul class="crossover-parts small">
                             @foreach (var part in c.Parts)
                             {
                                 <li>
-                                    <a href="shows/@part.ShowId">@part.ShowTitle</a>
+                                    <a class="row-link" href="shows/@part.ShowId">@part.ShowTitle</a>
                                     <span class="code">@(" " + Format.EpisodeCode(part.SeasonNumber, part.EpisodeNumber))</span>
                                     <span class="muted">@($" · {Session.ToLocal(part.AirsAtUtc):ddd d MMM}")</span>
                                     <span class="tag @Tone(item, part.ShowId)">@Behind(item, part.ShowId)</span>
@@ -29,7 +29,7 @@
                         </ul>
                         @if (item.ToCatchUp > 0)
                         {
-                            <a class="small" href="universes/@c.UniverseId">@($"{item.ToCatchUp} {(item.ToCatchUp == 1 ? "episode" : "episodes")} to catch up on first: see the watch order")</a>
+                            <a class="small row-link" href="universes/@c.UniverseId">@($"{item.ToCatchUp} {(item.ToCatchUp == 1 ? "episode" : "episodes")} to catch up on first: see the watch order")</a>
                         }
                     </div>
                 </li>

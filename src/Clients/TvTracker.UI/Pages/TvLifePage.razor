@@ -62,7 +62,7 @@
                                 <span>@Yours(yours)</span>
                                 @if (yours.TopShow is { } top)
                                 {
-                                    <span class="muted">@(" · most of it ")</span><a href="shows/@top.ShowId">@top.Title</a>
+                                    <span class="muted">@(" · most of it ")</span><a class="row-link" href="shows/@top.ShowId">@top.Title</a>
                                 }
                             </div>
                         }
@@ -142,7 +142,7 @@
         for (var i = 0; i < shows.Count; i++)
         {
             var show = shows[i];
-            <span class="life-show @(show.Watched ? "watched" : "")"><a href="shows/@show.ShowId">@show.Title</a></span>
+            <span class="life-show @(show.Watched ? "watched" : "")"><a class="row-link" href="shows/@show.ShowId">@show.Title</a></span>
             @if (i < shows.Count - 1)
             {
                 <span class="muted">@(" · ")</span>

@@ -62,7 +62,7 @@
             <section>
                 <div class="section-head">
                     <h2>For you</h2>
-                    <a href="for-you">See all</a>
+                    <a class="row-link" href="for-you">See all</a>
                 </div>
                 <div class="card-row">
                     @foreach (var show in forYou.Take(6))
@@ -81,7 +81,7 @@
 <section>
     <div class="section-head">
         <h2>Trending</h2>
-        <a href="search">Browse</a>
+        <a class="row-link" href="search">Browse</a>
     </div>
     <ErrorNotice Message="@error" OnRetry="LoadAsync" />
     @if (trending is not null)

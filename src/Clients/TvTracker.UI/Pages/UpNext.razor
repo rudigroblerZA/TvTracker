@@ -36,11 +36,11 @@
                             <li @key="c.ShowId">
                                 <a href="shows/@c.ShowId"><Poster Title="@c.Title" Url="@c.PosterUrl" Size="small" /></a>
                                 <div class="up-next-body">
-                                    <a class="strong" href="shows/@c.ShowId">@c.Title</a>
+                                    <a class="strong row-link" href="shows/@c.ShowId">@c.Title</a>
                                     <div class="muted small">
                                         <span>Season @c.Premiere.SeasonNumber @Format.Relative(c.Premiere.PremieresAtUtc) · @CatchUpSection.Episodes(c.Full.Episodes) (@Format.Hours(c.Full.Minutes)) to go</span>
                                     </div>
-                                    <a class="small" href="shows/@c.ShowId#catch-up">
+                                    <a class="small row-link" href="shows/@c.ShowId#catch-up">
                                         <span class="tag tone-@CatchUpSection.Tone(c.Full.Verdict)">@(c.Full.Verdict is { } v ? char.ToUpperInvariant(v[0]) + v[1..] : "Plan")</span><span>@(" " + CatchUpSection.PerWeek(c.Full))</span>
                                     </a>
                                 </div>
@@ -62,7 +62,7 @@
                             <li @key="r.ShowId">
                                 <a href="shows/@r.ShowId"><Poster Title="@r.Title" Url="@r.PosterUrl" Size="small" /></a>
                                 <div class="up-next-body">
-                                    <a class="strong" href="shows/@r.ShowId">@r.Title</a>
+                                    <a class="strong row-link" href="shows/@r.ShowId">@r.Title</a>
                                     <div class="muted small">
                                         <span>Last watched @RefresherSection.Ago(r.DaysSince)</span>
                                         @if (r.Returns is { NewSeason: true } returns)
@@ -74,7 +74,7 @@
                                             <span> · @(r.Ahead.Episodes == 1 ? "1 episode" : $"{r.Ahead.Episodes} episodes") to go</span>
                                         }
                                     </div>
-                                    <a class="small" href="shows/@r.ShowId#previously-on">Previously on…: a @Format.Duration(r.PlanMinutes) refresher</a>
+                                    <a class="small row-link" href="shows/@r.ShowId#previously-on">Previously on…: a @Format.Duration(r.PlanMinutes) refresher</a>
                                 </div>
                             </li>
                         }
@@ -99,7 +99,7 @@
                     <li>
                         <a href="shows/@item.ShowId"><Poster Title="@item.ShowTitle" Url="@item.PosterUrl" Size="small" /></a>
                         <div class="up-next-body">
-                            <a class="strong" href="shows/@item.ShowId">@item.ShowTitle</a>
+                            <a class="strong row-link" href="shows/@item.ShowId">@item.ShowTitle</a>
                             <div>
                                 <a href="episodes/@item.Episode.EpisodeId">@Format.EpisodeCode(item.Episode.SeasonNumber, item.Episode.EpisodeNumber)</a><Spoiler Hidden="true">@(" · " + item.Episode.Title)</Spoiler>
                             </div>

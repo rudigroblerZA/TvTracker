@@ -77,7 +77,7 @@
                     {
                         <li class="panel stack" @key="c.Id">
                             <div class="section-head">
-                                <a class="strong" href="@(c.EpisodeId is { } e ? $"episodes/{e}" : $"shows/{c.ShowId}")">@(c.Context ?? "A show")</a>
+                                <a class="strong row-link" href="@(c.EpisodeId is { } e ? $"episodes/{e}" : $"shows/{c.ShowId}")">@(c.Context ?? "A show")</a>
                                 <span class="muted small">@MyCorrections.FieldLabel(c.Field) · from @c.DisplayName · @Format.Relative(c.CreatedAtUtc)</span>
                             </div>
                             @if (!string.IsNullOrEmpty(c.CurrentValue))
@@ -118,7 +118,7 @@
                         {
                             <li class="panel flag-row" @key="c.Id">
                                 <div class="flag-body small">
-                                    <a class="strong" href="@(c.EpisodeId is { } e ? $"episodes/{e}" : $"shows/{c.ShowId}")">@(c.Context ?? "A show")</a>
+                                    <a class="strong row-link" href="@(c.EpisodeId is { } e ? $"episodes/{e}" : $"shows/{c.ShowId}")">@(c.Context ?? "A show")</a>
                                     <span>@(MyCorrections.FieldLabel(c.Field) + ": " + c.SuggestedValue)</span>
                                     <span class="muted">@("Accepted by " + c.ReviewedBy + (c.ReviewedAtUtc is { } at ? " · " + Format.Relative(at) : ""))</span>
                                 </div>

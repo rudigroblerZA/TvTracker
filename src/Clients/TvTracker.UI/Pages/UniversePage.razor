@@ -77,7 +77,7 @@ else
             <section class="panel universe-detail">
                 <div class="section-head">
                     <h2>@chosen.Show.Title</h2>
-                    <a class="small" href="shows/@id">Open show</a>
+                    <a class="small row-link" href="shows/@id">Open show</a>
                 </div>
                 @foreach (var link in universe.Links.Where(l => l.A == id || l.B == id).OrderByDescending(l => l.Characters.Count))
                 {
