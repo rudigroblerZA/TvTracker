@@ -133,7 +133,8 @@ public static class GroupsApi
     /// Runs <paramref name="work"/> in a transaction, which is what the locks it takes last for.
     /// </summary>
     internal static Task<T> InTransactionAsync<T>(SocialContext db, Func<Task<T>> work, CancellationToken ct) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        // In the caller's transaction when there is one: the work is then part of theirs, all or nothing with it.
+        db.Database.CurrentTransaction is not null ? work() : db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -487,9 +488,7 @@ public static class GroupsApi
     /// </remarks>
     internal static async Task<bool> LeaveGroupAsync(SocialContext db, Guid groupId, string userId, TimeProvider time, IIntegrationEventOutbox? outbox, CancellationToken ct)
     {
-        var left = db.Database.CurrentTransaction is not null
-            ? await TakeOutAsync(db, groupId, userId, ct)
-            : await InTransactionAsync(db, () => TakeOutAsync(db, groupId, userId, ct), ct);
+        var left = await InTransactionAsync(db, () => TakeOutAsync(db, groupId, userId, ct), ct);
         if (left)
         {
             await SettleAsync(db, [groupId], time, outbox, ct);

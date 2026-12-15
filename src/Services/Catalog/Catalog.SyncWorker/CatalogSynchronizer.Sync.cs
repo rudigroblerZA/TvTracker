@@ -74,12 +74,17 @@ public sealed partial class CatalogSynchronizer
         }
         show.Network = p.Network;
         show.FirstAirDate = p.FirstAirDate;
-        // Kept when the provider has none this time: JustWatch is asked by it.
-        if (p.ImdbId is not null && p.ImdbId != show.ImdbId)
+        if (p.ImdbId is not null && show.ImdbId is not null && p.ImdbId != show.ImdbId)
         {
-            // What TMDB said was about the show under the old id: it goes, and the show is due to be asked about again.
+            // What was looked up by the old id was about another show. TMDB's rating goes, and the show is due to be
+            // asked about again there and at JustWatch.
             (show.TmdbId, show.TmdbRating, show.TmdbVotes, show.TmdbCheckedAtUtc) = (null, null, null, null);
+            foreach (var listing in await db.JustWatchListings.Where(l => l.ShowId == show.Id).ToListAsync(ct))
+            {
+                listing.CheckedAtUtc = DateTime.UnixEpoch;
+            }
         }
+        // Kept when the provider has none this time: JustWatch is asked by it.
         show.ImdbId = p.ImdbId ?? show.ImdbId;
         show.Genres = p.Genres.ToList();
         show.Keywords = p.Keywords.ToList();

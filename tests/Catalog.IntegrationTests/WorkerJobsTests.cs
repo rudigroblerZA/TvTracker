@@ -739,14 +739,13 @@ public sealed class JustWatchFailuresTests(PostgresServer server) : WorkerJobTes
     public async Task A_show_justwatch_fails_on_keeps_what_it_has_and_lets_the_next_round_start_with_the_others()
     {
         var (failing, next, justWatch) = await TwoShowsAsync(HttpStatusCode.UnprocessableEntity);
-        List<string> Asked() => [.. justWatch.Requests.Select(AskedAbout).OfType<string>()];
 
         // The first round ends at the failing show; the second, a minute on, asks about the next one.
         await Worker.Time.RoundAsync(TimeSpan.FromMinutes(2));
         await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
         await Worker.Time.RoundAsync(TimeSpan.FromSeconds(1));
 
-        Assert.Equal(["tt0000001", "tt0000002"], Asked());
+        Assert.Equal(["tt0000001", "tt0000002"], Asked(justWatch));
         await using (var after = Database.Context())
         {
             var listing = await after.JustWatchListings.AsNoTracking().SingleAsync(l => l.ShowId == failing, Ct);
@@ -758,7 +757,7 @@ public sealed class JustWatchFailuresTests(PostgresServer server) : WorkerJobTes
         // A day later the failing show is asked about again.
         await Worker.Time.RoundAsync(TimeSpan.FromDays(1));
         await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
-        Assert.Equal(["tt0000001", "tt0000002", "tt0000001"], Asked());
+        Assert.Equal(["tt0000001", "tt0000002", "tt0000001"], Asked(justWatch));
     }
 
     [Fact]
@@ -770,7 +769,7 @@ public sealed class JustWatchFailuresTests(PostgresServer server) : WorkerJobTes
         await Worker.Time.RoundAsync(TimeSpan.FromMinutes(2));
         await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
 
-        Assert.Equal(["tt0000001", "tt0000001"], [.. justWatch.Requests.Select(AskedAbout).OfType<string>()]);
+        Assert.Equal(["tt0000001", "tt0000001"], Asked(justWatch));
         await using var after = Database.Context();
         // Still as long unasked as it was: checked a month before the test began.
         Assert.True((await after.JustWatchListings.AsNoTracking().SingleAsync(l => l.ShowId == failing, Ct)).CheckedAtUtc < Worker.Time.GetUtcNow().UtcDateTime.AddDays(-29));
@@ -781,14 +780,15 @@ public sealed class JustWatchFailuresTests(PostgresServer server) : WorkerJobTes
     {
         var (failing, next, justWatch) = await TwoShowsAsync(HttpStatusCode.ServiceUnavailable);
 
-        // Three rounds end at the first show. The fourth asks about it last: the other answers, it fails again.
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(2));
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+        // A round ends at the first show as often as it takes to set it aside (each wait longer than the last, an
+        // hour at most). The next asks about it last: the other answers, it fails again.
+        for (var round = 0; round < StuckShows<Guid>.Rounds + 1; round++)
+        {
+            await Worker.Time.RoundAsync(TimeSpan.FromHours(1));
+        }
         await Worker.Time.RoundAsync(TimeSpan.FromSeconds(1));
 
-        Assert.Equal(["tt0000001", "tt0000001", "tt0000001", "tt0000002", "tt0000001"], [.. justWatch.Requests.Select(AskedAbout).OfType<string>()]);
+        Assert.Equal(["tt0000001", "tt0000001", "tt0000001", "tt0000002", "tt0000001"], Asked(justWatch));
         await using (var after = Database.Context())
         {
             // Put off for a day, with what it has; the other has its answer.
@@ -799,8 +799,8 @@ public sealed class JustWatchFailuresTests(PostgresServer server) : WorkerJobTes
         }
 
         // The next round has nothing to ask.
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
-        Assert.Equal(5, justWatch.Requests.Select(AskedAbout).OfType<string>().Count());
+        await Worker.Time.RoundAsync(TimeSpan.FromHours(1));
+        Assert.Equal(5, Asked(justWatch).Count);
     }
 
     /// <summary>
@@ -834,6 +834,8 @@ public sealed class JustWatchFailuresTests(PostgresServer server) : WorkerJobTes
     /// <summary>
     /// The IMDb id a request asks about; null for JustWatch's countries and services.
     /// </summary>
+    private static List<string> Asked(StandInHttp justWatch) => [.. justWatch.Requests.Select(AskedAbout).OfType<string>()];
+
     private static string? AskedAbout(StandInHttp.Asked asked) => System.Web.HttpUtility.ParseQueryString(asked.Url.Query)["id"];
 }
 
@@ -935,11 +937,12 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
         var now = Worker.Time.GetUtcNow().UtcDateTime;
         var (failing, next, tmdb) = await TwoShowsAsync(HttpStatusCode.ServiceUnavailable);
 
-        // Three rounds end at the first show. The fourth asks about it last: the other answers, it fails again.
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(3));
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+        // A round ends at the first show as often as it takes to set it aside (each wait longer than the last, an
+        // hour at most). The next asks about it last: the other answers, it fails again.
+        for (var round = 0; round < StuckShows<Guid>.Rounds + 1; round++)
+        {
+            await Worker.Time.RoundAsync(TimeSpan.FromHours(1));
+        }
         await Worker.Time.RoundAsync(TimeSpan.FromSeconds(1));
 
         Assert.Equal(["tt0000001", "tt0000001", "tt0000001", "tt0000002", "tt0000001"], Asked(tmdb));
@@ -953,7 +956,7 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
         }
 
         // The next round has nothing to ask.
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+        await Worker.Time.RoundAsync(TimeSpan.FromHours(1));
         Assert.Equal(5, Asked(tmdb).Count);
     }
 
@@ -961,12 +964,11 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
     public async Task Tmdb_being_down_for_every_show_puts_none_off_however_long_it_lasts()
     {
         var now = Worker.Time.GetUtcNow().UtcDateTime;
-        var (failing, next, tmdb) = await TwoShowsAsync(HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable);
+        var (failing, next, tmdb) = await TwoShowsAsync(HttpStatusCode.ServiceUnavailable, secondAnswers: false);
 
-        await Worker.Time.RoundAsync(TimeSpan.FromMinutes(3));
-        for (var round = 0; round < 8; round++)
+        for (var round = 0; round < 9; round++)
         {
-            await Worker.Time.RoundAsync(TimeSpan.FromMinutes(1));
+            await Worker.Time.RoundAsync(TimeSpan.FromHours(1));
         }
 
         // Three rounds at the first show, three at the second, then the first again: each round one request.
@@ -978,9 +980,9 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
 
     /// <summary>
     /// Two shows, the more popular with a rating a month old, and the service started against a TMDB that answers
-    /// for the second and says <paramref name="toTheFirst"/> to the first.
+    /// for the second (unless <paramref name="secondAnswers"/> is false) and says <paramref name="toTheFirst"/> to what it has no answer for.
     /// </summary>
-    private async Task<(Guid Failing, Guid Next, StandInHttp Tmdb)> TwoShowsAsync(HttpStatusCode toTheFirst, HttpStatusCode? toTheSecond = null)
+    private async Task<(Guid Failing, Guid Next, StandInHttp Tmdb)> TwoShowsAsync(HttpStatusCode toTheFirst, bool secondAnswers = true)
     {
         var now = Worker.Time.GetUtcNow().UtcDateTime;
         Guid failing = Guid.NewGuid(), next = Guid.NewGuid();
@@ -991,8 +993,7 @@ public sealed class TmdbRatingsTests(PostgresServer server) : WorkerJobTests(ser
             db.Shows.AddRange(broken, new Show { Id = next, Source = CatalogSources.TvMaze, ExternalId = "next", Title = "Next", Popularity = 80, ImdbId = "tt0000002" });
             await db.SaveChangesAsync(Ct);
         }
-        var tmdb = toTheSecond is { } down ? new StandInHttp(asked => new HttpResponseMessage(asked.Url.Segments[^1] == "tt0000001" ? toTheFirst : down))
-            : CannedTmdb(new() { ["tt0000002"] = """{ "tv_results": [ { "id": 2, "vote_average": 8.1, "vote_count": 50 } ] }""" }, toTheFirst);
+        var tmdb = CannedTmdb(secondAnswers ? new() { ["tt0000002"] = """{ "tv_results": [ { "id": 2, "vote_average": 8.1, "vote_count": 50 } ] }""" } : [], toTheFirst);
         var options = Options.Create(new TmdbOptions { Token = "read-token" });
         var http = tmdb.CreateClient("tmdb");
         await Worker.StartAsync(new TmdbRatingsService(Worker.Scopes, new TmdbClient(http, options), options, Worker.Time, Worker.Log<TmdbRatingsService>()));

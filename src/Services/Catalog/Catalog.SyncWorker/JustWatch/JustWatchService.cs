@@ -35,6 +35,7 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
     private readonly Dictionary<string, IReadOnlyDictionary<long, string>> _providers = [];
     private DateTimeOffset _referenceAt;
     private readonly StuckShows<(Guid Show, string Region)> _stuck = new();
+    private int _failedRounds;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -52,21 +53,32 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
             var wait = Round;
             try
             {
+                Exception? failure = null;
                 foreach (var region in regions)
                 {
-                    await AskAsync(region, stoppingToken);
+                    try
+                    {
+                        await AskAsync(region, stoppingToken);
+                    }
+                    // One country's trouble doesn't cost the others their turn. Not only "not an
+                    // OperationCanceledException": a request that times out is a TaskCanceledException too, and one
+                    // escaping here would stop the whole service.
+                    catch (Exception ex) when (ex is not JustWatchRefusedException && !stoppingToken.IsCancellationRequested)
+                    {
+                        failure = ex;
+                    }
+                }
+                _failedRounds = failure is null ? 0 : _failedRounds + 1;
+                if (failure is not null)
+                {
+                    wait = PutOff.WaitAfter(Round, _failedRounds);
+                    RoundFailed(logger, failure, wait);
                 }
             }
             catch (JustWatchRefusedException ex)
             {
                 wait = RefusedWait;
                 Refused(logger, ex.Message, wait);
-            }
-            // Not only "not an OperationCanceledException": a request that times out is a TaskCanceledException too, and
-            // one escaping here would stop the whole service.
-            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-            {
-                RoundFailed(logger, ex, Round);
             }
             await Task.Delay(wait, time, stoppingToken);
         }
@@ -113,7 +125,7 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
             .ToListAsync(ct);
 
         var pause = TimeSpan.FromMinutes(1.0 / Math.Clamp(options.Value.RequestsPerMinute, 1, 600));
-        var (found, answered) = (0, 0);
+        var found = 0;
         foreach (var show in _stuck.InOrder(due, s => (s.Id, region)))
         {
             JustWatchTitle? title = null;
@@ -130,15 +142,17 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
                     title = byTitle;
                 }
             }
-            catch (Exception ex) when (ex is not JustWatchRefusedException && !ct.IsCancellationRequested && (PutOff.IsTheShows(ex) || _stuck.IsTheShows((show.Id, region), answered)))
+            catch (Exception ex) when (ex is not JustWatchRefusedException && !ct.IsCancellationRequested)
             {
-                await PutOffAsync(db, show.Id, region, PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor), ct);
+                if (PutOff.IsTheShows(ex) || _stuck.Failed((show.Id, region)))
+                {
+                    await PutOffAsync(db, show.Id, region, PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor), ct);
+                }
                 throw;
             }
             await ApplyAsync(db, show.Id, region, title is null ? null : JustWatchMapping.Options(title, providers),
                 title is null ? null : JustWatchMapping.PathOf(title), time.GetUtcNow().UtcDateTime, ct);
             _stuck.Answered((show.Id, region));
-            answered++;
             found += title is null ? 0 : 1;
             await Task.Delay(pause, time, ct);
         }

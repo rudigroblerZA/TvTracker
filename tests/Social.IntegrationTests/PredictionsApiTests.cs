@@ -737,6 +737,20 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         Assert.Equal((false, (app.Time.GetUtcNow() + TimeSpan.FromHours(24)).UtcDateTime), (said.Questions[0].Result!.Settled, said.Questions[0].Result!.SettlesAtUtc));
     }
 
+    /// <summary>
+    /// Comes back once <paramref name="work"/> is seen waiting for a lock; or, when it doesn't wait, once it has
+    /// ended or had three seconds to.
+    /// </summary>
+    private async Task SeenWaitingForALockAsync(Task work)
+    {
+        await using var watching = app.Context();
+        for (var i = 0; i < 300 && !work.IsCompleted
+            && await watching.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").SingleAsync(Ct) == 0; i++)
+        {
+            await Task.Delay(10, Ct);
+        }
+    }
+
     [Fact]
     public async Task Leaving_waits_for_an_answer_being_said_and_then_leaves_its_day_running()
     {
@@ -755,15 +769,7 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         await GroupsApi.LockAsync(saying, $"league:{league.Id}", Ct);
 
         var leaving = StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me");
-        // Until the leave is seen waiting for a lock; on a leave that doesn't wait, until it has had its time to end.
-        await using (var watching = app.Context())
-        {
-            for (var i = 0; i < 300 && !leaving.IsCompleted
-                && await watching.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").SingleAsync(Ct) == 0; i++)
-            {
-                await Task.Delay(10, Ct);
-            }
-        }
+        await SeenWaitingForALockAsync(leaving);
         Assert.False(leaving.IsCompleted, "Bob left without waiting for the say in flight.");
 
         saying.AnswerVotes.Add(new AnswerVote { QuestionId = cliffhanger, UserId = cy, LeagueId = league.Id, Value = "no", VotedAtUtc = app.Time.GetUtcNow().UtcDateTime });
@@ -795,14 +801,7 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         await GroupsApi.LockAsync(saying, $"league:{league.Id}", Ct);
 
         var leaving = StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me");
-        await using (var watching = app.Context())
-        {
-            for (var i = 0; i < 300 && !leaving.IsCompleted
-                && await watching.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").SingleAsync(Ct) == 0; i++)
-            {
-                await Task.Delay(10, Ct);
-            }
-        }
+        await SeenWaitingForALockAsync(leaving);
         Assert.False(leaving.IsCompleted, "Bob left without waiting for his own say in flight.");
 
         saying.AnswerVotes.Add(new AnswerVote { QuestionId = cliffhanger, UserId = bob, LeagueId = league.Id, Value = "yes", VotedAtUtc = app.Time.GetUtcNow().UtcDateTime });

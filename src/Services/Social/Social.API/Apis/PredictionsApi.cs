@@ -340,19 +340,12 @@ public static class PredictionsApi
     /// their own included, is either saved before the votes are looked at, or waits and finds them gone.
     /// </remarks>
     /// <param name="leagues">The leagues to take them out of; null for every league.</param>
-    internal static async Task RemovePlayerAsync(SocialContext db, string userId, IQueryable<Guid>? leagues, CancellationToken ct)
-    {
-        if (db.Database.CurrentTransaction is not null)
-        {
-            await RemoveAsync(db, userId, leagues, ct);
-            return;
-        }
-        await GroupsApi.InTransactionAsync(db, async () =>
+    internal static Task RemovePlayerAsync(SocialContext db, string userId, IQueryable<Guid>? leagues, CancellationToken ct) =>
+        GroupsApi.InTransactionAsync(db, async () =>
         {
             await RemoveAsync(db, userId, leagues, ct);
             return true;
         }, ct);
-    }
 
     private static async Task RemoveAsync(SocialContext db, string userId, IQueryable<Guid>? leagues, CancellationToken ct)
     {
@@ -367,7 +360,7 @@ public static class PredictionsApi
         // Every league they have a part in, not only those they have said an answer in: a first answer of theirs may be
         // on its way.
         var theirs = await (leagues ?? places.Select(p => p.LeagueId).Union(votes.Select(v => v.LeagueId)).Union(predictions.Select(p => p.LeagueId)))
-            .Distinct().ToListAsync(ct);
+            .ToListAsync(ct);
         await GroupsApi.LockAllAsync(db, theirs.Select(LeagueLock), ct);
         await votes.ExecuteDeleteAsync(ct);
         await db.PredictionQuestions

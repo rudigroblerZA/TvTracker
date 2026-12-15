@@ -361,6 +361,7 @@ public class GroupPagesTests : PageTests
     {
         Guid other = Guid.Parse("70000000-0000-0000-0000-000000000009"), otherRound = Guid.Parse("70000000-0000-0000-0000-00000000000a");
         IRenderedComponent<GroupPage>? page = null;
+        var picked = Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]);
         Service.Get(GroupPath, Crew(open: RoundId));
         Service.Get(RoundPath, Round(suggestions: [Suggested(Severance, "Severance", mine: null)]));
         Service.On(HttpMethod.Put, $"{RoundPath}/votes", _ =>
@@ -369,9 +370,9 @@ public class GroupPagesTests : PageTests
             // to their other group.
             Service.On(HttpMethod.Get, GroupPath, _ =>
             {
-                Service.Get(GroupPath, Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+                Service.Get(GroupPath, picked);
                 page!.Render(p => p.Add(g => g.Id, other));
-                return Service.Json(Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+                return Service.Json(picked);
             });
             Service.Get(RoundPath, Round(open: false, winner: Severance, suggestions: [Suggested(Severance, "Severance", yes: 2, mine: "yes")]));
             return Service.Json(Round(open: false, winner: Severance));
