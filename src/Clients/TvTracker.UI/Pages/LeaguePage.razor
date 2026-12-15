@@ -16,7 +16,7 @@
         }
         else
         {
-            <p><a href="groups/@league.GroupId">@($"← {league.GroupName}")</a></p>
+            <p class="back-link"><a href="groups/@league.GroupId">@($"← {league.GroupName}")</a></p>
             <h1>@($"{league.ShowTitle} {Format.EpisodeCode(league.Season, league.Episode)}")</h1>
             <p class="muted">
                 @if (league.Locked)
