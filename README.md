@@ -1607,8 +1607,11 @@ The Android app installs on Android TV and Google TV as it is: the same package,
 - **What makes it a TV app:** the manifest says a touchscreen and the TV launcher (`leanback`) are both optional, the
   main activity answers the TV home screen's launcher, and the home screen shows `Resources/Images/tv_banner.svg`.
 - **Sign-in on a TV** opens Keycloak's page inside the app, since a TV may have no browser.
-- **Getting around** is left to the web view: the remote's D-pad moves the focus from one link or button to the
-  next. Nothing in the pages is laid out for a TV yet.
+- **Getting around** is the remote's arrows and OK. On a TV the app loads `tv.js`, which moves the focus to the nearest
+  link, button or field in the arrow's direction (along a row or column first), scrolls through long stretches of
+  reading, and leaves the arrows to a text field's caret or a slider until its end. OK presses what has the focus.
+- **How it looks on a TV:** the header's links instead of the phone's bottom bar, everything a size larger, a margin
+  at the screen's edges, and a thick ring round what has the focus (`html.tv` in `app.css`).
 - **Try it:** `dotnet build src/Clients/MobileApp -t:Run -f net10.0-android` with an Android TV emulator or a TV
   connected over `adb connect <ip>`.
 - **Google Play:** add the Android TV form factor to the app in the Play Console (it asks for a TV banner and TV
