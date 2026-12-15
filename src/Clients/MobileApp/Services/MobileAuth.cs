@@ -14,7 +14,8 @@ namespace TvTracker.Mobile.Services;
 
 /// <summary>
 /// Opens the sign-in page in the system browser and returns the redirect (tvtracker://callback?...).
-/// On Windows the page opens inside the app instead: MAUI's web authenticator doesn't work there.
+/// On Windows the page opens inside the app instead (MAUI's web authenticator doesn't work there), and on a TV too,
+/// which may have no browser to open.
 /// </summary>
 public sealed class MauiAuthBrowser : OidcBrowser
 {
@@ -26,7 +27,7 @@ public sealed class MauiAuthBrowser : OidcBrowser
     {
         try
         {
-            if (DeviceInfo.Platform == DevicePlatform.WinUI)
+            if (DeviceInfo.Platform == DevicePlatform.WinUI || DeviceInfo.Idiom == DeviceIdiom.TV)
             {
                 return await SignInPage.ShowAsync(options);
             }

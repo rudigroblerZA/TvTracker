@@ -91,6 +91,8 @@
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#1C1917" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1C1917" BaseSize="128,128" />
+    <!-- The Android TV home screen's banner (320x180 at xhdpi, which is 160x90 as a base size). -->
+    <MauiImage Include="Resources\Images\tv_banner.svg" BaseSize="160,90" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
   </ItemGroup>
 
   <ItemGroup>
