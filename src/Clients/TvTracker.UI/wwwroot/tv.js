@@ -12,16 +12,19 @@ const WAYS = Object.values(DIRECTIONS);
 
 // What stays put while the page scrolls under it. It is always above or below whatever has the focus, so going up or
 // down the page it is gone to only when the page has nothing further that way.
-const PINNED = ".app-header, .bottom-bar";
+const PINNED = ".app-header, .bottom-bar, .match-answer";
 
 // Where an element is, or null when it can't be seen. A link that wraps is a piece on each line, and the box around
 // them all takes in whatever else is on those lines, so it is known by its pieces.
 function box(el) {
-    // A field hidden behind its label (a file picker's button is one) is where the label is.
-    return seen(el) ?? (el.tagName === "INPUT" && el.closest("label") ? seen(el.closest("label")) : null);
+    // A file picker's own field is hidden behind its label, which is its button, so it is where the label is: as
+    // long as it is there to take the focus (app.css rings the label).
+    return seen(el) ?? (el.type === "file" && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden"
+        ? seen(el.closest("label")) : null);
 }
 
 function seen(el) {
+    if (!el) return null;
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return null;
     // What a closed <details> holds still has a size.
@@ -64,8 +67,10 @@ function candidates() {
 // side counts several times over, so the next thing in a row or column wins over a nearer one that is askew.
 let along = 0, score = 0;
 
+const upOrDown = direction => direction === "up" || direction === "down";
+
 function measure(a, b, direction) {
-    const vertical = direction === "up" || direction === "down";
+    const vertical = upOrDown(direction);
     along = direction === "down" ? b.top - a.bottom : direction === "up" ? a.top - b.bottom
         : direction === "right" ? b.left - a.right : a.left - b.right;
     if (along < -4) return false;
@@ -117,9 +122,11 @@ function next(direction) {
     // can't be got to from here by any presses is stopped at on the way past it.
     const from = leaving(around, direction);
     const limit = !goal ? Infinity : goal === best ? best.along : measure(from, goal.r, direction) ? along : Infinity;
+    // (What is pinned is never passed on the way up or down the page: it is got to from the page's end.)
+    const inPage = upOrDown(direction) && !active.closest(PINNED);
     const before = [];
     for (const c of all) {
-        if (c.el !== active && measure(from, c.r, direction) && along < limit) before.push({ ...c, along });
+        if (c.el !== active && !(inPage && c.pinned) && measure(from, c.r, direction) && along < limit) before.push({ ...c, along });
     }
     let passed = null;
     for (const c of stranded(active, around, all, before)) {
@@ -134,7 +141,7 @@ let detour = null;
 // The nearest thing that way from an element, by the pieces of each.
 function nearest(active, around, direction, all) {
     const from = leaving(around, direction);
-    const inPage = (direction === "up" || direction === "down") && !active.closest(PINNED);
+    const inPage = upOrDown(direction) && !active.closest(PINNED);
     let best = null, least = Infinity, gap = 0;
     for (const c of all) {
         if (c.el === active) continue;
