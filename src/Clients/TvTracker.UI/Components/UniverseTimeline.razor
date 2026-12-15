@@ -1,5 +1,6 @@
 @* How a universe's shows fit in time: one bar per show, split into its seasons, with today marked. Each show
-   after the first says when it started relative to the first ("2 years after Chicago Fire"). *@
+   after the first says when it started relative to the first ("2 years after Chicago Fire"). A season's dates are
+   in its block's tooltip, which a phone has no way to open, so each show can also list them. *@
 
 @if (rows.Count == 0)
 {
@@ -26,13 +27,16 @@ else
                 var (item, first, last) = rows[i];
                 var show = item.Show;
                 <div class="timeline-row">
-                    <div class="timeline-label">
-                        <a class="strong" href="shows/@show.Id">@show.Title</a>
-                        <span class="muted small"> @Span(item, first, last)</span>
-                        @if (i > 0)
-                        {
-                            <span class="small timeline-gap"> · @After(first, rows[0])</span>
-                        }
+                    <div class="timeline-head">
+                        <div class="timeline-label">
+                            <a class="strong" href="shows/@show.Id">@show.Title</a>
+                            <span class="muted small"> @Span(item, first, last)</span>
+                            @if (i > 0)
+                            {
+                                <span class="small timeline-gap"> · @After(first, rows[0])</span>
+                            }
+                        </div>
+                        <button type="button" class="link small" aria-expanded="@(listed.Contains(show.Id) ? "true" : "false")" @onclick="() => Toggle(show.Id)">Season dates</button>
                     </div>
                     <div class="timeline-track">
                         @foreach (var season in item.Seasons!)
@@ -56,6 +60,15 @@ else
                             <span class="timeline-ongoing" style="left: @Pct(last)%" title="Still running"></span>
                         }
                     </div>
+                    @if (listed.Contains(show.Id))
+                    {
+                        <ul class="timeline-dates">
+                            @foreach (var season in item.Seasons!.OrderBy(s => s.From))
+                            {
+                                <li>Season @season.Number: @Dates(season)</li>
+                            }
+                        </ul>
+                    }
                 </div>
             }
         </div>
@@ -64,7 +77,7 @@ else
         <span class="nowrap"><span class="timeline-key"></span> aired</span>
         <span class="nowrap"><span class="timeline-key scheduled"></span> scheduled</span>
         <span class="nowrap"><span class="timeline-key today"></span> today</span>
-        <span>· each block is a season; hover one for its dates</span>
+        <span>· each block is a season; "Season dates" lists a show's</span>
     </p>
 }
 
@@ -76,6 +89,16 @@ else
     private List<(UniverseShow Item, DateTimeOffset First, DateTimeOffset Last)> rows = [];
     private DateTimeOffset start;
     private DateTimeOffset end;
+    // The shows whose seasons are listed under their bar.
+    private readonly HashSet<Guid> listed = [];
+
+    private void Toggle(Guid showId)
+    {
+        if (!listed.Remove(showId))
+        {
+            listed.Add(showId);
+        }
+    }
 
     protected override void OnParametersSet()
     {
@@ -152,13 +175,18 @@ else
         return $"{text} after {title}";
     }
 
-    private static string Tooltip(ShowSummary show, TimelineSeason season)
+    private static string Tooltip(ShowSummary show, TimelineSeason season) => $"{show.Title}, season {season.Number}: {Dates(season)}";
+
+    /// <summary>
+    /// "Sep 2013 – May 2014 · 22 episodes (3 still to air)".
+    /// </summary>
+    private static string Dates(TimelineSeason season)
     {
         var dates = season.From.Year == season.To.Year && season.From.Month == season.To.Month
             ? season.From.ToString("MMM yyyy")
             : $"{season.From:MMM yyyy} – {season.To:MMM yyyy}";
         var scheduled = season.Episodes - season.Aired;
-        return $"{show.Title}, season {season.Number}: {dates} · {season.Episodes} episode{(season.Episodes == 1 ? "" : "s")}"
+        return $"{dates} · {season.Episodes} episode{(season.Episodes == 1 ? "" : "s")}"
                + (scheduled > 0 ? $" ({scheduled} still to air)" : "");
     }
 

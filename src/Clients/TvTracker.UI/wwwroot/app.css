@@ -190,6 +190,9 @@ p { text-wrap: pretty; }
     .nav { order: 3; width: calc(100% + 28px); margin: 0 -14px; padding: 0 14px 2px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none;
         mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
     .nav::-webkit-scrollbar { display: none; }
+    /* A visitor has no bar at the bottom, so the header is two rows: the mark and "Sign in", then the links. Only
+       the links stay as the page scrolls; the first row (44px and the 8px under it) goes up out of sight. */
+    .app:not(.has-bottom-bar):not(:has(.bottom-bar)) .app-header { top: -52px; }
     .nav a { white-space: nowrap; }
 }
 
@@ -418,7 +421,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); border-radius:
 .stat-value { font-size: 1.5rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .bars { list-style: none; padding: 0; }
 .bars li { display: grid; grid-template-columns: 120px 1fr 40px; align-items: center; gap: 10px; padding: 4px 0; }
-.bar { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--accent-fill), var(--accent-2)); }
+.bar { display: block; height: 10px; max-width: 100%; border-radius: 5px; background: linear-gradient(90deg, var(--accent-fill), var(--accent-2)); }
 .plain-list { list-style: none; padding: 0; margin: 0 0 8px; }
 .plain-list li { padding: 4px 0; }
 .table { border-collapse: collapse; width: 100%; max-width: 520px; }
@@ -582,12 +585,14 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); border-radius:
 .timeline-rows { position: relative; }
 .timeline-today { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--danger); opacity: 0.6; z-index: 1; pointer-events: none; }
 .timeline-row { padding: 6px 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-.timeline-label { margin-bottom: 4px; }
+.timeline-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.timeline-head > button { flex: none; }
 .timeline-gap { color: var(--accent); }
 .timeline-track { position: relative; height: 16px; background: color-mix(in srgb, var(--border) 35%, transparent); border-radius: 4px; }
 .timeline-season { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; box-shadow: inset -1px 0 0 var(--bg); }
 .timeline-season.scheduled { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, transparent) 0 3px, transparent 3px 6px); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); }
 .timeline-season:hover { filter: brightness(1.15); }
+.timeline-dates { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 2px; font-size: 0.85rem; color: var(--muted); }
 .timeline-ongoing { position: absolute; top: 3px; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid var(--accent); margin-left: 3px; }
 .timeline-key { display: inline-block; width: 18px; height: 10px; border-radius: 2px; background: var(--accent); margin-left: 6px; vertical-align: middle; }
 .timeline-key:first-child { margin-left: 0; }
@@ -1084,7 +1089,7 @@ h1:focus, h2:focus { outline: none; }
 .gap-bars { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; max-width: 640px; }
 .gap-bars li { display: grid; grid-template-columns: 5.5em 1fr 9em; gap: 8px; align-items: center; }
 .gap-track { height: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
-.gap-fill { display: block; height: 100%; background: var(--accent); }
+.gap-fill { display: block; height: 100%; max-width: 100%; background: var(--accent); }
 .gap-fill.scheduled { background: repeating-linear-gradient(45deg, var(--accent), var(--accent) 4px, transparent 4px, transparent 8px); }
 
 /* TV atlas */
@@ -1555,6 +1560,22 @@ h1:focus, h2:focus { outline: none; }
     .lp-example { min-height: 40px; }
     .episode-list li > input[type=checkbox] { width: 26px; height: 26px; flex: none; }
     input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+    /* A tick box with its words: the label is what a thumb lands on, so it is the one that is tall enough. */
+    input[type=checkbox], input[type=radio] { width: 20px; height: 20px; flex: none; }
+    label:has(> input[type=checkbox]), label:has(> input[type=radio]) { min-height: 40px; align-items: center; }
+    /* A row's own link (an episode in a season, a show on a day, a list, a cast member) is a line of text in a row
+       of them: it gets its height in the row, which grows by as much. */
+    .episode-list li > a, .episode-rank li > a, .calendar-day li > a, .cast li > a, .lists li > a, .legal-links li > a, .crossover-parts li > a,
+    .actions > a:not(.btn), .section-head > a, :is(.feed-body, .backlog-body, .up-next-body, .flag-body) > a.strong { padding-block: 7px; }
+    .lp-more, .tmdb-rating, .refresher-body > a { display: inline-block; padding-block: 7px; }
+    /* Small things to press, a little bigger. */
+    .grid-cell { height: 2.25rem; }
+    .cut-ep { min-width: 36px; height: 36px; }
+    a.tag, button.tag { padding: 7px 12px; }
+    .spoiler-hidden { padding: 6px 10px; }
+    .comment-emoji button { padding: 9px 8px; }
+    .timeline-track { height: 22px; }
+    .timeline-ongoing { top: 6px; }
 
     .brand { min-width: 44px; min-height: 44px; }
     .theme-toggle { width: 44px; height: 44px; }
