@@ -85,7 +85,7 @@ public class KeycloakMailAccountTests
         await client.ApplyMailAccountAsync(null, Ct);
 
         AssertJson("""
-            { "host": "localhost", "port": "1025", "from": "hello@example.org", "fromDisplayName": "TV Tracker", "auth": "false", "user": "", "starttls": "false", "ssl": "false" }
+            { "host": "localhost", "port": "1025", "from": "hello@example.org", "fromDisplayName": "Rabbit Ears", "auth": "false", "user": "", "starttls": "false", "ssl": "false" }
             """, JsonNode.Parse(keycloak.Single(HttpMethod.Put, Realm).Body)!["smtpServer"]!.ToJsonString());
     }
 

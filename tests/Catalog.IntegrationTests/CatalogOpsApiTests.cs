@@ -315,7 +315,7 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         var html = await response.Content.ReadAsStringAsync(Ct);
-        Assert.Contains("<title>Ops dashboard · TV Tracker</title>", html, StringComparison.Ordinal);
+        Assert.Contains("<title>Ops dashboard · Rabbit Ears</title>", html, StringComparison.Ordinal);
         Assert.Contains("href=\"settings#admin\"", html, StringComparison.Ordinal);
     }
 
@@ -402,7 +402,7 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
         var html = await page.Content.ReadAsStringAsync(Ct);
-        Assert.Contains("<title>Ops dashboard · TV Tracker</title>", html, StringComparison.Ordinal);
+        Assert.Contains("<title>Ops dashboard · Rabbit Ears</title>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("settings#admin", html, StringComparison.Ordinal);
         Assert.Equal(3, stats.Catalog.Shows);
     }
