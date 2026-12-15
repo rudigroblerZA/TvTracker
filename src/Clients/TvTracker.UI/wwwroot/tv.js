@@ -10,9 +10,18 @@ const ROW_SLACK = 60;
 const DIRECTIONS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 const WAYS = Object.values(DIRECTIONS);
 
+// What stays put while the page scrolls under it. It is always above or below whatever has the focus, so going up or
+// down the page it is gone to only when the page has nothing further that way.
+const PINNED = ".app-header, .bottom-bar";
+
 // Where an element is, or null when it can't be seen. A link that wraps is a piece on each line, and the box around
 // them all takes in whatever else is on those lines, so it is known by its pieces.
 function box(el) {
+    // A field hidden behind its label (a file picker's button is one) is where the label is.
+    return seen(el) ?? (el.tagName === "INPUT" && el.closest("label") ? seen(el.closest("label")) : null);
+}
+
+function seen(el) {
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return null;
     // What a closed <details> holds still has a size.
@@ -47,7 +56,7 @@ function leaving(r, direction) {
 function candidates() {
     // An open dialog keeps the focus inside it.
     const scope = document.querySelector("dialog[open]") ?? document;
-    return [...scope.querySelectorAll(PRESSABLE)].map(el => ({ el, r: box(el) })).filter(c => c.r);
+    return [...scope.querySelectorAll(PRESSABLE)].map(el => ({ el, r: box(el), pinned: !!el.closest(PINNED) })).filter(c => c.r);
 }
 
 // How far b is from a going that way, left in `along` and `score` (every pair of things on the page is asked at each
@@ -101,7 +110,8 @@ function next(direction) {
     }
     const best = nearest(active, around, direction, all);
     // Going on the same way from a stop made on the way past (below) ends where that press was headed.
-    const headed = detour?.el === active && detour.direction === direction && detour.to.el.isConnected ? detour.to : null;
+    // (Found afresh: the page has scrolled since.)
+    const headed = detour?.el === active && detour.direction === direction ? all.find(c => c.el === detour.to.el) ?? null : null;
     const goal = headed ?? best;
     // The nearest thing each way can leave something out for good: a button alone at the far end of a row, say. What
     // can't be got to from here by any presses is stopped at on the way past it.
@@ -124,13 +134,16 @@ let detour = null;
 // The nearest thing that way from an element, by the pieces of each.
 function nearest(active, around, direction, all) {
     const from = leaving(around, direction);
+    const inPage = (direction === "up" || direction === "down") && !active.closest(PINNED);
     let best = null, least = Infinity, gap = 0;
     for (const c of all) {
         if (c.el === active) continue;
+        // In the page, anything of the page's beats anything pinned.
+        const handicap = inPage && c.pinned ? 1e7 : 0;
         for (const line of c.r.lines) {
-            if (measure(from, line, direction) && score < least) {
+            if (measure(from, line, direction) && score + handicap < least) {
                 best = c;
-                least = score;
+                least = score + handicap;
                 gap = along;
             }
         }

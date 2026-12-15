@@ -114,8 +114,15 @@
             await Theme.ApplySavedAsync();
             if (Platform.Tv)
             {
-                await using var remote = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/tv.js");
-                await remote.InvokeVoidAsync("start");
+                try
+                {
+                    await using var remote = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/tv.js");
+                    await remote.InvokeVoidAsync("start");
+                }
+                catch (JSException)
+                {
+                    // A TV whose browser can't run the script is left without the arrows, not without the app.
+                }
             }
         }
     }
