@@ -50,7 +50,6 @@ public static class FeatureFlags
     public const string Corrections = "corrections";
     public const string KnownFaces = "known-faces";
     public const string HolidayEpisodes = "holiday-episodes";
-    public const string ShowPuzzle = "show-puzzle";
     public const string CallIt = "call-it";
     public const string SixDegrees = "six-degrees";
     public const string TvLife = "tv-life";

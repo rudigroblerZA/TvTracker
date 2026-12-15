@@ -8,10 +8,9 @@ using TvTracker.IntegrationEvents;
 namespace Catalog.IntegrationTests;
 
 /// <summary>
-/// Who made a show and what else they made, a show's memorable lines, and the two games (Who Said It and the daily
-/// puzzle), asked over HTTP (<see cref="CatalogApp"/>). One show with makers, a quotes page and two episodes; one of
-/// its maker's other shows; and thirty-one near-identical hits for the puzzle to pick its answer from. The clock is
-/// moved to a week after the puzzle's first day.
+/// Who made a show and what else they made, a show's memorable lines, and Who Said It, asked over HTTP
+/// (<see cref="CatalogApp"/>). One show with makers, a quotes page and two episodes, and one of its maker's other
+/// shows.
 /// </summary>
 public sealed class MakersQuotesAndGamesApiTests(CatalogApp app) : IClassFixture<CatalogApp>, IAsyncLifetime
 {
@@ -106,34 +105,6 @@ public sealed class MakersQuotesAndGamesApiTests(CatalogApp app) : IClassFixture
             Line(IronCoast, 1, 1, 1, ["Captain"], ["Hold fast."]),
             Line(IronCoast, 2, 1, 1, ["Captain"], ["Steady now."]),
             Line(IronCoast, 3, 1, 1, ["Captain"], ["Bring her about."]));
-
-        // The puzzle's pool: more shows than the days it won't repeat one for, alike in all but name and cast.
-        var common = new Person { Id = Guid.NewGuid(), Name = "Common Face" };
-        for (var n = 1; n <= 31; n++)
-        {
-            var id = Guid.NewGuid();
-            db.Shows.Add(new Show
-            {
-                Id = id,
-                Source = "test",
-                ExternalId = $"pool{n}",
-                Title = $"Pool Show {n:00}",
-                Popularity = 99,
-                ExternalRating = 8,
-                Status = ShowStatus.Airing,
-                Network = "HBO",
-                Genres = ["Drama"],
-                Keywords = ["scripted", "english"],
-                FirstAirDate = new DateOnly(2015, 1, 1),
-                Episodes = [Episode(Guid.NewGuid(), 1, 1, "Pilot")],
-                Cast =
-                [
-                    new CastMember { Person = new Person { Id = Guid.NewGuid(), Name = $"Lead {n:00}" }, Character = $"Hero {n:00}", Order = 0 },
-                    new CastMember { Person = new Person { Id = Guid.NewGuid(), Name = $"Second {n:00}" }, Character = $"Sidekick {n:00}", Order = 1 },
-                    new CastMember { Person = common, Character = "Neighbor", Order = 2 },
-                ],
-            });
-        }
         await db.SaveChangesAsync(Ct);
     }
 
@@ -293,87 +264,6 @@ public sealed class MakersQuotesAndGamesApiTests(CatalogApp app) : IClassFixture
             new WhoSaidItRequest(Enumerable.Range(0, 5001).Select(_ => Guid.NewGuid()).ToList()), Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task The_days_puzzle_is_numbered_from_its_first_day_and_starts_with_one_clue()
-    {
-        var puzzle = await app.GetAsync<PuzzleDto>("/api/v1/puzzles/2026-11-05");
-
-        Assert.Equal((8, new DateOnly(2026, 11, 5), 6), (puzzle.Number, puzzle.Date, puzzle.MaxGuesses));
-        Assert.Equal(new PuzzleClueDto("kind", 0, "A scripted series"), Assert.Single(puzzle.Clues));
-    }
-
-    [Fact]
-    public async Task Only_yesterdays_todays_and_tomorrows_puzzles_can_be_played()
-    {
-        using var yesterday = await app.Client.GetAsync("/api/v1/puzzles/2026-11-04", Ct);
-        using var tomorrow = await app.Client.GetAsync("/api/v1/puzzles/2026-11-06", Ct);
-        using var lastWeek = await app.Client.GetAsync("/api/v1/puzzles/2026-10-30", Ct);
-        using var nextWeek = await app.Client.GetAsync("/api/v1/puzzles/2026-11-12", Ct);
-
-        Assert.Equal(HttpStatusCode.OK, yesterday.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, tomorrow.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, lastWeek.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, nextWeek.StatusCode);
-    }
-
-    [Fact]
-    public async Task A_wrong_guess_is_compared_with_the_answer_and_earns_the_next_clues_without_giving_it_away()
-    {
-        var guess = await GuessAsync(Outsider, attempt: 2);
-
-        Assert.False(guess.Correct);
-        Assert.Null(guess.Answer);
-        Assert.Equal(["kind", "decade"], guess.Clues.Select(c => c.Key));
-        Assert.Equal("It premiered in the 2010s", guess.Clues[1].Text);
-        var feedback = guess.Feedback;
-        Assert.Equal(("Outsider", 1990, "later", false), (feedback.Guess.Title, feedback.GuessYear!.Value, feedback.Year, feedback.YearClose));
-        Assert.Equal(("CBS", "different"), (feedback.GuessNetwork, feedback.Network));
-        Assert.Equal([new PuzzleGenreDto("Comedy", false), new PuzzleGenreDto("Drama", true)], feedback.Genres);
-        Assert.False(feedback.SameKind);
-        // The guess has no aired seasons and the answer one: more, but close.
-        Assert.Equal((0, "more", true), (feedback.GuessSeasons, feedback.Seasons, feedback.SeasonsClose));
-        Assert.Equal(("ended", false), (feedback.GuessStatus, feedback.SameStatus));
-        Assert.Equal(["Common Face"], feedback.SharedCast);
-    }
-
-    [Fact]
-    public async Task The_last_wrong_guess_gives_the_answer_and_guessing_it_wins_with_the_clues_earned_so_far()
-    {
-        var last = await GuessAsync(Outsider, attempt: 6);
-        var answer = last.Answer!;
-        var number = answer.Title[^2..];
-
-        var fifth = await GuessAsync(Outsider, attempt: 5);
-        var won = await GuessAsync(answer.Id, attempt: 3);
-
-        Assert.StartsWith("Pool Show ", answer.Title, StringComparison.Ordinal);
-        Assert.Equal(
-            ["A scripted series", "It premiered in the 2010s", "It's on HBO", $"One of its characters: Sidekick {number}", $"It stars Lead {number} as Hero {number}"],
-            fifth.Clues.Select(c => c.Text));
-        Assert.True(won.Correct);
-        Assert.Equal(answer, won.Answer);
-        // Two wrong guesses came before the third: the clues those earned, not a third's.
-        Assert.Equal(["kind", "decade"], won.Clues.Select(c => c.Key));
-        Assert.Equal(("same", "same", "same", true, true), (won.Feedback.Year, won.Feedback.Network, won.Feedback.Seasons, won.Feedback.SameKind, won.Feedback.SameStatus));
-    }
-
-    [Fact]
-    public async Task A_guess_needs_an_attempt_from_one_to_six_and_a_show_the_catalog_has()
-    {
-        using var seventh = await app.Client.PostAsJsonAsync("/api/v1/puzzles/2026-11-05/guesses", new PuzzleGuessRequest(Outsider, 7), Ct);
-        using var unknown = await app.Client.PostAsJsonAsync("/api/v1/puzzles/2026-11-05/guesses", new PuzzleGuessRequest(Guid.NewGuid(), 1), Ct);
-
-        Assert.Equal(HttpStatusCode.BadRequest, seventh.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
-    }
-
-    private async Task<PuzzleGuessDto> GuessAsync(Guid showId, int attempt)
-    {
-        using var response = await app.Client.PostAsJsonAsync("/api/v1/puzzles/2026-11-05/guesses", new PuzzleGuessRequest(showId, attempt), Ct);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<PuzzleGuessDto>(Ct))!;
     }
 
     private static Episode Episode(Guid id, int season, int number, string title) => new()

@@ -439,17 +439,6 @@ that connect, says how many steps, and keeps the chain hidden until you ask. It 
 - **API:** `GET /api/v1/degrees?from={id}&to={id}` (Catalog.API, public): the chain, 204 when none within six, 404
   for an unknown show. `GET /api/v1/degrees/challenge`: two shows and their distance.
 
-**Guess the show** (`/puzzle`, from Discover; `show-puzzle` flag) is a daily puzzle: one popular show, the same for
-everyone, found in six guesses. Each guess is compared with the answer: when it premiered (earlier or later, amber within
-3 years), its network (amber for the same streaming service), the genres they share, scripted or animated, seasons (amber
-within one), running or ended, and actors in both casts. Each wrong guess adds a clue: the decade, the network, one of its
-characters, then its lead. A finished puzzle gives a spoiler-free square per guess to share, and your record (played,
-solved, days in a row) is kept on the device. It works signed out.
-- **API:** `GET /api/v1/puzzles/{date}` (Catalog.API) gives the day's number and first clue; `POST
-  /api/v1/puzzles/{date}/guesses` (`{ showId, attempt }`) compares a guess, returns the clues unlocked, and the answer
-  once it's solved or the sixth guess is in. Yesterday, today and tomorrow by UTC are playable, so every time zone has
-  its own today.
-
 **Mixtape** (`/mixtape`, from Discover and Blend; `mixtape` flag) is Blend for three to five shows: the shows that fit
 all of them, not just one. Breaking Bad + Ozark + Better Call Saul gives The Lincoln Lawyer, Bosch and Criminal Minds;
 Stranger Things + Severance + Black Mirror gives Travelers, Westworld and The Expanse; The Office + Superstore + Abbott
@@ -1197,7 +1186,7 @@ backend's alert rules. `Alerts:Interval` and `Alerts:FirstCheck` change the timi
 
 ### Feature flags
 
-Blend, Universes, Essential cut, Tonight's plan (and planning it for two), Reunion radar, the Show DNA panel, DNA twins, When it gets good, Creator fingerprint, the TV time machine, Does it stick the landing?, Previously on…, the catch-up planner, Is it worth going back?, Backlog triage, Fits your time off, the spoiler shield, Where do I know them from?, Holiday episodes, the season verdict, the character trail, the watch-now button, crossover alerts, the weekly digest, taste twins, network report cards, Year in TV, mixtapes, the worth-it score, Guess the show, Call it, Six degrees, Your TV life, Where the cast went next, From the makers, Spoiler watch, Memorable lines, Who said it?, Your TV clock, It's complicated, the TV atlas, Episode lengths, Between seasons, Cast ages, Characters' names, Title formulas, the episode grid, Birthdays, Milestones, Same name, Far from home, Streaks, Bring your history, episode duels, the waiting room, While you wait, Social (following and the feed), the forecasts and nanogenres sit behind [OpenFeature](https://openfeature.dev) feature flags,
+Blend, Universes, Essential cut, Tonight's plan (and planning it for two), Reunion radar, the Show DNA panel, DNA twins, When it gets good, Creator fingerprint, the TV time machine, Does it stick the landing?, Previously on…, the catch-up planner, Is it worth going back?, Backlog triage, Fits your time off, the spoiler shield, Where do I know them from?, Holiday episodes, the season verdict, the character trail, the watch-now button, crossover alerts, the weekly digest, taste twins, network report cards, Year in TV, mixtapes, the worth-it score, Call it, Six degrees, Your TV life, Where the cast went next, From the makers, Spoiler watch, Memorable lines, Who said it?, Your TV clock, It's complicated, the TV atlas, Episode lengths, Between seasons, Cast ages, Characters' names, Title formulas, the episode grid, Birthdays, Milestones, Same name, Far from home, Streaks, Bring your history, episode duels, the waiting room, While you wait, Social (following and the feed), the forecasts and nanogenres sit behind [OpenFeature](https://openfeature.dev) feature flags,
 served by [flagd](https://flagd.dev) (the `flagd` resource on the Aspire dashboard). Flags live in
 `src/TvTracker.AppHost/Flags/flagd.json`, and an edit applies while everything runs, with no restart.
 
@@ -1446,7 +1435,7 @@ read-only, without signing in or having an account.
   Insights, Feed, Search and Inbox. Each section's tools are cards at the top of its page:
   - Up Next: backlog, waiting room, Tonight's plan and time off.
   - My shows: lists, and the calendar as its second view (`/shows?view=calendar`; `/calendar` still leads there).
-  - Discover: Blend, Mixtape, Guess the show, Six degrees, Universes, nanogenres and network report cards.
+  - Discover: Blend, Mixtape, Six degrees, Universes, nanogenres and network report cards.
   - For you: reunion radar and taste twins.
   - Insights: the time machine and holiday episodes.
   - Stats: Year in TV.

@@ -35,7 +35,6 @@ public static class CatalogApi
         api.MapUniverseApi();
         api.MapMoodApi();
         api.MapHolidayApi();
-        api.MapPuzzleApi();
         api.MapDegreesApi();
         api.MapTasteMatchApi();
         api.MapAfterwardsApi();

@@ -29,7 +29,7 @@ public record WhoSaidItQuestionDto(Guid ShowId, string ShowTitle, string? Poster
 /// <item><b>Fair lines:</b> 20-200 characters once stage directions are out, and not naming any of the options (a line
 /// that says "Walter" isn't Walter guessing). Options and answers are recurring characters, with
 /// <see cref="MinLines"/> or more lines in the allowed episodes; a one-off "Uniform" can't be guessed.</item>
-/// <item><b>Answers in the response:</b> stateless, on trust, like Guess the show; it's a game.</item>
+/// <item><b>Answers in the response:</b> stateless, on trust; it's a game.</item>
 /// </list>
 /// </summary>
 public static partial class WhoSaidItApi
