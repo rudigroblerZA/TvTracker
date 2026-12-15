@@ -34,6 +34,7 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
     private IReadOnlyList<JustWatchCountry> _countries = [];
     private readonly Dictionary<string, IReadOnlyDictionary<long, string>> _providers = [];
     private DateTimeOffset _referenceAt;
+    private readonly StuckShows<(Guid Show, string Region)> _stuck = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -112,8 +113,8 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
             .ToListAsync(ct);
 
         var pause = TimeSpan.FromMinutes(1.0 / Math.Clamp(options.Value.RequestsPerMinute, 1, 600));
-        var found = 0;
-        foreach (var show in due)
+        var (found, answered) = (0, 0);
+        foreach (var show in _stuck.InOrder(due, s => (s.Id, region)))
         {
             JustWatchTitle? title = null;
             try
@@ -129,13 +130,15 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
                     title = byTitle;
                 }
             }
-            catch (Exception ex) when (ex is not JustWatchRefusedException && PutOff.IsTheShows(ex))
+            catch (Exception ex) when (ex is not JustWatchRefusedException && !ct.IsCancellationRequested && (PutOff.IsTheShows(ex) || _stuck.IsTheShows((show.Id, region), answered)))
             {
                 await PutOffAsync(db, show.Id, region, PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor), ct);
                 throw;
             }
             await ApplyAsync(db, show.Id, region, title is null ? null : JustWatchMapping.Options(title, providers),
                 title is null ? null : JustWatchMapping.PathOf(title), time.GetUtcNow().UtcDateTime, ct);
+            _stuck.Answered((show.Id, region));
+            answered++;
             found += title is null ? 0 : 1;
             await Task.Delay(pause, time, ct);
         }
@@ -184,9 +187,11 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
     /// </summary>
     private static async Task PutOffAsync(CatalogContext db, Guid showId, string region, DateTime checkedAt, CancellationToken ct)
     {
-        db.ChangeTracker.Clear();
-        (await ListingAsync(db, showId, region, ct)).CheckedAtUtc = checkedAt;
-        await db.SaveChangesAsync(ct);
+        if (await db.JustWatchListings.Where(l => l.ShowId == showId && l.Region == region).ExecuteUpdateAsync(l => l.SetProperty(x => x.CheckedAtUtc, checkedAt), ct) == 0)
+        {
+            db.JustWatchListings.Add(new JustWatchListing { ShowId = showId, Region = region, CheckedAtUtc = checkedAt });
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     /// <summary>

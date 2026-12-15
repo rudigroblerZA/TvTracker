@@ -26,6 +26,8 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
     private static readonly TimeSpan Round = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RefusedWait = TimeSpan.FromHours(1);
 
+    private readonly StuckShows<Guid> stuck = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (string.IsNullOrWhiteSpace(options.Value.Token))
@@ -74,15 +76,15 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             .ToListAsync(ct);
 
         var pause = TimeSpan.FromMinutes(1.0 / Math.Clamp(options.Value.RequestsPerMinute, 1, 600));
-        var found = 0;
-        foreach (var show in due)
+        var (found, answered) = (0, 0);
+        foreach (var show in stuck.InOrder(due, s => s.Id))
         {
             TmdbShow? answer;
             try
             {
                 answer = await client.ShowByImdbAsync(show.ImdbId!, ct);
             }
-            catch (Exception ex) when (ex is not TmdbRefusedException && PutOff.IsTheShows(ex))
+            catch (Exception ex) when (ex is not TmdbRefusedException && !ct.IsCancellationRequested && (PutOff.IsTheShows(ex) || stuck.IsTheShows(show.Id, answered)))
             {
                 // Asked about, as far as its turn goes; what the show has from TMDB stays.
                 var checkedAt = PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor);
@@ -90,6 +92,8 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
                 throw;
             }
             await ApplyAsync(db, show.Id, answer, time.GetUtcNow().UtcDateTime, ct);
+            stuck.Answered(show.Id);
+            answered++;
             found += answer is null ? 0 : 1;
             await Task.Delay(pause, time, ct);
         }

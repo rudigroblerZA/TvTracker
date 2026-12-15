@@ -7,7 +7,7 @@
         @foreach (var show in Shows)
         {
             <li @key="show.ShowId">
-                <label>
+                <label class="inline">
                     <input type="checkbox" checked="@(!Unnamed.Contains(show.ShowId))" @onchange="e => ToggleAsync(show.ShowId, named: e.Value is true)" />
                     @show.Title
                 </label>

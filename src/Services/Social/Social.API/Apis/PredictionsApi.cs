@@ -365,13 +365,10 @@ public static class PredictionsApi
                 places.Where(p => leagues.Contains(p.LeagueId)));
         }
         // Every league they have a part in, not only those they have said an answer in: a first answer of theirs may be
-        // on its way. In id order, so two members leaving at once never wait on each other.
+        // on its way.
         var theirs = await (leagues ?? places.Select(p => p.LeagueId).Union(votes.Select(v => v.LeagueId)).Union(predictions.Select(p => p.LeagueId)))
-            .Distinct().OrderBy(id => id).ToListAsync(ct);
-        foreach (var league in theirs)
-        {
-            await LockLeagueAsync(db, league, ct);
-        }
+            .Distinct().ToListAsync(ct);
+        await GroupsApi.LockAllAsync(db, theirs.Select(LeagueLock), ct);
         await votes.ExecuteDeleteAsync(ct);
         await db.PredictionQuestions
             .Where(q => theirs.Contains(q.LeagueId) && q.SettledAtUtc == null && q.ProposedAtUtc != null && !db.AnswerVotes.Any(v => v.QuestionId == q.Id))
@@ -383,7 +380,9 @@ public static class PredictionsApi
     /// <summary>
     /// A league's writes one at a time, until the transaction ends.
     /// </summary>
-    private static Task LockLeagueAsync(SocialContext db, Guid leagueId, CancellationToken ct) => GroupsApi.LockAsync(db, $"league:{leagueId}", ct);
+    private static Task LockLeagueAsync(SocialContext db, Guid leagueId, CancellationToken ct) => GroupsApi.LockAsync(db, LeagueLock(leagueId), ct);
+
+    private static string LeagueLock(Guid leagueId) => $"league:{leagueId}";
 
     /// <summary>
     /// The caller plays the league from now on, and is shown its questions. Joining twice is joining once.

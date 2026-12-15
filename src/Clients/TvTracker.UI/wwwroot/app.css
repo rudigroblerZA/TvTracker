@@ -1567,7 +1567,8 @@ h1:focus, h2:focus { outline: none; }
        of them: it gets its height in the row, which grows by as much. */
     .episode-list li > a, .episode-rank li > a, .calendar-day li > a, .cast li > a, .lists li > a, .legal-links li > a, .crossover-parts li > a,
     .actions > a:not(.btn), .section-head > a, :is(.feed-body, .backlog-body, .up-next-body, .flag-body) > a.strong { padding-block: 7px; }
-    .lp-more, .tmdb-rating, .refresher-body > a { display: inline-block; padding-block: 7px; }
+    .life-show > a, .life-row > a, .time-travel > a, .up-next-body > a.small, .afterwards .roles a { padding-block: 7px; }
+    .lp-more, .tmdb-rating, .refresher-body > a, .affiliate-note { display: inline-block; padding-block: 7px; }
     /* Small things to press, a little bigger. */
     .grid-cell { height: 2.25rem; }
     .cut-ep { min-width: 36px; height: 36px; }

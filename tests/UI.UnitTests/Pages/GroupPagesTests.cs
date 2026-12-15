@@ -357,6 +357,41 @@ public class GroupPagesTests : PageTests
     }
 
     [Fact]
+    public void A_vote_that_ends_a_round_as_the_page_moves_on_starts_no_wait_on_the_next_groups_page()
+    {
+        Guid other = Guid.Parse("70000000-0000-0000-0000-000000000009"), otherRound = Guid.Parse("70000000-0000-0000-0000-00000000000a");
+        IRenderedComponent<GroupPage>? page = null;
+        Service.Get(GroupPath, Crew(open: RoundId));
+        Service.Get(RoundPath, Round(suggestions: [Suggested(Severance, "Severance", mine: null)]));
+        Service.On(HttpMethod.Put, $"{RoundPath}/votes", _ =>
+        {
+            // The vote ends the round, so the page reads the group again; while that read is out, the member goes
+            // to their other group.
+            Service.On(HttpMethod.Get, GroupPath, _ =>
+            {
+                Service.Get(GroupPath, Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+                page!.Render(p => p.Add(g => g.Id, other));
+                return Service.Json(Crew(picks: [new PastPick(RoundId, Severance, "Severance", null, Then)]));
+            });
+            Service.Get(RoundPath, Round(open: false, winner: Severance, suggestions: [Suggested(Severance, "Severance", yes: 2, mine: "yes")]));
+            return Service.Json(Round(open: false, winner: Severance));
+        });
+        // The other group's last pick, which the member voted for, isn't on their list.
+        Service.Get($"{Groups}/{other}", Crew(picks: [new PastPick(otherRound, Devs, "Devs", null, Then)]) with { Id = other, Name = "Book club" });
+        Service.Get($"social/api/v1/rounds/{otherRound}", Round(open: false, winner: Devs, suggestions: [Suggested(Devs, "Devs", yes: 2, mine: "yes")]) with { Id = otherRound });
+        SignIn();
+        page = Render<GroupPage>(p => p.Add(g => g.Id, GroupId).Add(g => g.PickSettlesEvery, TimeSpan.FromMilliseconds(40)));
+        page.WaitForAssertion(() => Assert.Contains("Your vote on Severance", page.Markup));
+
+        page.FindAll("[aria-label='Your vote on Severance'] button").Single(b => b.TextContent == "Yes").Click();
+
+        // Their page: the pick with its button, and nothing "being added" on the strength of the other group's vote.
+        page.WaitForAssertion(() => Assert.Contains("Book club", page.Markup));
+        Assert.Contains("Add to my list", page.Markup);
+        Assert.DoesNotContain("Adding it to your list…", page.Markup);
+    }
+
+    [Fact]
     public void A_member_who_voted_no_on_the_pick_is_offered_the_button_at_once()
     {
         Service.Get(GroupPath, Crew(open: RoundId));
