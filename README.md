@@ -139,7 +139,8 @@ franchises. The 625-show dev catalog has 35, all real:
 
 **Each universe's page:**
 - **Timeline (the default):** one bar per show across the years, split into seasons, with today marked.
-  - **Seasons:** aired seasons are solid and scheduled ones hatched; hover a season for its dates and episodes.
+  - **Seasons:** aired seasons are solid and scheduled ones hatched; hover a season for its dates and episodes, or
+    open a show's "Season dates" to list them (the way to them on a phone).
   - **When each started:** every later show says how long after the first it started ("Chicago P.D. · 1 year
     3 months after Chicago Fire", "Chicago Med · 3 years 1 month after").
   - **Overlap:** a line says how many ran at once ("All 3 on air together since November 2015"; for NCIS, "4 of

@@ -374,6 +374,26 @@ public class UniversePageTests : PageTests
     }
 
     [Fact]
+    public void A_shows_season_dates_can_be_listed_without_pointing_at_anything()
+    {
+        var cut = Open(Of(
+            [new UniverseShow(Fire, 0, [Season(2, On(2013, 9, 2), On(2013, 9, 30), 1), Season(1, On(2012, 10), On(2013, 5), 24)]),
+             new UniverseShow(Pd, 0, [Season(1, On(2014, 1), On(2014, 5), 15)])]));
+        Assert.Empty(cut.FindAll(".timeline-dates"));
+        var open = cut.Find(".timeline-row button.link");
+        Assert.Equal(("Season dates", "false"), (open.TextContent, open.GetAttribute("aria-expanded")));
+
+        open.Click();
+
+        // That show's seasons, first to last; the other show's stay closed.
+        Assert.Equal(["Season 1: Oct 2012 – May 2013 · 24 episodes", "Season 2: Sep 2013 · 1 episode"], cut.FindAll(".timeline-dates li").Select(li => li.TextContent));
+        Assert.Equal(["true", "false"], cut.FindAll(".timeline-row button.link").Select(b => b.GetAttribute("aria-expanded")));
+
+        cut.Find(".timeline-row button.link").Click();
+        Assert.Empty(cut.FindAll(".timeline-dates"));
+    }
+
+    [Fact]
     public void The_links_list_each_show_with_what_is_known_of_it_and_how_many_characters_it_shares()
     {
         var bare = Show("Chicago Justice", status: ShowStatus.Cancelled);
