@@ -8,6 +8,7 @@ const PRESSABLE = "a[href], button:not([disabled]), input:not([disabled]):not([t
 const ROW_SLACK = 60;
 
 const DIRECTIONS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+const WAYS = Object.values(DIRECTIONS);
 
 // Where an element is, or null when it can't be seen. A link that wraps is a piece on each line, and the box around
 // them all takes in whatever else is on those lines, so it is known by its pieces.
@@ -19,19 +20,23 @@ function box(el) {
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || style.opacity === "0") return null;
     const lines = [...el.getClientRects()].filter(l => l.width >= 2 && l.height >= 2);
-    return place(r, lines.length > 1 ? lines : [r]);
+    return place(r, lines);
 }
 
 // A rectangle as plain numbers (they are read many times over at each press), with the pieces it is in.
+const plain = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
+
 function place(r, lines) {
-    const plain = ({ left, top, right, bottom, width, height }) => ({ left, top, right, bottom, width, height });
-    return { ...plain(r), lines: lines.map(plain) };
+    const whole = plain(r);
+    whole.lines = lines.length > 1 ? lines.map(plain) : [whole];
+    return whole;
 }
 
-// Something with the focus that isn't to be seen (a heading, a thing since hidden) still has a place to move from.
+// Something with the focus that isn't to be seen (a heading, a thing since hidden) still has a place to move from,
+// unless it has no place at all.
 function unseen(el) {
     const r = el.getBoundingClientRect();
-    return place(r, [r]);
+    return r.width || r.height ? place(r, [r]) : null;
 }
 
 // The piece of a wrapped link that a move that way starts from: its last line going on, its first going back.
@@ -42,16 +47,12 @@ function leaving(r, direction) {
 function candidates() {
     // An open dialog keeps the focus inside it.
     const scope = document.querySelector("dialog[open]") ?? document;
-    return [...scope.querySelectorAll(PRESSABLE)].map(el => [el, box(el)]).filter(([, r]) => r);
+    return [...scope.querySelectorAll(PRESSABLE)].map(el => ({ el, r: box(el) })).filter(c => c.r);
 }
 
-// How far b is from a going that way, or null when b isn't that way. Along the way counts once; off to the side
-// counts several times over, so the next thing in a row or column wins over a nearer one that is askew.
-export function distance(a, b, direction) {
-    return measure(a, b, direction) ? { along, score } : null;
-}
-
-// The same, left in `along` and `score`: it is asked of every pair of things on the page at each press.
+// How far b is from a going that way, left in `along` and `score` (every pair of things on the page is asked at each
+// press, so nothing is made to hold the answer); false when b isn't that way. Along the way counts once; off to the
+// side counts several times over, so the next thing in a row or column wins over a nearer one that is askew.
 let along = 0, score = 0;
 
 function measure(a, b, direction) {
@@ -89,30 +90,33 @@ function show(el, r) {
     el.scrollIntoView({ block: comfortable ? "nearest" : "center", inline: comfortable ? "nearest" : "center" });
 }
 
-// The element to move to, or null to leave the key to the page (which scrolls).
-export function next(direction) {
+// Where to move to (the element and its place), or null to leave the key to the page (which scrolls).
+function next(direction) {
     const all = candidates();
     const active = document.activeElement;
-    const around = active && active !== document.body ? box(active) ?? unseen(active) : null;
-    if (!around || (around.width === 0 && around.height === 0)) {
-        const onScreen = all.filter(([, r]) => r.top >= 0 && r.bottom <= innerHeight);
-        const inPage = onScreen.filter(([el]) => el.closest("main"));
-        return (inPage[0] ?? onScreen[0] ?? all[0]) ?? null;
+    const around = active && active !== document.body ? all.find(c => c.el === active)?.r ?? box(active) ?? unseen(active) : null;
+    if (!around) {
+        const onScreen = all.filter(c => c.r.top >= 0 && c.r.bottom <= innerHeight);
+        return onScreen.find(c => c.el.closest("main")) ?? onScreen[0] ?? all[0] ?? null;
     }
     const best = nearest(active, around, direction, all);
     // Going on the same way from a stop made on the way past (below) ends where that press was headed.
     const headed = detour?.el === active && detour.direction === direction && detour.to.el.isConnected ? detour.to : null;
+    const goal = headed ?? best;
     // The nearest thing each way can leave something out for good: a button alone at the far end of a row, say. What
     // can't be got to from here by any presses is stopped at on the way past it.
     const from = leaving(around, direction);
-    const limit = headed ? distance(from, headed.r, direction)?.along : best?.along;
-    let passed = null;
-    for (const [el, r] of stranded(active, around, all)) {
-        if (measure(from, r, direction) && (limit == null || along < limit) && (!passed || along < passed.along)) passed = { el, r, along };
+    const limit = !goal ? Infinity : goal === best ? best.along : measure(from, goal.r, direction) ? along : Infinity;
+    const before = [];
+    for (const c of all) {
+        if (c.el !== active && measure(from, c.r, direction) && along < limit) before.push({ ...c, along });
     }
-    const to = passed ?? headed ?? best;
-    detour = passed && (headed ?? best) ? { el: passed.el, direction, to: headed ?? best } : null;
-    return to ? [to.el, to.r] : null;
+    let passed = null;
+    for (const c of stranded(active, around, all, before)) {
+        if (!passed || c.along < passed.along) passed = c;
+    }
+    detour = passed && goal ? { el: passed.el, direction, to: goal } : null;
+    return passed ?? goal;
 }
 
 let detour = null;
@@ -121,32 +125,38 @@ let detour = null;
 function nearest(active, around, direction, all) {
     const from = leaving(around, direction);
     let best = null, least = Infinity, gap = 0;
-    for (const pair of all) {
-        if (pair[0] === active) continue;
-        for (const line of pair[1].lines) {
+    for (const c of all) {
+        if (c.el === active) continue;
+        for (const line of c.r.lines) {
             if (measure(from, line, direction) && score < least) {
-                [best, least, gap] = [pair, score, along];
+                best = c;
+                least = score;
+                gap = along;
             }
         }
     }
-    return best ? { el: best[0], r: best[1], along: gap } : null;
+    return best ? { el: best.el, r: best.r, along: gap } : null;
 }
 
-// What no run of presses reaches from an element, going by the nearest thing each way alone.
-function stranded(active, around, all) {
+// Which of `wanted` no run of presses reaches from an element, going by the nearest thing each way alone.
+function stranded(active, around, all, wanted) {
+    if (!wanted.length) return wanted;
     const reached = new Set([active]);
-    const queue = [[active, around]];
-    while (queue.length) {
-        const [el, r] = queue.pop();
-        for (const direction of Object.values(DIRECTIONS)) {
-            const to = nearest(el, r, direction, all);
+    const queue = [{ el: active, r: around }];
+    let left = wanted.length;
+    const sought = new Set(wanted.map(c => c.el));
+    while (queue.length && left) {
+        const at = queue.pop();
+        for (const direction of WAYS) {
+            const to = nearest(at.el, at.r, direction, all);
             if (to && !reached.has(to.el)) {
                 reached.add(to.el);
-                queue.push([to.el, to.r]);
+                queue.push(to);
+                if (sought.has(to.el)) left--;
             }
         }
     }
-    return all.filter(([el]) => !reached.has(el));
+    return wanted.filter(c => !reached.has(c.el));
 }
 
 // Whether that is well off the screen that way: a long stretch of reading with nothing to press in it lies between,
@@ -166,9 +176,9 @@ function onKey(e) {
     const direction = DIRECTIONS[e.key];
     if (!direction || (active && active !== document.body && keepsArrow(active, direction))) return;
     const to = next(direction);
-    if (!to || farOff(to[1], direction)) return;
+    if (!to || farOff(to.r, direction)) return;
     e.preventDefault();
-    show(to[0], to[1]);
+    show(to.el, to.r);
 }
 
 let started = false;

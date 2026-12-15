@@ -150,20 +150,20 @@ p { text-wrap: pretty; }
 .app-main { max-width: 1040px; margin: 0 auto; padding: 16px; padding-bottom: max(40px, env(safe-area-inset-bottom)); }
 .app-footer { max-width: 1040px; margin: 24px auto 0; padding: 20px 16px max(20px, env(safe-area-inset-bottom)); text-align: center; border-top: 1px solid var(--border); }
 
-/* The Android app's main sections: a bar floating clear of the screen's edges, in place of the header's links
-   (Layout/BottomBar.razor). The page and its footer end above it, so nothing is left underneath. */
 /* A TV, seen from across the room and worked with a remote (tv.js sets the class): everything a size up, kept off
    the screen's edges, and what has the focus plain to see. */
 html.tv { font-size: 118%; }
 html.tv .app { padding-inline: 3vw; }
-html.tv :is(a, button, input, select, textarea, summary):focus { outline: 4px solid var(--accent); outline-offset: 3px; border-radius: 6px; box-shadow: none; }
-html.tv .show-card:focus .poster { outline: 4px solid var(--accent); outline-offset: 3px; }
+html.tv :is(a, button, input, select, textarea, summary):focus, html.tv .show-card:focus .poster { outline: 4px solid var(--accent); outline-offset: 3px; }
+html.tv :is(a, button, input, select, textarea, summary):focus { border-radius: 6px; box-shadow: none; }
 html.tv .show-card:focus { outline: none; }
 /* The app's host page shows this when something went wrong that the page can't recover from: say so, over everything. */
 #blazor-error-ui { position: fixed; z-index: 100; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     background: #b91c1c; color: #fff; font-weight: 600; }
 #blazor-error-ui a { color: inherit; text-decoration: underline; margin-left: 12px; cursor: pointer; }
 #blazor-error-ui .dismiss { float: right; text-decoration: none; }
+/* The Android app's main sections: a bar floating clear of the screen's edges, in place of the header's links
+   (Layout/BottomBar.razor). The page and its footer end above it, so nothing is left underneath. */
 .bottom-bar { position: fixed; z-index: 30; left: 50%; translate: -50% 0; bottom: calc(12px + env(safe-area-inset-bottom));
     width: min(calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 460px);
     display: flex; justify-content: space-between; gap: 2px; padding: 6px;
@@ -281,8 +281,9 @@ fieldset { border: 1px solid var(--border); border-radius: var(--radius); displa
 .notice { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); margin-bottom: 12px; }
 .error-notice { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-sm); color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); margin-bottom: 12px; }
 
-/* Where a list would be, when there's nothing in it yet: a dashed box, so it reads as a place something will go. */
+/* In place of a page that broke (MainLayout's error boundary). */
 .page-broke { padding: 28px 20px; text-align: center; }
+/* Where a list would be, when there's nothing in it yet: a dashed box, so it reads as a place something will go. */
 .empty-state { padding: 22px 20px; border: 1px dashed color-mix(in srgb, var(--text) 18%, var(--border)); border-radius: var(--radius); color: var(--muted); text-align: center; background: color-mix(in srgb, var(--surface) 60%, transparent); }
 
 .tag { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid transparent; background: var(--tint); font-size: 0.8rem; font-weight: 500; color: var(--muted); }

@@ -11,8 +11,6 @@ namespace UI.UnitTests.Pages;
 /// </summary>
 public class BottomBarTests : PageTests
 {
-    private IRenderedComponent<MainLayout> Layout() => Render<MainLayout>(p => p.Add(l => l.Body, b => b.AddMarkupContent(0, "<p>A page</p>")));
-
     private static string[] Sections(IRenderedComponent<MainLayout> cut, string nav) => [.. cut.FindAll($"{nav} a").Select(a => a.TextContent.Trim())];
 
     [Fact]

@@ -26,6 +26,10 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
 {
     private readonly BunitAuthorizationContext auth;
 
+    /// <summary>The app's layout round a page: a line of text unless the test brings its own.</summary>
+    protected IRenderedComponent<TvTracker.UI.Layout.MainLayout> Layout(RenderFragment? body = null) =>
+        Render<TvTracker.UI.Layout.MainLayout>(p => p.Add(l => l.Body, body ?? (b => b.AddMarkupContent(0, "<p>A page</p>"))));
+
     protected PageTests()
     {
         Services.AddTvTrackerUi(name => new Uri($"https://{name}.test/"), "Couch Club");
