@@ -778,6 +778,46 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
     }
 
     [Fact]
+    public async Task Leaving_waits_for_the_leavers_own_first_answer_and_takes_it_along()
+    {
+        var (ada, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var (cy, _) = await MemberAsync("Cy");
+        var (league, showId, finale, groupId) = await LeagueOfAsync(adaClient, bobClient, app.ClientFor(cy, "Cy"));
+        var cliffhanger = league.Questions[0].Id;
+        await AirsAsync(finale);
+        await WatchedAsync(showId, finale, ada, bob, cy);
+
+        // Bob's own say, from another tab, partway: it holds the league and hasn't saved his vote yet. He has said
+        // nothing in this league before, so nothing of his names it but his place in it.
+        await using var saying = app.Context();
+        await using var transaction = await saying.Database.BeginTransactionAsync(Ct);
+        await GroupsApi.LockAsync(saying, $"league:{league.Id}", Ct);
+
+        var leaving = StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me");
+        await using (var watching = app.Context())
+        {
+            for (var i = 0; i < 300 && !leaving.IsCompleted
+                && await watching.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").SingleAsync(Ct) == 0; i++)
+            {
+                await Task.Delay(10, Ct);
+            }
+        }
+        Assert.False(leaving.IsCompleted, "Bob left without waiting for his own say in flight.");
+
+        saying.AnswerVotes.Add(new AnswerVote { QuestionId = cliffhanger, UserId = bob, LeagueId = league.Id, Value = "yes", VotedAtUtc = app.Time.GetUtcNow().UtcDateTime });
+        await saying.SaveChangesAsync(Ct);
+        await saying.PredictionQuestions.Where(q => q.Id == cliffhanger).ExecuteUpdateAsync(s => s.SetProperty(q => q.ProposedAtUtc, app.Time.GetUtcNow().UtcDateTime), Ct);
+        await transaction.CommitAsync(Ct);
+        Assert.Equal(HttpStatusCode.NoContent, await leaving);
+
+        // The vote went with him, and the question isn't left proposed with nobody's answer behind it.
+        await using var db = app.Context();
+        Assert.Empty(await db.AnswerVotes.Where(v => v.QuestionId == cliffhanger).ToListAsync(Ct));
+        Assert.Null((await db.PredictionQuestions.AsNoTracking().SingleAsync(q => q.Id == cliffhanger, Ct)).ProposedAtUtc);
+    }
+
+    [Fact]
     public async Task Taking_a_player_out_that_is_cut_short_takes_nothing()
     {
         var (ada, adaClient) = await MemberAsync("Ada");

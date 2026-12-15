@@ -75,6 +75,11 @@ public sealed partial class CatalogSynchronizer
         show.Network = p.Network;
         show.FirstAirDate = p.FirstAirDate;
         // Kept when the provider has none this time: JustWatch is asked by it.
+        if (p.ImdbId is not null && p.ImdbId != show.ImdbId)
+        {
+            // What TMDB said was about the show under the old id: it goes, and the show is due to be asked about again.
+            (show.TmdbId, show.TmdbRating, show.TmdbVotes, show.TmdbCheckedAtUtc) = (null, null, null, null);
+        }
         show.ImdbId = p.ImdbId ?? show.ImdbId;
         show.Genres = p.Genres.ToList();
         show.Keywords = p.Keywords.ToList();

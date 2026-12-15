@@ -335,9 +335,9 @@ public static class PredictionsApi
     /// </summary>
     /// <remarks>
     /// All of it or none: in the caller's transaction when there is one, else in one of its own, so a request cut
-    /// short can't leave a question proposed with nobody's answer behind it. Each league they had a say in is locked
-    /// first (<see cref="LockLeagueAsync"/>), so someone saying an answer at the same moment is either counted
-    /// before the proposal is looked at, or sees it gone and starts a new one.
+    /// short can't leave a question proposed with nobody's answer behind it. Every league they are taken out of is
+    /// locked before anything is read (<see cref="LockLeagueAsync"/>), so an answer being said at the same moment,
+    /// their own included, is either saved before the votes are looked at, or waits and finds them gone.
     /// </remarks>
     /// <param name="leagues">The leagues to take them out of; null for every league.</param>
     internal static async Task RemovePlayerAsync(SocialContext db, string userId, IQueryable<Guid>? leagues, CancellationToken ct)
@@ -364,15 +364,17 @@ public static class PredictionsApi
             (votes, predictions, places) = (votes.Where(v => leagues.Contains(v.LeagueId)), predictions.Where(p => leagues.Contains(p.LeagueId)),
                 places.Where(p => leagues.Contains(p.LeagueId)));
         }
-        // In id order, so two members leaving at once never wait on each other.
-        var said = await votes.Select(v => v.LeagueId).Distinct().OrderBy(id => id).ToListAsync(ct);
-        foreach (var league in said)
+        // Every league they have a part in, not only those they have said an answer in: a first answer of theirs may be
+        // on its way. In id order, so two members leaving at once never wait on each other.
+        var theirs = await (leagues ?? places.Select(p => p.LeagueId).Union(votes.Select(v => v.LeagueId)).Union(predictions.Select(p => p.LeagueId)))
+            .Distinct().OrderBy(id => id).ToListAsync(ct);
+        foreach (var league in theirs)
         {
             await LockLeagueAsync(db, league, ct);
         }
         await votes.ExecuteDeleteAsync(ct);
         await db.PredictionQuestions
-            .Where(q => said.Contains(q.LeagueId) && q.SettledAtUtc == null && q.ProposedAtUtc != null && !db.AnswerVotes.Any(v => v.QuestionId == q.Id))
+            .Where(q => theirs.Contains(q.LeagueId) && q.SettledAtUtc == null && q.ProposedAtUtc != null && !db.AnswerVotes.Any(v => v.QuestionId == q.Id))
             .ExecuteUpdateAsync(q => q.SetProperty(x => x.ProposedAtUtc, (DateTime?)null), ct);
         await predictions.ExecuteDeleteAsync(ct);
         await places.ExecuteDeleteAsync(ct);
