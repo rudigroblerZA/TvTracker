@@ -5,7 +5,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 // White label: the app's name in the UI, page titles and the text services write ("★ 4.5 from 12 <name> users").
 // Passed to the web app and the services that put it in text; the phone has its own (MobileSettings.AppName).
-var appName = builder.Configuration["Branding:AppName"] is { Length: > 0 } configuredName ? configuredName : "TV Tracker";
+var appName = builder.Configuration["Branding:AppName"] is { Length: > 0 } configuredName ? configuredName : "Rabbit Ears";
 
 // Secrets are Aspire secret parameters (Parameters:<name>: locally the AppHost's user secrets, set with `aspire secret
 // set`; else environment variables, or azd's environment secrets in a deployment). Running locally, one that isn't set

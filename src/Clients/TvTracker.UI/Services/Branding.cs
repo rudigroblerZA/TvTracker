@@ -41,7 +41,7 @@ public sealed class Branding(string? appName = null, string? operatorName = null
     /// </summary>
     public CatalogSourceInfo Catalog => CatalogSourceInfo.For(CatalogSource);
 
-    public const string DefaultAppName = "TV Tracker";
+    public const string DefaultAppName = "Rabbit Ears";
 
     public string AppName => Text(_settings.AppName) ?? _appName;
 

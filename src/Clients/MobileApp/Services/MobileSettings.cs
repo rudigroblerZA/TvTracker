@@ -43,7 +43,7 @@ public static class MobileSettings
     /// <summary>
     /// The app's name in the UI (white label). The home-screen name is ApplicationTitle in MobileApp.csproj.
     /// </summary>
-    public const string AppName = "TV Tracker";
+    public const string AppName = "Rabbit Ears";
 
     /// <summary>
     /// Where the backend's catalog comes from (its <c>Catalog:Provider</c>: "tvmaze", "wikidata", "tvdb" or "mock"), for

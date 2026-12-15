@@ -70,7 +70,7 @@ public class MailAccountTests
 
         Assert.Equal("Sofa Society", MailAccount.AppName(configured, " Sofa Society "));
         Assert.Equal("Couch Club", MailAccount.AppName(configured, null));
-        Assert.Equal("TV Tracker", MailAccount.AppName(new ConfigurationBuilder().Build(), " "));
+        Assert.Equal("Rabbit Ears", MailAccount.AppName(new ConfigurationBuilder().Build(), " "));
     }
 
     [Fact]

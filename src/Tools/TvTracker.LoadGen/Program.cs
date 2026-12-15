@@ -191,7 +191,7 @@ cleanup.SetAction(async (parse, ct) =>
     return deleted == usernames.Count ? 0 : 1;
 });
 
-var root = new RootCommand("Generate load against a running TV Tracker AppHost with load-test users")
+var root = new RootCommand("Generate load against a running Rabbit Ears AppHost with load-test users")
 {
     setup, run, seed, personas, cleanup, bffOption, keycloakOption, usersOption, prefixOption, passwordOption
 };

@@ -26,7 +26,7 @@
     <!-- MAUI packages follow the MAUI workload version, so this project doesn't use central package versions. -->
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
 
-    <ApplicationTitle>TV Tracker</ApplicationTitle>
+    <ApplicationTitle>Rabbit Ears</ApplicationTitle>
     <ApplicationId>com.tvtracker.mobile</ApplicationId>
     <!-- The version people see, and the build number the stores order uploads by: each upload needs a higher
          ApplicationVersion than the last. A release passes both (-p:ApplicationDisplayVersion=1.2 -p:ApplicationVersion=17). -->

@@ -1,4 +1,6 @@
-# TV Tracker
+# Rabbit Ears
+
+(The repository, the projects and the identifiers inside it are still named TvTracker; Rabbit Ears is the name people see.)
 
 A TV Time–style app for tracking shows: what you follow, what you've watched, when new episodes air, and what to watch next.
 Built as eShop-style microservices on .NET 10 and Aspire, with a Blazor web app and a MAUI Blazor Hybrid mobile app
@@ -1558,7 +1560,7 @@ and (already confirmed) email address Google gives.
     a dark one, and the gradients' second colour follows it.
   - **Stored** in Identity's database (`site_settings`, one row). `GET /api/v1/branding` needs no sign-in, since the
     signed-out pages show it; `PUT /api/v1/admin/branding` is for `Admin:Users`.
-- **App name:** `Branding:AppName` in the AppHost's `appsettings.json` (default "TV Tracker"), or the
+- **App name:** `Branding:AppName` in the AppHost's `appsettings.json` (default "Rabbit Ears"), or the
   `Branding__AppName` environment variable when starting the AppHost. It names the header, page and browser titles,
   "… users" in insights and Discover, the ops page, and the title of a push notification without one. The AppHost
   passes it to the web app, Catalog.API, Analytics.Worker and Social.API.
@@ -1656,7 +1658,7 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 - **Before the first upload, in the app:**
   - `ApplicationId` in `MobileApp.csproj` is `com.tvtracker.mobile`. It can never change once the app is on Play, so
     set it to a name under a domain you own first.
-  - `MobileSettings.AppName` and `ApplicationTitle`, if the app isn't called TV Tracker.
+  - `MobileSettings.AppName` and `ApplicationTitle`, if the app isn't called Rabbit Ears.
   - The deployment's Keycloak realm must have the `tvtracker-mobile` client with `tvtracker://callback` as a redirect
     (the realm the AppHost ships has it).
 - **In Play Console** (none of this is in the repository):
