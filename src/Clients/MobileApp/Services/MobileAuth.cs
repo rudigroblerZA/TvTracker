@@ -14,13 +14,23 @@ namespace TvTracker.Mobile.Services;
 
 /// <summary>
 /// Opens the sign-in page in the system browser and returns the redirect (tvtracker://callback?...).
+/// On Windows the page opens inside the app instead: MAUI's web authenticator doesn't work there.
 /// </summary>
 public sealed class MauiAuthBrowser : OidcBrowser
 {
+    public const string CancelledError = "Sign-in was cancelled.";
+
+    public static BrowserResult Cancelled() => new() { ResultType = BrowserResultType.UserCancel, Error = CancelledError };
+
     public async Task<BrowserResult> InvokeAsync(BrowserOptions options, CancellationToken cancellationToken = default)
     {
         try
         {
+            if (DeviceInfo.Platform == DevicePlatform.WinUI)
+            {
+                return await SignInPage.ShowAsync(options);
+            }
+
             var result = await WebAuthenticator.Default.AuthenticateAsync(new WebAuthenticatorOptions
             {
                 Url = new Uri(options.StartUrl),
@@ -32,9 +42,83 @@ public sealed class MauiAuthBrowser : OidcBrowser
         }
         catch (TaskCanceledException)
         {
-            return new BrowserResult { ResultType = BrowserResultType.UserCancel, Error = "Sign-in was cancelled." };
+            return MauiAuthBrowser.Cancelled();
+        }
+        catch (Exception ex)
+        {
+            // Thrown into the click that started it, this would stop the whole page answering.
+            return new BrowserResult { ResultType = BrowserResultType.UnknownError, Error = ex.Message };
         }
     }
+}
+
+/// <summary>
+/// The sign-in page shown over the app, closed when it redirects back (tvtracker://callback?...) or is cancelled.
+/// </summary>
+internal sealed class SignInPage : ContentPage
+{
+    private readonly TaskCompletionSource<BrowserResult> _done = new();
+    private readonly string _endUrl;
+
+    private SignInPage(BrowserOptions options)
+    {
+        _endUrl = options.EndUrl;
+
+        var cancel = new Button { Text = "Cancel", HorizontalOptions = LayoutOptions.Start, Margin = new Thickness(8) };
+        cancel.Clicked += (_, _) => Cancelled();
+
+        var web = new WebView { Source = options.StartUrl };
+        web.Navigating += OnNavigating;
+
+        var grid = new Grid
+        {
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
+        };
+        grid.Add(cancel, 0, 0);
+        grid.Add(web, 0, 1);
+        Content = grid;
+    }
+
+    public static Task<BrowserResult> ShowAsync(BrowserOptions options) => MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+        var host = Application.Current?.Windows.FirstOrDefault()?.Page
+            ?? throw new InvalidOperationException("There is no window to show the sign-in page in.");
+
+        var page = new SignInPage(options);
+        await host.Navigation.PushModalAsync(page);
+        try
+        {
+            return await page._done.Task;
+        }
+        finally
+        {
+            if (host.Navigation.ModalStack.Contains(page))
+            {
+                await host.Navigation.PopModalAsync();
+            }
+        }
+    });
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        Cancelled();
+    }
+
+    private void OnNavigating(object? sender, WebNavigatingEventArgs e)
+    {
+        if (!e.Url.StartsWith(_endUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // The redirect is the answer, not a page to load.
+        e.Cancel = true;
+        _done.TrySetResult(new BrowserResult { ResultType = BrowserResultType.Success, Response = e.Url });
+    }
+
+    private void Cancelled() =>
+        _done.TrySetResult(MauiAuthBrowser.Cancelled());
 }
 
 public record MobileTokens(string AccessToken, string? RefreshToken, string? IdToken, DateTimeOffset ExpiresAtUtc);
@@ -66,17 +150,30 @@ public sealed class MobileAuthService
 
     public event Action? SignedInChanged;
 
-    public async Task<bool> SignInAsync()
+    /// <summary>
+    /// Null when signed in or when the member cancelled; otherwise why sign-in failed.
+    /// </summary>
+    public async Task<string?> SignInAsync()
     {
-        var result = await _client.LoginAsync(new LoginRequest());
+        LoginResult result;
+        try
+        {
+            result = await _client.LoginAsync(new LoginRequest());
+        }
+        catch (Exception ex)
+        {
+            // The sign-in server can't be reached, say: the client throws rather than answer.
+            return ex.Message;
+        }
+
         if (result.IsError)
         {
-            return false;
+            return result.Error is MauiAuthBrowser.CancelledError or "UserCancel" ? null : result.ErrorDescription ?? result.Error;
         }
 
         await SaveAsync(new MobileTokens(result.AccessToken, result.RefreshToken, result.IdentityToken, result.AccessTokenExpiration));
         SignedInChanged?.Invoke();
-        return true;
+        return null;
     }
 
     public async Task SignOutAsync()
@@ -233,7 +330,14 @@ public sealed class MobileAccessTokenProvider(MobileAuthService auth) : IAccessT
 
 public sealed class MobileAuthActions(MobileAuthService auth) : IAuthActions
 {
-    public async Task SignInAsync(string? returnUrl = null) => await auth.SignInAsync();
+    public async Task SignInAsync(string? returnUrl = null)
+    {
+        var problem = await auth.SignInAsync();
+        if (problem is not null && Application.Current?.Windows.FirstOrDefault()?.Page is { } page)
+        {
+            await page.DisplayAlertAsync("Couldn't sign in", problem, "OK");
+        }
+    }
 
     public Task SignOutAsync() => auth.SignOutAsync();
 }
