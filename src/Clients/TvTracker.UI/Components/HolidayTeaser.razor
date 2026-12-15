@@ -7,7 +7,7 @@
     <section>
         <div class="section-head">
             <h2>@next.Name @(next.DaysAway switch { 0 => "is today", 1 => "is tomorrow", var d => $"is in {d} days" })</h2>
-            <a href="holidays/@next.Key">Holiday episodes</a>
+            <a class="row-link" href="holidays/@next.Key">Holiday episodes</a>
         </div>
         <p class="holiday-teaser">
             <span>@($"{count} {(count == 1 ? "episode" : "episodes")} from {shows} of your shows")</span>

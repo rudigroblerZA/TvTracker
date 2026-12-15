@@ -135,7 +135,7 @@ else
         <button class="btn" type="button" @onclick="AnswerAsync" disabled="@(busy || picks.Count < MinPicks)">
             @(picks.Count < MinPicks ? $"Pick {MinPicks - picks.Count} more" : "See your match")
         </button>
-        <a class="small" href="account/login?returnUrl=@Uri.EscapeDataString($"/match/{Token}")">Already a member? Sign in</a>
+        <a class="small row-link" href="account/login?returnUrl=@Uri.EscapeDataString($"/match/{Token}")">Already a member? Sign in</a>
     </div>
 
     @if (popular is { Count: > 0 })

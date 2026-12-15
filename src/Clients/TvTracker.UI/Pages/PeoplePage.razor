@@ -41,7 +41,7 @@
                     {
                         <li class="person-row" @key="person.UserId">
                             <Avatar Name="@person.DisplayName" Src="@person.Avatar" UserId="@person.UserId" />
-                            <div class="feed-body"><a class="strong" href="users/@person.UserId">@person.DisplayName</a></div>
+                            <div class="feed-body"><a class="strong row-link" href="users/@person.UserId">@person.DisplayName</a></div>
                             <button class="btn" @onclick="() => ApproveAsync(person)" aria-label="Approve @person.DisplayName">Approve</button>
                             <button class="btn btn-quiet" @onclick="() => DeclineAsync(person)" aria-label="Decline @person.DisplayName">Decline</button>
                         </li>

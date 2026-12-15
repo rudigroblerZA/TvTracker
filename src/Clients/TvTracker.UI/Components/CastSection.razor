@@ -18,7 +18,7 @@
             <li>
                 @if (member.PersonId != Guid.Empty)
                 {
-                    <a href="people/@member.PersonId"><strong>@member.Name</strong></a>
+                    <a class="row-link" href="people/@member.PersonId"><strong>@member.Name</strong></a>
                 }
                 else
                 {
@@ -28,7 +28,7 @@
                 {
                     <Feature Flag="@FeatureFlags.CharacterTrail">
                         <ChildContent>
-                            <a href="people/@member.PersonId/characters/@ShowId" title="Every show they play @member.Character in">@member.Character</a>
+                            <a class="row-link" href="people/@member.PersonId/characters/@ShowId" title="Every show they play @member.Character in">@member.Character</a>
                             <span class="muted">@($" · {member.TrailShows} shows")</span>
                         </ChildContent>
                         <Off><span class="muted">@member.Character</span></Off>

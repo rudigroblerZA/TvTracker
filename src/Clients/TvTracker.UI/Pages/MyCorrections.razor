@@ -27,7 +27,7 @@
                 {
                     <li class="panel" @key="c.Id">
                         <div class="section-head">
-                            <a class="strong" href="@(c.EpisodeId is { } e ? $"episodes/{e}" : $"shows/{c.ShowId}")">@(c.Context ?? "A show")</a>
+                            <a class="strong row-link" href="@(c.EpisodeId is { } e ? $"episodes/{e}" : $"shows/{c.ShowId}")">@(c.Context ?? "A show")</a>
                             <span class="tag @StatusClass(c.Status)">@StatusLabel(c.Status)</span>
                         </div>
                         <div class="small"><span class="muted">@FieldLabel(c.Field): </span>@c.SuggestedValue</div>

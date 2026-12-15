@@ -94,7 +94,7 @@
             <a href="@Link(reunion.Show)"><Poster Title="@reunion.Show.Title" Url="@reunion.Show.PosterUrl" Size="small" /></a>
             <div class="reunion-body">
                 <div class="section-head">
-                    <a class="strong" href="@Link(reunion.Show)">@reunion.Show.Title</a>
+                    <a class="strong row-link" href="@Link(reunion.Show)">@reunion.Show.Title</a>
                     <span class="muted small">@When(reunion.Show)@(reunion.Show.Rating is { } rating ? $" · {Format.Rating(rating)}" : "")</span>
                 </div>
                 <div class="small">

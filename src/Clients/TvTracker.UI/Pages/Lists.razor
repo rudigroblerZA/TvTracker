@@ -38,7 +38,7 @@
                 @foreach (var list in lists)
                 {
                     <li>
-                        <a href="lists/@list.Id" class="strong">@list.Name</a>
+                        <a href="lists/@list.Id" class="strong row-link">@list.Name</a>
                         <span class="muted">@(list.ItemCount == 1 ? "1 show" : $"{list.ItemCount} shows")</span>
                         @if (!string.IsNullOrEmpty(list.Description))
                         {

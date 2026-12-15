@@ -336,8 +336,9 @@ public static class PredictionsApi
     /// <remarks>
     /// All of it or none: in the caller's transaction when there is one, else in one of its own, so a request cut
     /// short can't leave a question proposed with nobody's answer behind it. Every league they are taken out of is
-    /// locked before anything is read (<see cref="LockLeagueAsync"/>), so an answer being said at the same moment,
-    /// their own included, is either saved before the votes are looked at, or waits and finds them gone.
+    /// locked before anything is read (<see cref="LockLeagueAsync"/>), bar those whose results are in, so an answer
+    /// being said at the same moment, their own included, is either saved before the votes are looked at, or waits
+    /// and finds them gone.
     /// </remarks>
     /// <param name="leagues">The leagues to take them out of; null for every league.</param>
     internal static Task RemovePlayerAsync(SocialContext db, string userId, IQueryable<Guid>? leagues, CancellationToken ct) =>
@@ -361,7 +362,10 @@ public static class PredictionsApi
         // on its way.
         var theirs = await (leagues ?? places.Select(p => p.LeagueId).Union(votes.Select(v => v.LeagueId)).Union(predictions.Select(p => p.LeagueId)))
             .ToListAsync(ct);
-        await GroupsApi.LockAllAsync(db, theirs.Select(LeagueLock), ct);
+        // A league whose results are in has every answer final: nothing can be said or predicted in it any more, so
+        // there is nothing to wait for, and a member of years doesn't take a lock for each.
+        var live = await db.PredictionLeagues.Where(l => theirs.Contains(l.Id) && l.ResultsToldAtUtc == null).Select(l => l.Id).ToListAsync(ct);
+        await GroupsApi.LockAllAsync(db, live.Select(LeagueLock), ct);
         await votes.ExecuteDeleteAsync(ct);
         await db.PredictionQuestions
             .Where(q => theirs.Contains(q.LeagueId) && q.SettledAtUtc == null && q.ProposedAtUtc != null && !db.AnswerVotes.Any(v => v.QuestionId == q.Id))

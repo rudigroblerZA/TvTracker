@@ -12,7 +12,7 @@
                 <li class="person-row" @key="person.UserId">
                     <Avatar Name="@person.DisplayName" Src="@person.Avatar" UserId="@person.UserId" />
                     <div class="feed-body">
-                        <a class="strong" href="users/@person.UserId">@person.DisplayName</a>
+                        <a class="strong row-link" href="users/@person.UserId">@person.DisplayName</a>
                         <div class="muted small">@Describe(person.Progress, person.Following)</div>
                     </div>
                     @if (person.Stars is { } stars)

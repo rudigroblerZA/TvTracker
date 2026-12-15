@@ -12,7 +12,7 @@
                 <li class="person-row" @key="league.Id">
                     <Poster Title="@(league.ShowTitle ?? "")" Url="@league.PosterUrl" Size="small" />
                     <div class="feed-body">
-                        <a class="strong" href="leagues/@league.Id">@($"{league.ShowTitle} {Format.EpisodeCode(league.Season, league.Episode)}")</a>
+                        <a class="strong row-link" href="leagues/@league.Id">@($"{league.ShowTitle} {Format.EpisodeCode(league.Season, league.Episode)}")</a>
                         <div class="muted small">@When(league)</div>
                     </div>
                 </li>

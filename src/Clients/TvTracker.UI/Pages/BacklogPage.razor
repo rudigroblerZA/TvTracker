@@ -57,7 +57,7 @@
                             <li @key="show.ShowId" class="tone-@Tone(show.Verdict)">
                                 <a href="shows/@show.ShowId"><Poster Title="@show.Title" Url="@show.PosterUrl" Size="small" /></a>
                                 <div class="backlog-body">
-                                    <a class="strong" href="shows/@show.ShowId">@show.Title</a>
+                                    <a class="strong row-link" href="shows/@show.ShowId">@show.Title</a>
                                     <div class="muted small">
                                         <span>@(show.Episodes == 1 ? "1 episode" : $"{show.Episodes:N0} episodes") · @Format.Hours(show.Minutes)</span>
                                         @if (show.CutMinutes is { } cut)
@@ -90,7 +90,7 @@
                             <li @key="c.ShowId" class="tone-@ComebackText.Tone(c.Verdict)">
                                 <a href="shows/@c.ShowId"><Poster Title="@c.Title" Url="@c.PosterUrl" Size="small" /></a>
                                 <div class="backlog-body">
-                                    <a class="strong" href="shows/@c.ShowId">@c.Title</a>
+                                    <a class="strong row-link" href="shows/@c.ShowId">@c.Title</a>
                                     <div class="muted small">
                                         <span>Stopped at @Format.EpisodeCode(c.StoppedAt.SeasonNumber, c.StoppedAt.EpisodeNumber), @Format.Relative(c.LastWatchedAtUtc) · @Format.Hours(c.AheadMinutes) left</span>
                                     </div>

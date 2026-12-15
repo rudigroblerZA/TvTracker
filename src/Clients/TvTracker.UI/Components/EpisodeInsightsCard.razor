@@ -24,7 +24,7 @@
                             <span class="rating-pill rating-@Format.RatingTone(r)">@Format.Rating(r)</span>
                         }
                         <span class="code">@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)</span>
-                        <Spoiler Hidden="!Seen(episode.EpisodeId)"><a href="episodes/@episode.EpisodeId">@episode.Title</a></Spoiler>
+                        <Spoiler Hidden="!Seen(episode.EpisodeId)"><a class="row-link" href="episodes/@episode.EpisodeId">@episode.Title</a></Spoiler>
                         @if (episode.Rating.Ours is { } o)
                         {
                             <span class="muted small">@($" · {Format.Stars(o, episode.Rating.OurCount)}")</span>
@@ -43,7 +43,7 @@
                         <li>
                             <span class="rating-pill rating-@Format.RatingTone(seasonBest.Rating)">@Format.Rating(seasonBest.Rating)</span>
                             <span class="code">@Format.EpisodeCode(seasonBest.SeasonNumber, seasonBest.EpisodeNumber)</span>
-                            <Spoiler Hidden="!Seen(seasonBest.EpisodeId)"><a href="episodes/@seasonBest.EpisodeId">@seasonBest.Title</a></Spoiler>
+                            <Spoiler Hidden="!Seen(seasonBest.EpisodeId)"><a class="row-link" href="episodes/@seasonBest.EpisodeId">@seasonBest.Title</a></Spoiler>
                         </li>
                     }
                 </ol>
