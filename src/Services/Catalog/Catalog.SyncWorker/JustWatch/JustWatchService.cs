@@ -129,7 +129,7 @@ public sealed partial class JustWatchService(IServiceScopeFactory scopeFactory, 
                     title = byTitle;
                 }
             }
-            catch (Exception ex) when (ex is not JustWatchRefusedException && PutOff.IsTheShows(ex, ct))
+            catch (Exception ex) when (ex is not JustWatchRefusedException && PutOff.IsTheShows(ex))
             {
                 await PutOffAsync(db, show.Id, region, PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor), ct);
                 throw;

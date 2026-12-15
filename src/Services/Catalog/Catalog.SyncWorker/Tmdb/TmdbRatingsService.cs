@@ -82,7 +82,7 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             {
                 answer = await client.ShowByImdbAsync(show.ImdbId!, ct);
             }
-            catch (Exception ex) when (ex is not TmdbRefusedException && PutOff.IsTheShows(ex, ct))
+            catch (Exception ex) when (ex is not TmdbRefusedException && PutOff.IsTheShows(ex))
             {
                 // Asked about, as far as its turn goes; what the show has from TMDB stays.
                 var checkedAt = PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor);

@@ -111,11 +111,16 @@ else
     </AuthorizeView>
 
     @* The ways around a long page, for a phone (app.css shows it there only). Each link goes to the anchor before its
-       section; one whose section isn't on the page (no insights yet, nowhere to watch) is hidden by the stylesheet. *@
+       section. A section this page knows it won't show has no link; whether there are insights only their panel
+       knows, so the stylesheet hides that link when no section follows its anchor (the next anchor does instead). *@
     <nav class="show-jump" aria-label="Sections of this page">
         <a href="shows/@Id#seasons">Seasons</a>
         <a href="shows/@Id#insights">Insights</a>
-        <a href="shows/@Id#where-to-watch">Where to watch</a>
+        @* As WhereToWatchSection decides whether to show itself. *@
+        @if (show.WatchProviders.Count > 0 || show.JustWatchUrl is not null)
+        {
+            <a href="shows/@Id#where-to-watch">Where to watch</a>
+        }
         @if (show.Cast.Count > 0)
         {
             <a href="shows/@Id#cast">Cast</a>

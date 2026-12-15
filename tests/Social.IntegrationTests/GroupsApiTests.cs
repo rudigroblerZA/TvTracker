@@ -395,6 +395,31 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
     }
 
     [Fact]
+    public async Task Leaving_that_is_cut_short_leaves_you_in_with_your_votes()
+    {
+        var (_, adaClient) = await MemberAsync("Ada");
+        var (bob, bobClient) = await MemberAsync("Bob");
+        var groupId = await GroupOfAsync(adaClient, bobClient);
+        var dark = await ShowAsync("Dark");
+        var round = await SendAsync<RoundDto>(adaClient, HttpMethod.Post, $"/api/v1/groups/{groupId}/rounds", new NewRound());
+        await SendAsync<RoundDto>(bobClient, HttpMethod.Post, $"/api/v1/rounds/{round.Id}/suggestions", new NewSuggestion(dark));
+
+        // His place and his vote are deleted before the failure.
+        await using (var failing = app.Context(new TvTracker.Tests.FailsOn("DELETE FROM group_invites")))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => GroupsApi.LeaveGroupAsync(failing, groupId, bob, app.Time, null, Ct));
+        }
+
+        // Both are back: he is still in the group, so he can leave again and nothing of his is left behind.
+        await using (var db = app.Context())
+        {
+            Assert.True(await db.GroupMembers.AnyAsync(m => m.GroupId == groupId && m.UserId == bob, Ct));
+            Assert.True(await db.PickVotes.AnyAsync(v => v.RoundId == round.Id && v.UserId == bob, Ct));
+        }
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(bobClient, HttpMethod.Delete, $"/api/v1/groups/{groupId}/members/me"));
+    }
+
+    [Fact]
     public async Task A_deleted_members_place_and_votes_go_and_what_they_suggested_stays_without_them()
     {
         var (ada, adaClient) = await MemberAsync("Ada");

@@ -465,7 +465,24 @@ public static class GroupsApi
     /// to it go with them, and what they suggested stays for the others. The round isn't left waiting for someone
     /// who has gone: it ends there and then if those who remain have all voted.
     /// </summary>
+    /// <remarks>
+    /// Leaving is all or nothing (in the caller's transaction when there is one, else one of its own): a request cut
+    /// short can't leave someone out of the group with their votes and their part in its leagues still there, and
+    /// no way to leave again. Ending the round comes after, since it sends its news as it saves.
+    /// </remarks>
     internal static async Task<bool> LeaveGroupAsync(SocialContext db, Guid groupId, string userId, TimeProvider time, IIntegrationEventOutbox? outbox, CancellationToken ct)
+    {
+        var left = db.Database.CurrentTransaction is not null
+            ? await TakeOutAsync(db, groupId, userId, ct)
+            : await InTransactionAsync(db, () => TakeOutAsync(db, groupId, userId, ct), ct);
+        if (left)
+        {
+            await SettleAsync(db, [groupId], time, outbox, ct);
+        }
+        return left;
+    }
+
+    private static async Task<bool> TakeOutAsync(SocialContext db, Guid groupId, string userId, CancellationToken ct)
     {
         if (await db.GroupMembers.Where(m => m.GroupId == groupId && m.UserId == userId).ExecuteDeleteAsync(ct) == 0)
         {
@@ -478,7 +495,6 @@ public static class GroupsApi
         // Their part in the group's leagues goes with them: a league's players are members of its group.
         await PredictionsApi.RemovePlayerAsync(db, userId, db.PredictionLeagues.Where(l => l.GroupId == groupId).Select(l => l.Id), ct);
         await RemoveEmptyGroupsAsync(db, [groupId], ct);
-        await SettleAsync(db, [groupId], time, outbox, ct);
         return true;
     }
 

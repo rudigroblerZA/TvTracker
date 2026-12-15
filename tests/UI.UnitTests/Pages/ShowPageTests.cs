@@ -99,12 +99,26 @@ public class ShowPageTests : PageTests
 
         var cut = Open();
 
-        // Which of these a phone shows is the stylesheet's to say: a section that isn't on the page has no link there.
+        // Nowhere to watch and no cast, so no link to either; whether "Insights" shows is the stylesheet's to say.
         var links = cut.FindAll("nav.show-jump a").Select(a => a.GetAttribute("href")!).ToList();
-        Assert.Equal([$"shows/{Friends}#seasons", $"shows/{Friends}#insights", $"shows/{Friends}#where-to-watch"], links.Take(3));
+        Assert.Equal([$"shows/{Friends}#seasons", $"shows/{Friends}#insights"], links);
         Assert.All(links, href => Assert.Single(cut.FindAll($"span.jump-anchor#{href[(href.IndexOf('#') + 1)..]}")));
-        // The seasons' anchor sits right before the seasons, which is what the stylesheet goes by.
-        Assert.Equal("Seasons", cut.Find("#seasons + section > h2").TextContent);
+        // What the stylesheet goes by: with no insights, their anchor is followed by the next anchor, not a section.
+        Assert.Empty(cut.FindAll("#insights + section"));
+        Assert.Single(cut.FindAll("#insights + span.jump-anchor#where-to-watch"));
+    }
+
+    [Fact]
+    public void A_show_with_somewhere_to_watch_it_links_to_where()
+    {
+        Service.Get(ShowPath, new ShowDetail(Friends, "Friends", "Six friends in New York.", null, null, new DateOnly(1994, 9, 22), ShowStatus.Ended,
+            "NBC", ["Comedy"], [new SeasonSummary(1, "Season 1", 4, null)], [], "US", [], null, null, null, JustWatchUrl: "https://www.justwatch.com/us/tv-show/friends"));
+        Service.Get($"{ShowPath}/seasons/1", new SeasonDetail(Friends, 1, "Season 1", null, null, [Episode(Pilot, 1)]));
+
+        var cut = Open();
+
+        Assert.Contains($"shows/{Friends}#where-to-watch", cut.FindAll("nav.show-jump a").Select(a => a.GetAttribute("href")));
+        Assert.Single(cut.FindAll("#where-to-watch + section"));
     }
 
     [Fact]

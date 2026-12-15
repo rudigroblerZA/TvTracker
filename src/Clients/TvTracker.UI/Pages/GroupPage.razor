@@ -350,6 +350,10 @@
         if (changed is null || changed.Open != wasOpen)
         {
             await LoadAsync();
+            if (left.IsCancellationRequested)
+            {
+                return;
+            }
             error = failed ?? error;
         }
         else

@@ -305,6 +305,31 @@ public sealed class CatalogSynchronizerTests(CatalogDatabase database) : IClassF
     }
 
     [Fact]
+    public async Task A_show_whose_IMDb_id_changes_loses_what_TMDB_said_under_the_old_one()
+    {
+        var show = await ImportedAsync(Show("Shogun") with { ImdbId = "tt0080274" });
+        var checkedAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+        await using (var db = database.Context())
+        {
+            await db.Shows.Where(s => s.ImdbId == "tt0080274").ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.TmdbId, 1001).SetProperty(x => x.TmdbRating, 7.9).SetProperty(x => x.TmdbVotes, 640).SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), Ct);
+        }
+
+        // The same id again, or none: the rating stays.
+        await SyncAsync(s => s.RefreshAsync(show, Ct));
+        await SyncAsync(s => s.RefreshAsync(show with { ImdbId = null }, Ct));
+        var kept = await StoredAsync(show);
+        Assert.Equal((1001, 7.9, 640, checkedAt), (kept.TmdbId, kept.TmdbRating, kept.TmdbVotes, kept.TmdbCheckedAtUtc));
+
+        // The provider had the 1980 series' id on the 2024 one, and puts it right: the rating was the other show's.
+        await SyncAsync(s => s.RefreshAsync(show with { ImdbId = "tt2788316" }, Ct));
+
+        var stored = await StoredAsync(show);
+        Assert.Equal("tt2788316", stored.ImdbId);
+        Assert.Equal((null, null, null, null), (stored.TmdbId, stored.TmdbRating, stored.TmdbVotes, stored.TmdbCheckedAtUtc));
+    }
+
+    [Fact]
     public async Task A_show_JustWatch_lists_nowhere_in_a_country_has_no_rows_there()
     {
         var show = await ImportedAsync(Show("Tehran") with { WatchOptions = [new ProviderWatchOption("US", "Apple TV", WatchProviderType.Stream, null)] });
