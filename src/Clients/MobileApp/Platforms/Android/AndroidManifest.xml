@@ -4,7 +4,11 @@
          sets it. Nothing is backed up or carried to a new phone: the offline cache holds the signed-in person's data, and
          the tokens in secure storage can't be restored anyway (their key stays on the device), so a restore would leave a
          cache with no owner. -->
-    <application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true"></application>
+    <application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/appicon" android:banner="@drawable/tv_banner" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true"></application>
+    <!-- Android TV: the app installs on a TV (which has no touchscreen) as well as on phones, and the TV's home screen
+         shows the banner. Neither is required, so phones and tablets are unaffected. -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

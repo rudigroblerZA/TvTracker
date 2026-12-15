@@ -1600,6 +1600,20 @@ VS Code (C# Dev Kit + .NET MAUI extension) or Rider on an Android emulator, iOS 
 - On Android the main sections (Up Next, My shows, Discover, Insights, Search) are a bar floating at the foot of the screen instead of links in the header (`IPlatformServices.BottomBar`, `Layout/BottomBar.razor`); the other platforms and the web keep the header.
 - Offline: show pages, Up Next, lists and progress are cached in SQLite; follows, watched marks, ratings, reactions, list changes, notifications read and recommendations dismissed offline are queued and sent when the connection is back. While they wait, the saved pages are shown as changed: Up Next moves on to the episode after one marked watched (when the show's page and that season were opened before; otherwise the show leaves the list until the service says what is next), a show unfollowed or no longer being watched leaves it, and a show followed to watch joins it at its first episode not watched (when its page and seasons were opened before); a show followed is among the followed, lists show what was renamed, deleted, put in and taken out, and stars given show as given. The banner says how many changes are waiting, when they are being sent, and if the service wouldn't take one. A season, or everything up to an episode, marked at once is ticked from the seasons the phone has saved, so one never opened stays as it was until it is sent. A reaction shows as chosen and counted, a notification read shows as read and leaves the unread count, and a recommendation dismissed leaves the list. Saved pages not refreshed for 60 days are dropped.
 
+#### Android TV
+
+The Android app installs on Android TV and Google TV as it is: the same package, no separate build.
+
+- **What makes it a TV app:** the manifest says a touchscreen and the TV launcher (`leanback`) are both optional, the
+  main activity answers the TV home screen's launcher, and the home screen shows `Resources/Images/tv_banner.svg`.
+- **Sign-in on a TV** opens Keycloak's page inside the app, since a TV may have no browser.
+- **Getting around** is left to the web view: the remote's D-pad moves the focus from one link or button to the
+  next. Nothing in the pages is laid out for a TV yet.
+- **Try it:** `dotnet build src/Clients/MobileApp -t:Run -f net10.0-android` with an Android TV emulator or a TV
+  connected over `adb connect <ip>`.
+- **Google Play:** add the Android TV form factor to the app in the Play Console (it asks for a TV banner and TV
+  screenshots) and upload the same bundle. It has not been run on a TV from this repository.
+
 #### Releasing the Android app
 
 A release is a signed app bundle (`.aab`) built for one deployment: its host is built in, and everything goes over https.
