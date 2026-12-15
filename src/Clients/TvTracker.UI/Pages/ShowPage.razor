@@ -110,17 +110,37 @@ else
         </Authorized>
     </AuthorizeView>
 
+    @* The ways around a long page, for a phone (app.css shows it there only). Each link goes to the anchor before its
+       section; one whose section isn't on the page (no insights yet, nowhere to watch) is hidden by the stylesheet. *@
+    <nav class="show-jump" aria-label="Sections of this page">
+        <a href="shows/@Id#seasons">Seasons</a>
+        <a href="shows/@Id#insights">Insights</a>
+        <a href="shows/@Id#where-to-watch">Where to watch</a>
+        @if (show.Cast.Count > 0)
+        {
+            <a href="shows/@Id#cast">Cast</a>
+        }
+        @if (similar is { Count: > 0 })
+        {
+            <a href="shows/@Id#like-this">Shows like this</a>
+        }
+    </nav>
+
     <ShowAtAGlance Show="show" Progress="progress" Watched="watched" />
 
+    <span id="seasons" class="jump-anchor"></span>
     <SeasonList Show="show" Progress="progress" Watched="watched" Open="openSeason" OnError="SeasonRead"
                 OnToggleWatched="t => ToggleWatchedAsync(t.Episode, t.Watched)" OnMarkSeason="m => MarkSeasonAsync(m.Season, m.Aired)" OnMarkUpTo="MarkUpToAsync" />
 
+    <span id="insights" class="jump-anchor"></span>
     <ShowInsightsPanel ShowId="Id" Creatives="show.Creatives" Watched="watched" />
 
+    <span id="where-to-watch" class="jump-anchor"></span>
     <WhereToWatchSection Show="show" Tracked="tracked" />
 
     @if (show.Cast.Count > 0)
     {
+        <span id="cast" class="jump-anchor"></span>
         <CastSection ShowId="show.Id" Cast="show.Cast" />
         <Feature Flag="@FeatureFlags.CharacterVoting"><FanFavouritesSection ShowId="show.Id" Cast="show.Cast" /></Feature>
         <Feature Flag="@FeatureFlags.CastAges"><CastAgesSection ShowId="show.Id" /></Feature>
@@ -141,6 +161,7 @@ else
 
     @if (similar is { Count: > 0 })
     {
+        <span id="like-this" class="jump-anchor"></span>
         <section>
             <h2>Shows like this</h2>
             <div class="card-row">

@@ -225,6 +225,10 @@ a.btn:hover { text-decoration: none; }
 .btn.small, .btn-quiet.small { padding: 4px 11px; font-size: 0.85rem; }
 
 .link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+/* .link's own font and colour come after .small's and .muted's, and would win: a link-like button marked small or
+   muted is. */
+.link.small { font-size: 0.85rem; }
+.link.muted { color: var(--muted); }
 
 input, select, textarea {
     font: inherit;
@@ -1542,7 +1546,10 @@ h1:focus, h2:focus { outline: none; }
     .chip { display: inline-flex; align-items: center; min-height: 44px; }
     .btn.small, .btn-quiet.small { min-height: 40px; padding: 6px 14px; }
     .reaction { min-height: 40px; padding: 6px 12px; }
-    .link.small { min-height: 36px; }
+    /* A link-like button or a way back is a line of text: the place a thumb may land is bigger than it looks, without
+       moving anything around it. */
+    button.link, .back-link a { position: relative; }
+    button.link::after, .back-link a::after { content: ""; position: absolute; inset: -12px -8px; }
     .star { font-size: 1.9rem; padding: 6px 3px; }
     .lp-example { min-height: 40px; }
     .episode-list li > input[type=checkbox] { width: 26px; height: 26px; flex: none; }
@@ -1563,4 +1570,22 @@ h1:focus, h2:focus { outline: none; }
     .person-row > [role=group] { display: flex; gap: 8px; width: 100%; }
     .person-row > [role=group] .btn { flex: 1; }
     .person-row > [role=group] .btn + .btn { margin-left: 0; }
+}
+
+/* A show's page is long: on a phone, links to its main sections, in a row that scrolls sideways. For a member the
+   row stays under the header (one row there, 65px with its border) as the page scrolls; a visitor's header is two
+   rows of no fixed height, so there the row stays where it is. */
+.show-jump { display: none; }
+.jump-anchor { display: block; height: 0; scroll-margin-top: 130px; }
+@media (max-width: 640px) {
+    .show-jump { display: flex; gap: 8px; margin: 12px -16px 0; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .show-jump::-webkit-scrollbar { display: none; }
+    .show-jump a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
+        background: var(--surface); color: var(--text); font-size: 0.9rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
+    .has-bottom-bar .show-jump, .narrow-bottom-bar:has(.bottom-bar) .show-jump { position: sticky; top: calc(max(10px, env(safe-area-inset-top)) + 55px); z-index: 5;
+        background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    /* A section that isn't on the page has no link: its anchor is followed by something else, or by nothing. */
+    .show-page:not(:has(#seasons + section)) .show-jump a[href$="#seasons"],
+    .show-page:not(:has(#insights + section)) .show-jump a[href$="#insights"],
+    .show-page:not(:has(#where-to-watch + section)) .show-jump a[href$="#where-to-watch"] { display: none; }
 }

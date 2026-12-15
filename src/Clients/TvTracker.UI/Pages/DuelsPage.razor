@@ -6,7 +6,7 @@
 
 <PageTitle>@(title is null ? "Episode duels" : $"{title}: episode duels") · @Brand.AppName</PageTitle>
 
-<p class="small"><a href="shows/@ShowId">← @(title ?? "Back to the show")</a></p>
+<p class="small back-link"><a href="shows/@ShowId">← @(title ?? "Back to the show")</a></p>
 <h1>Which was better?</h1>
 
 <AuthorizeView>

@@ -18,7 +18,7 @@
 }
 else
 {
-    <p><a href="shows/@episode.ShowId">← @(showTitle ?? "Back to show")</a></p>
+    <p class="back-link"><a href="shows/@episode.ShowId">← @(showTitle ?? "Back to show")</a></p>
     <h1>@Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)<Spoiler Hidden="!watched">@(" · " + episode.Title)</Spoiler></h1>
     <p class="muted">
         <LocalTime Utc="episode.AirsAtUtc" Format="dddd d MMMM yyyy, HH:mm" />

@@ -93,6 +93,21 @@ public class ShowPageTests : PageTests
     }
 
     [Fact]
+    public void The_page_links_to_its_sections_each_of_which_has_its_anchor()
+    {
+        InTheCatalog();
+
+        var cut = Open();
+
+        // Which of these a phone shows is the stylesheet's to say: a section that isn't on the page has no link there.
+        var links = cut.FindAll("nav.show-jump a").Select(a => a.GetAttribute("href")!).ToList();
+        Assert.Equal([$"shows/{Friends}#seasons", $"shows/{Friends}#insights", $"shows/{Friends}#where-to-watch"], links.Take(3));
+        Assert.All(links, href => Assert.Single(cut.FindAll($"span.jump-anchor#{href[(href.IndexOf('#') + 1)..]}")));
+        // The seasons' anchor sits right before the seasons, which is what the stylesheet goes by.
+        Assert.Equal("Seasons", cut.Find("#seasons + section > h2").TextContent);
+    }
+
+    [Fact]
     public void Anyone_sees_the_show_and_its_latest_season_and_is_asked_to_sign_in_to_follow_it()
     {
         InTheCatalog();
