@@ -151,6 +151,11 @@ p { text-wrap: pretty; }
 
 /* The Android app's main sections: a bar floating clear of the screen's edges, in place of the header's links
    (Layout/BottomBar.razor). The page and its footer end above it, so nothing is left underneath. */
+/* The app's host page shows this when something went wrong that the page can't recover from: say so, over everything. */
+#blazor-error-ui { position: fixed; z-index: 100; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: #b91c1c; color: #fff; font-weight: 600; }
+#blazor-error-ui a { color: inherit; text-decoration: underline; margin-left: 12px; cursor: pointer; }
+#blazor-error-ui .dismiss { float: right; text-decoration: none; }
 .bottom-bar { position: fixed; z-index: 30; left: 50%; translate: -50% 0; bottom: calc(12px + env(safe-area-inset-bottom));
     width: min(calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 460px);
     display: flex; justify-content: space-between; gap: 2px; padding: 6px;
