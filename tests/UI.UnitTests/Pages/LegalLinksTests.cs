@@ -10,8 +10,6 @@ namespace UI.UnitTests.Pages;
 /// </summary>
 public class LegalLinksTests : PageTests
 {
-    private IRenderedComponent<MainLayout> Layout() => Render<MainLayout>(p => p.Add(l => l.Body, b => b.AddMarkupContent(0, "<p>A page</p>")));
-
     [Fact]
     public void Signed_out_every_pages_footer_links_them()
     {

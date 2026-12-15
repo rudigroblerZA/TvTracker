@@ -111,12 +111,12 @@
     {
         if (firstRender)
         {
+            await Theme.ApplySavedAsync();
             if (Platform.Tv)
             {
                 await using var remote = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/TvTracker.UI/tv.js");
                 await remote.InvokeVoidAsync("start");
             }
-            await Theme.ApplySavedAsync();
         }
     }
 

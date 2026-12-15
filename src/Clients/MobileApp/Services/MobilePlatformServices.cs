@@ -31,7 +31,13 @@ public sealed class MobilePlatformServices(IPushTokenProvider pushTokens, Notifi
     /// </summary>
     public bool BottomBar => DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android && !Tv;
 
-    public bool Tv => DeviceInfo.Idiom == DeviceIdiom.TV;
+    public bool Tv => IsTv;
+
+    /// <summary>Whether this is a TV, for the code that has no <see cref="IPlatformServices"/> to ask.</summary>
+    public static bool IsTv => DeviceInfo.Idiom == DeviceIdiom.TV;
+
+    /// <summary>The page the app's window is showing, to put a dialog or another page over.</summary>
+    public static Page? CurrentPage => Application.Current?.Windows.FirstOrDefault()?.Page;
 
     public Task<string?> GetDeviceTimeZoneAsync()
     {

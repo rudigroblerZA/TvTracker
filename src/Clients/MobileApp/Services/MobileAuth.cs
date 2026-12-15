@@ -27,7 +27,7 @@ public sealed class MauiAuthBrowser : OidcBrowser
     {
         try
         {
-            if (DeviceInfo.Platform == DevicePlatform.WinUI || DeviceInfo.Idiom == DeviceIdiom.TV)
+            if (DeviceInfo.Platform == DevicePlatform.WinUI || MobilePlatformServices.IsTv)
             {
                 return await SignInPage.ShowAsync(options);
             }
@@ -43,7 +43,7 @@ public sealed class MauiAuthBrowser : OidcBrowser
         }
         catch (TaskCanceledException)
         {
-            return MauiAuthBrowser.Cancelled();
+            return Cancelled();
         }
         catch (Exception ex)
         {
@@ -82,7 +82,7 @@ internal sealed class SignInPage : ContentPage
 
     public static Task<BrowserResult> ShowAsync(BrowserOptions options) => MainThread.InvokeOnMainThreadAsync(async () =>
     {
-        var host = Application.Current?.Windows.FirstOrDefault()?.Page
+        var host = MobilePlatformServices.CurrentPage
             ?? throw new InvalidOperationException("There is no window to show the sign-in page in.");
 
         var page = new SignInPage(options);
@@ -334,7 +334,7 @@ public sealed class MobileAuthActions(MobileAuthService auth) : IAuthActions
     public async Task SignInAsync(string? returnUrl = null)
     {
         var problem = await auth.SignInAsync();
-        if (problem is not null && Application.Current?.Windows.FirstOrDefault()?.Page is { } page)
+        if (problem is not null && MobilePlatformServices.CurrentPage is { } page)
         {
             await page.DisplayAlertAsync("Couldn't sign in", problem, "OK");
         }

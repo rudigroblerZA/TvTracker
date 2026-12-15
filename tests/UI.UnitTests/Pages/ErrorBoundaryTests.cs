@@ -30,8 +30,6 @@ public class ErrorBoundaryTests : PageTests
         b.CloseComponent();
     };
 
-    private IRenderedComponent<MainLayout> Layout(RenderFragment body) => Render<MainLayout>(p => p.Add(l => l.Body, body));
-
     [Fact]
     public void A_page_that_breaks_leaves_the_header_and_can_be_tried_again()
     {
