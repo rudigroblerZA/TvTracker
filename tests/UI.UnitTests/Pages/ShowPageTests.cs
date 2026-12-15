@@ -29,10 +29,10 @@ public class ShowPageTests : PageTests
     /// <summary>
     /// Friends in the catalog: one season of three aired episodes and one still to air.
     /// </summary>
-    private void InTheCatalog()
+    private void InTheCatalog(string? justWatchUrl = null)
     {
         Service.Get(ShowPath, new ShowDetail(Friends, "Friends", "Six friends in New York.", null, null, new DateOnly(1994, 9, 22), ShowStatus.Ended,
-            "NBC", ["Comedy"], [new SeasonSummary(1, "Season 1", 4, null)], [], "US", [], null, null, null));
+            "NBC", ["Comedy"], [new SeasonSummary(1, "Season 1", 4, null)], [], "US", [], null, null, null, JustWatchUrl: justWatchUrl));
         Service.Get($"{ShowPath}/seasons/1", new SeasonDetail(Friends, 1, "Season 1", null, null,
             [Episode(Pilot, 1), Episode(Second, 2), Episode(Third, 3), Episode(Unaired, 4, aired: false)]));
     }
@@ -99,26 +99,22 @@ public class ShowPageTests : PageTests
 
         var cut = Open();
 
-        // Nowhere to watch and no cast, so no link to either; whether "Insights" shows is the stylesheet's to say.
+        // No cast, so no link to it. "Insights" and "Where to watch" are for the stylesheet to show or hide, by
+        // whether anything on the page has their id: here nothing has.
         var links = cut.FindAll("nav.show-jump a").Select(a => a.GetAttribute("href")!).ToList();
-        Assert.Equal([$"shows/{Friends}#seasons", $"shows/{Friends}#insights"], links);
-        Assert.All(links, href => Assert.Single(cut.FindAll($"span.jump-anchor#{href[(href.IndexOf('#') + 1)..]}")));
-        // What the stylesheet goes by: with no insights, their anchor is followed by the next anchor, not a section.
-        Assert.Empty(cut.FindAll("#insights + section"));
-        Assert.Single(cut.FindAll("#insights + span.jump-anchor#where-to-watch"));
+        Assert.Equal([$"shows/{Friends}#seasons", $"shows/{Friends}#insights", $"shows/{Friends}#where-to-watch"], links);
+        Assert.Single(cut.FindAll("span.jump-anchor#seasons"));
+        Assert.Empty(cut.FindAll("#insights, #where-to-watch"));
     }
 
     [Fact]
-    public void A_show_with_somewhere_to_watch_it_links_to_where()
+    public void A_show_with_somewhere_to_watch_it_has_the_one_place_its_link_goes_to()
     {
-        Service.Get(ShowPath, new ShowDetail(Friends, "Friends", "Six friends in New York.", null, null, new DateOnly(1994, 9, 22), ShowStatus.Ended,
-            "NBC", ["Comedy"], [new SeasonSummary(1, "Season 1", 4, null)], [], "US", [], null, null, null, JustWatchUrl: "https://www.justwatch.com/us/tv-show/friends"));
-        Service.Get($"{ShowPath}/seasons/1", new SeasonDetail(Friends, 1, "Season 1", null, null, [Episode(Pilot, 1)]));
+        InTheCatalog(justWatchUrl: "https://www.justwatch.com/us/tv-show/friends");
 
         var cut = Open();
 
-        Assert.Contains($"shows/{Friends}#where-to-watch", cut.FindAll("nav.show-jump a").Select(a => a.GetAttribute("href")));
-        Assert.Single(cut.FindAll("#where-to-watch + section"));
+        Assert.Equal("Where to watch (US)", Assert.Single(cut.FindAll("#where-to-watch")).TextContent);
     }
 
     [Fact]

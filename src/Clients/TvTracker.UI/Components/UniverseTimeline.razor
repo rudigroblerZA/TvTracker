@@ -26,6 +26,7 @@ else
             {
                 var (item, first, last) = rows[i];
                 var show = item.Show;
+                var open = listed.Contains(show.Id);
                 <div class="timeline-row">
                     <div class="timeline-head">
                         <div class="timeline-label">
@@ -36,7 +37,7 @@ else
                                 <span class="small timeline-gap"> · @After(first, rows[0])</span>
                             }
                         </div>
-                        <button type="button" class="link small" aria-expanded="@(listed.Contains(show.Id) ? "true" : "false")" @onclick="() => Toggle(show.Id)">Season dates</button>
+                        <button type="button" class="link small" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(show.Id)">Season dates</button>
                     </div>
                     <div class="timeline-track">
                         @foreach (var season in item.Seasons!)
@@ -60,9 +61,9 @@ else
                             <span class="timeline-ongoing" style="left: @Pct(last)%" title="Still running"></span>
                         }
                     </div>
-                    @if (listed.Contains(show.Id))
+                    @if (open)
                     {
-                        <ul class="timeline-dates">
+                        <ul class="plain-list small muted timeline-dates">
                             @foreach (var season in item.Seasons!.OrderBy(s => s.From))
                             {
                                 <li>Season @season.Number: @Dates(season)</li>

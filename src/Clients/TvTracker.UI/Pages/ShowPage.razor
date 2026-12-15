@@ -110,17 +110,14 @@ else
         </Authorized>
     </AuthorizeView>
 
-    @* The ways around a long page, for a phone (app.css shows it there only). Each link goes to the anchor before its
-       section. A section this page knows it won't show has no link; whether there are insights only their panel
-       knows, so the stylesheet hides that link when no section follows its anchor (the next anchor does instead). *@
-    <nav class="show-jump" aria-label="Sections of this page">
+    @* The ways around a long page, for a phone (app.css shows it there only). A section this page decides on (cast,
+       shows like this) has a link when it is shown, and an anchor before it. Whether there are insights, or anywhere
+       to watch, is for those sections to say: each carries its own id, and the stylesheet hides a link whose id isn't
+       on the page. *@
+    <nav class="jump-row show-jump" aria-label="Sections of this page">
         <a href="shows/@Id#seasons">Seasons</a>
         <a href="shows/@Id#insights">Insights</a>
-        @* As WhereToWatchSection decides whether to show itself. *@
-        @if (show.WatchProviders.Count > 0 || show.JustWatchUrl is not null)
-        {
-            <a href="shows/@Id#where-to-watch">Where to watch</a>
-        }
+        <a href="shows/@Id#where-to-watch">Where to watch</a>
         @if (show.Cast.Count > 0)
         {
             <a href="shows/@Id#cast">Cast</a>
@@ -137,10 +134,8 @@ else
     <SeasonList Show="show" Progress="progress" Watched="watched" Open="openSeason" OnError="SeasonRead"
                 OnToggleWatched="t => ToggleWatchedAsync(t.Episode, t.Watched)" OnMarkSeason="m => MarkSeasonAsync(m.Season, m.Aired)" OnMarkUpTo="MarkUpToAsync" />
 
-    <span id="insights" class="jump-anchor"></span>
     <ShowInsightsPanel ShowId="Id" Creatives="show.Creatives" Watched="watched" />
 
-    <span id="where-to-watch" class="jump-anchor"></span>
     <WhereToWatchSection Show="show" Tracked="tracked" />
 
     @if (show.Cast.Count > 0)

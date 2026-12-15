@@ -133,7 +133,8 @@ public static class GroupsApi
     /// Runs <paramref name="work"/> in a transaction, which is what the locks it takes last for.
     /// </summary>
     internal static Task<T> InTransactionAsync<T>(SocialContext db, Func<Task<T>> work, CancellationToken ct) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        // In the caller's transaction when there is one: the work is then part of theirs, all or nothing with it.
+        db.Database.CurrentTransaction is not null ? work() : db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -149,6 +150,21 @@ public static class GroupsApi
     /// </summary>
     internal static async Task LockAsync(SocialContext db, string what, CancellationToken ct) =>
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({what}, 0))", ct);
+
+    /// <summary>
+    /// <see cref="LockAsync(SocialContext, string, CancellationToken)"/> for several things in one statement, always
+    /// in the same order (their names'), so two callers taking the same ones never wait on each other.
+    /// </summary>
+    internal static async Task LockAllAsync(SocialContext db, IEnumerable<string> what, CancellationToken ct)
+    {
+        var names = what.Distinct().ToArray();
+        if (names.Length > 0)
+        {
+            // The locks are taken as the sorted rows are read: a volatile function in the select list runs after the sort.
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended(name, 0)) FROM (SELECT name FROM unnest({names}) AS name ORDER BY name) AS sorted", ct);
+        }
+    }
 
     private static Task LockGroupAsync(SocialContext db, Guid groupId, CancellationToken ct) => LockAsync(db, $"group:{groupId}", ct);
 
@@ -472,9 +488,7 @@ public static class GroupsApi
     /// </remarks>
     internal static async Task<bool> LeaveGroupAsync(SocialContext db, Guid groupId, string userId, TimeProvider time, IIntegrationEventOutbox? outbox, CancellationToken ct)
     {
-        var left = db.Database.CurrentTransaction is not null
-            ? await TakeOutAsync(db, groupId, userId, ct)
-            : await InTransactionAsync(db, () => TakeOutAsync(db, groupId, userId, ct), ct);
+        var left = await InTransactionAsync(db, () => TakeOutAsync(db, groupId, userId, ct), ct);
         if (left)
         {
             await SettleAsync(db, [groupId], time, outbox, ct);

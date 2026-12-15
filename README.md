@@ -634,9 +634,11 @@ what JustWatch lists for the show in each country (stream, free, rent, buy) inst
 - **How it's filled:** the sync worker asks about the most popular shows first, in batches of 25 per country, and asks
   again after `JustWatch:RefreshDays` (7). The countries are `JustWatch:Regions`, or `TvMaze:WatchRegions` when that's
   empty; a country JustWatch isn't active in is left to the guess. At most `JustWatch:RequestsPerMinute` (60) requests
-  a minute: JustWatch publishes no limit. A show JustWatch turns down (a 4xx, or an answer
-  that can't be read) keeps what it has for the country and is asked about again a day later, so it doesn't hold up
-  the shows after it. JustWatch being down or slow (a 5xx, a timeout) only ends the round: no show is put off for it.
+  a minute: JustWatch publishes no limit. A show JustWatch turns down (a 4xx) keeps what it has
+  for the country and is asked about again a day later, so it doesn't hold up the shows after it. JustWatch being
+  down or slow (a 5xx, a timeout, an answer that can't be read) only ends that country's round, and each failed
+  round in a row doubles the wait before the next, up to an hour. A show that alone keeps failing so is asked about
+  last after three such rounds, and put off for a day once another show answers in the same round.
 - **Which show:** by IMDb id (stored from TVmaze on a show's next refresh); a show without one is looked up by title
   and premiere year, and taken only when both match what comes back.
 - **What a country shows:**
@@ -662,10 +664,12 @@ show ("TMDB 8.4 (7500)") beside the app's own stars, as a link to the show's pag
 - **Which shows:** those TVmaze gives an IMDb id for; TMDB is asked by that id and nothing else, so a show is never
   given another's rating by a likeness of titles. The sync worker asks about the most popular first, 50 shows a
   round with a minute between rounds, at most `Tmdb:RequestsPerMinute` (120) requests a minute, and asks again after
-  `Tmdb:RefreshDays` (7). A show TMDB turns down (a 4xx, or an answer that can't be read) keeps the rating it has
-  and is asked about again a day later, so it doesn't hold up the shows after it. TMDB being down or slow (a 5xx, a
-  timeout) only ends the round: no show is put off for it. A show whose IMDb id changes loses the rating it had
-  under the old one and is asked about again.
+  `Tmdb:RefreshDays` (7). A show TMDB turns down (a 4xx) keeps the rating it has and is asked about again a day
+  later, so it doesn't hold up the shows after it. TMDB being down or slow (a 5xx, a timeout, an answer that can't
+  be read) only ends the round, and each failed round in a row doubles the wait before the next, up to an hour. A
+  show that alone keeps failing so is asked about last after three such rounds, and put off for a day once another
+  show answers in the same round. A show whose IMDb id changes loses the rating it had under the old one and is
+  asked about again, there and at JustWatch.
 - **What shows:** the average to one decimal and the number of votes, once at least 10 have voted. A show TMDB
   doesn't know, or with fewer votes, has nothing.
 - **Beside, not instead:** TVmaze's rating stays what the insights, forecasts and tags go by. TMDB's is only shown.

@@ -182,7 +182,9 @@ p { text-wrap: pretty; }
 .offline-banner { background: var(--offline-bg); color: var(--offline-text); padding: 6px 16px; font-size: 0.9rem; text-align: center; }
 
 @media (max-width: 640px) {
-    .app-header { padding-left: 14px; padding-right: 14px; }
+    /* The header's first row on a phone, and the gap under it: what sticks below the header, or hides part of it, goes by these. */
+    .app { --head-row: 44px; --head-gap: 8px; }
+    .app-header { padding-left: 14px; padding-right: 14px; row-gap: var(--head-gap); }
     /* Room is short: the mark alone stands for the name, and the picture for the member's. */
     .brand-name, .account-name { display: none; }
     .account-menu { right: max(14px, env(safe-area-inset-right)); }
@@ -192,7 +194,7 @@ p { text-wrap: pretty; }
     .nav::-webkit-scrollbar { display: none; }
     /* A visitor has no bar at the bottom, so the header is two rows: the mark and "Sign in", then the links. Only
        the links stay as the page scrolls; the first row (44px and the 8px under it) goes up out of sight. */
-    .app:not(.has-bottom-bar):not(:has(.bottom-bar)) .app-header { top: -52px; }
+    .app:not(.has-bottom-bar):not(:has(.bottom-bar)) .app-header { top: calc(-1 * (var(--head-row) + var(--head-gap))); }
     .nav a { white-space: nowrap; }
 }
 
@@ -248,9 +250,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 1.
 textarea { min-height: 80px; width: 100%; }
 /* A select is as wide as its longest option, which may be a name a member typed: never wider than what holds it. */
 select { max-width: 100%; }
-code { overflow-wrap: anywhere; }
+code, .now-value, .match-names { overflow-wrap: anywhere; }
 /* What a field says now, shown beside the form that corrects it: an address or a long word breaks where it must. */
-.now-value { overflow-wrap: anywhere; }
 
 .stack { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
 .stack label { display: flex; flex-direction: column; gap: 4px; }
@@ -586,13 +587,13 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); border-radius:
 .timeline-today { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--danger); opacity: 0.6; z-index: 1; pointer-events: none; }
 .timeline-row { padding: 6px 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .timeline-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 4px; }
-.timeline-head > button { flex: none; }
 .timeline-gap { color: var(--accent); }
 .timeline-track { position: relative; height: 16px; background: color-mix(in srgb, var(--border) 35%, transparent); border-radius: 4px; }
 .timeline-season { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; box-shadow: inset -1px 0 0 var(--bg); }
 .timeline-season.scheduled { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, transparent) 0 3px, transparent 3px 6px); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); }
 .timeline-season:hover { filter: brightness(1.15); }
-.timeline-dates { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 2px; font-size: 0.85rem; color: var(--muted); }
+.timeline-dates { margin: 6px 0 0; }
+.timeline-dates li { padding: 1px 0; }
 .timeline-ongoing { position: absolute; top: 3px; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid var(--accent); margin-left: 3px; }
 .timeline-key { display: inline-block; width: 18px; height: 10px; border-radius: 2px; background: var(--accent); margin-left: 6px; vertical-align: middle; }
 .timeline-key:first-child { margin-left: 0; }
@@ -1481,24 +1482,23 @@ h1:focus, h2:focus { outline: none; }
 .settings-link span { display: block; }
 .settings-link::after { content: "›"; position: absolute; right: 4px; top: 50%; translate: 0 -50%; color: var(--muted); font-size: 1.3rem; }
 .settings-link:hover strong { text-decoration: underline; }
-.settings-jump { display: none; }
+.jump-row { display: none; }
 .flag-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px; }
 .flag-filter input[type=search] { flex: 1 1 220px; min-width: 0; }
 
 @media (max-width: 640px) {
-    .settings-jump { display: flex; gap: 8px; margin: 0 -14px 14px; padding: 2px 14px 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .settings-jump::-webkit-scrollbar { display: none; }
-    .settings-jump a { flex: none; padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 0.9rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
+    /* A row of links to a long page's sections, which scrolls sideways without a scrollbar. */
+    .jump-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .jump-row::-webkit-scrollbar { display: none; }
+    .jump-row a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
+        background: var(--surface); color: var(--text); font-size: 0.9rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
+    .settings-jump { margin: 0 -14px 14px; padding: 2px 14px 8px; }
     .settings-page section[id] { scroll-margin-top: 112px; }
 
-    /* 16px keeps iOS from zooming the page when a field is focused. */
-    .settings-page input:not([type=checkbox]):not([type=radio]), .settings-page select, .settings-page textarea { font-size: 16px; min-height: 44px; max-width: 100%; }
+    .settings-page input:not([type=checkbox]):not([type=radio]), .settings-page select, .settings-page textarea { min-height: 44px; max-width: 100%; }
     .settings-page label > input:not([type=checkbox]):not([type=radio]):not([type=time]):not([type=date]):not([type=number]),
     .settings-page label > select, .settings-page .stack > input, .settings-page .stack > select { width: 100%; }
     .settings-page input[type=file] { width: 100%; }
-    .settings-page input[type=checkbox], .settings-page input[type=radio] { width: 1.25em; height: 1.25em; flex: none; }
-    .settings-page label.checkbox, .settings-page label.inline { min-height: 40px; align-items: center; }
-    .settings-page .btn, .settings-page .chip { min-height: 44px; }
     .settings-page .panel { padding: 14px; }
     .settings-page .panel > .btn, .settings-page form > .btn, .settings-page .actions > .btn { flex: 1 1 auto; }
     .settings-page .panel > .btn, .settings-page form > .btn { width: 100%; }
@@ -1567,7 +1567,8 @@ h1:focus, h2:focus { outline: none; }
        of them: it gets its height in the row, which grows by as much. */
     .episode-list li > a, .episode-rank li > a, .calendar-day li > a, .cast li > a, .lists li > a, .legal-links li > a, .crossover-parts li > a,
     .actions > a:not(.btn), .section-head > a, :is(.feed-body, .backlog-body, .up-next-body, .flag-body) > a.strong { padding-block: 7px; }
-    .lp-more, .tmdb-rating, .refresher-body > a { display: inline-block; padding-block: 7px; }
+    .life-show > a, .life-row > a, .time-travel > a, .up-next-body > a.small, .afterwards .roles a { padding-block: 7px; }
+    .lp-more, .tmdb-rating, .refresher-body > a, .affiliate-note { display: inline-block; padding-block: 7px; }
     /* Small things to press, a little bigger. */
     .grid-cell { height: 2.25rem; }
     .cut-ep { min-width: 36px; height: 36px; }
@@ -1577,14 +1578,13 @@ h1:focus, h2:focus { outline: none; }
     .timeline-track { height: 22px; }
     .timeline-ongoing { top: 6px; }
 
-    .brand { min-width: 44px; min-height: 44px; }
+    .brand { min-width: var(--head-row); min-height: var(--head-row); }
     .theme-toggle { width: 44px; height: 44px; }
     .account-me { padding: 4px; }
     .account-me .avatar { width: 36px; height: 36px; }
     .nav a { padding: 10px 12px; }
     .bottom-bar a { font-size: 0.75rem; }
     .footer-links a { display: inline-block; padding: 10px 8px; }
-    .match-names { overflow-wrap: anywhere; }
 }
 /* A row with a vote on it (a group's suggestions): the three choices go under the title, side by side. */
 @media (max-width: 520px) {
@@ -1597,15 +1597,14 @@ h1:focus, h2:focus { outline: none; }
 /* A show's page is long: on a phone, links to its main sections, in a row that scrolls sideways. For a member the
    row stays under the header (one row there, 65px with its border) as the page scrolls; a visitor's header is two
    rows of no fixed height, so there the row stays where it is. */
-.show-jump { display: none; }
-.jump-anchor { display: block; height: 0; scroll-margin-top: 130px; }
+.jump-anchor { display: block; height: 0; }
+.jump-anchor, .show-page section[id], .show-page h2[id] { scroll-margin-top: 130px; }
 @media (max-width: 640px) {
-    .show-jump { display: flex; gap: 8px; margin: 12px -16px 0; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .show-jump::-webkit-scrollbar { display: none; }
-    .show-jump a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
-        background: var(--surface); color: var(--text); font-size: 0.9rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
-    .has-bottom-bar .show-jump, .narrow-bottom-bar:has(.bottom-bar) .show-jump { position: sticky; top: calc(max(10px, env(safe-area-inset-top)) + 55px); z-index: 5;
+    .show-jump { margin: 12px -16px 0; padding: 8px 16px; }
+    /* Under the header: its top padding, its one row, and the 10px and the border below that. */
+    .has-bottom-bar .show-jump, .narrow-bottom-bar:has(.bottom-bar) .show-jump { position: sticky; top: calc(max(10px, env(safe-area-inset-top)) + var(--head-row) + 11px); z-index: 5;
         background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-    /* No insights yet, no link: their anchor is then followed by the next anchor (always there), not by a section. */
-    .show-page:not(:has(#insights + section)) .show-jump a[href$="#insights"] { display: none; }
+    /* A section that isn't on the page (no insights yet, nowhere to watch) has no link. */
+    .show-page:not(:has(#insights)) .show-jump a[href$="#insights"],
+    .show-page:not(:has(#where-to-watch)) .show-jump a[href$="#where-to-watch"] { display: none; }
 }

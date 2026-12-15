@@ -315,6 +315,8 @@ public sealed class CatalogSynchronizerTests(CatalogDatabase database) : IClassF
                 .SetProperty(x => x.TmdbId, 1001).SetProperty(x => x.TmdbRating, 7.9).SetProperty(x => x.TmdbVotes, 640).SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), Ct);
         }
 
+        await JustWatchAsync((await StoredAsync(show)).Id, "US", [new("Hulu", WatchProviderType.Stream, "https://click.justwatch.com/a?r=x")], "/us/tv-show/shogun");
+
         // The same id again, or none: the rating stays.
         await SyncAsync(s => s.RefreshAsync(show, Ct));
         await SyncAsync(s => s.RefreshAsync(show with { ImdbId = null }, Ct));
@@ -327,6 +329,9 @@ public sealed class CatalogSynchronizerTests(CatalogDatabase database) : IClassF
         var stored = await StoredAsync(show);
         Assert.Equal("tt2788316", stored.ImdbId);
         Assert.Equal((null, null, null, null), (stored.TmdbId, stored.TmdbRating, stored.TmdbVotes, stored.TmdbCheckedAtUtc));
+        // JustWatch was asked by the old id too: the listing stays until its answer, and is due for one now.
+        await using var after = database.Context();
+        Assert.Equal(DateTime.UnixEpoch, (await after.JustWatchListings.AsNoTracking().SingleAsync(l => l.ShowId == stored.Id, Ct)).CheckedAtUtc);
     }
 
     [Fact]

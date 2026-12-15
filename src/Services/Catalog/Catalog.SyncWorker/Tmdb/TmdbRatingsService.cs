@@ -26,6 +26,9 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
     private static readonly TimeSpan Round = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RefusedWait = TimeSpan.FromHours(1);
 
+    private readonly StuckShows<Guid> stuck = new();
+    private int failedRounds;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (string.IsNullOrWhiteSpace(options.Value.Token))
@@ -41,6 +44,7 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             try
             {
                 await AskAsync(stoppingToken);
+                failedRounds = 0;
             }
             catch (TmdbRefusedException ex)
             {
@@ -51,7 +55,8 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
             // one escaping here would stop the whole service.
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                RoundFailed(logger, ex, Round);
+                wait = PutOff.WaitAfter(Round, ++failedRounds);
+                RoundFailed(logger, ex, wait);
             }
             await Task.Delay(wait, time, stoppingToken);
         }
@@ -75,21 +80,25 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
 
         var pause = TimeSpan.FromMinutes(1.0 / Math.Clamp(options.Value.RequestsPerMinute, 1, 600));
         var found = 0;
-        foreach (var show in due)
+        foreach (var show in stuck.InOrder(due, s => s.Id))
         {
             TmdbShow? answer;
             try
             {
                 answer = await client.ShowByImdbAsync(show.ImdbId!, ct);
             }
-            catch (Exception ex) when (ex is not TmdbRefusedException && PutOff.IsTheShows(ex))
+            catch (Exception ex) when (ex is not TmdbRefusedException && !ct.IsCancellationRequested)
             {
-                // Asked about, as far as its turn goes; what the show has from TMDB stays.
-                var checkedAt = PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor);
-                await db.Shows.Where(s => s.Id == show.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), ct);
+                if (PutOff.IsTheShows(ex) || stuck.Failed(show.Id))
+                {
+                    // Asked about, as far as its turn goes; what the show has from TMDB stays.
+                    var checkedAt = PutOff.CheckedAt(time.GetUtcNow().UtcDateTime, keptFor);
+                    await db.Shows.Where(s => s.Id == show.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.TmdbCheckedAtUtc, checkedAt), ct);
+                }
                 throw;
             }
-            await ApplyAsync(db, show.Id, answer, time.GetUtcNow().UtcDateTime, ct);
+            await ApplyAsync(db, show.Id, show.ImdbId!, answer, time.GetUtcNow().UtcDateTime, ct);
+            stuck.Answered(show.Id);
             found += answer is null ? 0 : 1;
             await Task.Delay(pause, time, ct);
         }
@@ -102,10 +111,11 @@ public sealed partial class TmdbRatingsService(IServiceScopeFactory scopeFactory
 
     /// <summary>
     /// Stores one answer on the show, as TMDB gave it. <paramref name="answer"/> is null when TMDB doesn't know the
-    /// show. Whether there are votes enough to show is the reader's to say.
+    /// show. Whether there are votes enough to show is the reader's to say. An answer about an IMDb id the show has
+    /// since lost (the provider corrected it while the question was out) is dropped.
     /// </summary>
-    internal static Task ApplyAsync(CatalogContext db, Guid showId, TmdbShow? answer, DateTime nowUtc, CancellationToken ct) =>
-        db.Shows.Where(s => s.Id == showId).ExecuteUpdateAsync(s => s
+    internal static Task ApplyAsync(CatalogContext db, Guid showId, string askedImdbId, TmdbShow? answer, DateTime nowUtc, CancellationToken ct) =>
+        db.Shows.Where(s => s.Id == showId && s.ImdbId == askedImdbId).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.TmdbId, answer == null ? null : (int?)answer.Id)
             .SetProperty(x => x.TmdbRating, answer == null ? null : (double?)answer.VoteAverage)
             .SetProperty(x => x.TmdbVotes, answer == null ? null : (int?)answer.VoteCount)
