@@ -45,6 +45,10 @@ jobs:
       - name: Format
         run: dotnet format whitespace . --folder --verify-no-changes
 
+      # The TV remote's script, against a stand-in page (tests/TvRemote): Node's own test runner, nothing to install.
+      - name: TV remote script
+        run: node --test tests/TvRemote/tv.test.mjs
+
       # The AppHost references every service and the web app.
       - name: Build services and web app
         run: dotnet build src/TvTracker.AppHost -c Release
