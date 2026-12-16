@@ -1604,6 +1604,7 @@ The Android app installs on Android TV and Google TV as it is: the same package,
   its lines, and something the nearest-thing rule would never land on (a button alone at the end of a row) is
   stopped at on the way past, so everything on a page can be reached. OK presses what has the focus.
   Back goes back a page, and leaves the app from the first one (on a phone too).
+  The script's rules are tested in `tests/TvRemote` (`node --test tests/TvRemote/tv.test.mjs`, also a step in CI).
 - **How it looks on a TV:** the header's links instead of the phone's bottom bar, everything a size larger, a margin
   at the screen's edges, and a thick ring round what has the focus (`html.tv` in `app.css`).
 - **Try it:** `dotnet build src/Clients/MobileApp -t:Run -f net10.0-android` with an Android TV emulator or a TV
