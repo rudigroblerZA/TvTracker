@@ -24,8 +24,14 @@ public class GooglePlayTests
 
     private static Subscription Have(SubscriptionStatus status = SubscriptionStatus.Active, bool cancelled = false) => new()
     {
-        UserId = "ines", Provider = StoreProducts.GooglePlay, ProviderSubscriptionId = Token, Plan = Plans.Plus, Interval = "month", Status = status,
-        CurrentPeriodEndUtc = PeriodEnd, CancelAtPeriodEnd = cancelled
+        UserId = "ines",
+        Provider = StoreProducts.GooglePlay,
+        ProviderSubscriptionId = Token,
+        Plan = Plans.Plus,
+        Interval = "month",
+        Status = status,
+        CurrentPeriodEndUtc = PeriodEnd,
+        CancelAtPeriodEnd = cancelled
     };
 
     private static List<PaymentEventKind> Kinds(PlayPurchase play, Subscription? have) => [.. GooglePlayRules.Changes(Token, play, have, null).Select(e => e.Kind)];
@@ -188,6 +194,9 @@ public class GooglePlayTests
             (claims.RootElement.GetProperty("iss").GetString(), claims.RootElement.GetProperty("scope").GetString(), claims.RootElement.GetProperty("aud").GetString(),
                 claims.RootElement.GetProperty("iat").GetInt64(), claims.RootElement.GetProperty("exp").GetInt64()));
         Assert.True(rsa.VerifyData(Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"), Decode(parts[2]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+        // The key file in base64, as a deployment's one-line setting has it, signs in as the same account.
+        var fromBase64 = GooglePlayAccess.Assertion(Convert.ToBase64String(Encoding.UTF8.GetBytes(key)) + "\n", "https://oauth2.googleapis.com/token", now).Split('.');
+        Assert.Equal(parts[1], fromBase64[1]);
     }
 
     [Theory]

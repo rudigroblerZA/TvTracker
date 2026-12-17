@@ -34,7 +34,11 @@ internal static class AppHostPayments
                 .WithEnvironment("Payments__Polar__Products__PlusMonth", builder.AddParameter("polar-product-plus-month", ""))
                 .WithEnvironment("Payments__Polar__Products__PlusYear", builder.AddParameter("polar-product-plus-year", ""))
                 .WithEnvironment("Payments__Polar__Products__FamilyMonth", builder.AddParameter("polar-product-family-month", ""))
-                .WithEnvironment("Payments__Polar__Products__FamilyYear", builder.AddParameter("polar-product-family-year", ""));
+                .WithEnvironment("Payments__Polar__Products__FamilyYear", builder.AddParameter("polar-product-family-year", ""))
+                // Google Play, for plans the Android app sells there: empty until there is a Play Console account.
+                .WithEnvironment("Payments__GooglePlay__PackageName", builder.AddParameter("google-play-package", ""))
+                .WithEnvironment("Payments__GooglePlay__ServiceAccountJson", builder.AddParameter("google-play-service-account", "", secret: true))
+                .WithEnvironment("Payments__GooglePlay__NotificationToken", builder.AddParameter("google-play-notification-token", "", secret: true));
         }
         else if (polarLocally || stripeLocally)
         {
@@ -87,6 +91,24 @@ internal static class AppHostPayments
                 .WithEnvironment("Payments__ReturnUrl", "/settings/plan")
                 .WithEnvironment("Payments__Test__WebhookSecret", paymentsSecret);
             webApp.WithEnvironment("Payments__Test__WebhookSecret", paymentsSecret);
+        }
+
+        // Locally, Google Play's settings where given (user secrets), whoever sells on the web: a parameter with no
+        // value is one Financials waits on for ever.
+        if (!publishing)
+        {
+            foreach (var (setting, parameter, isSecret) in new[]
+            {
+                ("Payments__GooglePlay__PackageName", "google-play-package", false),
+                ("Payments__GooglePlay__ServiceAccountJson", "google-play-service-account", true),
+                ("Payments__GooglePlay__NotificationToken", "google-play-notification-token", true)
+            })
+            {
+                if (builder.Configuration[$"Parameters:{parameter}"] is { Length: > 0 })
+                {
+                    financialsApi.WithEnvironment(setting, builder.AddParameter(parameter, secret: isSecret));
+                }
+            }
         }
     }
 }

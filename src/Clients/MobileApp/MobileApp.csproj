@@ -113,6 +113,21 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3.android" Version="2.1.14" ExcludeAssets="all" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
   </ItemGroup>
 
+  <!-- Billing: Google Play's client library, on Android alone. -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <PackageReference Include="Xamarin.Android.Google.BillingClient" Version="8.0.0" />
+  </ItemGroup>
+
+  <!-- Each store's BillingService is compiled for its own target alone (Services/Billing; the App Store's serves iOS
+       and Mac Catalyst both), and all three stay visible in the IDE whichever target is selected. -->
+  <ItemGroup>
+    <Compile Remove="Services\Billing\BillingService.*.cs" />
+    <None Include="Services\Billing\BillingService.*.cs" />
+    <Compile Include="Services\Billing\BillingService.Android.cs" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
+    <Compile Include="Services\Billing\BillingService.iOS.cs" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'" />
+    <Compile Include="Services\Billing\BillingService.Windows.cs" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\TvTracker.UI\TvTracker.UI.csproj" />
   </ItemGroup>

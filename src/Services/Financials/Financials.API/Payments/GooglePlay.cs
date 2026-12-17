@@ -20,8 +20,9 @@ public sealed class GooglePlayOptions
     public string? PackageName { get; set; }
 
     /// <summary>
-    /// A service account's key file, whole, as Google Cloud gave it (JSON, from secrets): the account must be invited
-    /// in the Play Console with leave to see financial data and manage orders and subscriptions.
+    /// A service account's key file, whole, as Google Cloud gave it (JSON, or that JSON in base64, which fits on one
+    /// line of a deployment's settings; from secrets): the account must be invited in the Play Console with leave to
+    /// see financial data and manage orders and subscriptions.
     /// </summary>
     public string? ServiceAccountJson { get; set; }
 
@@ -170,10 +171,12 @@ public sealed class GooglePlayAccess(IHttpClientFactory clients, IOptions<Paymen
         string? email, pem;
         try
         {
-            using var document = JsonDocument.Parse(serviceAccountJson);
+            using var document = JsonDocument.Parse(serviceAccountJson.TrimStart().StartsWith('{')
+                ? serviceAccountJson
+                : Encoding.UTF8.GetString(Convert.FromBase64String(serviceAccountJson.Trim())));
             (email, pem) = (ProviderWire.Text(document.RootElement, "client_email"), ProviderWire.Text(document.RootElement, "private_key"));
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or FormatException)
         {
             (email, pem) = (null, null);
         }

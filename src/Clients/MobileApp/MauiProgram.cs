@@ -66,6 +66,8 @@ public static class MauiProgram
         // Platform features
         builder.Services.AddSingleton<IPushTokenProvider, NotConfiguredPushTokenProvider>();
         builder.Services.AddScoped<IPlatformServices, MobilePlatformServices>();
+        // The store this build is for: Google Play, the App Store or the Microsoft Store (Services/Billing).
+        builder.Services.AddSingleton<IBillingService, Services.Billing.BillingService>();
         builder.Services.AddSingleton<DeepLinkService>();
 
         var app = builder.Build();

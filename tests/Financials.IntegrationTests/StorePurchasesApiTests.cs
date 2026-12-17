@@ -205,8 +205,16 @@ public sealed class StorePurchasesApiTests : IClassFixture<GooglePlayApp>, IDisp
         {
             db.Subscriptions.Add(new Subscription
             {
-                Id = Guid.CreateVersion7(), UserId = memberId, Provider = "stripe", ProviderSubscriptionId = $"sub_{Guid.NewGuid():N}", Plan = Plans.Plus,
-                Interval = PlanPrices.Month, Status = SubscriptionStatus.Active, CurrentPeriodEndUtc = Now.AddDays(20), CreatedAtUtc = Now, UpdatedAtUtc = Now
+                Id = Guid.CreateVersion7(),
+                UserId = memberId,
+                Provider = "stripe",
+                ProviderSubscriptionId = $"sub_{Guid.NewGuid():N}",
+                Plan = Plans.Plus,
+                Interval = PlanPrices.Month,
+                Status = SubscriptionStatus.Active,
+                CurrentPeriodEndUtc = Now.AddDays(20),
+                CreatedAtUtc = Now,
+                UpdatedAtUtc = Now
             });
             await db.SaveChangesAsync(Ct);
         }
