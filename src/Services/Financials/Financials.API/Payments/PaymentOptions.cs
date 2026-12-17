@@ -55,6 +55,12 @@ public sealed class PaymentOptions
     public StripeOptions Stripe { get; set; } = new();
 
     public PolarOptions Polar { get; set; } = new();
+
+    /// <summary>
+    /// For plans the Android app sells through Google Play: not a provider that sells on the web, so it is never
+    /// <see cref="Provider"/>.
+    /// </summary>
+    public GooglePlayOptions GooglePlay { get; set; } = new();
 }
 
 /// <summary>

@@ -42,6 +42,11 @@ public sealed class PaymentOptionsValidator : IValidateOptions<PaymentOptions>
             errors.Add("Payments:Polar:ApiBase must be an absolute http(s) address.");
         }
 
+        if (!IsAbsoluteHttp(options.GooglePlay.ApiBase) || !IsAbsoluteHttp(options.GooglePlay.TokenUri))
+        {
+            errors.Add("Payments:GooglePlay:ApiBase and TokenUri must be absolute http(s) addresses.");
+        }
+
         foreach (var price in options.Prices)
         {
             if (string.IsNullOrWhiteSpace(price.Currency))

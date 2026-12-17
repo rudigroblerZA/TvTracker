@@ -57,6 +57,18 @@ if (builder.Environment.IsDevelopment())
 }
 AddPaymentProvider<StripePaymentProvider>(options => options.Stripe.ApiBase);
 AddPaymentProvider<PolarPaymentProvider>(options => options.Polar.ApiBase);
+// Google Play: what the Android app sold there is checked and kept in step through its developer API.
+builder.Services.AddSingleton<GooglePlayAccess>();
+builder.Services.AddHttpClient(GooglePlayAccess.Client, client => client.Timeout = TimeSpan.FromSeconds(20)).WithoutResilience();
+builder.Services.AddHttpClient<GooglePlayClient>((sp, client) =>
+    {
+        client.BaseAddress = new Uri(sp.GetRequiredService<IOptionsMonitor<PaymentOptions>>().CurrentValue.GooglePlay.ApiBase);
+        client.Timeout = TimeSpan.FromSeconds(20);
+    })
+    .WithoutResilience();
+builder.Services.AddTransient<IPaymentProvider, GooglePlayPaymentProvider>();
+builder.Services.AddScoped<GooglePlayPurchases>();
+builder.Services.AddHostedService<StoreSubscriptionRefresher>();
 builder.Services.AddScoped<PaymentProviders>();
 builder.Services.AddScoped<SubscriptionLedger>();
 builder.Services.AddHostedService<SubscriptionLapse>();

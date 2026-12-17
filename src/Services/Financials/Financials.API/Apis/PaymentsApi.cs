@@ -12,12 +12,16 @@ using TvTracker.IntegrationEvents;
 namespace Financials.API.Apis;
 
 /// <param name="Provider">The provider selling now; null while plans can't be bought.</param>
-public record PlanPricesDto(string Currency, decimal PlusMonth, decimal PlusYear, decimal FamilyMonth, decimal FamilyYear, string? Provider);
+/// <param name="Stores">The app stores whose purchases are taken here (<c>StoreProducts.Stores</c>); the phone app sells
+/// through its own only when it is among them.</param>
+public record PlanPricesDto(string Currency, decimal PlusMonth, decimal PlusYear, decimal FamilyMonth, decimal FamilyYear, string? Provider,
+    IReadOnlyList<string>? Stores = null);
 
 /// <param name="ManageUrl">The provider's page for this subscription, when it has one (the test provider's does).</param>
 /// <param name="PaymentFailedAtUtc">When the last renewal payment failed, while none has gone through since.</param>
+/// <param name="AtStore">Bought in an app store, which is where it is cancelled and resumed.</param>
 public record SubscriptionDto(string Plan, string Interval, bool Active, bool CancelAtPeriodEnd, DateTime CurrentPeriodEndUtc, DateTime? EndedAtUtc,
-    string Provider, string? ManageUrl, DateTime? PaymentFailedAtUtc = null);
+    string Provider, string? ManageUrl, DateTime? PaymentFailedAtUtc = null, bool AtStore = false);
 
 public record CheckoutRequest(string Plan, string Interval);
 
@@ -56,6 +60,7 @@ public static partial class PaymentsApi
         api.MapPost("/me/checkout", CheckoutAsync);
         api.MapPost("/me/subscription/cancel", CancelAsync);
         api.MapPost("/me/subscription/resume", ResumeAsync);
+        MapStorePurchases(app, api);
 
         // The member's own payment records, for Identity.API's data export. Not behind the flags: what was kept is theirs
         // to have whether or not plans are still sold.
@@ -72,7 +77,7 @@ public static partial class PaymentsApi
         var (_, region) = await members.RegionAsync(http.Request.Headers.Authorization.ToString(), ct);
         var prices = PlanPrices.For(region, options.Value.Prices);
         return TypedResults.Ok(new PlanPricesDto(prices.Currency, prices.PlusMonth, prices.PlusYear, prices.FamilyMonth, prices.FamilyYear,
-            providers.Selling?.Name));
+            providers.Selling?.Name, Stores(options.Value)));
     }
 
     private static async Task<Results<Ok<SubscriptionDto>, NoContent>> GetSubscriptionAsync(
@@ -258,7 +263,7 @@ public static partial class PaymentsApi
     private static SubscriptionDto ToDto(Subscription s, PaymentProviders providers) =>
         new(s.Plan, s.Interval, s.Status == SubscriptionStatus.Active, s.CancelAtPeriodEnd, s.CurrentPeriodEndUtc, s.EndedAtUtc, s.Provider,
             s.Status == SubscriptionStatus.Active ? providers.Named(s.Provider)?.ManageUrl(s) : null,
-            s.Status == SubscriptionStatus.Active ? s.PaymentFailedAtUtc : null);
+            s.Status == SubscriptionStatus.Active ? s.PaymentFailedAtUtc : null, StoreProducts.Stores.Contains(s.Provider));
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} couldn't make a checkout for session {Session}")]
     private static partial void CheckoutFailed(ILogger logger, Exception exception, string provider, Guid session);

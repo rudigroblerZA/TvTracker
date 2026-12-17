@@ -64,6 +64,43 @@ public static class Plans
     };
 }
 
+/// <summary>
+/// What the app stores sell: one subscription for each paid plan and interval, under the same id in every store, so the
+/// phone app asks its store for these and Financials reads a purchase back to its plan. A product by another id isn't
+/// one of the app's.
+/// </summary>
+public static class StoreProducts
+{
+    public const string GooglePlay = "googleplay";
+    public const string AppStore = "appstore";
+    public const string MicrosoftStore = "microsoftstore";
+
+    public static readonly string[] Stores = [GooglePlay, AppStore, MicrosoftStore];
+
+    public const string Month = "month";
+    public const string Year = "year";
+
+    /// <summary>
+    /// Every product, as <c>plus_month</c>, <c>plus_year</c>, <c>family_month</c>, <c>family_year</c>.
+    /// </summary>
+    public static readonly string[] All = [Id(Plans.Plus, Month), Id(Plans.Plus, Year), Id(Plans.Family, Month), Id(Plans.Family, Year)];
+
+    public static string Id(string plan, string interval) => $"{plan}_{interval}";
+
+    /// <summary>
+    /// The plan and interval a product is for; null for one that isn't the app's.
+    /// </summary>
+    public static (string Plan, string Interval)? Parse(string? productId) =>
+        productId is not null && Array.IndexOf(All, productId) >= 0 && productId.Split('_') is [var plan, var interval] ? (plan, interval) : null;
+
+    /// <summary>
+    /// What a purchase carries to say whose it is without naming them to the store: a hash of the member's id. The app
+    /// gives it when it starts a purchase, and Financials refuses a purchase that carries another account's.
+    /// </summary>
+    public static string AccountTag(string userId) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)));
+}
+
 /// <param name="MaxLists">How many custom lists the user may have; null for no plan limit (the service's own cap still applies).</param>
 /// <param name="ShareLists">
 /// Whether they may share a list, on their profile or by link. Every plan may now (sharing brings people in); the

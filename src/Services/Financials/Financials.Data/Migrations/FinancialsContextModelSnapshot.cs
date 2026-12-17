@@ -18,7 +18,7 @@ namespace Financials.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -429,8 +429,8 @@ namespace Financials.Data.Migrations
 
                     b.Property<string>("ProviderSubscriptionId")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -496,8 +496,8 @@ namespace Financials.Data.Migrations
 
                     b.Property<string>("ProviderSubscriptionId")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
 
                     b.Property<DateTime?>("RenewalRemindedForUtc")
                         .HasColumnType("timestamp with time zone");
