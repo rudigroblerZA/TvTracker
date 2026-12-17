@@ -485,6 +485,189 @@ public class PlanPageTests : PageTests
         Assert.Equal(["Free", "Pro", "Family"], Texts(cut, ".plan-card h2"));
     }
 
+    // --- In the phone app, through its store ---------------------------------------------------------------------------
+
+    private const string Claim = "financials/api/v1/me/store-purchases";
+
+    private static readonly PlanPrices SoldInPlay = Sold with { Provider = null, Stores = ["googleplay"], StoreAccount = "the-members-tag" };
+
+    private static readonly PlanSubscription FromPlay = Running with { Provider = "googleplay", AtStore = true, ManageUrl = "https://play.google.com/store/account/subscriptions?package=com.tvtracker.mobile" };
+
+    /// <summary>
+    /// The Android app, where Financials takes Play's purchases and Play sells the four plans at its own prices.
+    /// </summary>
+    private IRenderedComponent<PlanPage> OpenInPlay(UserPlan plan, PlanSubscription? subscription = null, PlanPrices? prices = null)
+    {
+        Device.SellsPlans = false;
+        Store.Store = "googleplay";
+        Store.Sells.AddRange([new("plus_month", "R 54,99"), new("plus_year", "R 549,99"), new("family_month", "R 89,99"), new("family_year", "R 899,99")]);
+        var cut = OpenPaying(plan, prices ?? SoldInPlay, subscription);
+        if (subscription is not { Active: true } && (prices ?? SoldInPlay).Stores is { Count: > 0 })
+        {
+            cut.WaitForAssertion(() => Assert.NotEmpty(ToBuy(cut)));
+        }
+        return cut;
+    }
+
+    [Fact]
+    public void In_the_app_plans_are_sold_at_the_stores_own_prices()
+    {
+        var cut = OpenInPlay(Free);
+
+        Assert.Equal(["Pro: R 54,99 a month, R 549,99 a year", "Family: R 89,99 a month, R 899,99 a year"], ToBuy(cut));
+        Assert.Contains("Paid through Google Play", cut.Markup);
+        Assert.DoesNotContain("Plans can't be bought here yet", cut.Markup);
+    }
+
+    [Fact]
+    public void Only_what_the_store_has_can_be_bought()
+    {
+        Store.Sells.Add(new("plus_month", "R 54,99"));
+        Device.SellsPlans = false;
+        Store.Store = "googleplay";
+        var cut = OpenPaying(Free, SoldInPlay);
+
+        cut.WaitForAssertion(() => Assert.Equal(["Pro: R 54,99 a month"], ToBuy(cut)));
+    }
+
+    [Fact]
+    public void A_store_Financials_cant_check_sells_nothing_however_ready_the_app_is()
+    {
+        // Financials checks Google Play's purchases here, and this is the iPhone app.
+        Device.SellsPlans = false;
+        Store.Store = "appstore";
+        Store.Sells.Add(new("plus_month", "$2.99"));
+        var cut = OpenPaying(Free, SoldInPlay);
+
+        cut.WaitForAssertion(() => Assert.Contains($"GET {Prices}", Service.Calls));
+        Assert.Empty(cut.FindAll("button"));
+        Assert.Empty(Store.Asked);
+    }
+
+    [Fact]
+    public void Buying_in_the_app_goes_through_the_store_and_the_purchase_is_presented_to_be_checked()
+    {
+        var cut = OpenInPlay(Free);
+        Service.On(HttpMethod.Post, Claim, _ => Service.Json(FromPlay with { Plan = "family", Interval = "year" }));
+        Service.Get(MyPlan, Pro with { Plan = "family", Name = "Family" });
+
+        Card(cut, "Family").QuerySelectorAll("button").Single(b => Text(b) == "R 899,99 a year").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(Paying(cut)));
+        // Bought as this member, and no checkout of the web's.
+        Assert.Equal([("family_year", "the-members-tag")], Store.Asked);
+        using var sent = JsonDocument.Parse(Assert.Single(Service.Sent(HttpMethod.Post, Claim)));
+        Assert.Equal(("googleplay", "token-for-family_year"), (sent.RootElement.GetProperty("store").GetString(), sent.RootElement.GetProperty("token").GetString()));
+        Assert.Empty(Service.Sent(HttpMethod.Post, Checkout));
+        Assert.StartsWith("Family by the year, renews on 5 Jan 2027 .", Text(Paying(cut)!));
+        cut.WaitForAssertion(() => Assert.StartsWith("You're on Family", YoureOn(cut)));
+        Assert.Empty(ToBuy(cut));
+    }
+
+    [Fact]
+    public void Closing_the_stores_sheet_without_buying_changes_nothing()
+    {
+        var cut = OpenInPlay(Free);
+        Store.Buys = _ => new BillingResult(Cancelled: true);
+
+        Button(cut, "R 54,99 a month").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(Store.Asked));
+        Assert.Empty(Service.Sent(HttpMethod.Post, Claim));
+        Assert.Empty(cut.FindAll("[role=status]"));
+        Assert.All(cut.FindAll(".plan-card button"), b => Assert.False(b.HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public void A_purchase_the_store_refuses_or_is_still_taking_payment_for_says_so()
+    {
+        var cut = OpenInPlay(Free);
+        Store.Buys = _ => BillingResult.Failed("Google Play couldn't take the payment.");
+        Button(cut, "R 54,99 a month").Click();
+        cut.WaitForAssertion(() => Assert.Equal(["Google Play couldn't take the payment."], Texts(cut, "[role=status]")));
+
+        Store.Buys = _ => new BillingResult(Pending: true);
+        Button(cut, "R 54,99 a month").Click();
+        cut.WaitForAssertion(() => Assert.StartsWith("Your payment is still going through.", Texts(cut, "[role=status]").Single()));
+        Assert.Empty(Service.Sent(HttpMethod.Post, Claim));
+    }
+
+    [Fact]
+    public void A_purchase_Financials_wont_take_gives_its_reason()
+    {
+        var cut = OpenInPlay(Free);
+        Service.On(HttpMethod.Post, Claim, _ => StandInHttp.Json("""{"detail":"The store didn't answer; your purchase is safe, and is picked up when you open this page again.","status":502}""", HttpStatusCode.BadGateway));
+
+        Button(cut, "R 54,99 a month").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(Alerts(cut)));
+        Assert.Null(Paying(cut));
+    }
+
+    [Fact]
+    public void Opening_the_page_presents_what_the_store_account_already_owns()
+    {
+        // Bought, and the report never got through; or a new phone.
+        Store.Owns.Add(new("plus_month", "a-token-from-before"));
+        Service.On(HttpMethod.Post, Claim, _ => Service.Json(FromPlay));
+        Device.SellsPlans = false;
+        Store.Store = "googleplay";
+
+        var cut = OpenPaying(Free, SoldInPlay);
+
+        cut.WaitForAssertion(() => Assert.NotNull(Paying(cut)));
+        using var sent = JsonDocument.Parse(Assert.Single(Service.Sent(HttpMethod.Post, Claim)));
+        Assert.Equal("a-token-from-before", sent.RootElement.GetProperty("token").GetString());
+    }
+
+    [Fact]
+    public void A_purchase_owned_by_the_store_account_that_isnt_this_members_is_passed_over_quietly()
+    {
+        Store.Owns.Add(new("plus_month", "someone-elses"));
+        Service.On(HttpMethod.Post, Claim, _ => StandInHttp.Json("\"That purchase belongs to another account.\"", HttpStatusCode.Conflict));
+
+        var cut = OpenInPlay(Free);
+
+        Assert.Empty(Alerts(cut));
+        Assert.Equal(4, cut.FindAll(".plan-card button").Count);
+    }
+
+    [Fact]
+    public void Restoring_with_nothing_bought_says_so()
+    {
+        var cut = OpenInPlay(Free);
+
+        Button(cut, "Restore purchases").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Nothing to restore: no plan was bought with this account in Google Play."], Texts(cut, "[role=status]")));
+    }
+
+    [Fact]
+    public void A_stores_subscription_is_cancelled_at_the_store_wherever_it_is_looked_at()
+    {
+        // On the web too: the member bought in the Android app and opens the site.
+        var cut = OpenPaying(Pro, Sold, FromPlay);
+
+        Assert.Empty(Paying(cut)!.QuerySelectorAll("button"));
+        Assert.Contains("Bought in Google Play: cancel or change it there.", Text(Paying(cut)!));
+        var link = Assert.Single(Paying(cut)!.QuerySelectorAll("a"));
+        Assert.Equal(("Open Google Play", FromPlay.ManageUrl), (Text(link), link.GetAttribute("href")));
+    }
+
+    [Fact]
+    public void A_store_that_cant_be_reached_leaves_the_plans_with_nothing_to_buy()
+    {
+        Store.Reachable = false;
+        Device.SellsPlans = false;
+        Store.Store = "googleplay";
+        Store.Sells.Add(new("plus_month", "R 54,99"));
+        var cut = OpenPaying(Free, SoldInPlay);
+
+        cut.WaitForAssertion(() => Assert.Contains($"GET {Prices}", Service.Calls));
+        Assert.Empty(ToBuy(cut));
+        Assert.Empty(Alerts(cut));
+    }
+
     [Fact]
     public void When_the_plan_cant_be_read_it_says_so_and_trying_again_reads_it()
     {

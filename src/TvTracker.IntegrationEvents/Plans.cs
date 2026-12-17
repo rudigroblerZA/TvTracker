@@ -77,6 +77,17 @@ public static class StoreProducts
 
     public static readonly string[] Stores = [GooglePlay, AppStore, MicrosoftStore];
 
+    /// <summary>
+    /// A store as a sentence names it: "in Google Play", "in the App Store".
+    /// </summary>
+    public static string StoreName(string? store) => store switch
+    {
+        GooglePlay => "Google Play",
+        AppStore => "the App Store",
+        MicrosoftStore => "the Microsoft Store",
+        _ => "the store"
+    };
+
     public const string Month = "month";
     public const string Year = "year";
 

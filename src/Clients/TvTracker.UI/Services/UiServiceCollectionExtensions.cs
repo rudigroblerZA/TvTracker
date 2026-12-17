@@ -24,6 +24,8 @@ public static class UiServiceCollectionExtensions
         }
 
         services.TryAddScoped<IOfflineStore, OnlineOnly>();
+        // The phone registers its store's billing first.
+        services.TryAddSingleton<IBillingService, NoBilling>();
         // The phone registers one for the whole app first; the web has one per visitor.
         services.TryAddScoped<ConnectionState>();
         services.AddScoped<OfflineChanges>();

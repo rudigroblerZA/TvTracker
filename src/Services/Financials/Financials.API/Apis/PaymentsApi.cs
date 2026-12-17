@@ -14,8 +14,10 @@ namespace Financials.API.Apis;
 /// <param name="Provider">The provider selling now; null while plans can't be bought.</param>
 /// <param name="Stores">The app stores whose purchases are taken here (<c>StoreProducts.Stores</c>); the phone app sells
 /// through its own only when it is among them.</param>
+/// <param name="StoreAccount">What the app gives its store when the caller buys there (<c>StoreProducts.AccountTag</c>),
+/// so the purchase is tied to their account; null when no store is taken from.</param>
 public record PlanPricesDto(string Currency, decimal PlusMonth, decimal PlusYear, decimal FamilyMonth, decimal FamilyYear, string? Provider,
-    IReadOnlyList<string>? Stores = null);
+    IReadOnlyList<string>? Stores = null, string? StoreAccount = null);
 
 /// <param name="ManageUrl">The provider's page for this subscription, when it has one (the test provider's does).</param>
 /// <param name="PaymentFailedAtUtc">When the last renewal payment failed, while none has gone through since.</param>
@@ -71,13 +73,14 @@ public static partial class PaymentsApi
     }
 
     private static async Task<Ok<PlanPricesDto>> GetPricesAsync(
-        HttpContext http, Members members, IOptions<PaymentOptions> options, PaymentProviders providers, CancellationToken ct)
+        HttpContext http, ClaimsPrincipal user, Members members, IOptions<PaymentOptions> options, PaymentProviders providers, CancellationToken ct)
     {
         // Without Identity's answer the default region's prices are shown; a checkout asks again and won't guess.
         var (_, region) = await members.RegionAsync(http.Request.Headers.Authorization.ToString(), ct);
         var prices = PlanPrices.For(region, options.Value.Prices);
+        var stores = Stores(options.Value);
         return TypedResults.Ok(new PlanPricesDto(prices.Currency, prices.PlusMonth, prices.PlusYear, prices.FamilyMonth, prices.FamilyYear,
-            providers.Selling?.Name, Stores(options.Value)));
+            providers.Selling?.Name, stores, stores.Count > 0 ? StoreProducts.AccountTag(user.GetUserId()) : null));
     }
 
     private static async Task<Results<Ok<SubscriptionDto>, NoContent>> GetSubscriptionAsync(

@@ -115,6 +115,7 @@ public sealed class StorePurchasesApiTests : IClassFixture<GooglePlayApp>, IDisp
         var prices = await FinancialsApp.GetAsync<PlanPricesDto>(member, "/api/v1/plans/prices");
 
         Assert.Equal([StoreProducts.GooglePlay], prices.Stores);
+        Assert.Equal(StoreProducts.AccountTag(memberId), prices.StoreAccount);
     }
 
     [Fact]
@@ -423,6 +424,7 @@ public sealed class StorePurchasesNotSetUpTests(FinancialsApp app) : IClassFixtu
         using var notified = await app.Visitor.PostAsync("/api/v1/payments/stores/googleplay/notifications?token=anything", new StringContent("{}", Encoding.UTF8, "application/json"), Ct);
 
         Assert.Empty(prices.Stores!);
+        Assert.Null(prices.StoreAccount);
         Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (claimed.StatusCode, notified.StatusCode));
     }
 }

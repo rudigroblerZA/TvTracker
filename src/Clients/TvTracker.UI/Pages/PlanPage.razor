@@ -5,6 +5,7 @@
 @inject FeatureFlagStore Flags
 @inject NavigationManager Navigation
 @inject IPlatformServices Platform
+@inject IBillingService Billing
 
 <PageTitle>Your plan · @Brand.AppName</PageTitle>
 
@@ -15,6 +16,10 @@
 <AuthorizeView>
     <Authorized>
         <ErrorNotice Message="@error" OnRetry="LoadAsync" />
+        @if (notice is not null)
+        {
+            <p class="notice" role="status">@notice</p>
+        }
         @if (plan is null)
         {
             @if (error is null)
@@ -44,6 +49,20 @@
                         @if (sub.CancelAtPeriodEnd)
                         {
                             <p class="muted small">You keep @Plans.Name(sub.Plan) until then, and go back to @Plans.Name(Plans.Free) after; nothing you made goes.</p>
+                        }
+                        @if (sub.AtStore)
+                        {
+                            @* A store's subscription is the store's to cancel or resume; its own page is one the stores allow a link to. *@
+                            <p class="muted small">
+                                <span>@($"Bought in {StoreProducts.StoreName(sub.Provider)}: cancel or change it there. ")</span>
+                                @if (sub.ManageUrl is { } atStore)
+                                {
+                                    <a href="@atStore" target="_blank" rel="noopener">@($"Open {StoreProducts.StoreName(sub.Provider)}")</a>
+                                }
+                            </p>
+                        }
+                        else if (sub.CancelAtPeriodEnd)
+                        {
                             <button class="btn" @onclick="ResumeAsync" disabled="@busy">Keep @Plans.Name(sub.Plan)</button>
                         }
                         else
@@ -51,7 +70,7 @@
                             <button class="btn secondary" @onclick="CancelAsync" disabled="@busy">Cancel</button>
                         }
                         @* Not in the phone app: the stores don't allow a link to another billing page (IPlatformServices.SellsPlans). *@
-                        @if (Platform.SellsPlans && sub.ManageUrl is { } manage)
+                        @if (!sub.AtStore && Platform.SellsPlans && sub.ManageUrl is { } manage)
                         {
                             @* The test provider's page is in the web app (a relative address); a real provider's is its own site. *@
                             @if (!Uri.IsWellFormedUriString(manage, UriKind.Absolute))
@@ -101,10 +120,14 @@
                                 <div class="plan-buy">
                                     @foreach (var interval in new[] { "month", "year" })
                                     {
-                                        var price = prices.For(key, interval);
-                                        <button class="btn @(interval == "year" ? "secondary" : "")" @onclick="() => BuyAsync(key, interval)" disabled="@busy">
-                                            @($"{Money(price)} a {interval}")
-                                        </button>
+                                        @* In the app the store sets the price, and only what it has can be bought. *@
+                                        var price = AtStore ? StorePrice(key, interval) : Money(prices.For(key, interval));
+                                        @if (price is not null)
+                                        {
+                                            <button class="btn @(interval == "year" ? "secondary" : "")" @onclick="() => BuyAsync(key, interval)" disabled="@busy">
+                                                @($"{price} a {interval}")
+                                            </button>
+                                        }
                                     }
                                 </div>
                             </Feature>
@@ -116,7 +139,16 @@
             <Feature Flag="@FeatureFlags.FamilyPlan">
                 <p><a href="settings/family">Your family</a><span class="muted small">@(plan.Purchased == Plans.Family ? " · invite people to share your plan" : " · join a family, or see who's in yours")</span></p>
             </Feature>
-            @if (plan.Plan == Plans.Free && prices?.Provider is null)
+            @if (AtStore && subscription is not { Active: true })
+            {
+                <Feature Flag="@FeatureFlags.Payments">
+                    <p class="muted small">
+                        <span>@($"Paid through {StoreProducts.StoreName(Billing.Store)}, which renews it until you cancel there. Bought before, on another phone? ")</span>
+                        <button class="link" @onclick="RestoreAsync" disabled="@busy">Restore purchases</button>
+                    </p>
+                </Feature>
+            }
+            @if (plan.Plan == Plans.Free && prices?.Provider is null && !AtStore)
             {
                 <p class="muted small">Plans can't be bought here yet. Until they can, an admin can move you to @Plans.Name(Plans.Plus) or @Plans.Name(Plans.Family), or someone on @Plans.Name(Plans.Family) can invite you.</p>
             }
@@ -134,8 +166,10 @@
     private IReadOnlyList<PlanFeature>? features;
     private PlanPrices? prices;
     private PlanSubscription? subscription;
+    private IReadOnlyList<BillingProduct> storeProducts = [];
     private bool busy;
     private string? error;
+    private string? notice;
 
     /// <summary>
     /// A plan can be bought when a provider sells them and no subscription is running (switching is cancel, then buy).
@@ -148,7 +182,15 @@
         .Where(f => f.Plans.Contains(key) && (key == Plans.Free || !f.Plans.Contains(key == Plans.Family ? Plans.Plus : Plans.Free)))
         .ToList();
 
-    private bool CanBuy => Platform.SellsPlans && prices?.Provider is not null && subscription is not { Active: true };
+    private bool CanBuy => (AtStore || (Platform.SellsPlans && prices?.Provider is not null)) && subscription is not { Active: true };
+
+    /// <summary>
+    /// Whether plans are bought through the app's store here: there is one, and Financials can check its purchases
+    /// (a store it can't check would take the money and move no plan).
+    /// </summary>
+    private bool AtStore => Billing.Store is { } store && prices?.Stores?.Contains(store) == true;
+
+    private string? StorePrice(string key, string interval) => storeProducts.FirstOrDefault(p => p.Id == StoreProducts.Id(key, interval))?.Price;
 
     private string Money(decimal amount) => prices!.Currency == "USD"
         ? Format.Usd(amount)
@@ -182,9 +224,38 @@
         {
             error = "Your plan isn't available right now.";
         }
+        if (error is null && AtStore)
+        {
+            await LoadStoreAsync();
+        }
     }
 
-    private Task BuyAsync(string key, string interval) => RunAsync(async () =>
+    /// <summary>
+    /// What the store sells, and anything this store account owns that Financials should know of: a purchase whose
+    /// report didn't get through, or a renewal or cancellation made in the store since. Quietly: the page is the plans
+    /// with or without it.
+    /// </summary>
+    private async Task LoadStoreAsync()
+    {
+        try
+        {
+            if (!await Billing.InitializeAsync())
+            {
+                return;
+            }
+            storeProducts = await Billing.GetProductsAsync();
+            foreach (var owned in await Billing.RestorePurchasesAsync())
+            {
+                subscription = await Books.ClaimStorePurchaseAsync(Billing.Store!, owned.Token) ?? subscription;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException or InvalidOperationException or TaskCanceledException)
+        {
+            // Offline, or a purchase that is another account's: nothing to show for it here.
+        }
+    }
+
+    private Task BuyAsync(string key, string interval) => AtStore ? BuyAtStoreAsync(key, interval) : RunAsync(async () =>
     {
         if (await Books.StartCheckoutAsync(key, interval) is { } link)
         {
@@ -192,6 +263,57 @@
             Navigation.NavigateTo(link.Url, forceLoad: true);
         }
     });
+
+    private Task BuyAtStoreAsync(string key, string interval) => RunAsync(async () =>
+    {
+        notice = null;
+        var result = await Billing.PurchaseAsync(StoreProducts.Id(key, interval), prices?.StoreAccount);
+        if (result.Error is { } failed)
+        {
+            notice = failed;
+        }
+        else if (result.Pending)
+        {
+            notice = StillPaying;
+        }
+        else if (result.Purchase is { } purchase)
+        {
+            await ClaimAsync([purchase]);
+        }
+    });
+
+    private Task RestoreAsync() => RunAsync(async () =>
+    {
+        notice = null;
+        var owned = await Billing.RestorePurchasesAsync();
+        if (owned.Count == 0)
+        {
+            notice = $"Nothing to restore: no plan was bought with this account in {StoreProducts.StoreName(Billing.Store)}.";
+            return;
+        }
+        await ClaimAsync(owned);
+    });
+
+    private const string StillPaying = "Your payment is still going through. Your plan changes when it has; nothing more to do here.";
+
+    /// <summary>
+    /// Has Financials check the purchases with the store; the plan is read again, since it moves a moment after.
+    /// </summary>
+    private async Task ClaimAsync(IReadOnlyList<BillingPurchase> purchases)
+    {
+        foreach (var purchase in purchases)
+        {
+            subscription = await Books.ClaimStorePurchaseAsync(Billing.Store!, purchase.Token) ?? subscription;
+        }
+        if (subscription is { Active: true })
+        {
+            plan = await Identity.GetMyPlanAsync() ?? plan;
+        }
+        else
+        {
+            notice = StillPaying;
+        }
+    }
 
     private Task CancelAsync() => RunAsync(async () => subscription = await Books.CancelSubscriptionAsync());
 
