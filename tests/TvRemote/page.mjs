@@ -7,16 +7,17 @@ let pages = 0;
 /**
  * Makes a page and starts the remote on it. Each thing is { id, x, y, w, h } and, where it matters:
  *   tag ("a"), type, value, caret (where in the text), within (["main"]: the tags and .classes round it),
+ *   fixed (stays put while the page scrolls, as what tv.js calls pinned does), inDialog (inside the open dialog),
  *   lines ([[x, y, w, h], ...]: a wrapped link's pieces), closed (inside a closed <details>), hidden (visibility),
  *   opacity, unrendered (display: none), disabled, label (the thing that is its label), press (false: not a control).
  */
-export async function page(things, { height = 540, width = 960, dialog = null } = {}) {
+export async function page(things, { height = 540 } = {}) {
     const classes = new Set();
     const handlers = [];
     let scrollY = 0;
 
     const elements = things.map(thing => {
-        const pinned = (thing.within ?? ["main"]).some(a => a.startsWith(".app-header") || a.startsWith(".bottom-bar") || a.startsWith(".match-answer"));
+        const pinned = !!thing.fixed;
         const rect = ([x, y, w, h]) => {
             const top = pinned ? y : y - scrollY;
             return { left: x, top, right: x + w, bottom: top + h, width: w, height: h };
@@ -27,7 +28,6 @@ export async function page(things, { height = 540, width = 960, dialog = null } 
             tagName: (thing.tag ?? "a").toUpperCase(),
             type: thing.type,
             value: thing.value ?? "",
-            isContentEditable: false,
             clicks: 0,
             within: thing.within ?? ["main"],
             press: thing.press !== false && !thing.disabled,
@@ -62,12 +62,12 @@ export async function page(things, { height = 540, width = 960, dialog = null } 
     const document = {
         body,
         activeElement: body,
-        documentElement: { classList: { add: c => classes.add(c), contains: c => classes.has(c) } },
+        documentElement: { classList: { add: c => classes.add(c) } },
         addEventListener: (name, handler) => { if (name === "keydown") handlers.push(handler); },
-        querySelector: selector => selector === "dialog[open]" && dialog ? { querySelectorAll: () => pressable(true) } : null,
+        querySelector: selector => selector === "dialog[open]" && elements.some(el => el.inDialog) ? { querySelectorAll: () => pressable(true) } : null,
         querySelectorAll: () => pressable(false),
     };
-    Object.assign(globalThis, { document, innerHeight: height, innerWidth: width, getComputedStyle: el => el.style });
+    Object.assign(globalThis, { document, innerHeight: height, innerWidth: 960, getComputedStyle: el => el.style });
 
     const script = await import(`${SCRIPT.href}?page=${++pages}`);
     script.start();

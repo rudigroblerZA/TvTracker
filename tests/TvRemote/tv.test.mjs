@@ -1,5 +1,5 @@
 // The TV remote (src/Clients/TvTracker.UI/wwwroot/tv.js): where each arrow takes the focus, and when it is left to
-// the page or to the field. Run with `node --test tests/TvRemote/`; page.mjs is the page it runs against.
+// the page or to the field. Run with `node --test tests/TvRemote/tv.test.mjs`; page.mjs is the page it runs against.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ test("starting marks the page as a TV's, and listens once however often it is st
 
 test("with nothing focused, the first press goes to the first thing on screen in the page, not the header", async () => {
     const tv = await page([
-        { id: "home", x: 0, y: 10, within: [".app-header"] },
+        { id: "home", x: 0, y: 10, within: [".app-header"], fixed: true },
         { id: "first", x: 0, y: 100 },
         { id: "second", x: 0, y: 200 },
     ]);
@@ -201,6 +201,21 @@ test("of two things to stop at, the nearer is stopped at first", async () => {
     assert.equal(tv.focused, "nearer");
 });
 
+test("going on from a stop ends where the press was headed, though something else is nearer the stop", async () => {
+    const tv = await page([
+        { id: "one", x: 0, y: 100 },
+        { id: "remove", x: 800, y: 200, tag: "button" },
+        { id: "under-remove", x: 800, y: 260, tag: "button" },
+        { id: "two", x: 0, y: 400 },
+    ]);
+    tv.focus("one");
+
+    tv.press("ArrowDown");
+    assert.equal(tv.focused, "remove");
+    tv.press("ArrowDown");
+    assert.equal(tv.focused, "two");
+});
+
 test("turning another way at a stop goes by what is nearest, not on to where the press was headed", async () => {
     const tv = await page([
         { id: "one", x: 0, y: 100 },
@@ -248,7 +263,7 @@ test("going on from a stop finds where it was headed afresh, the page having scr
 test("up the page goes to the page's own links before the pinned header, which is reached from the top", async () => {
     // The header's link is straight above "right"; the page's links are off to the left.
     const tv = await page([
-        { id: "header", x: 700, y: 10, within: [".app-header"] },
+        { id: "header", x: 700, y: 10, within: [".app-header"], fixed: true },
         { id: "top", x: 0, y: 150 },
         { id: "middle", x: 0, y: 250 },
         { id: "right", x: 700, y: 350, tag: "button" },
@@ -266,7 +281,7 @@ test("up the page goes to the page's own links before the pinned header, which i
 test("a bar pinned to the foot of the screen is gone to only when the page has nothing further down", async () => {
     const tv = await page([
         { id: "card", x: 0, y: 100 },
-        { id: "answer", x: 0, y: 480, tag: "button", within: [".match-answer"] },
+        { id: "answer", x: 0, y: 480, tag: "button", within: [".match-answer"], fixed: true },
         { id: "next-row", x: 300, y: 600 },
     ]);
     tv.focus("card");
@@ -280,10 +295,10 @@ test("a bar pinned to the foot of the screen is gone to only when the page has n
 test("from a pinned bar the arrows go by nearness alone, another pinned bar included", async () => {
     // The answer bar's button is straight below the header's link; the page's link is off to the left, under "home".
     const tv = await page([
-        { id: "home", x: 0, y: 10, within: [".app-header"] },
-        { id: "header", x: 700, y: 10, within: [".app-header"] },
+        { id: "home", x: 0, y: 10, within: [".app-header"], fixed: true },
+        { id: "header", x: 700, y: 10, within: [".app-header"], fixed: true },
         { id: "in-the-page", x: 0, y: 150 },
-        { id: "answer", x: 700, y: 480, tag: "button", within: [".match-answer"] },
+        { id: "answer", x: 700, y: 480, tag: "button", within: [".match-answer"], fixed: true },
     ]);
 
     tv.focus("header");
@@ -422,7 +437,7 @@ test("an open dialog keeps the focus inside it", async () => {
         { id: "cancel", x: 0, y: 200, tag: "button", inDialog: true },
         { id: "confirm", x: 200, y: 200, tag: "button", inDialog: true },
         { id: "behind-too", x: 0, y: 300 },
-    ], { dialog: true });
+    ]);
     tv.focus("cancel");
 
     assert.equal(tv.press("ArrowUp"), false);
