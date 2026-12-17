@@ -108,67 +108,80 @@ function show(el, r) {
 function next(direction) {
     const all = candidates();
     const active = document.activeElement;
-    const around = active && active !== document.body ? all.find(c => c.el === active)?.r ?? box(active) ?? unseen(active) : null;
-    if (!around) {
+    const me = active && active !== document.body ? all.find(c => c.el === active) ?? elsewhere(active) : null;
+    if (!me) {
         const onScreen = all.filter(c => c.r.top >= 0 && c.r.bottom <= innerHeight);
         return onScreen.find(c => c.el.closest("main")) ?? onScreen[0] ?? all[0] ?? null;
     }
-    const best = nearest(active, around, direction, all);
+    const best = nearest(me, direction, all);
     // Going on the same way from a stop made on the way past (below) ends where that press was headed.
     // (Found afresh: the page has scrolled since.)
-    const headed = detour?.el === active && detour.direction === direction ? all.find(c => c.el === detour.to.el) ?? null : null;
+    const headed = detour?.el === active && detour.direction === direction ? all.find(c => c.el === detour.to) ?? null : null;
     const goal = headed ?? best;
     // The nearest thing each way can leave something out for good: a button alone at the far end of a row, say. What
     // can't be got to from here by any presses is stopped at on the way past it.
-    const from = leaving(around, direction);
+    const from = leaving(me.r, direction);
     const limit = !goal ? Infinity : goal === best ? best.along : measure(from, goal.r, direction) ? along : Infinity;
     // (What is pinned is never passed on the way up or down the page: it is got to from the page's end.)
-    const inPage = upOrDown(direction) && !active.closest(PINNED);
+    const pageOnly = inPage(me, direction);
     const before = [];
     for (const c of all) {
-        if (c.el !== active && !(inPage && c.pinned) && measure(from, c.r, direction) && along < limit) before.push({ ...c, along });
+        if (c.el !== active && !(pageOnly && c.pinned) && measure(from, c.r, direction) && along < limit) before.push({ ...c, along });
     }
     let passed = null;
-    for (const c of stranded(active, around, all, before)) {
+    for (const c of stranded(me, all, before)) {
         if (!passed || c.along < passed.along) passed = c;
     }
-    detour = passed && goal ? { el: passed.el, direction, to: goal } : null;
+    detour = passed && goal ? { el: passed.el, direction, to: goal.el } : null;
     return passed ?? goal;
 }
 
 let detour = null;
 
-// The nearest thing that way from an element, by the pieces of each.
-function nearest(active, around, direction, all) {
-    const from = leaving(around, direction);
-    const inPage = upOrDown(direction) && !active.closest(PINNED);
-    let best = null, least = Infinity, gap = 0;
+// What has the focus when it isn't one of the things to press: a heading, or a thing since hidden. Null when it has
+// no place at all.
+function elsewhere(el) {
+    const r = box(el) ?? unseen(el);
+    return r ? { el, r, pinned: !!el.closest(PINNED) } : null;
+}
+
+// Whether a move that way is one up or down the page, from something of the page's.
+const inPage = (at, direction) => upOrDown(direction) && !at.pinned;
+
+// The nearest thing that way from one, by the pieces of each. In the page, anything of the page's beats anything
+// pinned.
+function nearest(at, direction, all) {
+    const from = leaving(at.r, direction);
+    const pageFirst = inPage(at, direction);
+    // 0 for the page's own, 1 for what is pinned where the page comes first: a lower tier beats any score.
+    let best = null, tier = 2, least = Infinity, gap = 0;
     for (const c of all) {
-        if (c.el === active) continue;
-        // In the page, anything of the page's beats anything pinned.
-        const handicap = inPage && c.pinned ? 1e7 : 0;
+        if (c.el === at.el) continue;
+        const its = pageFirst && c.pinned ? 1 : 0;
+        if (its > tier) continue;
         for (const line of c.r.lines) {
-            if (measure(from, line, direction) && score + handicap < least) {
+            if (measure(from, line, direction) && (its < tier || score < least)) {
                 best = c;
-                least = score + handicap;
+                tier = its;
+                least = score;
                 gap = along;
             }
         }
     }
-    return best ? { el: best.el, r: best.r, along: gap } : null;
+    return best ? { ...best, along: gap } : null;
 }
 
-// Which of `wanted` no run of presses reaches from an element, going by the nearest thing each way alone.
-function stranded(active, around, all, wanted) {
+// Which of `wanted` no run of presses reaches from one, going by the nearest thing each way alone.
+function stranded(at, all, wanted) {
     if (!wanted.length) return wanted;
-    const reached = new Set([active]);
-    const queue = [{ el: active, r: around }];
+    const reached = new Set([at.el]);
+    const queue = [at];
     let left = wanted.length;
     const sought = new Set(wanted.map(c => c.el));
     while (queue.length && left) {
-        const at = queue.pop();
+        const here = queue.pop();
         for (const direction of WAYS) {
-            const to = nearest(at.el, at.r, direction, all);
+            const to = nearest(here, direction, all);
             if (to && !reached.has(to.el)) {
                 reached.add(to.el);
                 queue.push(to);
