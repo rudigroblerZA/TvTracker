@@ -26,6 +26,27 @@ test("with nothing focused, the first press goes to the first thing on screen in
     assert.equal(tv.focused, "first");
 });
 
+test("with nothing focused on a scrolled page, the first press goes to the first thing in view", async () => {
+    const tv = await page([
+        { id: "scrolled-past", x: 0, y: 100 },
+        { id: "in-view", x: 0, y: 700 },
+        { id: "next-in-view", x: 0, y: 800 },
+    ]);
+    tv.scrollTo(650);
+
+    tv.press("ArrowDown");
+
+    assert.equal(tv.focused, "in-view");
+});
+
+test("with nothing wholly in view, the first press goes to the first thing there is", async () => {
+    const tv = await page([{ id: "taller-than-the-screen", x: 0, y: 0, h: 800 }]);
+
+    assert.ok(tv.press("ArrowDown"));
+
+    assert.equal(tv.focused, "taller-than-the-screen");
+});
+
 test("down and up go along a column, left and right along a row", async () => {
     const tv = await page([
         { id: "a1", x: 0, y: 100 }, { id: "b1", x: 200, y: 100 },
@@ -73,10 +94,8 @@ test("sideways stays in the row: with nothing beside it, the key is left to the 
 test("a link that wraps is placed by its lines, so what shares its first line can be reached", async () => {
     // "wrapped" starts after "name" on the first line and runs on to a second: the box round both lines covers "name".
     const tv = await page([
-        { id: "above", x: 0, y: 40, w: 300 },
         { id: "name", x: 0, y: 100, w: 120, h: 20 },
         { id: "wrapped", x: 0, y: 100, w: 300, h: 44, lines: [[130, 100, 170, 20], [0, 124, 90, 20]] },
-        { id: "below", x: 0, y: 200, w: 300 },
     ]);
     tv.focus("wrapped");
 
@@ -84,8 +103,25 @@ test("a link that wraps is placed by its lines, so what shares its first line ca
     assert.equal(tv.focused, "name");
     tv.press("ArrowRight");
     assert.equal(tv.focused, "wrapped");
+});
+
+test("a move on from a wrapped link starts at its last line, and a move back at its first", async () => {
+    // The first line is on the right (after a name), the last on the left.
+    const tv = await page([
+        { id: "over-the-last-line", x: 0, y: 40, w: 90 },
+        { id: "over-the-first-line", x: 150, y: 40, w: 150 },
+        { id: "wrapped", x: 0, y: 100, w: 300, h: 44, lines: [[130, 100, 170, 20], [0, 124, 90, 20]] },
+        { id: "under-the-last-line", x: 0, y: 200, w: 90 },
+        { id: "under-the-first-line", x: 150, y: 200, w: 150 },
+    ]);
+
+    tv.focus("wrapped");
     tv.press("ArrowDown");
-    assert.equal(tv.focused, "below");
+    assert.equal(tv.focused, "under-the-last-line");
+
+    tv.focus("wrapped");
+    tv.press("ArrowUp");
+    assert.equal(tv.focused, "over-the-first-line");
 });
 
 test("what a closed section holds is passed over, and so is anything hidden or see-through", async () => {
@@ -119,11 +155,71 @@ test("a button alone at the far end of a row is stopped at on the way past, and 
     assert.equal(tv.focused, "two");
 });
 
-test("a stop on the way past isn't made at something the arrows reach anyway", async () => {
-    // "aside" is to the right of "one", so Right gets to it: Down has no call to stop there.
+test("a button alone at the end of the page's last row is reached too", async () => {
     const tv = await page([
         { id: "one", x: 0, y: 100 },
-        { id: "aside", x: 300, y: 120 },
+        { id: "two", x: 0, y: 200 },
+        { id: "remove", x: 800, y: 300, tag: "button" },
+    ]);
+    tv.focus("one");
+
+    tv.press("ArrowDown");
+    tv.press("ArrowDown");
+
+    assert.equal(tv.focused, "remove");
+});
+
+test("a stop is made only at what is nearer than where the press is headed", async () => {
+    // Nothing's nearest thing is "remove", and it is further down than "two".
+    const tv = await page([
+        { id: "one", x: 0, y: 100 },
+        { id: "two", x: 0, y: 300 },
+        { id: "remove", x: 800, y: 400, tag: "button" },
+        { id: "three", x: 0, y: 500 },
+    ]);
+    tv.focus("one");
+
+    tv.press("ArrowDown");
+    assert.equal(tv.focused, "two");
+    tv.press("ArrowDown");
+    assert.equal(tv.focused, "remove");
+    tv.press("ArrowDown");
+    assert.equal(tv.focused, "three");
+});
+
+test("of two things to stop at, the nearer is stopped at first", async () => {
+    const tv = await page([
+        { id: "one", x: 0, y: 100 },
+        { id: "nearer", x: 800, y: 200, tag: "button" },
+        { id: "further", x: 400, y: 300, tag: "button" },
+        { id: "two", x: 0, y: 400 },
+    ]);
+    tv.focus("one");
+
+    tv.press("ArrowDown");
+
+    assert.equal(tv.focused, "nearer");
+});
+
+test("turning another way at a stop goes by what is nearest, not on to where the press was headed", async () => {
+    const tv = await page([
+        { id: "one", x: 0, y: 100 },
+        { id: "remove", x: 800, y: 200, tag: "button" },
+        { id: "two", x: 0, y: 300 },
+    ]);
+    tv.focus("one");
+
+    tv.press("ArrowDown");
+    assert.equal(tv.focused, "remove");
+    tv.press("ArrowUp");
+    assert.equal(tv.focused, "one");
+});
+
+test("a stop on the way past isn't made at something the arrows reach anyway", async () => {
+    // "aside" is lower than "one" and nearer than "two", but Right gets to it: Down has no call to stop there.
+    const tv = await page([
+        { id: "one", x: 0, y: 100 },
+        { id: "aside", x: 300, y: 150 },
         { id: "two", x: 0, y: 300 },
     ]);
     tv.focus("one");
@@ -179,6 +275,23 @@ test("a bar pinned to the foot of the screen is gone to only when the page has n
     assert.equal(tv.focused, "next-row");
     tv.press("ArrowDown");
     assert.equal(tv.focused, "answer");
+});
+
+test("from a pinned bar the arrows go by nearness alone, another pinned bar included", async () => {
+    // The answer bar's button is straight below the header's link; the page's link is off to the left, under "home".
+    const tv = await page([
+        { id: "home", x: 0, y: 10, within: [".app-header"] },
+        { id: "header", x: 700, y: 10, within: [".app-header"] },
+        { id: "in-the-page", x: 0, y: 150 },
+        { id: "answer", x: 700, y: 480, tag: "button", within: [".match-answer"] },
+    ]);
+
+    tv.focus("header");
+    tv.press("ArrowDown");
+    assert.equal(tv.focused, "answer");
+
+    tv.press("ArrowUp");
+    assert.equal(tv.focused, "header");
 });
 
 test("a long stretch of reading is scrolled through: the key is left to the page until the next thing is near", async () => {
@@ -291,6 +404,8 @@ test("a field that can't take the focus isn't placed by its label", async () => 
         { id: "remove", x: 300, y: 100, tag: "button" },
         { id: "label", x: 0, y: 100, w: 150, tag: "label", press: false },
         { id: "not-there", x: 0, y: 100, unrendered: true, tag: "input", type: "file", label: "label" },
+        { id: "hidden-label", x: 0, y: 100, w: 150, tag: "label", press: false },
+        { id: "hidden-picker", x: 0, y: 100, w: 1, h: 1, hidden: true, tag: "input", type: "file", label: "hidden-label" },
         { id: "tick-label", x: 0, y: 100, w: 150, tag: "label", press: false },
         { id: "see-through-tick", x: 0, y: 100, w: 1, h: 1, opacity: "0", tag: "input", type: "checkbox", label: "tick-label" },
     ]);
