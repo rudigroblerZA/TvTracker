@@ -36,6 +36,7 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
         Services.AddSingleton<IHttpClientFactory>(Service.Http);
         Services.AddSingleton<IAccessTokenProvider>(new Tokens { Token = "a-token" });
         Services.AddSingleton<IPlatformServices>(Device);
+        Services.AddSingleton<IBillingService>(Store);
         Services.AddSingleton<IAuthActions>(Account);
         auth = AddAuthorization();
         // The theme, local times and the like ask the browser; none of it is what these tests read.
@@ -52,6 +53,8 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
     protected Service Service { get; } = new();
 
     protected Device Device { get; } = new();
+
+    protected AppStore Store { get; } = new();
 
     protected NoSignIn Account { get; } = new();
 

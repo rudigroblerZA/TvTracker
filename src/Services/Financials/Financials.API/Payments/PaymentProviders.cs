@@ -90,6 +90,12 @@ public interface IPaymentProvider
     /// Where someone manages this subscription at the provider, when it has such a page.
     /// </summary>
     string? ManageUrl(Subscription subscription);
+
+    /// <summary>
+    /// Whether it has a checkout of its own, so an admin can choose it to sell plans. An app store doesn't: the phone
+    /// app buys there, and the provider only keeps what was bought in step.
+    /// </summary>
+    bool SellsOnTheWeb => true;
 }
 
 /// <summary>
@@ -108,7 +114,10 @@ public sealed class PaymentProviders(IEnumerable<IPaymentProvider> providers, Mi
         // up must be the one that was checked.
         options.Value is { Provider: { } name } current && PaymentOptionsValidator.Sells(current) ? byName.GetValueOrDefault(name) : null;
 
-    public IEnumerable<string> Names => byName.Keys;
+    /// <summary>
+    /// The providers an admin can choose between, whose webhooks have an address to register.
+    /// </summary>
+    public IEnumerable<string> Names => byName.Values.Where(p => p.SellsOnTheWeb).Select(p => p.Name);
 
     public IPaymentProvider? Named(string name) => byName.GetValueOrDefault(name);
 }

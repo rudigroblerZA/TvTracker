@@ -62,10 +62,10 @@ public interface IPlatformServices
     string PublicWebAddress { get; }
 
     /// <summary>
-    /// Whether a plan can be bought here. On the web, yes: the payment provider's checkout is another web page. Not
-    /// in the phone app: the app stores require their own billing for a subscription bought inside an app, and don't
-    /// allow sending people to another checkout, so there the plan page shows the plans and what the person has, and
-    /// offers nothing to buy.
+    /// Whether a plan can be bought here through the payment provider's checkout. On the web, yes: it is another web
+    /// page. Not in the phone app: the app stores require their own billing for a subscription bought inside an app,
+    /// and don't allow sending people to another checkout, so there the plan page sells through the store
+    /// (<see cref="IBillingService"/>) where Financials can check its purchases, and otherwise offers nothing to buy.
     /// </summary>
     bool SellsPlans => true;
 

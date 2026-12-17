@@ -123,9 +123,10 @@ public sealed class PaymentsApiTests : IClassFixture<FinancialsApp>, IDisposable
         app.Outside.Region = null;
         var nowhere = await FinancialsApp.GetAsync<PlanPricesDto>(member, "/api/v1/plans/prices");
 
-        Assert.Equal(new PlanPricesDto("EUR", 2.49m, 24.99m, 4.49m, 44.99m, "test"), german);
-        Assert.Equal(new PlanPricesDto("USD", 2.99m, 29.99m, 4.99m, 49.99m, "test"), elsewhere);
-        Assert.Equal(elsewhere, nowhere);
+        // The stores taken from are a list, which a record compares by reference: StorePurchasesApiTests has them.
+        Assert.Equal(new PlanPricesDto("EUR", 2.49m, 24.99m, 4.49m, 44.99m, "test"), german with { Stores = null });
+        Assert.Equal(new PlanPricesDto("USD", 2.99m, 29.99m, 4.99m, 49.99m, "test"), elsewhere with { Stores = null });
+        Assert.Equal(elsewhere with { Stores = null }, nowhere with { Stores = null });
     }
 
     [Fact]

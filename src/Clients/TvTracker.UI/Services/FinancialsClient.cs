@@ -38,6 +38,13 @@ public sealed class FinancialsClient(IHttpClientFactory f, IAccessTokenProvider 
     public Task<CheckoutLink?> StartCheckoutAsync(string plan, string interval, CancellationToken ct = default) =>
         SendAsync<CheckoutLink>(ApiClients.Financials, HttpMethod.Post, "api/v1/me/checkout", new { plan, interval }, ct);
 
+    /// <summary>
+    /// Presents a purchase made in the app's store, for Financials to check with the store and record. The member's
+    /// subscription once it has; null while the store hasn't been paid yet, or has no such purchase.
+    /// </summary>
+    public Task<PlanSubscription?> ClaimStorePurchaseAsync(string store, string token, CancellationToken ct = default) =>
+        SendAsync<PlanSubscription>(ApiClients.Financials, HttpMethod.Post, "api/v1/me/store-purchases", new { store, token }, ct);
+
     public Task<PlanSubscription?> CancelSubscriptionAsync(CancellationToken ct = default) =>
         SendAsync<PlanSubscription>(ApiClients.Financials, HttpMethod.Post, "api/v1/me/subscription/cancel", null, ct);
 

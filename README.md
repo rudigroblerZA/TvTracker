@@ -1377,6 +1377,51 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
       those come from configuration. Set the fee rate there to Polar's, for the statement's estimate.
     - **Not tried against Polar:** the provider is written to Polar's published API (version 2026-10) and covered by
       unit tests of its webhooks, signatures and checkout request; no checkout has been made in its sandbox yet.
+  - **In the phone app, through its store.** The app stores require their own billing for a subscription bought
+    inside an app, so there the plan page sells through the store the app came from, after the .NET MAUI billing
+    sample (`IBillingService` in the shared UI; `BaseBillingService` and one `BillingService.<Store>.cs` per store in
+    `src/Clients/MobileApp/Services/Billing`, each compiled for its own target alone).
+    - **The products** are the same in every store: one auto-renewing subscription for each plan and term, under the
+      ids `plus_month`, `plus_year`, `family_month`, `family_year` (`StoreProducts`). The store sets and shows the
+      price; a product the store doesn't have isn't offered.
+    - **The store's word isn't taken for it.** The app buys, then presents the purchase
+      (`POST /api/v1/me/store-purchases`, `{"store": "googleplay", "token": "..."}`); Financials asks the store what
+      the purchase is and records it through the same ledger as a provider's webhook: subscription, receipts at what
+      the store charged, the plan change. A purchase carries a hash of the member's id, and one that carries another
+      account's, or is already another member's, is refused (409). One the service can't record (the member already
+      has a subscription) isn't acknowledged, and Play refunds it within three days.
+    - **Which stores:** the app sells through its store only where Financials can check that store's purchases
+      (`stores` in `GET /api/v1/plans/prices`); a store it can't check would take the money and move no plan.
+      **Google Play is checked; the App Store and the Microsoft Store are not yet**, so the iOS, Mac and Windows apps
+      have the store's half written (StoreKit, `Windows.Services.Store`) and sell nothing until Financials can verify
+      their purchases (the App Store Server API; the Microsoft Store's collections API).
+    - **Google Play, setting up:**
+      - In the Play Console: four subscriptions with the ids above, each with one auto-renewing base plan (monthly
+        or yearly), priced to match `Payments:Prices`.
+      - A Google Cloud service account with a JSON key, invited in the Play Console (Users and permissions) with
+        "View financial data" and "Manage orders and subscriptions". Financials calls the Android Publisher API as
+        it (`purchases.subscriptionsv2.get` and `.cancel`, `purchases.subscriptions.acknowledge`).
+      - A deployment's `.env`: `GOOGLE_PLAY_PACKAGE` (`com.tvtracker.mobile`) and `GOOGLE_PLAY_SERVICE_ACCOUNT` (the
+        key file, base64 on one line: `base64 -w0 key.json`). Locally, the AppHost's user secrets:
+        `Parameters:google-play-package` and `Parameters:google-play-service-account` (the JSON itself, or its base64).
+      - Optional but worth having, real-time developer notifications: a Pub/Sub topic named in the Play Console
+        (Monetization setup), with a push subscription to
+        `https://PUBLIC_HOST/api/financials/api/v1/payments/stores/googleplay/notifications?token=SECRET`, and that
+        secret as `GOOGLE_PLAY_NOTIFICATION_TOKEN`. A notification is only a reason to ask Play about a purchase, so
+        a forged one changes nothing. Without them, renewals, cancellations and ends are found by asking Play when a
+        subscription's paid period ends (every half hour), and whenever the member opens the plan page in the app;
+        a refund is only heard of through a notification.
+    - **Afterwards:** a renewal extends the period with a receipt of its own (Play's order id, so it counts once); a
+      cancellation in Play shows as "ends on"; Play's grace period after a failed renewal tells the member; on hold,
+      paused, expired or revoked ends the plan, and a hold that recovers brings it back. A store's subscription is
+      cancelled and resumed in the store: the plan page links there instead of offering Cancel, on the web too.
+      Deleting the account, or a full refund, stops the subscription at Play.
+    - **Restore purchases** on the plan page presents whatever the store account owns: a new phone, a reinstall, or
+      a purchase whose report didn't get through (the page also does this quietly each time it opens).
+    - **Not tried against Google Play:** the verification is written to Google's published API (androidpublisher v3)
+      and tested against a stand-in for it; the Android app builds with the Play Billing Library (8), but no purchase
+      has been made on a device. The iOS, Mac Catalyst and Windows billing files compile against Apple's and
+      Microsoft's reference assemblies and have never been built into an app or run.
   - **Admins** can still set anyone's plan on `/settings/plans`; a subscription ending moves back only the plan it paid
     for.
   - **API** (Identity): `GET /api/v1/plans/prices`, `GET /api/v1/me/subscription` (204 without one),
@@ -1665,9 +1710,11 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
   - **GIFs from GIPHY and people's comments** make this an app with user-generated content: say so, and say that
     comments can be flagged and are moderated.
   - **Paid plans:** Play requires its own billing for a subscription bought inside an app, and doesn't allow sending
-    people to another checkout. So the app's plan page shows the plans and what the person has, lets them cancel or
-    resume, and offers nothing to buy (`IPlatformServices.SellsPlans` is false on the phone). People buy on the web
-    and the app honours it. Selling in the app would mean adding Play Billing.
+    people to another checkout. So the app never links to the web's checkout (`IPlatformServices.SellsPlans` is
+    false on the phone), and sells through Play Billing once the backend can check Play's purchases (Plans, In the
+    phone app, through its store): the four subscriptions made in the Play Console, and `GOOGLE_PLAY_PACKAGE` and
+    `GOOGLE_PLAY_SERVICE_ACCOUNT` set on the deployment. Until then the plan page shows the plans and what the
+    person has, and offers nothing to buy. A plan bought on the web is honoured in the app either way.
 - **Not there yet:** push notifications (no `IPushTokenProvider` is configured, so the app doesn't offer them), and
   `https://` app links (it opens `tvtracker://` links only).
 
@@ -2498,6 +2545,7 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | --- | --- |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PORTAL_URL` | Selling Pro and Family. Point Stripe's webhook at `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/stripe`. Until they're set, turn the `payments` flag off on the flags page, or checkout fails. |
 | `PAYMENT_PROVIDER`, `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_*`, `POLAR_PORTAL_URL` | Selling through Polar instead (`PAYMENT_PROVIDER=polar`; `stripe` when left empty). Point Polar's webhook at `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/polar`. See Payments. |
+| `GOOGLE_PLAY_PACKAGE`, `GOOGLE_PLAY_SERVICE_ACCOUNT`, `GOOGLE_PLAY_NOTIFICATION_TOKEN` | Selling Pro and Family in the Android app through Google Play: the app's package, a service account's key (base64 of the JSON file) and, for Play's notifications, the token their push address carries (see Plans, In the phone app, through its store). Empty, the app sells nothing |
 | `PROXY_PORT` | The local port your own reverse proxy sends the site to, when you run one in front (see Behind your own reverse proxy, above) |
 | `OFFSITE_BUCKET` and the other `OFFSITE_*` | Copies of the backups off the machine, encrypted (see Backups, above) |
 | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_ENCRYPTION` | A mail account, so password reset works and new accounts confirm their address (see [Mail for password reset](#mail-for-password-reset)) |

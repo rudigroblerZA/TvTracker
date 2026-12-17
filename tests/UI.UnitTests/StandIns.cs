@@ -189,6 +189,55 @@ public sealed class Device : IPlatformServices
 }
 
 /// <summary>
+/// The app store the app came from, as the test has it: none (the web) until <see cref="Store"/> is named.
+/// </summary>
+public sealed class AppStore : IBillingService
+{
+    public string? Store { get; set; }
+
+    public bool IsInitialized { get; private set; }
+
+    /// <summary>
+    /// False for a store that can't be reached.
+    /// </summary>
+    public bool Reachable { get; set; } = true;
+
+    public List<BillingProduct> Sells { get; } = [];
+
+    /// <summary>
+    /// What this store account owns.
+    /// </summary>
+    public List<BillingPurchase> Owns { get; } = [];
+
+    /// <summary>
+    /// How the next purchase goes; one that is bought is then owned.
+    /// </summary>
+    public Func<string, BillingResult> Buys { get; set; } = product => new BillingResult(new BillingPurchase(product, $"token-for-{product}"));
+
+    /// <summary>
+    /// Each purchase started, with the account tag it carried.
+    /// </summary>
+    public List<(string Product, string? Account)> Asked { get; } = [];
+
+    public Task<bool> InitializeAsync() => Task.FromResult(IsInitialized = Reachable);
+
+    public Task<IReadOnlyList<BillingProduct>> GetProductsAsync() => Task.FromResult<IReadOnlyList<BillingProduct>>([.. Sells]);
+
+    public Task<BillingResult> PurchaseAsync(string productId, string? accountTag)
+    {
+        Asked.Add((productId, accountTag));
+        var result = Buys(productId);
+        if (result.Purchase is { } bought)
+        {
+            Owns.Add(bought);
+        }
+        return Task.FromResult(result);
+    }
+
+    public Task<IReadOnlyList<BillingPurchase>> RestorePurchasesAsync() => Task.FromResult<IReadOnlyList<BillingPurchase>>([.. Owns]);
+}
+
+/// <summary>
 /// The services, answered by the test, and the UI's clients of them, signed in or out as <see cref="Auth"/> says.
 /// </summary>
 public sealed class Backend

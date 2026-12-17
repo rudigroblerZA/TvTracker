@@ -160,6 +160,9 @@ public sealed partial class EffectivePaymentOptions(IOptionsMonitor<PaymentOptio
         Provider = settings.Provider ?? options.Provider,
         ReturnUrl = options.ReturnUrl,
         GraceDays = options.GraceDays,
+        RenewalReminderDays = options.RenewalReminderDays,
+        EarlyRenewalReminderDays = options.EarlyRenewalReminderDays,
+        ContinuingReminderMonths = options.ContinuingReminderMonths,
         Prices = options.Prices,
         Test = options.Test,
         Stripe = new StripeOptions
@@ -170,7 +173,8 @@ public sealed partial class EffectivePaymentOptions(IOptionsMonitor<PaymentOptio
             ApiBase = options.Stripe.ApiBase
         },
         // Polar's settings come from configuration alone: the Financials page chooses it, and doesn't hold its keys.
-        Polar = options.Polar
+        Polar = options.Polar,
+        GooglePlay = options.GooglePlay
     };
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Stripe keys saved on the Financials page can't be decrypted: Payments:SettingsKey isn't the one they were saved "

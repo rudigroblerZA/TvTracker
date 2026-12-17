@@ -141,6 +141,12 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddHttpClient<PolarPaymentProvider>(http => http.BaseAddress = new Uri(OutsideWorld.Polar))
             .ConfigurePrimaryHttpMessageHandler(() => new OutsideWorld.Handler(Outside));
         builder.Services.AddTransient<IPaymentProvider>(sp => sp.GetRequiredService<PolarPaymentProvider>());
+        builder.Services.AddSingleton<GooglePlayAccess>();
+        builder.Services.AddHttpClient(GooglePlayAccess.Client).ConfigurePrimaryHttpMessageHandler(() => new OutsideWorld.Handler(Outside));
+        builder.Services.AddHttpClient<GooglePlayClient>(http => http.BaseAddress = new Uri(OutsideWorld.Google))
+            .ConfigurePrimaryHttpMessageHandler(() => new OutsideWorld.Handler(Outside));
+        builder.Services.AddTransient<IPaymentProvider, GooglePlayPaymentProvider>();
+        builder.Services.AddScoped<GooglePlayPurchases>();
         builder.Services.AddScoped<PaymentProviders>();
         builder.Services.AddScoped<SubscriptionLedger>();
 
@@ -175,6 +181,11 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
         }
         GC.SuppressFinalize(this);
     }
+
+    /// <summary>
+    /// The service's own services, for a test that runs one of its jobs by hand.
+    /// </summary>
+    public IServiceProvider Services => app!.Services;
 
     /// <summary>
     /// A context of its own, for a test to fill the database with or read it back.
@@ -300,6 +311,35 @@ public sealed class StripeWithoutKeysApp(PostgresServer server) : FinancialsApp(
 }
 
 /// <summary>
+/// The service where the Android app sells through Google Play: Play's package, a service account's key and the token
+/// its notifications carry are set, and Play itself is <see cref="OutsideWorld"/>.
+/// </summary>
+public sealed class GooglePlayApp(PostgresServer server) : FinancialsApp(server)
+{
+    public const string Package = "com.tvtracker.mobile";
+    public const string NotificationToken = "what-plays-notifications-carry";
+    public const string ServiceAccount = "billing@couch.iam.gserviceaccount.test";
+
+    private static readonly string Key = System.Text.Json.JsonSerializer.Serialize(new
+    {
+        type = "service_account",
+        client_email = ServiceAccount,
+        private_key = System.Security.Cryptography.RSA.Create(2048).ExportPkcs8PrivateKeyPem()
+    });
+
+    protected override Dictionary<string, string?> Settings()
+    {
+        var settings = base.Settings();
+        settings["Payments:GooglePlay:PackageName"] = Package;
+        settings["Payments:GooglePlay:ServiceAccountJson"] = Key;
+        settings["Payments:GooglePlay:NotificationToken"] = NotificationToken;
+        settings["Payments:GooglePlay:ApiBase"] = OutsideWorld.Google;
+        settings["Payments:GooglePlay:TokenUri"] = OutsideWorld.Google + "token";
+        return settings;
+    }
+}
+
+/// <summary>
 /// The service as it runs in development, with the affiliate test network: test programs work.
 /// </summary>
 public sealed class TestNetworkApp(PostgresServer server) : FinancialsApp(server)
@@ -324,6 +364,22 @@ public sealed class OutsideWorld
     public const string Identity = "http://identity.test/";
     public const string Stripe = "http://stripe.test/";
     public const string Polar = "http://polar.test/";
+    public const string Google = "http://google.test/";
+
+    /// <summary>
+    /// The access token Google gives the service account.
+    /// </summary>
+    public const string GoogleAccessToken = "an-access-token-from-google";
+
+    /// <summary>
+    /// What Play says of each purchase, as JSON, by its token; one it has no entry for it doesn't know (404).
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, string> PlayPurchases { get; } = new();
+
+    /// <summary>
+    /// Google answers with an error.
+    /// </summary>
+    public bool GoogleDown { get; set; }
 
     /// <param name="Authorization">The whole header; null without one.</param>
     /// <param name="Body">The content as text; empty when there was none.</param>
@@ -382,6 +438,24 @@ public sealed class OutsideWorld
         {
             return StripeDown ? Json("""{"error":{"message":"Stripe is having a moment."}}""", HttpStatusCode.InternalServerError)
                 : Json("""{"id":"cs_test_1","url":"https://checkout.stripe.test/c/pay/cs_test_1"}""");
+        }
+        if (url.StartsWith(Google, StringComparison.Ordinal))
+        {
+            if (GoogleDown)
+            {
+                return Json("""{"error":{"message":"Backend error."}}""", HttpStatusCode.ServiceUnavailable);
+            }
+            if (request.Url.AbsolutePath == "/token")
+            {
+                return Json($$"""{"access_token":"{{GoogleAccessToken}}","expires_in":3600,"token_type":"Bearer"}""");
+            }
+            if (request.Method == HttpMethod.Post)
+            {
+                return Json("{}");
+            }
+            return PlayPurchases.TryGetValue(Uri.UnescapeDataString(request.Url.Segments[^1]), out var purchase)
+                ? Json(purchase)
+                : Json("""{"error":{"message":"The purchase token was not found."}}""", HttpStatusCode.NotFound);
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }

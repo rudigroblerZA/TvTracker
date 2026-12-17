@@ -90,6 +90,11 @@ public class FinancialsContext(DbContextOptions<FinancialsContext> options) : Db
     /// </summary>
     public const string OneRunningSubscription = "IX_subscriptions_UserId_Running";
 
+    /// <summary>
+    /// Room for an app store's purchase token, which is what names a subscription bought there.
+    /// </summary>
+    public const int ProviderSubscriptionIdLength = 1024;
+
     public DbSet<CostItem> CostItems => Set<CostItem>();
     public DbSet<FeeSettings> FeeSettings => Set<FeeSettings>();
     public DbSet<CheckoutSession> CheckoutSessions => Set<CheckoutSession>();
@@ -163,7 +168,7 @@ public class FinancialsContext(DbContextOptions<FinancialsContext> options) : Db
             entity.Property(s => s.Id).ValueGeneratedNever();
             entity.Property(s => s.UserId).HasMaxLength(64);
             entity.Property(s => s.Provider).HasMaxLength(32);
-            entity.Property(s => s.ProviderSubscriptionId).HasMaxLength(128);
+            entity.Property(s => s.ProviderSubscriptionId).HasMaxLength(ProviderSubscriptionIdLength);
             entity.Property(s => s.Plan).HasMaxLength(16);
             entity.Property(s => s.Interval).HasMaxLength(8);
             entity.Property(s => s.Amount).HasPrecision(10, 2);
@@ -194,7 +199,7 @@ public class FinancialsContext(DbContextOptions<FinancialsContext> options) : Db
             entity.ToTable("provider_stops");
             entity.Property(s => s.Id).ValueGeneratedNever();
             entity.Property(s => s.Provider).HasMaxLength(32);
-            entity.Property(s => s.ProviderSubscriptionId).HasMaxLength(128);
+            entity.Property(s => s.ProviderSubscriptionId).HasMaxLength(ProviderSubscriptionIdLength);
             entity.Property(s => s.Reason).HasMaxLength(32);
             entity.Property(s => s.LastError).HasMaxLength(512);
             entity.HasIndex(s => s.NextAttemptAtUtc);
