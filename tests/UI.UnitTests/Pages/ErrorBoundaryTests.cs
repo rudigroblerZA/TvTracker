@@ -1,7 +1,6 @@
 ﻿using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
-using TvTracker.UI.Layout;
 
 namespace UI.UnitTests.Pages;
 

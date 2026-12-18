@@ -2,8 +2,8 @@
 using Microsoft.Extensions.Logging;
 using TvTracker.IntegrationEvents;
 using TvTracker.UI.Services;
-using PlayResult = Android.BillingClient.Api.BillingResult;
 using BillingResult = TvTracker.UI.Services.BillingResult;
+using PlayResult = Android.BillingClient.Api.BillingResult;
 
 namespace TvTracker.Mobile.Services.Billing;
 

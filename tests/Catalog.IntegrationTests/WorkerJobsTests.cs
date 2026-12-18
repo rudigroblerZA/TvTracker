@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using System.Text;
 using Catalog.Data;
 using Catalog.Embeddings;
 using Catalog.SyncWorker;
