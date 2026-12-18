@@ -41,6 +41,11 @@
     <!-- The backend's Catalog:Provider (tvmaze, wikidata, tvdb), for the credit its licence requires. -->
     <TvTrackerCatalogSource Condition="'$(TvTrackerCatalogSource)' == ''">tvmaze</TvTrackerCatalogSource>
 
+    <!-- Every Android CPU, 32-bit ones too. Left out, the build is for 64-bit ARM and x64 alone, and installing on a
+         32-bit device (most Android TV boxes and sticks, an x86 emulator image) stops with ADB0020, "the package
+         does not support the CPU architecture of this device". -->
+    <RuntimeIdentifiers Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and '$(RuntimeIdentifier)' == ''">android-arm;android-arm64;android-x86;android-x64</RuntimeIdentifiers>
+
     <!-- Run as an unpackaged app on Windows -->
     <WindowsPackageType>None</WindowsPackageType>
 
