@@ -15,7 +15,7 @@
     <!-- dotnet/extensions packages (resilience, service discovery, hybrid cache, AI abstractions, test time). -->
     <ExtensionsVersion>10.11.1</ExtensionsVersion>
     <EfCoreVersion>10.0.16</EfCoreVersion>
-    <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
+    <OpenTelemetryVersion>1.22.0</OpenTelemetryVersion>
     <OpenTelemetryInstrumentationVersion>1.21.0</OpenTelemetryInstrumentationVersion>
   </PropertyGroup>
   <ItemGroup Label="Aspire hosting (AppHost)">
