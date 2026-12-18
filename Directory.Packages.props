@@ -8,14 +8,14 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- A PackageVersion also raises a transitive dependency to it, so one entry fixes a vulnerable transitive package everywhere. -->
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <AspireVersion>17.0.1</AspireVersion>
+    <AspireVersion>17.0.2</AspireVersion>
     <AspNetCoreVersion>10.0.16</AspNetCoreVersion>
     <!-- dotnet/runtime packages (Microsoft.Extensions.*), which service on their own numbers; MobileApp uses it too. -->
     <RuntimeVersion>10.0.16</RuntimeVersion>
     <!-- dotnet/extensions packages (resilience, service discovery, hybrid cache, AI abstractions, test time). -->
     <ExtensionsVersion>10.11.1</ExtensionsVersion>
     <EfCoreVersion>10.0.16</EfCoreVersion>
-    <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
+    <OpenTelemetryVersion>1.22.0</OpenTelemetryVersion>
     <OpenTelemetryInstrumentationVersion>1.21.0</OpenTelemetryInstrumentationVersion>
   </PropertyGroup>
   <ItemGroup Label="Aspire hosting (AppHost)">
@@ -94,7 +94,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
   <ItemGroup Label="Messaging and delivery">
-    <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
+    <PackageVersion Include="RabbitMQ.Client" Version="7.3.1" />
     <PackageVersion Include="Microsoft.Azure.NotificationHubs" Version="4.2.0" />
     <PackageVersion Include="WebPush" Version="1.0.13" />
     <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
