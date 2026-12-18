@@ -62,7 +62,7 @@ public static partial class BrandingApi
             settings.GoverningLaw, settings.UpdatedAtUtc) = (cleaned.AppName, cleaned.AccentColor, cleaned.Operator, cleaned.ContactEmail,
             cleaned.OperatorAddress, cleaned.CompanyNumber, cleaned.GoverningLaw, time.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
-        await RenameMailAsync(settings.AppName, keycloak, loggers.CreateLogger(typeof(BrandingApi)), ct);
+        await RenameInKeycloakAsync(settings.AppName, keycloak, loggers.CreateLogger(typeof(BrandingApi)), ct);
         return TypedResults.Ok(ToDto(settings));
     }
 
@@ -71,7 +71,7 @@ public static partial class BrandingApi
     /// pages show it, so a rename reaches both. Tried on every save, so one that didn't reach Keycloak is put right by saving again, but for a few seconds
     /// at most: the settings are saved either way, and the next start sets the name too.
     /// </summary>
-    private static async Task RenameMailAsync(string? name, KeycloakAdminClient keycloak, ILogger logger, CancellationToken ct)
+    private static async Task RenameInKeycloakAsync(string? name, KeycloakAdminClient keycloak, ILogger logger, CancellationToken ct)
     {
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
         patience.CancelAfter(TimeSpan.FromSeconds(5));

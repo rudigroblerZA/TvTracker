@@ -66,6 +66,22 @@ public class PaymentSettingsTests
     }
 
     [Fact]
+    public void Every_setting_the_page_doesnt_hold_comes_through_from_configuration_and_configuration_is_left_as_it_was()
+    {
+        var configured = Configured(secretKey: "sk_configured");
+        (configured.GraceDays, configured.RenewalReminderDays, configured.EarlyRenewalReminderDays, configured.ContinuingReminderMonths) = (5, 10, 30, 9);
+        configured.GooglePlay.PackageName = "com.example.app";
+
+        var merged = EffectivePaymentOptions.Merge(configured, new StoredPaymentSettings("test", "sk_set", null, null));
+
+        Assert.Equal((5, 10, 30, 9), (merged.GraceDays, merged.RenewalReminderDays, merged.EarlyRenewalReminderDays, merged.ContinuingReminderMonths));
+        Assert.Same(configured.GooglePlay, merged.GooglePlay);
+        Assert.Same(configured.Polar, merged.Polar);
+        Assert.Same(configured.Prices, merged.Prices);
+        Assert.Equal(("stripe", "sk_configured"), (configured.Provider, configured.Stripe.SecretKey));
+    }
+
+    [Fact]
     public void An_admin_can_stop_selling_whatever_configuration_says() =>
         Assert.Equal("", EffectivePaymentOptions.Merge(Configured(secretKey: "sk_x", webhookSecret: "whsec_x"), new StoredPaymentSettings("", null, null, null)).Provider);
 

@@ -61,6 +61,11 @@ public sealed class PaymentOptions
     /// <see cref="Provider"/>.
     /// </summary>
     public GooglePlayOptions GooglePlay { get; set; } = new();
+
+    /// <summary>
+    /// These options again, for changing some of them: every setting comes along, one added later too.
+    /// </summary>
+    internal PaymentOptions Copy() => (PaymentOptions)MemberwiseClone();
 }
 
 /// <summary>
@@ -95,8 +100,9 @@ public sealed record RegionPrices(string Region, string Currency, decimal PlusMo
 /// </summary>
 public static class PlanPrices
 {
-    public const string Month = "month";
-    public const string Year = "year";
+    // The same words a store's product ids are made of, which a store purchase is priced by.
+    public const string Month = StoreProducts.Month;
+    public const string Year = StoreProducts.Year;
     public static readonly string[] Intervals = [Month, Year];
 
     /// <summary>

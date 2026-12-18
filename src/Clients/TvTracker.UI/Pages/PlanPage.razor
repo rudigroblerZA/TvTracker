@@ -172,9 +172,6 @@
     private string? notice;
 
     /// <summary>
-    /// A plan can be bought when a provider sells them and no subscription is running (switching is cancel, then buy).
-    /// </summary>
-    /// <summary>
     /// The flagged insights a plan's card lists: the ones it has that the plan it builds on (<see cref="Plans.Includes"/>)
     /// doesn't. Family builds on Pro and has the same features, so it lists none.
     /// </summary>
@@ -182,6 +179,10 @@
         .Where(f => f.Plans.Contains(key) && (key == Plans.Free || !f.Plans.Contains(key == Plans.Family ? Plans.Plus : Plans.Free)))
         .ToList();
 
+    /// <summary>
+    /// A plan can be bought when the app's store or a provider sells them and no subscription is running (switching
+    /// is cancel, then buy).
+    /// </summary>
     private bool CanBuy => (AtStore || (Platform.SellsPlans && prices?.Provider is not null)) && subscription is not { Active: true };
 
     /// <summary>
@@ -226,6 +227,8 @@
         }
         if (error is null && AtStore)
         {
+            // The plans show now; the store's prices and what it knows of a purchase come in after.
+            StateHasChanged();
             await LoadStoreAsync();
         }
     }
@@ -244,10 +247,7 @@
                 return;
             }
             storeProducts = await Billing.GetProductsAsync();
-            foreach (var owned in await Billing.RestorePurchasesAsync())
-            {
-                subscription = await Books.ClaimStorePurchaseAsync(Billing.Store!, owned.Token) ?? subscription;
-            }
+            await ClaimEachAsync(await Billing.RestorePurchasesAsync());
         }
         catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException or InvalidOperationException or TaskCanceledException)
         {
@@ -294,6 +294,14 @@
         await ClaimAsync(owned);
     });
 
+    private async Task ClaimEachAsync(IReadOnlyList<BillingPurchase> purchases)
+    {
+        foreach (var purchase in purchases)
+        {
+            subscription = await Books.ClaimStorePurchaseAsync(Billing.Store!, purchase.Token) ?? subscription;
+        }
+    }
+
     private const string StillPaying = "Your payment is still going through. Your plan changes when it has; nothing more to do here.";
 
     /// <summary>
@@ -301,10 +309,7 @@
     /// </summary>
     private async Task ClaimAsync(IReadOnlyList<BillingPurchase> purchases)
     {
-        foreach (var purchase in purchases)
-        {
-            subscription = await Books.ClaimStorePurchaseAsync(Billing.Store!, purchase.Token) ?? subscription;
-        }
+        await ClaimEachAsync(purchases);
         if (subscription is { Active: true })
         {
             plan = await Identity.GetMyPlanAsync() ?? plan;

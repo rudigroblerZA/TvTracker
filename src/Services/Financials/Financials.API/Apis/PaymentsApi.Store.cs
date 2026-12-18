@@ -22,7 +22,7 @@ public static partial class PaymentsApi
     /// <summary>
     /// The longest purchase token taken (and kept, as the subscription's id at its provider).
     /// </summary>
-    public const int StoreTokenLength = 1024;
+    public const int StoreTokenLength = FinancialsContext.ProviderSubscriptionIdLength;
 
     /// <summary>
     /// The stores whose purchases can be checked here, which is what lets the app sell through them: a store the
@@ -41,7 +41,7 @@ public static partial class PaymentsApi
 
     private static async Task<Results<Ok<SubscriptionDto>, Accepted, ValidationProblem, Conflict<string>, ProblemHttpResult>> ClaimStorePurchaseAsync(
         StorePurchaseRequest request, ClaimsPrincipal user, FinancialsContext db, PaymentProviders providers, GooglePlayPurchases play,
-        IOptions<PaymentOptions> options, ILogger<GooglePlayPurchases> logger, CancellationToken ct)
+        IOptions<PaymentOptions> options, ILoggerFactory loggers, CancellationToken ct)
     {
         if (request.Token is not { Length: > 0 and <= StoreTokenLength })
         {
@@ -59,7 +59,7 @@ public static partial class PaymentsApi
         }
         catch (Exception ex) when (ProviderFailed(ex, ct))
         {
-            StoreFailed(logger, ex, request.Store);
+            StoreFailed(loggers.CreateLogger(typeof(PaymentsApi)), ex, request.Store);
             return TypedResults.Problem("The store didn't answer; your purchase is safe, and is picked up when you open this page again.",
                 statusCode: StatusCodes.Status502BadGateway);
         }
@@ -83,6 +83,7 @@ public static partial class PaymentsApi
     private static async Task<Results<Ok, BadRequest, NotFound, StatusCodeHttpResult>> GooglePlayNotificationAsync(
         HttpRequest request, string? token, GooglePlayPurchases play, IOptions<PaymentOptions> options, ILoggerFactory loggers, CancellationToken ct)
     {
+        var logger = loggers.CreateLogger(typeof(PaymentsApi));
         var settings = options.Value.GooglePlay;
         if (!settings.Configured || settings.NotificationToken is not { Length: > 0 } expected)
         {
@@ -90,15 +91,14 @@ public static partial class PaymentsApi
         }
         if (token is null || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(token), Encoding.UTF8.GetBytes(expected)))
         {
-            WebhookRefused(loggers.CreateLogger(typeof(PaymentsApi)), StoreProducts.GooglePlay);
+            WebhookRefused(logger, StoreProducts.GooglePlay);
             return TypedResults.BadRequest();
         }
-        if (request.ContentLength > MaxWebhookBodyBytes)
+        if (await ReadWebhookBodyAsync(request, ct) is not { } body)
         {
             return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
-        using var reader = new StreamReader(request.Body);
-        if (PlayNotification.Read(await reader.ReadToEndAsync(ct), settings.PackageName!) is not { } notification)
+        if (PlayNotification.Read(body, settings.PackageName!) is not { } notification)
         {
             return TypedResults.BadRequest();
         }
@@ -115,7 +115,7 @@ public static partial class PaymentsApi
         }
         catch (Exception ex) when (ProviderFailed(ex, ct))
         {
-            StoreFailed(loggers.CreateLogger(typeof(PaymentsApi)), ex, StoreProducts.GooglePlay);
+            StoreFailed(logger, ex, StoreProducts.GooglePlay);
             return TypedResults.StatusCode(StatusCodes.Status502BadGateway);
         }
         return TypedResults.Ok();

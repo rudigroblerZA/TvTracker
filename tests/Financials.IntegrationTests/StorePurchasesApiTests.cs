@@ -137,6 +137,19 @@ public sealed class StorePurchasesApiTests : IClassFixture<GooglePlayApp>, IDisp
         Assert.Single(AskedOfPlay(":acknowledge"), r => r.Url.AbsolutePath.Contains("/subscriptions/family_year/tokens/", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("resume")]
+    public async Task A_plan_bought_in_the_store_is_cancelled_or_kept_there_not_here(string change)
+    {
+        await BuyAsync();
+
+        using var refused = await member.PostAsync($"/api/v1/me/subscription/{change}", null, Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Empty(AskedOfPlay(":cancel"));
+    }
+
     [Fact]
     public async Task Presenting_the_same_purchase_again_changes_nothing()
     {

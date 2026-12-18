@@ -24,17 +24,18 @@ public abstract partial class BaseBillingService(ILogger logger) : IBillingServi
 
     public abstract string? Store { get; }
 
-    public bool IsInitialized { get; private set; }
+    private bool connected;
 
-    private string StoreName => char.ToUpperInvariant(StoreProducts.StoreName(Store)[0]) + StoreProducts.StoreName(Store)[1..];
+    /// <summary>The store's name, to start a sentence with ("The App Store").</summary>
+    private string StoreName => StoreProducts.StoreName(Store) is var name ? char.ToUpperInvariant(name[0]) + name[1..] : "";
 
-    public Task<bool> InitializeAsync() => IsInitialized ? Task.FromResult(true) : connecting ??= ConnectAsync();
+    public Task<bool> InitializeAsync() => connected ? Task.FromResult(true) : connecting ??= ConnectAsync();
 
     private async Task<bool> ConnectAsync()
     {
         try
         {
-            IsInitialized = await InitializePlatformAsync();
+            connected = await InitializePlatformAsync();
         }
         catch (Exception ex)
         {
@@ -44,57 +45,38 @@ public abstract partial class BaseBillingService(ILogger logger) : IBillingServi
         {
             connecting = null;
         }
-        return IsInitialized;
+        return connected;
     }
 
-    public async Task<IReadOnlyList<BillingProduct>> GetProductsAsync()
+    public Task<IReadOnlyList<BillingProduct>> GetProductsAsync() =>
+        AskStoreAsync<IReadOnlyList<BillingProduct>>("reading the products of", () => GetPlatformProductsAsync(StoreProducts.All), _ => []);
+
+    public Task<BillingResult> PurchaseAsync(string productId, string? accountTag) =>
+        AskStoreAsync("buying from", () => PurchasePlatformProductAsync(productId, accountTag), reached => BillingResult.Failed(reached
+            ? "The purchase didn't go through. Try again in a moment."
+            : $"{StoreName} can't be reached right now. Try again in a moment."));
+
+    public Task<IReadOnlyList<BillingPurchase>> RestorePurchasesAsync() =>
+        AskStoreAsync<IReadOnlyList<BillingPurchase>>("restoring purchases from", RestorePlatformPurchasesAsync, _ => []);
+
+    /// <summary>
+    /// Connects, then asks the store. A store that can't be reached, or whose call fails (logged), gives
+    /// <paramref name="instead"/>, which is told whether the store was reached.
+    /// </summary>
+    private async Task<T> AskStoreAsync<T>(string doing, Func<Task<T>> ask, Func<bool, T> instead)
     {
         if (!await InitializeAsync())
         {
-            return [];
+            return instead(false);
         }
         try
         {
-            return await GetPlatformProductsAsync(StoreProducts.All);
+            return await ask();
         }
         catch (Exception ex)
         {
-            Failed(Logger, ex, "reading the products of", Store);
-            return [];
-        }
-    }
-
-    public async Task<BillingResult> PurchaseAsync(string productId, string? accountTag)
-    {
-        if (!await InitializeAsync())
-        {
-            return BillingResult.Failed($"{StoreName} can't be reached right now. Try again in a moment.");
-        }
-        try
-        {
-            return await PurchasePlatformProductAsync(productId, accountTag);
-        }
-        catch (Exception ex)
-        {
-            Failed(Logger, ex, "buying from", Store);
-            return BillingResult.Failed("The purchase didn't go through. Try again in a moment.");
-        }
-    }
-
-    public async Task<IReadOnlyList<BillingPurchase>> RestorePurchasesAsync()
-    {
-        if (!await InitializeAsync())
-        {
-            return [];
-        }
-        try
-        {
-            return await RestorePlatformPurchasesAsync();
-        }
-        catch (Exception ex)
-        {
-            Failed(Logger, ex, "restoring purchases from", Store);
-            return [];
+            Failed(Logger, ex, doing, Store);
+            return instead(true);
         }
     }
 

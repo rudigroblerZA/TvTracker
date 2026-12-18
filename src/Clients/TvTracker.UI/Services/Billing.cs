@@ -15,8 +15,6 @@ public interface IBillingService
     /// </summary>
     string? Store { get; }
 
-    bool IsInitialized { get; }
-
     /// <summary>
     /// Connects to the store. False when it can't be reached or purchases are switched off on this device.
     /// </summary>
@@ -61,7 +59,6 @@ public sealed record BillingResult(BillingPurchase? Purchase = null, bool Pendin
 public sealed class NoBilling : IBillingService
 {
     public string? Store => null;
-    public bool IsInitialized => false;
     public Task<bool> InitializeAsync() => Task.FromResult(false);
     public Task<IReadOnlyList<BillingProduct>> GetProductsAsync() => Task.FromResult<IReadOnlyList<BillingProduct>>([]);
     public Task<BillingResult> PurchaseAsync(string productId, string? accountTag) => Task.FromResult(BillingResult.Failed("There is no store here."));

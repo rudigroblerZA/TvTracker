@@ -139,15 +139,23 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
     /// Makes the realm require HTTPS from outside addresses and lock an account for a while after repeated wrong
     /// passwords; false when it already does. The realm file (made for development) has neither.
     /// </summary>
-    public async Task<bool> HardenRealmAsync(string token, CancellationToken cancellationToken)
+    public Task<bool> HardenRealmAsync(string token, CancellationToken cancellationToken)
+    {
+        return SetRealmAsync(token, new JsonObject { ["sslRequired"] = "external", ["bruteForceProtected"] = true }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sets the realm's settings named in <paramref name="wanted"/>; false, and nothing sent, when it has them all
+    /// already or there is no realm.
+    /// </summary>
+    private async Task<bool> SetRealmAsync(string token, JsonObject wanted, CancellationToken cancellationToken)
     {
         var realm = await GetRealmAsync(token, cancellationToken);
-        if (realm is null || (realm["sslRequired"]?.GetValue<string>() == "external" && realm["bruteForceProtected"]?.GetValue<bool>() == true))
+        if (realm is null || wanted.All(w => JsonNode.DeepEquals(realm[w.Key], w.Value)))
         {
             return false;
         }
-        await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, token, new JsonObject { ["sslRequired"] = "external", ["bruteForceProtected"] = true },
-            cancellationToken);
+        await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, token, wanted, cancellationToken);
         return true;
     }
 
@@ -163,14 +171,7 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
         {
             return false;
         }
-        var name = MailAccount.AppName(configuration, nameInSettings);
-        var realm = await GetRealmAsync(token, cancellationToken);
-        if (realm is null || realm["displayName"]?.GetValue<string>() == name)
-        {
-            return false;
-        }
-        await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, token, new JsonObject { ["displayName"] = name }, cancellationToken);
-        return true;
+        return await SetRealmAsync(token, new JsonObject { ["displayName"] = MailAccount.AppName(configuration, nameInSettings) }, cancellationToken);
     }
 
     /// <summary>
@@ -179,13 +180,7 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
     /// </summary>
     public async Task<bool> SetLoginThemeAsync(string token, string theme, CancellationToken cancellationToken)
     {
-        var realm = await GetRealmAsync(token, cancellationToken);
-        if (realm is null || realm["loginTheme"]?.GetValue<string>() == theme)
-        {
-            return false;
-        }
-        await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, token, new JsonObject { ["loginTheme"] = theme }, cancellationToken);
-        return true;
+        return await SetRealmAsync(token, new JsonObject { ["loginTheme"] = theme }, cancellationToken);
     }
 
     /// <summary>
