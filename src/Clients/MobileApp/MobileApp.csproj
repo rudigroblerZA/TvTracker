@@ -26,7 +26,10 @@
     <!-- MAUI packages follow the MAUI workload version, so this project doesn't use central package versions. -->
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
 
-    <ApplicationTitle>Rabbit Ears</ApplicationTitle>
+    <!-- The app's name, on the home screen and in the app (white label): -p:TvTrackerAppName="Couch Club". The Android
+         TV banner (Resources/Images/tv_banner.svg) spells the name out as a picture and is replaced by hand. -->
+    <TvTrackerAppName Condition="'$(TvTrackerAppName.Trim())' == ''">TV Tracker</TvTrackerAppName>
+    <ApplicationTitle>$(TvTrackerAppName)</ApplicationTitle>
     <ApplicationId>com.tvtracker.mobile</ApplicationId>
     <!-- The version people see, and the build number the stores order uploads by: each upload needs a higher
          ApplicationVersion than the last. A release passes both (-p:ApplicationDisplayVersion=1.2 -p:ApplicationVersion=17). -->
@@ -73,6 +76,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="TvTracker.PublicHost" Value="$(TvTrackerPublicHost)" />
     <AssemblyMetadata Include="TvTracker.CatalogSource" Value="$(TvTrackerCatalogSource)" />
+    <AssemblyMetadata Include="TvTracker.AppName" Value="$(TvTrackerAppName)" />
     <!-- For a build with no host, on a physical phone: this machine's LAN address, in place of the emulator's 10.0.2.2. -->
     <AssemblyMetadata Include="TvTracker.LocalHost" Value="$(TvTrackerLocalHost)" />
   </ItemGroup>

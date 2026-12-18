@@ -8,7 +8,7 @@ namespace Analytics.UnitTests;
 /// </summary>
 public class MatchCardTests
 {
-    private static readonly MatchCardContent Content = new("Tess", "Robin", 82, "You'd fight over the remote for about four minutes.", [], null, "Rabbit Ears");
+    private static readonly MatchCardContent Content = new("Tess", "Robin", 82, "You'd fight over the remote for about four minutes.", [], null, "TV Tracker");
 
     [Theory]
     [InlineData(MatchCardSize.Story, 1080, 1920)]

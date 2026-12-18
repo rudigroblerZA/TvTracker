@@ -52,7 +52,7 @@ public sealed class FollowsApiTests(SocialApp app) : IClassFixture<SocialApp>
         var theirs = await SocialApp.GetAsync<MySocialDto>(nameless, "/api/v1/me/social");
 
         Assert.Equal(new MySocialDto(userId, "Ada Lovelace", true, 0, 0, false, 0), mine);
-        Assert.Equal("Rabbit Ears user", theirs.DisplayName);
+        Assert.Equal("TV Tracker user", theirs.DisplayName);
         await using var db = app.Context();
         Assert.Equal("Ada Lovelace", (await db.Profiles.SingleAsync(p => p.UserId == userId, Ct)).DisplayName);
     }

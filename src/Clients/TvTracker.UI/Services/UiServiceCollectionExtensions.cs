@@ -12,10 +12,11 @@ public static class UiServiceCollectionExtensions
     /// an AuthenticationStateProvider and OpenFeature's IFeatureClient; <see cref="IOfflineStore"/> defaults to online-only.
     /// <paramref name="appName"/>, <paramref name="operatorName"/> and <paramref name="contactEmail"/> white-label the UI
     /// (<see cref="Branding"/>); <paramref name="catalogSource"/> is the catalog's provider, for the footer's credit.
+    /// <paramref name="build"/> is what the About page says of the build: the host's own assembly's when not given.
     /// </summary>
     public static IServiceCollection AddTvTrackerUi(this IServiceCollection services, Func<string, Uri> baseAddressFor, string? appName = null,
         string? operatorName = null, string? contactEmail = null, string? catalogSource = null, string? operatorAddress = null,
-        string? companyNumber = null, string? governingLaw = null)
+        string? companyNumber = null, string? governingLaw = null, BuildInfo? build = null)
     {
         foreach (var name in ApiClients.All)
         {
@@ -38,6 +39,8 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<SpoilerShield>();
         services.AddScoped<ThemeStore>();
         services.AddSingleton(new Branding(appName, operatorName, contactEmail, catalogSource, operatorAddress, companyNumber, governingLaw));
+
+        services.AddSingleton(build ?? BuildInfo.Of(System.Reflection.Assembly.GetEntryAssembly()));
 
         services.AddScoped<IdentityClient>();
         services.AddScoped<CatalogClient>();

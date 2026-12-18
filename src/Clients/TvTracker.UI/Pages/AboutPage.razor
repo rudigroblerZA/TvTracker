@@ -1,0 +1,33 @@
+﻿@page "/about"
+@inject BuildInfo Build
+
+@* What this app is and which build of it, for anyone, signed in or not. Under a name of its own (white label) it
+   credits the software it runs on. *@
+
+<PageTitle>About · @Brand.AppName</PageTitle>
+
+<article class="about panel">
+    <h1 class="about-name">@Brand.AppName</h1>
+    @if (Brand.Operator != Brand.AppName)
+    {
+        <p class="muted">Run by @Brand.Operator</p>
+    }
+
+    <dl class="about-build">
+        <div><dt>Version</dt><dd id="about-version">@Build.Version</dd></div>
+        @if (Build.Build is { } number)
+        {
+            <div><dt>Build</dt><dd id="about-build">@number</dd></div>
+        }
+    </dl>
+
+    @if (Brand.IsWhiteLabel)
+    {
+        <p id="powered-by" class="muted small">Powered by @Branding.Product</p>
+    }
+
+    <ul class="legal-links">
+        <li><a class="row-link" href="privacy">Privacy policy</a></li>
+        <li><a class="row-link" href="terms">Terms of service</a></li>
+    </ul>
+</article>

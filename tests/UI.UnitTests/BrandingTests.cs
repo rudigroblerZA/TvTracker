@@ -51,4 +51,44 @@ public class BrandingTests
         // With no operator anywhere, the app's own name stands in.
         Assert.Equal(("Couch Club", "Couch Club"), (brand.AppName, brand.Operator));
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("TV Tracker", false)]
+    [InlineData("TvTracker", false)]
+    [InlineData(" tv-tracker ", false)]
+    [InlineData("Couch Club", true)]
+    [InlineData("TV Tracker Pro", true)]
+    public void A_name_other_than_the_products_is_a_white_label(string? name, bool whiteLabel) =>
+        Assert.Equal(whiteLabel, new Branding(name).IsWhiteLabel);
+
+    [Fact]
+    public void A_name_set_in_Settings_makes_it_a_white_label_and_taking_it_away_undoes_that()
+    {
+        var brand = new Branding();
+
+        brand.Apply(new BrandingSettings(AppName: "Sofa Society"), Now);
+        Assert.True(brand.IsWhiteLabel);
+
+        brand.Apply(null, Now);
+        Assert.False(brand.IsWhiteLabel);
+    }
+
+    [Theory]
+    // As the SDK writes it in a checkout: the commit, cut to the seven git shows.
+    [InlineData("1.0.0+68d07348fa67b140e7909ba32e96158cc34448dc", "1.0.0", "68d0734")]
+    [InlineData("2.3.1-beta.2+ABCDEF0123", "2.3.1-beta.2", "ABCDEF0")]
+    // A build number someone passed, kept whole.
+    [InlineData("1.2+build.417", "1.2", "build.417")]
+    [InlineData("1.2+417", "1.2", "417")]
+    // Built outside a checkout: no build to name.
+    [InlineData("1.0.0", "1.0.0", null)]
+    [InlineData("1.0.0+", "1.0.0", null)]
+    [InlineData("  ", "0.0", null)]
+    [InlineData(null, "0.0", null)]
+    public void The_build_is_read_from_the_assemblys_version(string? informational, string version, string? build) =>
+        Assert.Equal(new BuildInfo(version, build), BuildInfo.Parse(informational));
+
+    [Fact]
+    public void With_no_assembly_to_ask_the_build_is_unknown() => Assert.Equal(new BuildInfo("0.0", null), BuildInfo.Of(null));
 }

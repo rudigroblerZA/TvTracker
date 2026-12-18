@@ -152,6 +152,28 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
     }
 
     /// <summary>
+    /// The realm's name, which Keycloak's sign-in pages and its mail show as the app's, kept in step with the app's
+    /// name (white label): the one an admin set in Settings, else the one the app was started with. The realm file
+    /// carries the default name, and is imported once. False when the realm already has the name, or there is no
+    /// master admin to set it with.
+    /// </summary>
+    public async Task<bool> RenameRealmAsync(string? nameInSettings, CancellationToken cancellationToken)
+    {
+        if (await GetMasterAdminTokenAsync(cancellationToken) is not { } token)
+        {
+            return false;
+        }
+        var name = MailAccount.AppName(configuration, nameInSettings);
+        var realm = await GetRealmAsync(token, cancellationToken);
+        if (realm is null || realm["displayName"]?.GetValue<string>() == name)
+        {
+            return false;
+        }
+        await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, token, new JsonObject { ["displayName"] = name }, cancellationToken);
+        return true;
+    }
+
+    /// <summary>
     /// Makes the realm's sign-in pages use <paramref name="theme"/> (a folder the AppHost mounts into Keycloak); false
     /// when they already do. The realm file names it, but a realm imported before the theme existed keeps Keycloak's own.
     /// </summary>
