@@ -94,7 +94,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
   <ItemGroup Label="Messaging and delivery">
-    <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
+    <PackageVersion Include="RabbitMQ.Client" Version="7.3.1" />
     <PackageVersion Include="Microsoft.Azure.NotificationHubs" Version="4.2.0" />
     <PackageVersion Include="WebPush" Version="1.0.13" />
     <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
