@@ -182,6 +182,10 @@ public static partial class PaymentsApi
         {
             return TypedResults.NotFound();
         }
+        if (!provider.SellsOnTheWeb)
+        {
+            return TypedResults.Problem("That subscription was bought in an app store; cancel or change it there.", statusCode: StatusCodes.Status409Conflict);
+        }
         if (subscription.CancelAtPeriodEnd != cancel)
         {
             try
@@ -207,6 +211,31 @@ public static partial class PaymentsApi
     /// </summary>
     internal const int MaxWebhookBodyBytes = 256 * 1024;
 
+    /// <summary>
+    /// A webhook's body, read no further than <see cref="MaxWebhookBodyBytes"/>, whether or not the sender said how
+    /// long it is; null for one that is longer.
+    /// </summary>
+    private static async Task<string?> ReadWebhookBodyAsync(HttpRequest request, CancellationToken ct)
+    {
+        if (request.ContentLength > MaxWebhookBodyBytes)
+        {
+            return null;
+        }
+        if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        {
+            limit.MaxRequestBodySize = MaxWebhookBodyBytes;
+        }
+        try
+        {
+            using var reader = new StreamReader(request.Body);
+            return await reader.ReadToEndAsync(ct);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return null;
+        }
+    }
+
     private static async Task<Results<Ok, BadRequest, NotFound, StatusCodeHttpResult>> WebhookAsync(
         string provider, HttpRequest request, PaymentProviders providers, SubscriptionLedger ledger, TimeProvider time,
         ILoggerFactory loggers, CancellationToken ct)
@@ -215,21 +244,7 @@ public static partial class PaymentsApi
         {
             return TypedResults.NotFound();
         }
-        if (request.ContentLength > MaxWebhookBodyBytes)
-        {
-            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
-        }
-        if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
-        {
-            limit.MaxRequestBodySize = MaxWebhookBodyBytes;
-        }
-        string body;
-        try
-        {
-            using var reader = new StreamReader(request.Body);
-            body = await reader.ReadToEndAsync(ct);
-        }
-        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        if (await ReadWebhookBodyAsync(request, ct) is not { } body)
         {
             return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
@@ -266,7 +281,7 @@ public static partial class PaymentsApi
     private static SubscriptionDto ToDto(Subscription s, PaymentProviders providers) =>
         new(s.Plan, s.Interval, s.Status == SubscriptionStatus.Active, s.CancelAtPeriodEnd, s.CurrentPeriodEndUtc, s.EndedAtUtc, s.Provider,
             s.Status == SubscriptionStatus.Active ? providers.Named(s.Provider)?.ManageUrl(s) : null,
-            s.Status == SubscriptionStatus.Active ? s.PaymentFailedAtUtc : null, StoreProducts.Stores.Contains(s.Provider));
+            s.Status == SubscriptionStatus.Active ? s.PaymentFailedAtUtc : null, AtStore: providers.Named(s.Provider) is { SellsOnTheWeb: false });
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} couldn't make a checkout for session {Session}")]
     private static partial void CheckoutFailed(ILogger logger, Exception exception, string provider, Guid session);

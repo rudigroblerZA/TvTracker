@@ -155,27 +155,27 @@ public sealed partial class EffectivePaymentOptions(IOptionsMonitor<PaymentOptio
             KeysUnreadable: (row.StripeSecretKey is not null && secretKey is null) || (row.StripeWebhookSecret is not null && webhookSecret is null));
     }
 
-    internal static PaymentOptions Merge(PaymentOptions options, StoredPaymentSettings? settings) => settings is null ? options : new PaymentOptions
+    /// <summary>
+    /// The configured options with what the Financials page holds on top: the provider and Stripe's keys. Everything
+    /// else, Polar's and Google Play's settings among it, comes from configuration alone.
+    /// </summary>
+    internal static PaymentOptions Merge(PaymentOptions options, StoredPaymentSettings? settings)
     {
-        Provider = settings.Provider ?? options.Provider,
-        ReturnUrl = options.ReturnUrl,
-        GraceDays = options.GraceDays,
-        RenewalReminderDays = options.RenewalReminderDays,
-        EarlyRenewalReminderDays = options.EarlyRenewalReminderDays,
-        ContinuingReminderMonths = options.ContinuingReminderMonths,
-        Prices = options.Prices,
-        Test = options.Test,
-        Stripe = new StripeOptions
+        if (settings is null)
+        {
+            return options;
+        }
+        var merged = options.Copy();
+        merged.Provider = settings.Provider ?? options.Provider;
+        merged.Stripe = new StripeOptions
         {
             SecretKey = settings.StripeSecretKey ?? options.Stripe.SecretKey,
             WebhookSecret = settings.StripeWebhookSecret ?? options.Stripe.WebhookSecret,
             PortalUrl = settings.StripePortalUrl ?? options.Stripe.PortalUrl,
             ApiBase = options.Stripe.ApiBase
-        },
-        // Polar's settings come from configuration alone: the Financials page chooses it, and doesn't hold its keys.
-        Polar = options.Polar,
-        GooglePlay = options.GooglePlay
-    };
+        };
+        return merged;
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Stripe keys saved on the Financials page can't be decrypted: Payments:SettingsKey isn't the one they were saved "
                     + "under. They count as not set until they are entered again.")]

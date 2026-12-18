@@ -110,7 +110,6 @@ p { text-wrap: pretty; }
     border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
 }
 
-/* The name with a mark before it: a rounded tile in the accent gradient (::before) with a play triangle on it (::after). */
 .brand { position: relative; display: inline-flex; align-items: center; gap: 9px; font-weight: 750; letter-spacing: -0.02em; font-size: 1.05rem; color: var(--text); }
 .brand:hover { text-decoration: none; }
 /* The mark beside the name: the app icon's TV. */

@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Buffers.Text;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -184,8 +185,8 @@ public sealed class GooglePlayAccess(IHttpClientFactory clients, IOptions<Paymen
         {
             throw new InvalidOperationException("Payments:GooglePlay:ServiceAccountJson isn't a service account's key file (no client_email or private_key).");
         }
-        var header = Base64Url("""{"alg":"RS256","typ":"JWT"}"""u8);
-        var claims = Base64Url(JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
+        var header = Base64Url.EncodeToString("""{"alg":"RS256","typ":"JWT"}"""u8);
+        var claims = Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
         {
             ["iss"] = email,
             ["scope"] = Scope,
@@ -203,10 +204,9 @@ public sealed class GooglePlayAccess(IHttpClientFactory clients, IOptions<Paymen
             throw new InvalidOperationException("Payments:GooglePlay:ServiceAccountJson has a private key that can't be read.", ex);
         }
         var signature = rsa.SignData(Encoding.ASCII.GetBytes($"{header}.{claims}"), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        return $"{header}.{claims}.{Base64Url(signature)}";
+        return $"{header}.{claims}.{Base64Url.EncodeToString(signature)}";
     }
 
-    private static string Base64Url(ReadOnlySpan<byte> bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     public void Dispose() => gate.Dispose();
 }
