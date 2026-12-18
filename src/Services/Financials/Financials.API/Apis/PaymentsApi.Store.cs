@@ -6,7 +6,6 @@ using Financials.API.Payments;
 using Financials.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
-using TvTracker;
 using TvTracker.IntegrationEvents;
 
 namespace Financials.API.Apis;

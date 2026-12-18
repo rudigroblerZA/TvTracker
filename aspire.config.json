@@ -1,5 +1,8 @@
 {
   "appHost": {
     "path": "src/TvTracker.AppHost/TvTracker.AppHost.csproj"
+  },
+  "sdk": {
+    "version": "17.0.2"
   }
 }
