@@ -85,7 +85,7 @@ public class KeycloakMailAccountTests
         await client.ApplyMailAccountAsync(null, Ct);
 
         AssertJson("""
-            { "host": "localhost", "port": "1025", "from": "hello@example.org", "fromDisplayName": "Rabbit Ears", "auth": "false", "user": "", "starttls": "false", "ssl": "false" }
+            { "host": "localhost", "port": "1025", "from": "hello@example.org", "fromDisplayName": "TV Tracker", "auth": "false", "user": "", "starttls": "false", "ssl": "false" }
             """, JsonNode.Parse(keycloak.Single(HttpMethod.Put, Realm).Body)!["smtpServer"]!.ToJsonString());
     }
 
@@ -232,5 +232,30 @@ public class KeycloakMailAccountTests
         await Client(keycloak, WithMail, ("Keycloak:Smtp:FromName", "Couch Club Mail")).RenameMailAsync("Sofa Society", Ct);
 
         Assert.Equal("Couch Club Mail", JsonNode.Parse(keycloak.Single(HttpMethod.Put, Realm).Body)!["smtpServer"]!["fromDisplayName"]!.GetValue<string>());
+    }
+
+    [Theory]
+    // An admin's name in Settings.
+    [InlineData("Sofa Society", "Sofa Society")]
+    // None there: the name the app was started with.
+    [InlineData(null, "Couch Club")]
+    public async Task The_realm_takes_the_apps_name_for_the_sign_in_pages(string? inSettings, string expected)
+    {
+        var keycloak = new FakeKeycloak().On(HttpMethod.Get, Realm, """{"displayName":"TV Tracker","loginTheme":"tvtracker"}""");
+
+        Assert.True(await Client(keycloak, WithMail).RenameRealmAsync(inSettings, Ct));
+
+        AssertJson($$"""{ "displayName": "{{expected}}" }""", keycloak.Single(HttpMethod.Put, Realm).Body);
+    }
+
+    [Fact]
+    public async Task A_realm_that_has_the_apps_name_or_no_master_admin_is_left_as_it_is()
+    {
+        var keycloak = new FakeKeycloak().On(HttpMethod.Get, Realm, """{"displayName":"Couch Club"}""");
+
+        Assert.False(await Client(keycloak, WithMail).RenameRealmAsync(null, Ct));
+        Assert.False(await Client(keycloak, WithMail, ("Keycloak:AdminPassword", null)).RenameRealmAsync("Sofa Society", Ct));
+
+        Assert.Equal(["GET " + Realm], keycloak.Calls);
     }
 }

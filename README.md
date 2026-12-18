@@ -1,6 +1,4 @@
-# Rabbit Ears
-
-(The repository, the projects and the identifiers inside it are still named TvTracker; Rabbit Ears is the name people see.)
+# TV Tracker
 
 A TV Time–style app for tracking shows: what you follow, what you've watched, when new episodes air, and what to watch next.
 Built as eShop-style microservices on .NET 10 and Aspire, with a Blazor web app and a MAUI Blazor Hybrid mobile app
@@ -1594,14 +1592,18 @@ and (already confirmed) email address Google gives.
     a dark one, and the gradients' second colour follows it.
   - **Stored** in Identity's database (`site_settings`, one row). `GET /api/v1/branding` needs no sign-in, since the
     signed-out pages show it; `PUT /api/v1/admin/branding` is for `Admin:Users`.
-- **App name:** `Branding:AppName` in the AppHost's `appsettings.json` (default "Rabbit Ears"), or the
+- **App name:** `Branding:AppName` in the AppHost's `appsettings.json` (default "TV Tracker"), or the
   `Branding__AppName` environment variable when starting the AppHost. It names the header, page and browser titles,
   "… users" in insights and Discover, the ops page, and the title of a push notification without one. The AppHost
   passes it to the web app, Catalog.API, Analytics.Worker and Social.API.
-  - **Phone:** `MobileSettings.AppName` in `src/Clients/MobileApp/Services/MobileSettings.cs`, and the home-screen name
-    in `ApplicationTitle` in `MobileApp.csproj`.
-  - **Not covered:** the Keycloak sign-in page, whose title is the realm's `displayName` in
-    `Realms/tvtracker-realm.json` (imported once, so change an existing realm in the Keycloak admin console).
+  - **Phone:** `-p:TvTrackerAppName="Couch Club"` when building the app (or `app_name` in the Android workflow)
+    names it on the home screen and inside. The Android TV banner (`Resources/Images/tv_banner.svg`) spells the name
+    out as a picture, so replace that file too.
+  - **Sign-in pages:** Identity.API sets the Keycloak realm's name (`displayName`) to the app's when it starts and
+    when an admin saves the name in Settings, so the sign-in pages and Keycloak's mail say it too.
+  - **About page** (`/about`, linked from Settings and, signed out, from the footer): the app's name, version and
+    build. On the web the build is the commit it was built from; in the phone app it is the store's build number
+    (`ApplicationVersion`). Under any name but TV Tracker it also says "Powered by TV Tracker".
 - **Sign-in pages:** Keycloak's sign in, register, forgotten-password and related pages wear the app's look (its
   colours, type, brand mark and buttons) through a Keycloak login theme, `src/TvTracker.AppHost/Themes/tvtracker/login`:
   a stylesheet over Keycloak's own theme (`keycloak.v2`), so the pages themselves stay Keycloak's.
@@ -1695,7 +1697,7 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 - **Before the first upload, in the app:**
   - `ApplicationId` in `MobileApp.csproj` is `com.tvtracker.mobile`. It can never change once the app is on Play, so
     set it to a name under a domain you own first.
-  - `MobileSettings.AppName` and `ApplicationTitle`, if the app isn't called Rabbit Ears.
+  - `-p:TvTrackerAppName=...` (and the TV banner), if the app isn't called TV Tracker.
   - The deployment's Keycloak realm must have the `tvtracker-mobile` client with `tvtracker://callback` as a redirect
     (the realm the AppHost ships has it).
 - **In Play Console** (none of this is in the repository):

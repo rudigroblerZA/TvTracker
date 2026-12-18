@@ -13,7 +13,7 @@ namespace TvTracker;
 public sealed class Branding
 {
     public const string Section = "Branding";
-    public const string DefaultAppName = "Rabbit Ears";
+    public const string DefaultAppName = "TV Tracker";
 
     private readonly string _configured;
     private volatile string? _fromSettings;

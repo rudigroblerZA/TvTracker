@@ -41,9 +41,21 @@ public sealed class Branding(string? appName = null, string? operatorName = null
     /// </summary>
     public CatalogSourceInfo Catalog => CatalogSourceInfo.For(CatalogSource);
 
-    public const string DefaultAppName = "Rabbit Ears";
+    /// <summary>
+    /// What the software is called, whatever a deployment calls its app: the About page credits it under another name.
+    /// </summary>
+    public const string Product = "TV Tracker";
+
+    public const string DefaultAppName = Product;
 
     public string AppName => Text(_settings.AppName) ?? _appName;
+
+    /// <summary>
+    /// Whether the app goes by a name of its own. "TvTracker" and "tv tracker" are the product's name still.
+    /// </summary>
+    public bool IsWhiteLabel => !Letters(AppName).Equals(Letters(Product), StringComparison.OrdinalIgnoreCase);
+
+    private static string Letters(string name) => string.Concat(name.Where(char.IsLetterOrDigit));
 
     /// <summary>
     /// The colour of links, buttons and the logo tile, as #rrggbb, when an admin set one; else the stylesheet's own.

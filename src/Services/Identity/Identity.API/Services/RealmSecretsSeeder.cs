@@ -120,8 +120,16 @@ public sealed partial class RealmSecretsSeeder(KeycloakAdminClient keycloak, ICo
                     .Select(s => s.AppName).SingleOrDefaultAsync(stoppingToken);
             }
             await keycloak.ApplyMailAccountAsync(nameInSettings, stoppingToken);
+            // The sign-in pages say the app's name too: the realm file has the default one.
+            if (await keycloak.RenameRealmAsync(nameInSettings, stoppingToken))
+            {
+                RealmRenamed(logger);
+            }
         }, stoppingToken);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Set the Keycloak realm's name, which its sign-in pages show, to the app's")]
+    private static partial void RealmRenamed(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Created the Keycloak service client {ClientId}")]
     private static partial void ServiceClientCreated(ILogger logger, string clientId);

@@ -5,7 +5,7 @@ using TvTracker.UI.Pages;
 namespace UI.UnitTests.Pages;
 
 /// <summary>
-/// Where the privacy policy and the terms are linked: in Settings for anyone, and in every page's footer only
+/// Where the About page, the privacy policy and the terms are linked: in Settings for anyone, and in every page's footer only
 /// while signed out, when there is no way to Settings and both must be readable before signing up.
 /// </summary>
 public class LegalLinksTests : PageTests
@@ -15,7 +15,7 @@ public class LegalLinksTests : PageTests
     {
         var cut = Layout();
 
-        cut.WaitForAssertion(() => Assert.Equal(["privacy", "terms"], cut.FindAll(".app-footer .footer-links a").Select(a => a.GetAttribute("href"))));
+        cut.WaitForAssertion(() => Assert.Equal(["about", "privacy", "terms"], cut.FindAll(".app-footer .footer-links a").Select(a => a.GetAttribute("href"))));
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class LegalLinksTests : PageTests
 
         cut.WaitForElement(".app-footer");
         Assert.Empty(cut.FindAll(".app-footer .footer-links"));
-        Assert.DoesNotContain(cut.FindAll(".app-footer a"), a => a.GetAttribute("href") is "privacy" or "terms");
+        Assert.DoesNotContain(cut.FindAll(".app-footer a"), a => a.GetAttribute("href") is "about" or "privacy" or "terms");
     }
 
     [Theory]
@@ -42,7 +42,7 @@ public class LegalLinksTests : PageTests
 
         var cut = Render<Settings>();
 
-        cut.WaitForAssertion(() => Assert.Equal(["privacy", "terms"], cut.FindAll("#legal a").Select(a => a.GetAttribute("href"))));
+        cut.WaitForAssertion(() => Assert.Equal(["about", "privacy", "terms"], cut.FindAll("#legal a").Select(a => a.GetAttribute("href"))));
         Assert.Contains(cut.FindAll(".settings-jump a"), a => a.GetAttribute("href") == "settings#legal");
     }
 }

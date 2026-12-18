@@ -41,9 +41,10 @@ public static class MobileSettings
     public static bool TalksToDeployment => PublicHost is not null;
 
     /// <summary>
-    /// The app's name in the UI (white label). The home-screen name is ApplicationTitle in MobileApp.csproj.
+    /// The app's name in the UI (white label), built in with the home-screen name: <c>-p:TvTrackerAppName=...</c>
+    /// sets both (MobileApp.csproj). An admin's name in Settings still goes on top once the app has read it.
     /// </summary>
-    public const string AppName = "Rabbit Ears";
+    public static string AppName => Built.GetValueOrDefault("TvTracker.AppName") ?? UI.Services.Branding.DefaultAppName;
 
     /// <summary>
     /// Where the backend's catalog comes from (its <c>Catalog:Provider</c>: "tvmaze", "wikidata", "tvdb" or "mock"), for

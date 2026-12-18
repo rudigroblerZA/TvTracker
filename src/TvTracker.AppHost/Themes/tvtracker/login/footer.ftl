@@ -4,9 +4,9 @@
      locally, where they are at Keycloak's own, the AppHost gives the site's address (TT_SITE_URL, theme.properties). -->
 <#macro content>
 <#assign site = (properties.ttSiteUrl!"")?remove_ending("/")>
-<nav class="tt-login-footer" aria-label="${realm.displayName!'Rabbit Ears'}">
-    <p>${msg("ttLoginFooterAbout", realm.displayName!'Rabbit Ears')}</p>
-    <a href="${site}/">${msg("ttLoginFooterHome", realm.displayName!'Rabbit Ears')}</a>
+<nav class="tt-login-footer" aria-label="${realm.displayName!'TV Tracker'}">
+    <p>${msg("ttLoginFooterAbout", realm.displayName!'TV Tracker')}</p>
+    <a href="${site}/">${msg("ttLoginFooterHome", realm.displayName!'TV Tracker')}</a>
     <a href="${site}/privacy">${msg("ttLoginFooterPrivacy")}</a>
     <a href="${site}/terms">${msg("ttLoginFooterTerms")}</a>
 </nav>

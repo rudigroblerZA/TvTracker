@@ -671,7 +671,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.NotNull(asked);
         Assert.Contains($"showIds={harbor}", asked.Query, StringComparison.Ordinal);
         Assert.DoesNotContain(mutedShow.ToString(), asked.Query, StringComparison.Ordinal);
-        Assert.Equal("Rabbit Ears: your week, 2 episodes coming up", digest.Subject);
+        Assert.Equal("TV Tracker: your week, 2 episodes coming up", digest.Subject);
         Assert.Equal(["Coming up this week", "News about your shows", "Out since last week"], digest.Sections.Select(s => s.Heading));
         Assert.Equal(
             [
@@ -692,7 +692,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         // The catalog can't be reached here: a preview that asked it would fail.
         var digest = await NotificationsApp.GetAsync<DigestDto>(client, "/api/v1/digest/preview");
 
-        Assert.Equal("Rabbit Ears: your week", digest.Subject);
+        Assert.Equal("TV Tracker: your week", digest.Subject);
         Assert.Empty(digest.Sections);
         await using var db = app.Context();
         Assert.True(await db.Preferences.AnyAsync(p => p.UserId == member, Ct));

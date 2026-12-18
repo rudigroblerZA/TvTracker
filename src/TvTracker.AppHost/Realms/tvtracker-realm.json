@@ -1,6 +1,6 @@
 {
   "realm": "tvtracker",
-  "displayName": "Rabbit Ears",
+  "displayName": "TV Tracker",
   "loginTheme": "tvtracker",
   "enabled": true,
   "registrationAllowed": true,
@@ -17,7 +17,7 @@
   "clients": [
     {
       "clientId": "tvtracker-web",
-      "name": "Rabbit Ears web app",
+      "name": "TV Tracker web app",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -53,7 +53,7 @@
     },
     {
       "clientId": "tvtracker-mobile",
-      "name": "Rabbit Ears mobile app",
+      "name": "TV Tracker mobile app",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,

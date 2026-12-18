@@ -44,7 +44,9 @@ public static class MauiProgram
         var bff = MobileSettings.BffAddress;
         // One for the whole app, ahead of the UI's own per-scope one: the background sync reports through it.
         builder.Services.AddSingleton<ConnectionState>();
-        builder.Services.AddTvTrackerUi(name => new Uri(bff, $"{name}/"), MobileSettings.AppName, catalogSource: MobileSettings.CatalogSource);
+        builder.Services.AddTvTrackerUi(name => new Uri(bff, $"{name}/"), MobileSettings.AppName, catalogSource: MobileSettings.CatalogSource,
+            // The store's two numbers: the version people see and the build number uploads are ordered by.
+            build: new BuildInfo(AppInfo.Current.VersionString, AppInfo.Current.BuildString));
 
         // Feature flags: flagd's OFREP API, proxied by the BFF ({bff}/features/ofrep/v1/...).
         builder.Services.AddOpenFeature(openFeature =>
