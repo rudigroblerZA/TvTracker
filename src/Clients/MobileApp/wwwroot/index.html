@@ -7,12 +7,31 @@
     <base href="/" />
     <script src="_content/TvTracker.UI/theme.js"></script>
     <link rel="stylesheet" href="_content/TvTracker.UI/app.css" />
+    <!-- What shows until the app has started: the icon's TV in the middle of the page, on the page's own background
+         (the colours fall back to the device's until app.css is in), with a bar that runs while it loads. Blazor puts
+         the app in place of it. -->
+    <style>
+        .app-loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+            background: var(--bg, Canvas); }
+        .app-loading img { width: min(44vw, 168px); height: auto; }
+        .app-loading-bar { position: relative; width: min(36vw, 132px); height: 4px; border-radius: 2px; overflow: hidden;
+            background: var(--skeleton, color-mix(in srgb, CanvasText 14%, transparent)); }
+        .app-loading-bar::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: 2px;
+            background: linear-gradient(90deg, #f97316, #a855f7); animation: app-loading-run 1.1s ease-in-out infinite alternate; }
+        @keyframes app-loading-run { from { transform: translateX(0); } to { transform: translateX(150%); } }
+        @media (prefers-reduced-motion: reduce) { .app-loading-bar::after { animation: none; width: 100%; } }
+    </style>
 </head>
 
 <body>
     <div class="status-bar-safe-area"></div>
 
-    <div id="app">Loading...</div>
+    <div id="app">
+        <div class="app-loading" role="status" aria-label="Loading">
+            <img src="loading.png" alt="" width="335" height="360" />
+            <div class="app-loading-bar"></div>
+        </div>
+    </div>
 
     <div id="blazor-error-ui" style="display: none;">
         An unhandled error has occurred.
