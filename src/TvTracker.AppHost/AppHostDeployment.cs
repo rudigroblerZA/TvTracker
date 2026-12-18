@@ -3,6 +3,11 @@ using Aspire.Hosting.Dotnet;
 
 internal static class AppHostDeployment
 {
+    /// <summary>
+    /// The Aspire dashboard a deployment runs.
+    /// </summary>
+    private const string DashboardImage = "mcr.microsoft.com/aspire/dashboard:17.0.1";
+
     public static void Configure(IDistributedApplicationBuilder builder, IResourceBuilder<DockerComposeEnvironmentResource> compose,
         IResourceBuilder<PostgresServerResource> postgres, IResourceBuilder<ContainerResource> keycloak,
         IResourceBuilder<DotnetProjectResource> webApp, IResourceBuilder<DotnetProjectResource> mobileBff,
@@ -177,11 +182,11 @@ internal static class AppHostDeployment
                     if (name.EndsWith("-dashboard", StringComparison.Ordinal))
                     {
                         service.Ports = ["127.0.0.1:18888:18888"];
-                        // The released image for the Aspire version in use. Left alone, the publisher names the nightly
-                        // registry's image for this major.minor (mcr.microsoft.com/aspire/nightly/dashboard:17.0), a tag that
-                        // moves; this one doesn't, and goes up with the Aspire packages.
-                        var aspire = typeof(DistributedApplication).Assembly.GetName().Version!;
-                        service.Image = $"mcr.microsoft.com/aspire/dashboard:{aspire.Major}.{aspire.Minor}.{aspire.Build}";
+                        // A released image, pinned. Left alone, the publisher names the nightly registry's image for this
+                        // major.minor (mcr.microsoft.com/aspire/nightly/dashboard:17.0), a tag that moves. It doesn't follow
+                        // the Aspire packages either: they can be ahead of the newest dashboard image, and a tag that
+                        // isn't there stops the deploy at the pull. Change DashboardImage when a newer one is wanted.
+                        service.Image = DashboardImage;
                     }
                 }
             });
