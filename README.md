@@ -1597,7 +1597,7 @@ and (already confirmed) email address Google gives.
   "… users" in insights and Discover, the ops page, and the title of a push notification without one. The AppHost
   passes it to the web app, Catalog.API, Analytics.Worker and Social.API.
   - **Phone:** `-p:TvTrackerAppName="Couch Club"` when building the app (or `app_name` in the Android workflow)
-    names it on the home screen and inside. The Android TV banner (`Resources/Images/tv_banner.svg`) spells the name
+    names it on the home screen and inside. The Android TV banner (`Resources/Images/tv_banner.png`) spells the name
     out as a picture, so replace that file too.
   - **Sign-in pages:** Identity.API sets the Keycloak realm's name (`displayName`) to the app's when it starts and
     when an admin saves the name in Settings, so the sign-in pages and Keycloak's mail say it too.
@@ -1643,7 +1643,7 @@ VS Code (C# Dev Kit + .NET MAUI extension) or Rider on an Android emulator, iOS 
 The Android app installs on Android TV and Google TV as it is: the same package, no separate build.
 
 - **What makes it a TV app:** the manifest says a touchscreen and the TV launcher (`leanback`) are both optional, the
-  main activity answers the TV home screen's launcher, and the home screen shows `Resources/Images/tv_banner.svg`.
+  main activity answers the TV home screen's launcher, and the home screen shows `Resources/Images/tv_banner.png`.
 - **Sign-in on a TV** opens Keycloak's page inside the app, since a TV may have no browser.
 - **Getting around** is the remote's arrows and OK. On a TV the app loads `tv.js`, which moves the focus to the nearest
   link, button or field in the arrow's direction (along a row or column first), scrolls through long stretches of

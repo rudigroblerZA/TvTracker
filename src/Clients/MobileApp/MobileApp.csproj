@@ -27,7 +27,7 @@
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
 
     <!-- The app's name, on the home screen and in the app (white label): -p:TvTrackerAppName="Couch Club". The Android
-         TV banner (Resources/Images/tv_banner.svg) spells the name out as a picture and is replaced by hand. -->
+         TV banner (Resources/Images/tv_banner.png) spells the name out as a picture and is replaced by hand. -->
     <TvTrackerAppName Condition="'$(TvTrackerAppName.Trim())' == ''">TV Tracker</TvTrackerAppName>
     <ApplicationTitle>$(TvTrackerAppName)</ApplicationTitle>
     <ApplicationId>com.tvtracker.mobile</ApplicationId>
@@ -93,10 +93,11 @@
   </Target>
 
   <ItemGroup>
-    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#1C1917" />
-    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1C1917" BaseSize="128,128" />
+    <!-- The icon's TV on its navy tile. The TV is kept inside the circle Android cuts an icon and a splash to. -->
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.png" Color="#15162A" />
+    <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#15162A" BaseSize="256,256" />
     <!-- The Android TV home screen's banner (320x180 at xhdpi, which is 160x90 as a base size). -->
-    <MauiImage Include="Resources\Images\tv_banner.svg" BaseSize="160,90" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
+    <MauiImage Include="Resources\Images\tv_banner.png" BaseSize="160,90" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
   </ItemGroup>
 
   <ItemGroup>
