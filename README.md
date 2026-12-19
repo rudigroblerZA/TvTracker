@@ -1162,6 +1162,15 @@ figures are answered only to Catalog.API, which asks as the internal client. It 
   sends them back to the service each came from. App admins can do the same anywhere with
   `POST /api/v1/ops/dead-letters/replay` on Catalog.API (`?max=`, up to 500).
 
+**Ops portal, without the web app:** `dotnet run --project src/Tools/TvTracker.OpsPortal` opens http://localhost:5130
+beside a running AppHost. It is a developer's tool: nobody signs in, it listens on this machine only and it is never
+deployed. It shows each service's health (what its `/health` says, or "Down" when it doesn't answer), the catalog's
+headline figures, dead letters and the feature flags, refreshed every 10 seconds, and serves the full dashboard above
+at http://localhost:5130/ops from Catalog.API's Development-only page. A service at another address than its launch
+profile's is given as `--Services:catalog-api=http://localhost:6002` (the AppHost's names: `identity-api`,
+`catalog-api`, `catalog-sync`, `analytics-api`, `analytics-worker`, `social-api`, `notifications-api`,
+`financials-api`, `mobile-bff`, `webapp`).
+
 Catalog.API gathers the other services' sections server-side (`/api/v1/ops/stats` on Analytics.API,
 `/api/v1/imports/bulk/current` on the sync worker); a service that's down just leaves its section empty. Since it
 isn't signed in, it and the stats endpoints are only mapped in Development.
@@ -1735,6 +1744,7 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 | Catalog.Data / Catalog.API | `src/Services/Catalog` | Shows, seasons, episodes, cast and people (actor pages), where to watch, search (title and semantic), schedule; and what members do with shows: follows, statuses, watched episodes, progress, Up Next, calendar, lists and stats; ratings, summaries, spoiler-safe comments, reactions, viewers' tips, flags, corrections and moderation |
 | Catalog.ImportCli | `src/Tools` | `tvtracker-import`: bulk import by titles, TVmaze ids or top N, through the sync worker |
 | TvTracker.LoadGen | `src/Tools` | `tvtracker-load`: load-test users browsing (and tracking) through the Mobile BFF, with a per-endpoint report |
+| TvTracker.OpsPortal | `src/Tools` | `tvtracker-ops`: a developer's page of which services are up and the catalog's ops figures, on localhost with no sign-in |
 | Catalog.Embeddings | `src/Services/Catalog` | Text embeddings for semantic search: the model (served by Docker Model Runner by default, or in-process with ONNX Runtime) and how close counts as a match |
 | Catalog.Search | `src/Services/Catalog` | Search: by title and near-spelling, by meaning, and the three put into pages |
 | Catalog.Mixes | `src/Services/Catalog` | Blend and Mixtape: the shows that sit between two or more others |

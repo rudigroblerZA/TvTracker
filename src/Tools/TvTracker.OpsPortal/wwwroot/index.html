@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ops portal</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#fafaf9, #0c0a09);
+    --panel: light-dark(#ffffff, #1c1917);
+    --text: light-dark(#1c1917, #f5f5f4);
+    --muted: light-dark(#57534e, #a8a29e);
+    --line: light-dark(#e7e5e4, #292524);
+    --link: light-dark(#c2410c, #fb923c);
+    --good: light-dark(#15803d, #4ade80);
+    --warn: light-dark(#92400e, #fbbf24);
+    --bad: light-dark(#991b1b, #f87171);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.5; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 15px; margin: 28px 0 10px; color: var(--muted); font-weight: 600; }
+  a { color: var(--link); }
+  .muted { color: var(--muted); }
+  .spacer { flex: 1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  .card .name { font-weight: 600; overflow-wrap: anywhere; }
+  .card .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .card small { color: var(--muted); display: block; overflow-wrap: anywhere; }
+  .status { font-weight: 600; }
+  .status::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 6px; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  #problem { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Ops portal</h1>
+    <span class="muted" id="summary" role="status">Asking the services…</span>
+    <span class="spacer"></span>
+    <a href="ops">Full ops dashboard</a>
+    <span class="muted" id="updated"></span>
+  </header>
+
+  <h2>Services</h2>
+  <div class="grid" id="services"></div>
+
+  <h2>Catalog</h2>
+  <p id="problem" hidden></p>
+  <div class="grid" id="figures"></div>
+
+  <h2>Feature flags</h2>
+  <div class="grid" id="flags"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const number = n => n == null ? "–" : Number(n).toLocaleString();
+const ago = iso => {
+  if (!iso) return "never";
+  const minutes = Math.round((Date.now() - new Date(iso.endsWith("Z") ? iso : iso + "Z")) / 60000);
+  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 2880 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`;
+};
+const tone = status => status === "Healthy" ? "good" : status === "Degraded" ? "warn" : "bad";
+
+// Built with textContent throughout: a service's name or a flag's is never read as markup.
+function card(parent, build) {
+  const el = document.createElement("div");
+  el.className = "card";
+  build((tag, className, text) => {
+    const child = document.createElement(tag);
+    if (className) child.className = className;
+    child.textContent = text;
+    el.append(child);
+    return child;
+  });
+  parent.append(el);
+}
+
+async function services() {
+  const list = await (await fetch("api/services", { cache: "no-store" })).json();
+  $("services").replaceChildren();
+  for (const s of list) {
+    card($("services"), add => {
+      add("div", "name", s.name);
+      add("div", `status ${tone(s.status)}`, s.status);
+      add("small", "", `${s.url} · ${s.milliseconds} ms`);
+    });
+  }
+  const up = list.filter(s => s.status === "Healthy").length;
+  $("summary").textContent = `${up} of ${list.length} services healthy`;
+  $("summary").className = up === list.length ? "good" : up === 0 ? "bad" : "warn";
+}
+
+async function catalog() {
+  const response = await fetch("ops/stats", { cache: "no-store" });
+  $("problem").hidden = response.ok;
+  if (!response.ok) {
+    $("problem").textContent = response.status === 502
+      ? "Catalog.API didn't answer. Start the AppHost, then this page fills in by itself."
+      : `Catalog.API answered ${response.status}. Its ops figures exist only when it runs in Development.`;
+    $("figures").replaceChildren();
+    $("flags").replaceChildren();
+    return;
+  }
+  const stats = await response.json();
+  const c = stats.catalog;
+  const index = c.semanticIndex ?? {};
+  const figures = [
+    ["Shows", number(c.shows), `${number(c.showsDueForRefresh)} due for refresh`],
+    ["Episodes", number(c.episodes), `${number(c.upcomingEpisodes)} upcoming`],
+    ["People", number(c.people), `${number(c.castCredits)} cast credits`],
+    ["Last sync", ago(c.lastSyncedAtUtc), ""],
+    ["Semantic index", number(index.current), `${number(index.stale)} stale · ${number(index.missing)} missing`],
+    ["Dead letters", stats.deadLetters == null ? "?" : number(stats.deadLetters), stats.deadLetters == null ? "RabbitMQ can't be asked" : "replay them on the full dashboard"],
+    ["Analytics", stats.analytics ? "answering" : "no answer", ""],
+    ["Sync worker", stats.tvMaze || stats.bulkImport ? "answering" : "no answer", ""]
+  ];
+  $("figures").replaceChildren();
+  for (const [name, value, note] of figures) {
+    card($("figures"), add => {
+      add("div", "muted", name);
+      const shown = add("div", "value", value);
+      if (name === "Dead letters" && stats.deadLetters > 0) shown.classList.add("bad");
+      if (value === "no answer") shown.classList.add("warn");
+      if (note) add("small", "", note);
+    });
+  }
+  $("flags").replaceChildren();
+  for (const flag of c.flags ?? []) {
+    card($("flags"), add => {
+      add("div", "name", flag.key);
+      add("div", `status ${flag.on ? "good" : "muted"}`, flag.on ? "on" : "off");
+    });
+  }
+}
+
+async function refresh() {
+  try {
+    await Promise.all([services(), catalog()]);
+    $("updated").textContent = `· ${new Date().toLocaleTimeString()}`;
+  } catch {
+    $("summary").textContent = "This portal stopped answering.";
+    $("summary").className = "bad";
+  }
+}
+refresh();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>
