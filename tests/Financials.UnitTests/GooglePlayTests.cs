@@ -34,7 +34,7 @@ public class GooglePlayTests
         CancelAtPeriodEnd = cancelled
     };
 
-    private static List<PaymentEventKind> Kinds(PlayPurchase play, Subscription? have) => [.. GooglePlayRules.Changes(Token, play, have, null).Select(e => e.Kind)];
+    private static List<PaymentEventKind> Kinds(PlayPurchase play, Subscription? have) => [.. GooglePlayRules.Changes(Token, play, have).Select(e => e.Kind)];
 
     [Fact]
     public void Plays_answer_is_read_into_the_product_period_price_and_who_started_it()
@@ -79,13 +79,11 @@ public class GooglePlayTests
     public void Only_a_purchase_that_is_paid_for_now_entitles(string state, bool entitles) => Assert.Equal(entitles, Play(state).Entitles);
 
     [Fact]
-    public void A_new_purchase_is_a_first_payment_naming_its_checkout_and_Plays_order()
+    public void A_new_purchase_is_a_first_payment_naming_Plays_order_and_no_checkout()
     {
-        var session = Guid.NewGuid();
+        var paid = Assert.Single(GooglePlayRules.Changes(Token, Play(), null));
 
-        var paid = Assert.Single(GooglePlayRules.Changes(Token, Play(), null, session));
-
-        Assert.Equal(new PaymentEvent("paid:GPA.1", PaymentEventKind.Paid, Token, session, "GPA.1", 2.99m, "USD", PeriodEnd), paid);
+        Assert.Equal(new PaymentEvent("paid:GPA.1", PaymentEventKind.Paid, Token, null, "GPA.1", 2.99m, "USD", PeriodEnd), paid);
     }
 
     [Fact]
@@ -94,7 +92,7 @@ public class GooglePlayTests
     [Fact]
     public void An_expiry_past_the_period_the_app_has_is_a_renewal_under_its_own_order()
     {
-        var renewal = Assert.Single(GooglePlayRules.Changes(Token, Play(expiry: PeriodEnd.AddMonths(1), order: "GPA.1..0"), Have(), null));
+        var renewal = Assert.Single(GooglePlayRules.Changes(Token, Play(expiry: PeriodEnd.AddMonths(1), order: "GPA.1..0"), Have()));
 
         Assert.Equal(("paid:GPA.1..0", PaymentEventKind.Paid, "GPA.1..0", PeriodEnd.AddMonths(1)), (renewal.Id, renewal.Kind, renewal.PaymentId, renewal.PeriodEndUtc));
     }
@@ -112,7 +110,7 @@ public class GooglePlayTests
     [Fact]
     public void Plays_grace_period_is_a_failed_payment_under_the_last_paid_order_so_it_is_said_once()
     {
-        var events = GooglePlayRules.Changes(Token, Play(PlayPurchase.InGracePeriod, expiry: PeriodEnd.AddDays(3)), Have(), null);
+        var events = GooglePlayRules.Changes(Token, Play(PlayPurchase.InGracePeriod, expiry: PeriodEnd.AddDays(3)), Have());
 
         // The paid event carries the order already applied, which the ledger knows as a duplicate.
         Assert.Equal(["paid:GPA.1", "failed:GPA.1"], events.Select(e => e.Id));
@@ -139,8 +137,8 @@ public class GooglePlayTests
     [Fact]
     public void Events_Play_gives_no_id_for_get_one_of_their_own_each_time()
     {
-        var first = Assert.Single(GooglePlayRules.Changes(Token, Play("SUBSCRIPTION_STATE_EXPIRED"), Have(), null));
-        var second = Assert.Single(GooglePlayRules.Changes(Token, Play("SUBSCRIPTION_STATE_EXPIRED"), Have(), null));
+        var first = Assert.Single(GooglePlayRules.Changes(Token, Play("SUBSCRIPTION_STATE_EXPIRED"), Have()));
+        var second = Assert.Single(GooglePlayRules.Changes(Token, Play("SUBSCRIPTION_STATE_EXPIRED"), Have()));
 
         Assert.NotEqual(first.Id, second.Id);
         Assert.True(first.Id.Length <= 128);

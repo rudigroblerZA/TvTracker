@@ -60,6 +60,15 @@ public sealed record PaymentEvent(string Id, PaymentEventKind Kind, string Subsc
     decimal? Amount = null, string? Currency = null, DateTime? PeriodEndUtc = null, bool FullRefund = false, DateTime? OccurredAtUtc = null);
 
 /// <summary>
+/// Who a first payment starts a subscription for, and at what plan and price: read from the checkout a webhook's
+/// payment names, or given by a caller that has checked a store purchase itself.
+/// </summary>
+public sealed record Buyer(string UserId, string Plan, string Interval, decimal Amount, string Currency)
+{
+    public static Buyer Of(CheckoutSession session) => new(session.UserId, session.Plan, session.Interval, session.Amount, session.Currency);
+}
+
+/// <summary>
 /// A payment provider: its checkout, its cancel and resume calls, and its signed webhooks. Everything else (sessions,
 /// subscriptions, receipts and the plan change) is the app's own, in <see cref="SubscriptionLedger"/>, so adding Stripe
 /// or Paddle is one class.

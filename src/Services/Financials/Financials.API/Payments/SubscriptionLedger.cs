@@ -62,7 +62,8 @@ public static class LedgerResults
 /// <item><b>Once:</b> each event id is recorded (<see cref="ProcessedPaymentEvent"/>) in the same save as its changes, so a
 /// resent event, or two deliveries at once, apply one payment.</item>
 /// <item><b>Credited to who checked out:</b> a first payment must name a checkout session the app made, and the
-/// subscription is the session's user's; a webhook can't choose whose plan it moves.</item>
+/// subscription is the session's user's; a webhook can't choose whose plan it moves. A purchase the app has itself
+/// checked with an app store has no checkout: its caller names the <see cref="Buyer"/>.</item>
 /// <item><b>One running at a time, one per checkout:</b> a checkout session starts one subscription, and a payment that
 /// would start or revive one beside another that's running is refused (<see cref="LedgerResult.Refused"/>), so a double
 /// click on Pay, two checkouts paid at once or a late renewal of an ended one can't leave two running.</item>
@@ -79,7 +80,11 @@ public static class LedgerResults
 /// </summary>
 public sealed partial class SubscriptionLedger(FinancialsContext db, IIntegrationEventOutbox outbox, TimeProvider time, ILogger<SubscriptionLedger> logger)
 {
-    public async Task<LedgerResult> ApplyAsync(string provider, PaymentEvent e, CancellationToken ct)
+    public Task<LedgerResult> ApplyAsync(string provider, PaymentEvent e, CancellationToken ct) => ApplyAsync(provider, e, buyer: null, ct);
+
+    /// <param name="buyer">Who a first payment starts a subscription for, when the caller has checked that itself (a
+    /// store purchase); null for a webhook, whose first payment must name a checkout.</param>
+    public async Task<LedgerResult> ApplyAsync(string provider, PaymentEvent e, Buyer? buyer, CancellationToken ct)
     {
         if (await db.ProcessedPaymentEvents.AnyAsync(p => p.Provider == provider && p.EventId == e.Id, ct))
         {
@@ -95,16 +100,25 @@ public sealed partial class SubscriptionLedger(FinancialsContext db, IIntegratio
                 var starting = subscription is null || subscription.Status == SubscriptionStatus.Ended;
                 if (subscription is null)
                 {
-                    if (e.SessionId is not { } id || await db.CheckoutSessions.FindAsync([id], ct) is not { } session || session.Provider != provider)
+                    CheckoutSession? session = null;
+                    if (buyer is null)
                     {
-                        return LedgerResult.Unknown;
+                        if (e.SessionId is not { } id || (session = await db.CheckoutSessions.FindAsync([id], ct)) is null || session.Provider != provider)
+                        {
+                            return LedgerResult.Unknown;
+                        }
+                        if (session.CompletedAtUtc is not null)
+                        {
+                            return Refuse(e, session.UserId, "its checkout was already paid");
+                        }
+                        buyer = Buyer.Of(session);
                     }
-                    if (session.CompletedAtUtc is not null || await RunningAsync(session.UserId, except: null, ct))
+                    if (await RunningAsync(buyer.UserId, except: null, ct))
                     {
-                        return Refuse(e, session.UserId, session.CompletedAtUtc is not null ? "its checkout was already paid" : "another subscription is running");
+                        return Refuse(e, buyer.UserId, "another subscription is running");
                     }
-                    session.CompletedAtUtc = now.UtcDateTime;
-                    subscription = Start(provider, e, session, now);
+                    session?.CompletedAtUtc = now.UtcDateTime;
+                    subscription = Start(provider, e, buyer, now);
                     db.Subscriptions.Add(subscription);
                 }
                 else if (subscription.Status == SubscriptionStatus.Ended && await RunningAsync(subscription.UserId, subscription.Id, ct))
@@ -252,20 +266,20 @@ public sealed partial class SubscriptionLedger(FinancialsContext db, IIntegratio
     }
 
     /// <summary>
-    /// The subscription a checkout's first payment starts, at the checkout's plan, interval and price, with nothing paid
-    /// yet: that payment's <see cref="PaidThrough"/> gives it its first period.
+    /// The subscription a first payment starts, at the buyer's plan, interval and price, with nothing paid yet: that
+    /// payment's <see cref="PaidThrough"/> gives it its first period.
     /// </summary>
-    internal static Subscription Start(string provider, PaymentEvent e, CheckoutSession session, DateTimeOffset now) =>
+    internal static Subscription Start(string provider, PaymentEvent e, Buyer buyer, DateTimeOffset now) =>
         new()
         {
             Id = Guid.CreateVersion7(),
-            UserId = session.UserId,
+            UserId = buyer.UserId,
             Provider = provider,
             ProviderSubscriptionId = e.SubscriptionId,
-            Plan = session.Plan,
-            Interval = session.Interval,
-            Amount = session.Amount,
-            Currency = session.Currency,
+            Plan = buyer.Plan,
+            Interval = buyer.Interval,
+            Amount = buyer.Amount,
+            Currency = buyer.Currency,
             Status = SubscriptionStatus.Active,
             CurrentPeriodEndUtc = now.UtcDateTime,
             CreatedAtUtc = now.UtcDateTime,

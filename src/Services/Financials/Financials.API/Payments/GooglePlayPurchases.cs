@@ -59,7 +59,7 @@ public enum StoreClaim
 /// </list>
 /// </summary>
 public sealed partial class GooglePlayPurchases(FinancialsContext db, GooglePlayClient play, SubscriptionLedger ledger, IOptions<PaymentOptions> options,
-    TimeProvider time, ILogger<GooglePlayPurchases> logger)
+    ILogger<GooglePlayPurchases> logger)
 {
     private const string Provider = GooglePlayPaymentProvider.ProviderName;
 
@@ -82,7 +82,7 @@ public sealed partial class GooglePlayPurchases(FinancialsContext db, GooglePlay
             return StoreClaim.SomeoneElses;
         }
 
-        Guid? session = null;
+        Buyer? buyer = null;
         if (have is null)
         {
             if (purchase.State == PlayPurchase.Pending)
@@ -99,24 +99,13 @@ public sealed partial class GooglePlayPurchases(FinancialsContext db, GooglePlay
                 LeftForRefund(logger, userId);
                 return StoreClaim.AlreadySubscribed;
             }
-            // The ledger credits a first payment to whoever its checkout names: here, the member presenting the purchase.
+            // No checkout was made here, so none is recorded: Play has confirmed the purchase, and the member presenting
+            // it is who the ledger credits.
             var prices = PlanPrices.For(null, options.Value.Prices);
-            var checkout = new CheckoutSession
-            {
-                Id = Guid.CreateVersion7(),
-                UserId = userId,
-                Provider = Provider,
-                Plan = plan,
-                Interval = interval,
-                Amount = purchase.Amount ?? prices.For(plan, interval),
-                Currency = purchase.Amount is null ? prices.Currency : purchase.Currency ?? prices.Currency,
-                CreatedAtUtc = time.GetUtcNow().UtcDateTime
-            };
-            db.CheckoutSessions.Add(checkout);
-            await db.SaveChangesAsync(ct);
-            session = checkout.Id;
+            buyer = new Buyer(userId, plan, interval, purchase.Amount ?? prices.For(plan, interval),
+                purchase.Amount is null ? prices.Currency : purchase.Currency ?? prices.Currency);
         }
-        return await ApplyAsync(token, purchase, have, session, ct) ? StoreClaim.Applied : StoreClaim.AlreadySubscribed;
+        return await ApplyAsync(token, purchase, have, buyer, ct) ? StoreClaim.Applied : StoreClaim.AlreadySubscribed;
     }
 
     /// <summary>
@@ -131,7 +120,7 @@ public sealed partial class GooglePlayPurchases(FinancialsContext db, GooglePlay
         }
         if (await play.GetAsync(token, ct) is { } purchase)
         {
-            await ApplyAsync(token, purchase, have, session: null, ct);
+            await ApplyAsync(token, purchase, have, buyer: null, ct);
         }
         else if (have.Status == SubscriptionStatus.Active)
         {
@@ -146,11 +135,11 @@ public sealed partial class GooglePlayPurchases(FinancialsContext db, GooglePlay
     public Task<LedgerResult> RefundedAsync(string token, string orderId, bool full, CancellationToken ct) =>
         ledger.ApplyAsync(Provider, new PaymentEvent($"refund:{orderId}", PaymentEventKind.Refunded, token, PaymentId: orderId, FullRefund: full), ct);
 
-    private async Task<bool> ApplyAsync(string token, PlayPurchase purchase, Subscription? have, Guid? session, CancellationToken ct)
+    private async Task<bool> ApplyAsync(string token, PlayPurchase purchase, Subscription? have, Buyer? buyer, CancellationToken ct)
     {
-        foreach (var e in GooglePlayRules.Changes(token, purchase, have, session))
+        foreach (var e in GooglePlayRules.Changes(token, purchase, have))
         {
-            var result = await ledger.ApplyAsync(Provider, e, ct);
+            var result = await ledger.ApplyAsync(Provider, e, buyer, ct);
             if (result != LedgerResult.Applied)
             {
                 // Whatever the ledger had begun for an event it then turned down mustn't ride along with the next one.
@@ -204,7 +193,7 @@ public static class GooglePlayRules
     /// <item><b>Nothing</b> for a purchase still waiting on its payment.</item>
     /// </list>
     /// </summary>
-    public static List<PaymentEvent> Changes(string token, PlayPurchase purchase, Subscription? have, Guid? session)
+    public static List<PaymentEvent> Changes(string token, PlayPurchase purchase, Subscription? have)
     {
         var events = new List<PaymentEvent>();
         var running = have is { Status: SubscriptionStatus.Active };
@@ -214,7 +203,7 @@ public static class GooglePlayRules
             var order = purchase.OrderId ?? $"{Hash(token)[..32]}:{purchase.ExpiryUtc:yyyyMMddHHmm}";
             if (!running || purchase.ExpiryUtc > have!.CurrentPeriodEndUtc)
             {
-                events.Add(new PaymentEvent($"paid:{order}", PaymentEventKind.Paid, token, session, order, purchase.Amount, purchase.Currency, purchase.ExpiryUtc));
+                events.Add(new PaymentEvent($"paid:{order}", PaymentEventKind.Paid, token, PaymentId: order, Amount: purchase.Amount, Currency: purchase.Currency, PeriodEndUtc: purchase.ExpiryUtc));
             }
             var cancelled = !purchase.AutoRenew;
             if (cancelled != (have?.CancelAtPeriodEnd ?? false))
