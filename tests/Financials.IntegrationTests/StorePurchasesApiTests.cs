@@ -132,6 +132,11 @@ public sealed class StorePurchasesApiTests : IClassFixture<GooglePlayApp>, IDisp
         var receipt = Assert.Single(await ReceiptsAsync());
         Assert.Equal((54.99m, "ZAR", order, Now.AddYears(1)), (receipt.Amount, receipt.Currency, receipt.ProviderPaymentId, receipt.PeriodEndUtc));
         Assert.Single(app.Bus.Of<SubscriptionStartedIntegrationEvent>(), e => e.UserId == memberId && e.Plan == Plans.Family);
+        // No checkout happened here, so none is counted in the revenue report or shown in the member's export.
+        await using (var db = app.Context())
+        {
+            Assert.False(await db.CheckoutSessions.AnyAsync(c => c.UserId == memberId, Ct));
+        }
         // Play was asked as the service account, and told the purchase was taken up (else it refunds it in three days).
         Assert.All(AskedOfPlay(""), r => Assert.Equal($"Bearer {OutsideWorld.GoogleAccessToken}", r.Authorization));
         Assert.Single(AskedOfPlay(":acknowledge"), r => r.Url.AbsolutePath.Contains("/subscriptions/family_year/tokens/", StringComparison.Ordinal));

@@ -134,7 +134,7 @@ public class PaymentTests
             Amount = 2.99m,
             Currency = "USD"
         };
-        var subscription = SubscriptionLedger.Start("test", new PaymentEvent("evt_1", PaymentEventKind.Paid, "sub_1"), session, Now);
+        var subscription = SubscriptionLedger.Start("test", new PaymentEvent("evt_1", PaymentEventKind.Paid, "sub_1"), Buyer.Of(session), Now);
 
         // Bought on 7 November, it renews on 7 December (a start already a period out made it 7 January).
         var first = SubscriptionLedger.PaidThrough(subscription.CurrentPeriodEndUtc, null, PlanPrices.Month, Now.UtcDateTime);
