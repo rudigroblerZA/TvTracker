@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    tvtracker-ops: a management page for a developer's own machine, beside a running AppHost: which services are up,
+    and Catalog.API's ops figures. Development only: nobody signs in, it listens on localhost and isn't published.
+  -->
+
+  <PropertyGroup>
+    <AssemblyName>tvtracker-ops</AssemblyName>
+    <RootNamespace>TvTracker.OpsPortal</RootNamespace>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+
+</Project>
