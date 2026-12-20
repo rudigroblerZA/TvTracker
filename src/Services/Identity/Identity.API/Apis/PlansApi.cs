@@ -46,6 +46,13 @@ public static partial class PlansApi
         api.MapGet("/admin/accounts", AccountsAsync).RequireAppAdmin();
     }
 
+    /// <summary>
+    /// The accounts for a developer's ops portal (src/Tools/TvTracker.OpsPortal), with no sign-in, so mapped in
+    /// Development only: how many, how many on a paid plan, and when the last 30 days' were made.
+    /// </summary>
+    public static void MapOpsApi(this IEndpointRouteBuilder app) =>
+        app.MapGet("/ops/stats", (IdentityContext db, TimeProvider time, CancellationToken ct) => AccountsAsync(db, time, ct: ct)).ExcludeFromDescription();
+
     private static async Task<Ok<PlanDto>> GetMyPlanAsync(
         ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, TimeProvider time, CancellationToken ct)
     {

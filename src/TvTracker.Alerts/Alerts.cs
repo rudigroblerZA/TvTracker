@@ -73,6 +73,13 @@ public sealed partial class AlertMonitor : BackgroundService
     public IReadOnlyDictionary<string, string> Firing =>
         states.Where(s => s.Value.Firing).ToDictionary(s => s.Key, s => s.Value.Detail);
 
+    /// <summary>
+    /// Every alert this service checks with what it last found, firing or not; null for one not checked yet (the first
+    /// check waits out <c>Alerts:FirstCheck</c>).
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, AlertState?>> States =>
+        [.. checks.Select(c => KeyValuePair.Create(c.Name, states.GetValueOrDefault(c.Name)))];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Delay(firstCheck, time, stoppingToken);

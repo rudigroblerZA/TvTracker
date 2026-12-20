@@ -19,6 +19,7 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
+    private const string AlertsEndpointPath = "/ops/alerts";
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -93,7 +94,8 @@ public static class Extensions
                         // Don't trace health check requests
                         options.Filter = context =>
                             !context.Request.Path.StartsWithSegments(HealthEndpointPath)
-                            && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath))
+                            && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
+                            && !context.Request.Path.StartsWithSegments(AlertsEndpointPath))
                     .AddHttpClientInstrumentation();
             });
 
@@ -137,6 +139,15 @@ public static class Extensions
         {
             Predicate = r => r.Tags.Contains("live")
         });
+
+        // For a developer's ops portal (src/Tools/TvTracker.OpsPortal): each alert this service checks and what it
+        // last found ("3 events unpublished, the oldest 12 min old"). Development only, since nobody signs in to ask.
+        if (app.Environment.IsDevelopment())
+        {
+            app.MapGet(AlertsEndpointPath, (IServiceProvider services) =>
+                (services.GetService<AlertMonitor>()?.States ?? [])
+                    .Select(s => new { Name = s.Key, Checked = s.Value is not null, Firing = s.Value?.Firing ?? false, s.Value?.Detail }));
+        }
 
         return app;
     }
