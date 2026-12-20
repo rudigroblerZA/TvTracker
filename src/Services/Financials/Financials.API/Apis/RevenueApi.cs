@@ -44,6 +44,14 @@ public static class RevenueApi
         app.MapGet("/api/v1/admin/revenue", ReportAsync).RequireAuthorization().RequireAppAdmin();
 
     /// <summary>
+    /// The last 30 days' money for a developer's ops portal (src/Tools/TvTracker.OpsPortal), with no sign-in, so mapped
+    /// in Development only. The accounts are Identity's, which the portal asks itself: here they are 0.
+    /// </summary>
+    public static void MapOpsApi(this IEndpointRouteBuilder app) =>
+        app.MapGet("/ops/stats", async (FinancialsContext db, TimeProvider time, CancellationToken ct) =>
+            TypedResults.Ok(await BuildAsync(db, time, days: 30, summary: null, ct))).ExcludeFromDescription();
+
+    /// <summary>
     /// What subscriptions brought in since <paramref name="start"/>, by month, and what the running ones bring in a
     /// month now: the financial statement's subscription side.
     /// </summary>
@@ -64,12 +72,17 @@ public static class RevenueApi
     private static async Task<Ok<RevenueReportDto>> ReportAsync(HttpContext http, FinancialsContext db, Members members, TimeProvider time,
         int days = 30, CancellationToken ct = default)
     {
-        var to = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        var from = to.AddDays(-(Math.Clamp(days, 1, MaxReportDays) - 1));
-        var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-
+        days = Math.Clamp(days, 1, MaxReportDays);
         // The accounts are Identity's to count; without its answer the report shows the money and no accounts.
-        var summary = await members.AccountsAsync(http.Request.Headers.Authorization.ToString(), to.DayNumber - from.DayNumber + 1, ct);
+        var summary = await members.AccountsAsync(http.Request.Headers.Authorization.ToString(), days, ct);
+        return TypedResults.Ok(await BuildAsync(db, time, days, summary, ct));
+    }
+
+    private static async Task<RevenueReportDto> BuildAsync(FinancialsContext db, TimeProvider time, int days, AccountsSummary? summary, CancellationToken ct)
+    {
+        var to = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        var from = to.AddDays(-(days - 1));
+        var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var (accounts, onPaidPlan, newAccounts) = (summary?.Accounts ?? 0, summary?.OnPaidPlan ?? 0, summary?.NewAccounts ?? []);
         var active = await ActiveAsync(db, ct);
         var started = await db.Subscriptions.Where(s => s.CreatedAtUtc >= start).Select(s => s.CreatedAtUtc).ToListAsync(ct);
@@ -79,8 +92,8 @@ public static class RevenueApi
             .Select(c => c.CompletedAtUtc != null)
             .ToListAsync(ct);
 
-        return TypedResults.Ok(RevenueReport.Build(from, to, accounts, onPaidPlan, newAccounts, active, started, ended, receipts,
-            checkouts.Count, checkouts.Count(completed => completed)));
+        return RevenueReport.Build(from, to, accounts, onPaidPlan, newAccounts, active, started, ended, receipts,
+            checkouts.Count, checkouts.Count(completed => completed));
     }
 }
 

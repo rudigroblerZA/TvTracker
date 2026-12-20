@@ -1164,9 +1164,16 @@ figures are answered only to Catalog.API, which asks as the internal client. It 
 
 **Ops portal, without the web app:** `dotnet run --project src/Tools/TvTracker.OpsPortal` opens http://localhost:5130
 beside a running AppHost. It is a developer's tool: nobody signs in, it listens on this machine only and it is never
-deployed. It shows each service's health (what its `/health` says, or "Down" when it doesn't answer), the catalog's
-headline figures, dead letters and the feature flags, refreshed every 10 seconds, and serves the full dashboard above
-at http://localhost:5130/ops from Catalog.API's Development-only page. A service at another address than its launch
+deployed. Refreshed every 10 seconds, it shows:
+- **Services:** each one's health (what its `/health` says, or "Down" when it doesn't answer) and, under it, every
+  alert it checks with what that last found, firing or not: `outbox-backlog: 3 events unpublished, the oldest 12 min
+  old` is a service's outbox backlog. A service says so at `/ops/alerts`, mapped in Development only.
+- **Members and money, last 30 days:** accounts, new ones and those on a paid plan (Identity.API's `/ops/stats`), and
+  paying accounts, what the running subscriptions come to a month, payments received and checkouts paid of started
+  (Financials.API's `/ops/stats`). Both are mapped in Development only, with no sign-in.
+- **Catalog:** its headline figures, dead letters and the feature flags.
+
+The full dashboard above is at http://localhost:5130/ops, from Catalog.API's Development-only page. A service at another address than its launch
 profile's is given as `--Services:catalog-api=http://localhost:6002` (the AppHost's names: `identity-api`,
 `catalog-api`, `catalog-sync`, `analytics-api`, `analytics-worker`, `social-api`, `notifications-api`,
 `financials-api`, `mobile-bff`, `webapp`).

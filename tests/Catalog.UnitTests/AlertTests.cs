@@ -92,6 +92,19 @@ public class AlertTests
         Assert.Equal("Alert scripted resolved: clear", logger.Entries[2].Message);
     }
 
+    [Fact]
+    public async Task The_monitor_lists_every_alert_with_what_it_last_found_firing_or_not()
+    {
+        var check = new ScriptedCheck();
+        var monitor = Monitor(check);
+        Assert.Equal([KeyValuePair.Create("scripted", (AlertState?)null)], monitor.States);
+
+        check.Next = new AlertState(false, "Every event is published");
+        await monitor.CheckAllAsync(CancellationToken.None);
+
+        Assert.Equal([KeyValuePair.Create("scripted", (AlertState?)new AlertState(false, "Every event is published"))], monitor.States);
+    }
+
     private static AlertMonitor Monitor(IAlertCheck check, ILogger<AlertMonitor>? logger = null)
     {
         var services = new ServiceCollection().AddMetrics().BuildServiceProvider();

@@ -32,6 +32,7 @@
   .card .name { font-weight: 600; overflow-wrap: anywhere; }
   .card .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .card small { color: var(--muted); display: block; overflow-wrap: anywhere; }
+  .card .alert { display: block; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
   .status { font-weight: 600; }
   .status::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 6px; }
   .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
@@ -50,6 +51,9 @@
 
   <h2>Services</h2>
   <div class="grid" id="services"></div>
+
+  <h2>Members and money, last 30 days</h2>
+  <div class="grid" id="business"></div>
 
   <h2>Catalog</h2>
   <p id="problem" hidden></p>
@@ -90,11 +94,40 @@ async function services() {
       add("div", "name", s.name);
       add("div", `status ${tone(s.status)}`, s.status);
       add("small", "", `${s.url} · ${s.milliseconds} ms`);
+      // What each of the service's alerts last found: its outbox's backlog is one of them.
+      for (const alert of s.alerts ?? []) {
+        add("span", `alert ${alert.firing ? "bad" : "muted"}`,
+          `${alert.name}: ${alert.checked ? alert.detail : "not checked yet"}`);
+      }
     });
   }
   const up = list.filter(s => s.status === "Healthy").length;
-  $("summary").textContent = `${up} of ${list.length} services healthy`;
-  $("summary").className = up === list.length ? "good" : up === 0 ? "bad" : "warn";
+  const firing = list.flatMap(s => s.alerts ?? []).filter(a => a.firing).length;
+  $("summary").textContent = `${up} of ${list.length} services healthy · ${firing === 0 ? "no alerts firing" : firing === 1 ? "1 alert firing" : `${firing} alerts firing`}`;
+  $("summary").className = up === list.length && firing === 0 ? "good" : up === 0 ? "bad" : "warn";
+}
+
+const money = list => list?.length ? list.map(m => `${m.currency} ${Number(m.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(" · ") : "0";
+
+async function business() {
+  const { accounts, money: m } = await (await fetch("api/business", { cache: "no-store" })).json();
+  const figures = [
+    ["Accounts", accounts ? number(accounts.accounts) : "no answer", accounts ? `${number(accounts.newAccounts.length)} new` : "Identity.API"],
+    ["On a paid plan", accounts ? number(accounts.onPaidPlan) : "no answer", accounts ? "their own, a family's or an admin's" : "Identity.API"],
+    ["Paying accounts", m ? number(m.payingAccounts) : "no answer", m ? `${number(m.newSubscriptions)} started · ${number(m.ended)} ended` : "Financials.API"],
+    ["A month, recurring", m ? money(m.monthlyRecurring) : "no answer", m ? "running subscriptions" : "Financials.API"],
+    ["Received", m ? money(m.received) : "no answer", m ? "less refunds" : "Financials.API"],
+    ["Checkouts", m ? `${number(m.checkoutsCompleted)} of ${number(m.checkoutsStarted)}` : "no answer", m ? "paid of started" : "Financials.API"]
+  ];
+  $("business").replaceChildren();
+  for (const [name, value, note] of figures) {
+    card($("business"), add => {
+      add("div", "muted", name);
+      const shown = add("div", "value", value);
+      if (value === "no answer") shown.classList.add("warn");
+      add("small", "", note);
+    });
+  }
 }
 
 async function catalog() {
@@ -142,7 +175,7 @@ async function catalog() {
 
 async function refresh() {
   try {
-    await Promise.all([services(), catalog()]);
+    await Promise.all([services(), business(), catalog()]);
     $("updated").textContent = `· ${new Date().toLocaleTimeString()}`;
   } catch {
     $("summary").textContent = "This portal stopped answering.";
