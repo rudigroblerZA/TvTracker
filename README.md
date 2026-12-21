@@ -1605,7 +1605,7 @@ and (already confirmed) email address Google gives.
   - **What's left empty keeps the configured value** (`Branding:*` below, or `.env` in a deployment), so configuration
     still sets the defaults and Settings overrides them field by field.
   - **The accent colour** is six hex digits; it's used as given on a light background and lightened automatically on
-    a dark one, and the gradients' second colour follows it.
+    a dark one, and the gradients' second colour follows it. The header's TV mark becomes its outline in that colour.
   - **Stored** in Identity's database (`site_settings`, one row). `GET /api/v1/branding` needs no sign-in, since the
     signed-out pages show it; `PUT /api/v1/admin/branding` is for `Admin:Users`.
 - **App name:** `Branding:AppName` in the AppHost's `appsettings.json` (default "TV Tracker"), or the
@@ -1613,8 +1613,9 @@ and (already confirmed) email address Google gives.
   "… users" in insights and Discover, the ops page, and the title of a push notification without one. The AppHost
   passes it to the web app, Catalog.API, Analytics.Worker and Social.API.
   - **Phone:** `-p:TvTrackerAppName="Couch Club"` when building the app (or `app_name` in the Android workflow)
-    names it on the home screen and inside. The Android TV banner (`Resources/Images/tv_banner.png`) spells the name
-    out as a picture, so replace that file too.
+    names it on the home screen and inside. The Android TV banner spells "TV Tracker" out as a picture, so under
+    another name the build uses one with the TV alone (`Resources/WhiteLabel/tv_banner.png`); a banner of your own,
+    320x180 and named `tv_banner.png`, is given as `-p:TvTrackerTvBanner=/path/to/tv_banner.png`.
   - **Sign-in pages:** Identity.API sets the Keycloak realm's name (`displayName`) to the app's when it starts and
     when an admin saves the name in Settings, so the sign-in pages and Keycloak's mail say it too.
   - **About page** (`/about`, linked from Settings and, signed out, from the footer): the app's name, version and

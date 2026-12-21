@@ -114,6 +114,9 @@ p { text-wrap: pretty; }
 .brand:hover { text-decoration: none; }
 /* The mark beside the name: the app icon's TV. */
 .brand::before { content: ""; width: 26px; height: 28px; flex: none; background: url("brand.png") center / contain no-repeat; }
+/* Under an accent colour set in Settings the TV's own orange and purple would sit beside another colour's links and
+   buttons, so the mark is its outline filled with that colour. */
+.brand-tinted::before { background: var(--accent); -webkit-mask: url("brand.png") center / contain no-repeat; mask: url("brand.png") center / contain no-repeat; }
 
 .nav { display: flex; flex-wrap: wrap; gap: 2px; }
 .nav a { color: var(--muted); padding: 6px 10px; border-radius: 999px; font-weight: 500; font-size: 0.95rem; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }

@@ -26,10 +26,17 @@
     <!-- MAUI packages follow the MAUI workload version, so this project doesn't use central package versions. -->
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
 
-    <!-- The app's name, on the home screen and in the app (white label): -p:TvTrackerAppName="Couch Club". The Android
-         TV banner (Resources/Images/tv_banner.png) spells the name out as a picture and is replaced by hand. -->
-    <TvTrackerAppName Condition="'$(TvTrackerAppName.Trim())' == ''">TV Tracker</TvTrackerAppName>
-    <ApplicationTitle>$(TvTrackerAppName)</ApplicationTitle>
+    <!-- The app's name, on the home screen and in the app (white label): -p:TvTrackerAppName="Couch Club". -->
+    <!-- Under a name of its own: a property given on the command line can't be set again here, so an empty one
+         (the release workflow's app_name left blank) would otherwise name the app nothing. -->
+    <TvTrackerName>$(TvTrackerAppName.Trim())</TvTrackerName>
+    <TvTrackerName Condition="'$(TvTrackerName)' == ''">TV Tracker</TvTrackerName>
+    <!-- The Android TV home screen's banner, a 320x180 picture named tv_banner.png. Ours spells "TV Tracker" out, so
+         an app under another name gets the one with the TV alone, unless it brings its own:
+         -p:TvTrackerTvBanner=/path/to/tv_banner.png. -->
+    <TvTrackerTvBanner Condition="'$(TvTrackerTvBanner)' == '' and '$(TvTrackerName)' == 'TV Tracker'">Resources\Images\tv_banner.png</TvTrackerTvBanner>
+    <TvTrackerTvBanner Condition="'$(TvTrackerTvBanner)' == ''">Resources\WhiteLabel\tv_banner.png</TvTrackerTvBanner>
+    <ApplicationTitle>$(TvTrackerName)</ApplicationTitle>
     <ApplicationId>com.tvtracker.mobile</ApplicationId>
     <!-- The version people see, and the build number the stores order uploads by: each upload needs a higher
          ApplicationVersion than the last. A release passes both (-p:ApplicationDisplayVersion=1.2 -p:ApplicationVersion=17). -->
@@ -81,7 +88,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="TvTracker.PublicHost" Value="$(TvTrackerPublicHost)" />
     <AssemblyMetadata Include="TvTracker.CatalogSource" Value="$(TvTrackerCatalogSource)" />
-    <AssemblyMetadata Include="TvTracker.AppName" Value="$(TvTrackerAppName)" />
+    <AssemblyMetadata Include="TvTracker.AppName" Value="$(TvTrackerName)" />
     <!-- For a build with no host, on a physical phone: this machine's LAN address, in place of the emulator's 10.0.2.2. -->
     <AssemblyMetadata Include="TvTracker.LocalHost" Value="$(TvTrackerLocalHost)" />
   </ItemGroup>
@@ -97,12 +104,18 @@
            Text="TvTrackerPublicHost is the host name alone, such as tv.example.com: no https://, no path and no port (it is '$(TvTrackerPublicHost)')." />
   </Target>
 
+  <!-- The manifest names the banner @drawable/tv_banner, which comes from the file's name. -->
+  <Target Name="CheckTvBanner" BeforeTargets="CoreCompile">
+    <Error Condition="'$([System.IO.Path]::GetFileName($(TvTrackerTvBanner)))' != 'tv_banner.png'"
+           Text="TvTrackerTvBanner must be a file named tv_banner.png (it is '$(TvTrackerTvBanner)')." />
+  </Target>
+
   <ItemGroup>
     <!-- The icon's TV on its navy tile. The TV is kept inside the circle Android cuts an icon and a splash to. -->
     <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.png" Color="#15162A" />
     <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#15162A" BaseSize="256,256" />
     <!-- The Android TV home screen's banner (320x180 at xhdpi, which is 160x90 as a base size). -->
-    <MauiImage Include="Resources\Images\tv_banner.png" BaseSize="160,90" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
+    <MauiImage Include="$(TvTrackerTvBanner)" BaseSize="160,90" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
   </ItemGroup>
 
   <ItemGroup>
