@@ -1,5 +1,4 @@
-﻿using System.Reflection;
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,11 +78,7 @@ public static class TestApi
     /// Every flag in <see cref="FeatureFlags"/>, on, for OpenFeature's in-memory provider; those in
     /// <paramref name="off"/> are off.
     /// </summary>
-    public static Dictionary<string, Flag> AllFlagsOn(params string[] off) => typeof(FeatureFlags)
-        .GetFields(BindingFlags.Public | BindingFlags.Static)
-        .Where(f => f is { IsLiteral: true } && f.FieldType == typeof(string))
-        .Select(f => (string)f.GetRawConstantValue()!)
-        .Distinct()
+    public static Dictionary<string, Flag> AllFlagsOn(params string[] off) => FeatureFlags.All
         .ToDictionary(
             flag => flag,
             flag => (Flag)new Flag<bool>(new Dictionary<string, bool> { ["on"] = true, ["off"] = false }, off.Contains(flag) ? "off" : "on"));

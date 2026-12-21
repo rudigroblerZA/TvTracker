@@ -75,7 +75,7 @@ public sealed class FeatureFlagStore(IFeatureClient client, AuthenticationStateP
             return known.Features;
         }
         var context = FeatureFlags.ContextFor((await authState.GetAuthenticationStateAsync()).User);
-        var details = await Task.WhenAll(FlagKeys.Select(async key => (key, details: await client.GetBooleanDetailsAsync(key, FeatureFlags.DefaultFor(key, context), context))));
+        var details = await Task.WhenAll(FeatureFlags.All.Select(async key => (key, details: await client.GetBooleanDetailsAsync(key, FeatureFlags.DefaultFor(key, context), context))));
         foreach (var (_, answer) in details)
         {
             FeatureFlags.Remember(answer);
@@ -154,15 +154,6 @@ public sealed class FeatureFlagStore(IFeatureClient client, AuthenticationStateP
         plan = (id, found, DateTimeOffset.UtcNow);
         return found;
     }
-
-    /// <summary>
-    /// Every flag key in <see cref="FeatureFlags"/> (its string constants, less the ones that aren't flags).
-    /// </summary>
-    private static readonly string[] FlagKeys = typeof(FeatureFlags).GetFields()
-        .Where(f => f.IsLiteral && f.FieldType == typeof(string))
-        .Select(f => (string)f.GetRawConstantValue()!)
-        .Except([FeatureFlags.PlanAttribute, FeatureFlags.FreePlan, FeatureFlags.PlansMetadata, FeatureFlags.NameMetadata])
-        .ToArray();
 }
 
 /// <summary>

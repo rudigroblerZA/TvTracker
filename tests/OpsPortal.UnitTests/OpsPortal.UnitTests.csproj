@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests of the developer's ops portal (src/Tools/TvTracker.OpsPortal) on an in-memory server, with the services it
+       asks stood in for by a handler. No database or network. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <ProjectReference Include="..\..\src\Tools\TvTracker.OpsPortal\TvTracker.OpsPortal.csproj" />
+  </ItemGroup>
+
+</Project>

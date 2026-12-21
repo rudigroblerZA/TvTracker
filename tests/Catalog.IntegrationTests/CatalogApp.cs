@@ -1,5 +1,4 @@
 ﻿using System.Net.Http.Json;
-using System.Reflection;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Catalog.API.Apis;
@@ -153,11 +152,7 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
     }
 
-    private static Dictionary<string, Flag> AllFlagsOn() => typeof(FeatureFlags)
-        .GetFields(BindingFlags.Public | BindingFlags.Static)
-        .Where(f => f is { IsLiteral: true } && f.FieldType == typeof(string))
-        .Select(f => (string)f.GetRawConstantValue()!)
-        .Distinct()
+    private static Dictionary<string, Flag> AllFlagsOn() => FeatureFlags.All
         .ToDictionary(
             flag => flag,
             flag => (Flag)new Flag<bool>(new Dictionary<string, bool> { ["on"] = true, ["off"] = false }, "on",
