@@ -1,4 +1,4 @@
-@inject FinancialsClient Books
+﻿@inject FinancialsClient Books
 
 @* The payment provider, on the admins' financials page: which one sells plans and Stripe's keys, and the rate
    it charges, which the fee estimate above uses (both Financials.API's). Two forms, saved on their own. Keys go in and never come back: the page only says whether each is set. *@
@@ -135,7 +135,7 @@
             {
                 <p class="@(play.Ready ? "" : "notice")" role="status">
                     <strong>@(play.Ready ? "Ready to sell." : play.Configured ? "Not ready to sell." : "Not set up.")</strong>
-                    @(play.Problem is null ? "" : $" {play.Problem}")
+                    @play.Problem
                 </p>
                 @if (play.Products.Count > 0)
                 {
@@ -339,7 +339,6 @@
 
     private static string ProductState(string state) => state switch
     {
-        "ready" => "ready",
         "no-active-base-plan" => "in the Play Console, but with no active base plan",
         "missing" => "not in the Play Console",
         _ => state

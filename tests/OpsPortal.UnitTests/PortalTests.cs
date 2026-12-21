@@ -89,8 +89,7 @@ public sealed class PortalTests : IAsyncLifetime
 
         Assert.Equal(
             [("self", "Healthy", null), ("rabbitmq", "Unhealthy", "None of the specified endpoints were reachable")],
-            services["social-api"].GetProperty("checks").EnumerateArray().Select(c =>
-                (c.GetProperty("name").GetString(), c.GetProperty("status").GetString(), c.GetProperty("detail").GetString())));
+            DevOpsEndpointsTests.Checks(services["social-api"].GetProperty("checks")));
         Assert.Equal(JsonValueKind.Null, services["catalog-api"].GetProperty("checks").ValueKind);
         Assert.DoesNotContain((HttpMethod.Get, "http://localhost:5102/ops/health"), outside.Asked);
         Assert.Equal(JsonValueKind.Null, services["notifications-api"].GetProperty("checks").ValueKind);

@@ -89,7 +89,7 @@
     <AssemblyMetadata Include="TvTracker.PublicHost" Value="$(TvTrackerPublicHost)" />
     <AssemblyMetadata Include="TvTracker.CatalogSource" Value="$(TvTrackerCatalogSource)" />
     <AssemblyMetadata Include="TvTracker.AppName" Value="$(TvTrackerName)" />
-    <!-- Push on Android: the Firebase project's four values, as google-services.json has them (README, Phone push).
+    <!-- Push on Android: the Firebase project's four values, as google-services.json has them (README, Releasing the Android app).
          None is a secret: every Android app carries them. Left out, the app doesn't offer push. -->
     <AssemblyMetadata Include="TvTracker.FirebaseAppId" Value="$(TvTrackerFirebaseAppId)" />
     <AssemblyMetadata Include="TvTracker.FirebaseApiKey" Value="$(TvTrackerFirebaseApiKey)" />

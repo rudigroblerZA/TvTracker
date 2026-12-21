@@ -19,8 +19,10 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
-    private const string AlertsEndpointPath = "/ops/alerts";
-    private const string HealthChecksEndpointPath = "/ops/health";
+    // Where the Development-only endpoints the ops portal reads are: these and each service's own (/ops/stats).
+    private const string DevOpsPath = "/ops";
+    private const string AlertsEndpointPath = DevOpsPath + "/alerts";
+    private const string HealthChecksEndpointPath = DevOpsPath + "/health";
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -92,12 +94,11 @@ public static class Extensions
                 tracing.AddSource(builder.Environment.ApplicationName)
                     .AddSource("TvTracker.EventBus")
                     .AddAspNetCoreInstrumentation(options =>
-                        // Don't trace health check requests
+                        // Don't trace health check requests, or what the ops portal polls (everything under /ops)
                         options.Filter = context =>
                             !context.Request.Path.StartsWithSegments(HealthEndpointPath)
                             && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
-                            && !context.Request.Path.StartsWithSegments(AlertsEndpointPath)
-                            && !context.Request.Path.StartsWithSegments(HealthChecksEndpointPath))
+                            && !context.Request.Path.StartsWithSegments(DevOpsPath))
                     .AddHttpClientInstrumentation();
             });
 

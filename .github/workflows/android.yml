@@ -127,13 +127,10 @@ jobs:
           mkdir -p "$keys"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$keys/upload.keystore"
           printf '%s' "$KEYSTORE_PASSWORD" > "$keys/password"
-          # Push is in the bundle only when the Firebase project's four values are all set (README).
-          push=()
-          if [[ -n $FIREBASE_APP_ID && -n $FIREBASE_API_KEY && -n $FIREBASE_PROJECT_ID && -n $FIREBASE_SENDER_ID ]]; then
-            push=(-p:TvTrackerFirebaseAppId="$FIREBASE_APP_ID" -p:TvTrackerFirebaseApiKey="$FIREBASE_API_KEY"
-              -p:TvTrackerFirebaseProjectId="$FIREBASE_PROJECT_ID" -p:TvTrackerFirebaseSenderId="$FIREBASE_SENDER_ID")
-          fi
-          dotnet publish "$PROJECT" -c Release -f net10.0-android -o "$RUNNER_TEMP/bundle" "${push[@]}" \
+          # The Firebase values are empty unless the secrets are set; the app offers push only with all four (README).
+          dotnet publish "$PROJECT" -c Release -f net10.0-android -o "$RUNNER_TEMP/bundle" \
+            -p:TvTrackerFirebaseAppId="$FIREBASE_APP_ID" -p:TvTrackerFirebaseApiKey="$FIREBASE_API_KEY" \
+            -p:TvTrackerFirebaseProjectId="$FIREBASE_PROJECT_ID" -p:TvTrackerFirebaseSenderId="$FIREBASE_SENDER_ID" \
             -p:AndroidSdkDirectory="$ANDROID_HOME" \
             -p:TvTrackerPublicHost="$PUBLIC_HOST" -p:TvTrackerCatalogSource="$CATALOG_SOURCE" \
             -p:TvTrackerAppName="$APP_NAME" \
