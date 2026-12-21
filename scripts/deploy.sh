@@ -88,7 +88,7 @@ for key in $(grep -o '^[A-Z0-9_]*=' "$work/.env" | tr -d =); do
       [[ -n $value ]] || missing+=("$key") ;;
     # Who sells plans: stripe unless the deployment says polar (README, Payments).
     PAYMENT_PROVIDER) value=$(current "$key"); value=${value:-stripe} ;;
-    # Phone push: the hub is called tvtracker unless the deployment names another (README, Phone push).
+    # Phone push: the hub is called tvtracker unless the deployment names another (README, Releasing the Android app).
     PUSH_HUB_NAME) value=$(current "$key"); value=${value:-tvtracker} ;;
     API_HOST | STRIPE_* | POLAR_* | TVDB_* | JUSTWATCH_* | TMDB_* | GIPHY_* | EMAIL_* | WEBPUSH_* | PUSH_HUB_CONNECTION_STRING | GOOGLE_* | SMTP_* | OFFSITE_* | OPERATOR_ADDRESS | COMPANY_NUMBER | GOVERNING_LAW)
       # Optional: empty until there's an account. Without Stripe's, turn the `payments` flag off (README, Deploying).

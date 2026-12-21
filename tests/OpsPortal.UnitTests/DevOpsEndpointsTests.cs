@@ -18,6 +18,12 @@ public class DevOpsEndpointsTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>
+    /// A list of health checks as /ops/health gives it, and as the portal passes it on.
+    /// </summary>
+    internal static IEnumerable<(string? Name, string? Status, string? Detail)> Checks(JsonElement checks) =>
+        checks.EnumerateArray().Select(c => (c.GetProperty("name").GetString(), c.GetProperty("status").GetString(), c.GetProperty("detail").GetString()));
+
     private static async Task<WebApplication> ServiceAsync(string environment)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
@@ -41,7 +47,7 @@ public class DevOpsEndpointsTests
 
         Assert.Equal(
             [("self", "Healthy", null), ("broker", "Unhealthy", "Nothing is listening at the broker's address")],
-            checks.EnumerateArray().Select(c => (c.GetProperty("name").GetString(), c.GetProperty("status").GetString(), c.GetProperty("detail").GetString())));
+            Checks(checks));
         // What an orchestrator reads is unchanged: one word, and 503 when a check fails.
         using var health = await client.GetAsync("/health", Ct);
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "Unhealthy"), (health.StatusCode, await health.Content.ReadAsStringAsync(Ct)));

@@ -57,7 +57,7 @@ public sealed record Service(string Name, Uri Url);
 /// it didn't say, empty when it checks none.</param>
 /// <param name="Checks">Each of the service's health checks and what it found (its Development-only /ops/health), asked
 /// for only when the service answered something other than Healthy; null otherwise, or when it didn't say.</param>
-public sealed record ServiceStatus(string Name, string Url, string Status, long Milliseconds, JsonElement? Alerts, JsonElement? Checks = null);
+public sealed record ServiceStatus(string Name, string Url, string Status, long Milliseconds, JsonElement? Alerts, JsonElement? Checks);
 
 public static class ServiceList
 {

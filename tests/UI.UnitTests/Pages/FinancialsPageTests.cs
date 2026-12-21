@@ -16,7 +16,7 @@ namespace UI.UnitTests.Pages;
 public class FinancialsPageTests : PageTests
 {
     private const string Books = "financials/api/v1/financials", Costs = "financials/api/v1/financials/costs", Fees = "financials/api/v1/financials/fees",
-        Settings = "financials/api/v1/admin/payments/settings";
+        Settings = "financials/api/v1/admin/payments/settings", Check = "financials/api/v1/admin/payments/stores/googleplay/check";
 
     private static readonly Guid ServerId = Guid.NewGuid(), DomainId = Guid.NewGuid(), LogoId = Guid.NewGuid();
 
@@ -783,7 +783,6 @@ public class FinancialsPageTests : PageTests
     [Fact]
     public void Checking_Google_Play_asks_only_when_pressed_and_says_what_each_product_lacks()
     {
-        const string Check = "financials/api/v1/admin/payments/stores/googleplay/check";
         Service.Get(Check, new StoreCheck(true, false, "Not every subscription is in the Play Console with an active base plan.",
             [new("plus_month", "ready"), new("plus_year", "no-active-base-plan"), new("family_month", "missing")]));
         var cut = OpenWith(Payments("polar"));
@@ -805,7 +804,6 @@ public class FinancialsPageTests : PageTests
     [Fact]
     public void A_Google_Play_that_is_ready_or_not_set_up_says_so_and_a_refused_check_says_only_admins_can()
     {
-        const string Check = "financials/api/v1/admin/payments/stores/googleplay/check";
         var cut = OpenWith(Payments("polar"));
         IElement Panel() => cut.Find("[aria-label='Google Play']");
 
