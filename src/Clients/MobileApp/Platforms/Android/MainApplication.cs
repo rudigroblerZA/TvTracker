@@ -17,5 +17,12 @@ public class MainApplication : MauiApplication
     {
     }
 
+    public override void OnCreate()
+    {
+        // Before anything else: a push message can be what started the process.
+        FirebasePushTokens.Start(this);
+        base.OnCreate();
+    }
+
     protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
 }

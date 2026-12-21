@@ -9,8 +9,8 @@ namespace TvTracker.Mobile;
 /// The device's Firebase Cloud Messaging token, which Notifications.API hands to Azure Notification Hubs. The Firebase
 /// project comes from the build (<see cref="MobileSettings.Firebase"/>) and not from a google-services.json, so one
 /// source tree builds any deployment's app and a build without a project still compiles: it just doesn't offer push.
-/// What arrives while the app is closed is shown by Firebase's own service; tapping it opens the page it names
-/// (MauiProgram's <c>LinkOf</c>).
+/// What arrives while the app is closed is shown by Firebase itself, and while it is open by <see cref="PushService"/>;
+/// tapping either opens the page it names (MauiProgram's <c>LinkOf</c>).
 /// </summary>
 public sealed class FirebasePushTokens : IPushTokenProvider
 {
@@ -19,25 +19,35 @@ public sealed class FirebasePushTokens : IPushTokenProvider
     /// </summary>
     public bool IsConfigured => MobileSettings.Firebase is not null && !MobilePlatformServices.IsTv;
 
-    public async Task<string?> GetTokenAsync()
+    /// <summary>
+    /// Starts Firebase for the build's project, once. Called as the process starts (MainApplication), because the
+    /// process is also started by a message arriving, when nobody has opened the settings page.
+    /// </summary>
+    public static bool Start(Android.Content.Context context)
     {
         if (MobileSettings.Firebase is not { } project)
         {
-            return null;
+            return false;
         }
+        if (FirebaseApp.GetApps(context).Count == 0)
+        {
+            FirebaseApp.InitializeApp(context, new FirebaseOptions.Builder()
+                .SetApplicationId(project.AppId)
+                .SetApiKey(project.ApiKey)
+                .SetProjectId(project.ProjectId)
+                .SetGcmSenderId(project.SenderId)
+                .Build());
+        }
+        return true;
+    }
+
+    public async Task<string?> GetTokenAsync()
+    {
         try
         {
-            var context = Android.App.Application.Context;
-            if (FirebaseApp.GetApps(context).Count == 0)
-            {
-                FirebaseApp.InitializeApp(context, new FirebaseOptions.Builder()
-                    .SetApplicationId(project.AppId)
-                    .SetApiKey(project.ApiKey)
-                    .SetProjectId(project.ProjectId)
-                    .SetGcmSenderId(project.SenderId)
-                    .Build());
-            }
-            return (await FirebaseMessaging.Instance.GetToken().AsAsync<Java.Lang.String>())?.ToString();
+            return Start(Android.App.Application.Context)
+                ? (await FirebaseMessaging.Instance.GetToken().AsAsync<Java.Lang.String>())?.ToString()
+                : null;
         }
         catch (Java.Lang.Exception)
         {
