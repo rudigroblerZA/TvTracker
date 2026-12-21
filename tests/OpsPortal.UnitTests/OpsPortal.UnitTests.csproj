@@ -7,6 +7,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="..\..\src\Tools\TvTracker.OpsPortal\TvTracker.OpsPortal.csproj" />
+    <ProjectReference Include="..\..\src\TvTracker.ServiceDefaults\TvTracker.ServiceDefaults.csproj" />
   </ItemGroup>
 
 </Project>

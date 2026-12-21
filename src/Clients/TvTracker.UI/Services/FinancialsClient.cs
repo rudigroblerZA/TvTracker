@@ -23,6 +23,12 @@ public sealed class FinancialsClient(IHttpClientFactory f, IAccessTokenProvider 
     public Task<PaymentSettings?> ClearPaymentSettingsAsync(CancellationToken ct = default) =>
         SendAsync<PaymentSettings>(ApiClients.Financials, HttpMethod.Delete, "api/v1/admin/payments/settings", null, ct);
 
+    /// <summary>
+    /// Asks Google Play whether the app's subscriptions are there and can be bought; null for anyone but an admin.
+    /// </summary>
+    public Task<StoreCheck?> CheckGooglePlayAsync(CancellationToken ct = default) =>
+        GetAsync<StoreCheck>(ApiClients.Financials, "api/v1/admin/payments/stores/googleplay/check", ct);
+
     public Task<PlanPrices?> GetPlanPricesAsync(CancellationToken ct = default) =>
         GetAsync<PlanPrices>(ApiClients.Financials, "api/v1/plans/prices", ct);
 

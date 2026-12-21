@@ -107,6 +107,11 @@ internal static class AppHostDeployment
                 .WithEnvironment("WebPush__PublicKey", builder.AddParameter("webpush-public-key", ""))
                 .WithEnvironment("WebPush__PrivateKey", builder.AddParameter("webpush-private-key", "", secret: true))
                 .WithEnvironment("WebPush__Subject", ReferenceExpression.Create($"mailto:{contactEmail}"));
+            // Phone push: an Azure Notification Hubs connection string and the hub's name (PUSH_HUB_CONNECTION_STRING,
+            // PUSH_HUB_NAME in .env). Empty, a phone's token is stored and nothing is sent to it.
+            notificationsApi
+                .WithEnvironment("NotificationHubs__ConnectionString", builder.AddParameter("push-hub-connection-string", "", secret: true))
+                .WithEnvironment("NotificationHubs__HubName", builder.AddParameter("push-hub-name", "tvtracker"));
             // The app's own email (alerts, the weekly digest), likewise settable after the fact: EMAIL_CONNECTION_STRING (Azure
             // Communication Services) and EMAIL_SENDER_ADDRESS. Not when the publish was given them itself (above).
             if (!emailGivenToPublish)

@@ -75,6 +75,28 @@ public sealed class PortalTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_service_that_isnt_healthy_is_asked_which_checks_failed_and_a_healthy_one_isnt()
+    {
+        outside.Answers["http://localhost:5111/health"] = Services.Text("Unhealthy", HttpStatusCode.ServiceUnavailable);
+        outside.Answers["http://localhost:5111/ops/health"] = Services.Json(
+            """[{"name":"self","status":"Healthy","detail":null},{"name":"rabbitmq","status":"Unhealthy","detail":"None of the specified endpoints were reachable"}]""");
+        outside.Answers["http://localhost:5102/health"] = Services.Text("Healthy");
+        outside.Answers["http://localhost:5102/ops/health"] = Services.Json("[]");
+        // Not in Development: it says it is unhealthy and has no more to say.
+        outside.Answers["http://localhost:5106/health"] = Services.Text("Unhealthy", HttpStatusCode.ServiceUnavailable);
+
+        var services = await ServicesAsync();
+
+        Assert.Equal(
+            [("self", "Healthy", null), ("rabbitmq", "Unhealthy", "None of the specified endpoints were reachable")],
+            services["social-api"].GetProperty("checks").EnumerateArray().Select(c =>
+                (c.GetProperty("name").GetString(), c.GetProperty("status").GetString(), c.GetProperty("detail").GetString())));
+        Assert.Equal(JsonValueKind.Null, services["catalog-api"].GetProperty("checks").ValueKind);
+        Assert.DoesNotContain((HttpMethod.Get, "http://localhost:5102/ops/health"), outside.Asked);
+        Assert.Equal(JsonValueKind.Null, services["notifications-api"].GetProperty("checks").ValueKind);
+    }
+
+    [Fact]
     public async Task A_services_alerts_come_with_it_and_one_outside_Development_has_none_to_show()
     {
         outside.Answers["http://localhost:5115/health"] = Services.Text("Degraded");

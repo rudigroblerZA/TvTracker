@@ -55,7 +55,9 @@ public sealed record Service(string Name, Uri Url);
 /// <param name="Status">What the service's /health said (Healthy, Degraded, Unhealthy), or "Down" when it didn't answer.</param>
 /// <param name="Alerts">The service's alerts and what each last found (its Development-only /ops/alerts); null when
 /// it didn't say, empty when it checks none.</param>
-public sealed record ServiceStatus(string Name, string Url, string Status, long Milliseconds, JsonElement? Alerts);
+/// <param name="Checks">Each of the service's health checks and what it found (its Development-only /ops/health), asked
+/// for only when the service answered something other than Healthy; null otherwise, or when it didn't say.</param>
+public sealed record ServiceStatus(string Name, string Url, string Status, long Milliseconds, JsonElement? Alerts, JsonElement? Checks = null);
 
 public static class ServiceList
 {
@@ -98,7 +100,9 @@ public static class Probe
             status = "Down";
         }
         var took = clock.ElapsedMilliseconds;
-        return new ServiceStatus(service.Name, service.Url.ToString(), status, took, await alerts);
+        // Why it isn't healthy is a second run of its checks, so only a service that said so is asked.
+        var checks = status is "Degraded" or "Unhealthy" ? await JsonAsync(client, new Uri(service.Url, "ops/health"), ct) : null;
+        return new ServiceStatus(service.Name, service.Url.ToString(), status, took, await alerts, checks);
     }
 
     /// <summary>

@@ -5,9 +5,9 @@ using UiDevicePlatform = TvTracker.UI.Models.DevicePlatform;
 namespace TvTracker.Mobile.Services;
 
 /// <summary>
-/// Supplies the platform push token (FCM on Android, APNs on iOS).
-/// Wiring this up needs a Firebase project (google-services.json) and an Apple push certificate,
-/// e.g. with the Plugin.Firebase or Shiny.Push packages; until then push is unavailable on mobile.
+/// Supplies the platform push token (FCM on Android, APNs on iOS). Android's is <c>FirebasePushTokens</c>
+/// (Platforms/Android), once the build names a Firebase project; an iPhone's needs an Apple push key and is not written,
+/// so push is unavailable there.
 /// </summary>
 public interface IPushTokenProvider
 {
@@ -122,6 +122,13 @@ public sealed class DeepLinkService
     private string? _pending;
 
     public event Action<string>? LinkReceived;
+
+    /// <summary>
+    /// A notification's page ("/groups/3") as the link the app opens (tvtracker://groups/3), or null when it names none.
+    /// Only a path of the app's own is taken: a push message is not let open anything else.
+    /// </summary>
+    public static string? FromPush(string? link) =>
+        link is { Length: > 1 } && link[0] == '/' && link[1] != '/' ? $"tvtracker:/{link}" : null;
 
     /// <summary>
     /// tvtracker://shows/{id} → "shows/{id}". Sign-in callbacks are handled by WebAuthenticator.
