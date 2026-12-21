@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace TvTracker.OpsPortal;
@@ -43,7 +44,7 @@ public static class Portal
         app.MapGet("/ops", (IHttpClientFactory clients, HttpContext http) => Catalog.ForwardAsync(clients, catalog, HttpMethod.Get, "ops", http));
         app.MapGet("/ops/stats", (IHttpClientFactory clients, HttpContext http) => Catalog.ForwardAsync(clients, catalog, HttpMethod.Get, "ops/stats", http));
         app.MapPost("/ops/dead-letters/replay", (IHttpClientFactory clients, HttpContext http) =>
-            http.Request.Headers["X-Ops-Action"] == "replay"
+            http.Request.Headers[Catalog.ReplayHeader] == "replay"
                 ? Catalog.ForwardAsync(clients, catalog, HttpMethod.Post, "ops/dead-letters/replay", http)
                 : Task.FromResult(Results.BadRequest()));
     }
@@ -92,7 +93,7 @@ public static class Probe
             var said = (await response.Content.ReadAsStringAsync(ct)).Trim();
             status = said is "Healthy" or "Degraded" or "Unhealthy" ? said : $"HTTP {(int)response.StatusCode}";
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (NoAnswer(ex, ct))
         {
             status = "Down";
         }
@@ -110,19 +111,31 @@ public static class Probe
         {
             using var response = await client.GetAsync(address, ct);
             return response.IsSuccessStatusCode && response.Content.Headers.ContentType?.MediaType == "application/json"
-                ? await JsonSerializer.DeserializeAsync<JsonElement>(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct)
+                ? await response.Content.ReadFromJsonAsync<JsonElement>(ct)
                 : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is JsonException || NoAnswer(ex, ct))
         {
             return null;
         }
     }
+
+    /// <summary>
+    /// Whether a call failed because nothing answered (refused, or not within the client's time), which is the service
+    /// being down, and not because whoever asked the portal went away.
+    /// </summary>
+    public static bool NoAnswer(Exception ex, CancellationToken ct) =>
+        ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested);
 }
 
 public static class Catalog
 {
     public const string Client = "catalog";
+
+    /// <summary>
+    /// What the dashboard's replay button sends, and another site's page can't: Catalog.API asks for it too.
+    /// </summary>
+    public const string ReplayHeader = "X-Ops-Action";
 
     /// <summary>
     /// Catalog.API's answer passed on as it came; 502 when it can't be reached.
@@ -139,7 +152,7 @@ public static class Catalog
             await response.Content.CopyToAsync(http.Response.Body, http.RequestAborted);
             return Results.Empty;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !http.RequestAborted.IsCancellationRequested)
+        catch (Exception ex) when (Probe.NoAnswer(ex, http.RequestAborted))
         {
             return Results.Problem($"Catalog.API at {catalog} didn't answer. Is the AppHost running?", statusCode: StatusCodes.Status502BadGateway);
         }

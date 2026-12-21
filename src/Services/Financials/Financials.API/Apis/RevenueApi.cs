@@ -16,6 +16,12 @@ public record RevenuePlanRowDto(string Plan, string Name, string Interval, int A
 public record RevenueDayDto(DateOnly Day, int NewAccounts, int Payments, int NewSubscriptions);
 
 /// <summary>
+/// The money side of <see cref="RevenueReportDto"/> alone, over the last 30 days.
+/// </summary>
+public record OpsMoneyDto(int PayingAccounts, IReadOnlyList<Money> MonthlyRecurring, IReadOnlyList<Money> Received, int CheckoutsStarted,
+    int CheckoutsCompleted, int NewSubscriptions, int Ended);
+
+/// <summary>
 /// What subscriptions bring in, for admins: who pays, how many free accounts become paying ones, and the money received.
 /// </summary>
 /// <param name="Accounts">Everyone registered.</param>
@@ -45,11 +51,15 @@ public static class RevenueApi
 
     /// <summary>
     /// The last 30 days' money for a developer's ops portal (src/Tools/TvTracker.OpsPortal), with no sign-in, so mapped
-    /// in Development only. The accounts are Identity's, which the portal asks itself: here they are 0.
+    /// in Development only (<c>MapDevOps</c>). Only what is Financials' own: the accounts are Identity's to count.
     /// </summary>
-    public static void MapOpsApi(this IEndpointRouteBuilder app) =>
-        app.MapGet("/ops/stats", async (FinancialsContext db, TimeProvider time, CancellationToken ct) =>
-            TypedResults.Ok(await BuildAsync(db, time, days: 30, summary: null, ct))).ExcludeFromDescription();
+    public static void MapOpsApi(this WebApplication app) =>
+        app.MapDevOps("/ops/stats", async (FinancialsContext db, TimeProvider time, CancellationToken ct) =>
+        {
+            var report = await BuildAsync(db, time, days: 30, summary: null, ct);
+            return new OpsMoneyDto(report.PayingAccounts, report.MonthlyRecurring, report.Received, report.CheckoutsStarted,
+                report.CheckoutsCompleted, report.NewSubscriptions, report.Ended);
+        });
 
     /// <summary>
     /// What subscriptions brought in since <paramref name="start"/>, by month, and what the running ones bring in a

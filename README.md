@@ -1418,6 +1418,11 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
       - A deployment's `.env`: `GOOGLE_PLAY_PACKAGE` (`com.tvtracker.mobile`) and `GOOGLE_PLAY_SERVICE_ACCOUNT` (the
         key file, base64 on one line: `base64 -w0 key.json`). Locally, the AppHost's user secrets:
         `Parameters:google-play-package` and `Parameters:google-play-service-account` (the JSON itself, or its base64).
+      - **Checking it before the first sale:** an app admin's `GET /api/financials/api/v1/admin/payments/stores/googleplay/check`
+        asks Play for the app's subscriptions as the service account and answers `configured` (the package and key
+        are set), `ready` (all four products are there with an active base plan), each product's state (`ready`,
+        `no-active-base-plan`, `missing`) and, when Google refuses, what it said: a key it doesn't know, or an
+        account not invited to the app.
       - Optional but worth having, real-time developer notifications: a Pub/Sub topic named in the Play Console
         (Monetization setup), with a push subscription to
         `https://PUBLIC_HOST/api/financials/api/v1/payments/stores/googleplay/notifications?token=SECRET`, and that

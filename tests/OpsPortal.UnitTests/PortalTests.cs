@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -21,13 +22,7 @@ public sealed class PortalTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
-        builder.WebHost.UseTestServer();
-        builder.Services.AddPortal();
-        builder.Services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => outside));
-        app = builder.Build();
-        app.MapPortal();
-        await app.StartAsync(Ct);
+        app = await StartedAsync();
         portal = app.GetTestClient();
     }
 
@@ -38,15 +33,15 @@ public sealed class PortalTests : IAsyncLifetime
         outside.Dispose();
     }
 
-    private async Task<JsonElement> GetAsync(string path)
+    private async Task<JsonElement> GetAsync(string path, HttpClient? from = null)
     {
-        using var response = await portal.GetAsync(path, Ct);
+        using var response = await (from ?? portal).GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(Ct));
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
     }
 
-    private async Task<Dictionary<string, JsonElement>> ServicesAsync() =>
-        (await GetAsync("/api/services")).EnumerateArray().ToDictionary(s => s.GetProperty("name").GetString()!);
+    private async Task<Dictionary<string, JsonElement>> ServicesAsync(HttpClient? from = null) =>
+        (await GetAsync("/api/services", from)).EnumerateArray().ToDictionary(s => s.GetProperty("name").GetString()!);
 
     [Fact]
     public async Task Every_service_is_asked_at_its_launch_profiles_port_and_one_that_doesnt_answer_is_down()
@@ -102,9 +97,7 @@ public sealed class PortalTests : IAsyncLifetime
         outside.Answers["http://elsewhere:6002/health"] = Services.Text("Healthy");
         await using var moved = await StartedAsync("--Services:catalog-api=http://elsewhere:6002");
 
-        using var response = await moved.GetTestClient().GetAsync("/api/services", Ct);
-        var catalog = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(Ct)).EnumerateArray()
-            .Single(s => s.GetProperty("name").GetString() == "catalog-api");
+        var catalog = (await ServicesAsync(moved.GetTestClient()))["catalog-api"];
 
         Assert.Equal(("http://elsewhere:6002/", "Healthy"), (catalog.GetProperty("url").GetString(), catalog.GetProperty("status").GetString()));
     }

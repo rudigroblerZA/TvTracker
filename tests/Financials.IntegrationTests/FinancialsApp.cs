@@ -381,6 +381,11 @@ public sealed class OutsideWorld
     /// </summary>
     public bool GoogleDown { get; set; }
 
+    /// <summary>
+    /// Play's list of the app's subscription products (<c>monetization.subscriptions.list</c>), as JSON.
+    /// </summary>
+    public string PlayProducts { get; set; } = """{"subscriptions":[]}""";
+
     /// <param name="Authorization">The whole header; null without one.</param>
     /// <param name="Body">The content as text; empty when there was none.</param>
     public sealed record Request(HttpMethod Method, Uri Url, string? Authorization, string Body);
@@ -452,6 +457,10 @@ public sealed class OutsideWorld
             if (request.Method == HttpMethod.Post)
             {
                 return Json("{}");
+            }
+            if (request.Url.AbsolutePath.EndsWith("/subscriptions", StringComparison.Ordinal))
+            {
+                return Json(PlayProducts);
             }
             return PlayPurchases.TryGetValue(Uri.UnescapeDataString(request.Url.Segments[^1]), out var purchase)
                 ? Json(purchase)

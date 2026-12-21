@@ -102,9 +102,9 @@ app.MapDefaultEndpoints();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    // For a developer's ops portal; not signed in, so Development only.
-    app.MapOpsApi();
 }
+// For a developer's ops portal; not signed in, so it maps nothing outside Development.
+app.MapOpsApi();
 
 app.UseDefaultAuthentication();
 

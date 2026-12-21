@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ops portal</title>
 <style>
+  /* The colours are the web app's (TvTracker.UI/wwwroot/app.css), copied: this tool takes nothing from the UI library. */
   :root {
     color-scheme: light dark;
     --bg: light-dark(#fafaf9, #0c0a09);
@@ -86,6 +87,20 @@ function card(parent, build) {
   parent.append(el);
 }
 
+// A row of figures: each is [name, value, note, tone of the value].
+function figures(parent, rows) {
+  parent.replaceChildren();
+  for (const [name, value, note, tone] of rows) {
+    card(parent, add => {
+      add("div", "muted", name);
+      const shown = add("div", "value", value);
+      if (value === "no answer") shown.classList.add("warn");
+      else if (tone) shown.classList.add(tone);
+      if (note) add("small", "", note);
+    });
+  }
+}
+
 async function services() {
   const list = await (await fetch("api/services", { cache: "no-store" })).json();
   $("services").replaceChildren();
@@ -111,23 +126,14 @@ const money = list => list?.length ? list.map(m => `${m.currency} ${Number(m.amo
 
 async function business() {
   const { accounts, money: m } = await (await fetch("api/business", { cache: "no-store" })).json();
-  const figures = [
+  figures($("business"), [
     ["Accounts", accounts ? number(accounts.accounts) : "no answer", accounts ? `${number(accounts.newAccounts.length)} new` : "Identity.API"],
     ["On a paid plan", accounts ? number(accounts.onPaidPlan) : "no answer", accounts ? "their own, a family's or an admin's" : "Identity.API"],
     ["Paying accounts", m ? number(m.payingAccounts) : "no answer", m ? `${number(m.newSubscriptions)} started · ${number(m.ended)} ended` : "Financials.API"],
     ["A month, recurring", m ? money(m.monthlyRecurring) : "no answer", m ? "running subscriptions" : "Financials.API"],
     ["Received", m ? money(m.received) : "no answer", m ? "less refunds" : "Financials.API"],
     ["Checkouts", m ? `${number(m.checkoutsCompleted)} of ${number(m.checkoutsStarted)}` : "no answer", m ? "paid of started" : "Financials.API"]
-  ];
-  $("business").replaceChildren();
-  for (const [name, value, note] of figures) {
-    card($("business"), add => {
-      add("div", "muted", name);
-      const shown = add("div", "value", value);
-      if (value === "no answer") shown.classList.add("warn");
-      add("small", "", note);
-    });
-  }
+  ]);
 }
 
 async function catalog() {
@@ -144,26 +150,16 @@ async function catalog() {
   const stats = await response.json();
   const c = stats.catalog;
   const index = c.semanticIndex ?? {};
-  const figures = [
+  figures($("figures"), [
     ["Shows", number(c.shows), `${number(c.showsDueForRefresh)} due for refresh`],
     ["Episodes", number(c.episodes), `${number(c.upcomingEpisodes)} upcoming`],
     ["People", number(c.people), `${number(c.castCredits)} cast credits`],
     ["Last sync", ago(c.lastSyncedAtUtc), ""],
     ["Semantic index", number(index.current), `${number(index.stale)} stale · ${number(index.missing)} missing`],
-    ["Dead letters", stats.deadLetters == null ? "?" : number(stats.deadLetters), stats.deadLetters == null ? "RabbitMQ can't be asked" : "replay them on the full dashboard"],
+    ["Dead letters", stats.deadLetters == null ? "?" : number(stats.deadLetters), stats.deadLetters == null ? "RabbitMQ can't be asked" : "replay them on the full dashboard", stats.deadLetters > 0 ? "bad" : ""],
     ["Analytics", stats.analytics ? "answering" : "no answer", ""],
     ["Sync worker", stats.tvMaze || stats.bulkImport ? "answering" : "no answer", ""]
-  ];
-  $("figures").replaceChildren();
-  for (const [name, value, note] of figures) {
-    card($("figures"), add => {
-      add("div", "muted", name);
-      const shown = add("div", "value", value);
-      if (name === "Dead letters" && stats.deadLetters > 0) shown.classList.add("bad");
-      if (value === "no answer") shown.classList.add("warn");
-      if (note) add("small", "", note);
-    });
-  }
+  ]);
   $("flags").replaceChildren();
   for (const flag of c.flags ?? []) {
     card($("flags"), add => {
@@ -173,17 +169,29 @@ async function catalog() {
   }
 }
 
+// Health and the business figures every 10 seconds; Catalog's figures count whole tables and ask RabbitMQ and two
+// more services, so those once a minute. Each round waits for the one before, and none runs while the tab is hidden.
+const every = 10000, catalogEvery = 60000;
+let catalogAt = 0, timer, busy = false;
 async function refresh() {
+  if (busy || document.hidden) return;
+  clearTimeout(timer);
+  busy = true;
   try {
-    await Promise.all([services(), business(), catalog()]);
+    const due = Date.now() - catalogAt >= catalogEvery;
+    if (due) catalogAt = Date.now();
+    await Promise.all([services(), business(), due ? catalog() : null]);
     $("updated").textContent = `· ${new Date().toLocaleTimeString()}`;
   } catch {
+    catalogAt = 0;
     $("summary").textContent = "This portal stopped answering.";
     $("summary").className = "bad";
   }
+  busy = false;
+  timer = setTimeout(refresh, every);
 }
+document.addEventListener("visibilitychange", refresh);
 refresh();
-setInterval(refresh, 10000);
 </script>
 </body>
 </html>

@@ -138,7 +138,6 @@ public static class FeatureFlags
             .Where(f => f.IsLiteral && f.FieldType == typeof(string)
                 && f.Name is not (nameof(PlanAttribute) or nameof(FreePlan) or nameof(PlansMetadata) or nameof(NameMetadata)))
             .Select(f => (string)f.GetRawConstantValue()!)
-            .Distinct()
     ];
 
     /// <summary>
