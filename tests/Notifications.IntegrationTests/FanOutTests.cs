@@ -1,8 +1,8 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
-using Notifications.API.Services;
-using Notifications.Data;
+using Social.API.Notifications;
+using Social.Data;
 using OpenFeature;
 using OpenFeature.Providers.Memory;
 using TvTracker;
@@ -27,7 +27,7 @@ public sealed class FanOutTests(PostgresServer server) : NotificationsDatabaseTe
     private NotificationContent Content(NotificationKind kind = NotificationKind.NewEpisode, string? flag = null) =>
         new(kind, show, null, "Friends", "A new episode airs tonight.", $"/shows/{show}", flag);
 
-    private Follower Follows(string user) => new() { UserId = user, ShowId = show, FollowedAtUtc = Now.UtcDateTime };
+    private UserShow Follows(string user) => new() { UserId = user, ShowId = show, Followed = true, FollowedAtUtc = Now.UtcDateTime };
 
     private static Device Device(string user, DevicePlatform platform) =>
         new() { Id = Guid.NewGuid(), UserId = user, Platform = platform, Token = $"{user}-{platform}" };
@@ -72,7 +72,7 @@ public sealed class FanOutTests(PostgresServer server) : NotificationsDatabaseTe
     {
         await SaveAsync(Follows("ann"), Follows("ben"), Follows("muted"),
             new ShowPreference { UserId = "muted", ShowId = show, Muted = true },
-            new Follower { UserId = "elsewhere", ShowId = Guid.NewGuid(), FollowedAtUtc = Now.UtcDateTime });
+            new UserShow { UserId = "elsewhere", ShowId = Guid.NewGuid(), Followed = true, FollowedAtUtc = Now.UtcDateTime });
         var e = new UserDeletedIntegrationEvent("unused");
 
         await NotifyAsync(e, Content());

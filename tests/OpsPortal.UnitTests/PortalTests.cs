@@ -51,7 +51,7 @@ public sealed class PortalTests : IAsyncLifetime
         var services = await ServicesAsync();
 
         Assert.Equal(
-            ["identity-api", "catalog-api", "catalog-sync", "analytics-api", "analytics-worker", "social-api", "notifications-api",
+            ["identity-api", "catalog-api", "catalog-sync", "analytics-api", "analytics-worker", "social-api",
                 "financials-api", "mobile-bff", "webapp"],
             services.Keys);
         Assert.Equal("Healthy", services["catalog-api"].GetProperty("status").GetString());
@@ -64,13 +64,13 @@ public sealed class PortalTests : IAsyncLifetime
     public async Task A_service_that_isnt_ready_says_so_in_its_503_and_anything_else_is_shown_by_its_status()
     {
         outside.Answers["http://localhost:5111/health"] = Services.Text("Unhealthy", HttpStatusCode.ServiceUnavailable);
-        outside.Answers["http://localhost:5106/health"] = Services.Text("Degraded");
+        outside.Answers["http://localhost:5115/health"] = Services.Text("Degraded");
         outside.Answers["http://localhost:5120/health"] = Services.Text("<html>not found</html>", HttpStatusCode.NotFound);
 
         var services = await ServicesAsync();
 
         Assert.Equal("Unhealthy", services["social-api"].GetProperty("status").GetString());
-        Assert.Equal("Degraded", services["notifications-api"].GetProperty("status").GetString());
+        Assert.Equal("Degraded", services["financials-api"].GetProperty("status").GetString());
         Assert.Equal("HTTP 404", services["webapp"].GetProperty("status").GetString());
     }
 
@@ -83,7 +83,7 @@ public sealed class PortalTests : IAsyncLifetime
         outside.Answers["http://localhost:5102/health"] = Services.Text("Healthy");
         outside.Answers["http://localhost:5102/ops/health"] = Services.Json("[]");
         // Not in Development: it says it is unhealthy and has no more to say.
-        outside.Answers["http://localhost:5106/health"] = Services.Text("Unhealthy", HttpStatusCode.ServiceUnavailable);
+        outside.Answers["http://localhost:5115/health"] = Services.Text("Unhealthy", HttpStatusCode.ServiceUnavailable);
 
         var services = await ServicesAsync();
 
@@ -92,7 +92,7 @@ public sealed class PortalTests : IAsyncLifetime
             DevOpsEndpointsTests.Checks(services["social-api"].GetProperty("checks")));
         Assert.Equal(JsonValueKind.Null, services["catalog-api"].GetProperty("checks").ValueKind);
         Assert.DoesNotContain((HttpMethod.Get, "http://localhost:5102/ops/health"), outside.Asked);
-        Assert.Equal(JsonValueKind.Null, services["notifications-api"].GetProperty("checks").ValueKind);
+        Assert.Equal(JsonValueKind.Null, services["financials-api"].GetProperty("checks").ValueKind);
     }
 
     [Fact]

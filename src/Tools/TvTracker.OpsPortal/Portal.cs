@@ -72,7 +72,7 @@ public static class ServiceList
     private static readonly (string Name, int Port)[] Defaults =
     [
         (IdentityApi, 5101), (CatalogApi, 5102), ("catalog-sync", 5107), ("analytics-api", 5109), ("analytics-worker", 5108),
-        ("social-api", 5111), ("notifications-api", 5106), (FinancialsApi, 5115), ("mobile-bff", 5110), ("webapp", 5120)
+        ("social-api", 5111), (FinancialsApi, 5115), ("mobile-bff", 5110), ("webapp", 5120)
     ];
 
     public static IReadOnlyList<Service> From(IConfiguration configuration) =>

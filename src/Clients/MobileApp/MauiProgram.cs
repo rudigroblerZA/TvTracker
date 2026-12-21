@@ -104,7 +104,7 @@ public static class MauiProgram
 #if ANDROID
     /// <summary>
     /// The link an intent opens the app with: its own address (tvtracker://shows/5), or the page a tapped push
-    /// notification names ("/groups/3", which Notifications.API sends as the message's <c>link</c>).
+    /// notification names ("/groups/3", which Social.API sends as the message's <c>link</c>).
     /// </summary>
     private static string? LinkOf(Android.Content.Intent? intent) =>
         intent?.Data?.ToString() ?? DeepLinkService.FromPush(intent?.GetStringExtra("link"));

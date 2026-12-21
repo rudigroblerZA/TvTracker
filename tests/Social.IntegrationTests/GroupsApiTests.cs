@@ -431,7 +431,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
 
         await using (var db = app.Context())
         {
-            await new ProfileEventHandlers(db, app.Time).HandleAsync(new UserDeletedIntegrationEvent(bob), Ct);
+            await app.ProfileHandlers(db).HandleAsync(new UserDeletedIntegrationEvent(bob), Ct);
         }
 
         round = await SocialApp.GetAsync<RoundDto>(adaClient, $"/api/v1/rounds/{round.Id}");
@@ -499,7 +499,7 @@ public sealed class GroupsApiTests(SocialApp app) : IClassFixture<SocialApp>
 
         await using (var db = app.Context())
         {
-            await new ProfileEventHandlers(db, app.Time).HandleAsync(new UserDeletedIntegrationEvent(cy), Ct);
+            await app.ProfileHandlers(db).HandleAsync(new UserDeletedIntegrationEvent(cy), Ct);
         }
 
         var round = await SocialApp.GetAsync<RoundDto>(adaClient, $"/api/v1/rounds/{roundId}");

@@ -3,16 +3,29 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Notifications.Data.Migrations
+namespace Social.Data.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialCreate : Migration
+    public partial class Notifications : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
-                name: "devices",
+                name: "moved_databases",
+                columns: table => new
+                {
+                    Name = table.Column<string>(type: "character varying(63)", maxLength: 63, nullable: false),
+                    MovedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    Rows = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_moved_databases", x => x.Name);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "notification_devices",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -26,23 +39,11 @@ namespace Notifications.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_devices", x => x.Id);
+                    table.PrimaryKey("PK_notification_devices", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
-                name: "followers",
-                columns: table => new
-                {
-                    UserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    ShowId = table.Column<Guid>(type: "uuid", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_followers", x => new { x.ShowId, x.UserId });
-                });
-
-            migrationBuilder.CreateTable(
-                name: "inbox",
+                name: "notification_inbox",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -59,33 +60,18 @@ namespace Notifications.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_inbox", x => x.Id);
+                    table.PrimaryKey("PK_notification_inbox", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
-                name: "integration_event_log",
-                columns: table => new
-                {
-                    EventId = table.Column<Guid>(type: "uuid", nullable: false),
-                    EventTypeName = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    Content = table.Column<string>(type: "text", nullable: false),
-                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                    State = table.Column<int>(type: "integer", nullable: false),
-                    TimesSent = table.Column<int>(type: "integer", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_integration_event_log", x => x.EventId);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "preferences",
+                name: "notification_preferences",
                 columns: table => new
                 {
                     UserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     NewEpisodes = table.Column<bool>(type: "boolean", nullable: false),
                     NewSeasons = table.Column<bool>(type: "boolean", nullable: false),
                     StatusChanges = table.Column<bool>(type: "boolean", nullable: false),
+                    SeasonVerdicts = table.Column<bool>(type: "boolean", nullable: false),
                     PushEnabled = table.Column<bool>(type: "boolean", nullable: false),
                     WebPushEnabled = table.Column<bool>(type: "boolean", nullable: false),
                     EmailEnabled = table.Column<bool>(type: "boolean", nullable: false),
@@ -93,28 +79,20 @@ namespace Notifications.Data.Migrations
                     QuietHoursStart = table.Column<TimeOnly>(type: "time without time zone", nullable: true),
                     QuietHoursEnd = table.Column<TimeOnly>(type: "time without time zone", nullable: true),
                     TimeZone = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    WeeklyDigest = table.Column<bool>(type: "boolean", nullable: false),
+                    DigestDay = table.Column<int>(type: "integer", nullable: false),
+                    DigestHour = table.Column<int>(type: "integer", nullable: false),
+                    LastDigestAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ProfileAsOfUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_preferences", x => x.UserId);
+                    table.PrimaryKey("PK_notification_preferences", x => x.UserId);
                 });
 
             migrationBuilder.CreateTable(
-                name: "processed_integration_events",
-                columns: table => new
-                {
-                    EventId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Handler = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    ProcessedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_processed_integration_events", x => new { x.EventId, x.Handler });
-                });
-
-            migrationBuilder.CreateTable(
-                name: "show_preferences",
+                name: "notification_show_preferences",
                 columns: table => new
                 {
                     UserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -123,11 +101,11 @@ namespace Notifications.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_show_preferences", x => new { x.UserId, x.ShowId });
+                    table.PrimaryKey("PK_notification_show_preferences", x => new { x.UserId, x.ShowId });
                 });
 
             migrationBuilder.CreateTable(
-                name: "deliveries",
+                name: "notification_deliveries",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -142,79 +120,85 @@ namespace Notifications.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_deliveries", x => x.Id);
+                    table.PrimaryKey("PK_notification_deliveries", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_deliveries_inbox_InboxItemId",
+                        name: "FK_notification_deliveries_notification_inbox_InboxItemId",
                         column: x => x.InboxItemId,
-                        principalTable: "inbox",
+                        principalTable: "notification_inbox",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_deliveries_InboxItemId",
-                table: "deliveries",
+                name: "IX_notification_deliveries_InboxItemId",
+                table: "notification_deliveries",
                 column: "InboxItemId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_deliveries_Status_ScheduledForUtc",
-                table: "deliveries",
+                name: "IX_notification_deliveries_ScheduledForUtc",
+                table: "notification_deliveries",
+                column: "ScheduledForUtc",
+                filter: "\"Status\" <> 0");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_notification_deliveries_Status_ScheduledForUtc",
+                table: "notification_deliveries",
                 columns: new[] { "Status", "ScheduledForUtc" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_devices_Token",
-                table: "devices",
+                name: "IX_notification_devices_Token",
+                table: "notification_devices",
                 column: "Token",
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_devices_UserId",
-                table: "devices",
+                name: "IX_notification_devices_UserId",
+                table: "notification_devices",
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_inbox_UserId_CreatedAtUtc",
-                table: "inbox",
-                columns: new[] { "UserId", "CreatedAtUtc" });
+                name: "IX_notification_inbox_CreatedAtUtc",
+                table: "notification_inbox",
+                column: "CreatedAtUtc");
 
             migrationBuilder.CreateIndex(
-                name: "IX_inbox_UserId_SourceEventId",
-                table: "inbox",
-                columns: new[] { "UserId", "SourceEventId" },
+                name: "IX_notification_inbox_ReadAtUtc",
+                table: "notification_inbox",
+                column: "ReadAtUtc",
+                filter: "\"ReadAtUtc\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_notification_inbox_SourceEventId_UserId",
+                table: "notification_inbox",
+                columns: new[] { "SourceEventId", "UserId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_integration_event_log_State_CreatedAtUtc",
-                table: "integration_event_log",
-                columns: new[] { "State", "CreatedAtUtc" });
+                name: "IX_notification_inbox_UserId_CreatedAtUtc",
+                table: "notification_inbox",
+                columns: new[] { "UserId", "CreatedAtUtc" });
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "deliveries");
+                name: "moved_databases");
 
             migrationBuilder.DropTable(
-                name: "devices");
+                name: "notification_deliveries");
 
             migrationBuilder.DropTable(
-                name: "followers");
+                name: "notification_devices");
 
             migrationBuilder.DropTable(
-                name: "integration_event_log");
+                name: "notification_preferences");
 
             migrationBuilder.DropTable(
-                name: "preferences");
+                name: "notification_show_preferences");
 
             migrationBuilder.DropTable(
-                name: "processed_integration_events");
-
-            migrationBuilder.DropTable(
-                name: "show_preferences");
-
-            migrationBuilder.DropTable(
-                name: "inbox");
+                name: "notification_inbox");
         }
     }
 }

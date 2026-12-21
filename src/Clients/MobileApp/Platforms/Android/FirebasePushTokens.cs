@@ -6,7 +6,7 @@ using TvTracker.Mobile.Services;
 namespace TvTracker.Mobile;
 
 /// <summary>
-/// The device's Firebase Cloud Messaging token, which Notifications.API hands to Azure Notification Hubs. The Firebase
+/// The device's Firebase Cloud Messaging token, which Social.API hands to Azure Notification Hubs. The Firebase
 /// project comes from the build (<see cref="MobileSettings.Firebase"/>) and not from a google-services.json, so one
 /// source tree builds any deployment's app and a build without a project still compiles: it just doesn't offer push.
 /// What arrives while the app is closed is shown by Firebase itself, and while it is open by <see cref="PushService"/>;

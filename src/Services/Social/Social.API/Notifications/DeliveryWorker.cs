@@ -1,7 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Notifications.Data;
+using Social.Data;
 
-namespace Notifications.API.Services;
+namespace Social.API.Notifications;
 
 /// <summary>
 /// Sends queued deliveries whose time has come. Failed sends are retried with backoff, up to
@@ -41,7 +41,7 @@ public sealed partial class DeliveryWorker(IServiceScopeFactory scopeFactory, Ti
     internal async Task<int> ProcessBatchAsync(CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<NotificationsContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SocialContext>();
         var senders = scope.ServiceProvider.GetServices<IChannelSender>().ToDictionary(s => s.Channel);
         var now = time.GetUtcNow().UtcDateTime;
 

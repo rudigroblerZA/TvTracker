@@ -6,13 +6,13 @@ using UiDevicePlatform = TvTracker.UI.Models.DevicePlatform;
 namespace TvTracker.Mobile.Services;
 
 /// <summary>
-/// Keeps Notifications.API told of this device's push token. A token isn't for good: the push service replaces it
+/// Keeps Social.API told of this device's push token. A token isn't for good: the push service replaces it
 /// (a reinstall, restored app data, or in its own time), and what is sent to the old one goes nowhere. So the token
 /// last registered is remembered, and compared again at each start and whenever the push service names a new one.
 /// </summary>
 public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFactory scopes, ILogger<PushRegistration> logger)
 {
-    /// <summary>The token Notifications.API was last given; absent until push is turned on on this device.</summary>
+    /// <summary>The token Social.API was last given; absent until push is turned on on this device.</summary>
     private const string RegisteredKey = "push.registered-token";
 
     public bool IsConfigured => tokens.IsConfigured;

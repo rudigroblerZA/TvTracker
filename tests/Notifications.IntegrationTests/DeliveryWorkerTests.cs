@@ -1,8 +1,8 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Notifications.API.Services;
-using Notifications.Data;
+using Social.API.Notifications;
+using Social.Data;
 using TvTracker.Tests;
 
 namespace Notifications.IntegrationTests;
@@ -40,7 +40,7 @@ public sealed class DeliveryWorkerTests(PostgresServer server) : NotificationsDa
     private async Task<int> RunAsync(params IChannelSender[] senders)
     {
         var services = new ServiceCollection();
-        services.AddDbContext<NotificationsContext>(options => options.UseNpgsql(ConnectionString));
+        services.AddDbContext<SocialContext>(options => options.UseNpgsql(ConnectionString));
         foreach (var sender in senders)
         {
             services.AddSingleton(sender);

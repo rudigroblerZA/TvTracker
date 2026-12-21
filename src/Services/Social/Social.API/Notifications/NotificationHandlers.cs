@@ -1,13 +1,12 @@
 ﻿using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using Notifications.API.Services;
-using Notifications.Data;
+using Social.Data;
 using TvTracker;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
 
-namespace Notifications.API.IntegrationEvents;
+namespace Social.API.Notifications;
 
 /// <summary>
 /// Catalog events that notify followers. Duplicates are ignored by the inbox's unique (user, event) index.
@@ -145,72 +144,23 @@ public sealed class CrossoverNotificationHandler(NotificationFanOut fanOut, Time
 }
 
 /// <summary>
-/// Keeps the local follower list and user details current.
+/// Keeps what alerts need of a member's profile: where to email them, and their time zone for quiet hours and the
+/// digest. Who follows a show isn't kept a second time: the fan-out reads Social's own <see cref="UserShow"/>.
+/// Erasing a member is <c>ProfileEventHandlers</c>', with the rest of what Social holds of them.
 /// </summary>
-public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPush push, TimeProvider time) :
-    IIntegrationEventHandler<ShowFollowedIntegrationEvent>,
-    IIntegrationEventHandler<ShowUnfollowedIntegrationEvent>,
-    IIntegrationEventHandler<TrackingSnapshotIntegrationEvent>,
+public sealed class NotificationProfileHandlers(SocialContext db, TimeProvider time) :
     IIntegrationEventHandler<UserRegisteredIntegrationEvent>,
-    IIntegrationEventHandler<UserProfileUpdatedIntegrationEvent>,
-    IIntegrationEventHandler<UserDeletedIntegrationEvent>
+    IIntegrationEventHandler<UserProfileUpdatedIntegrationEvent>
 {
-    // Once: a follow delivered again after they unfollowed mustn't bring the follower back.
-    public Task HandleAsync(ShowFollowedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
-        {
-            if (await db.Followers.FindAsync([e.ShowId, e.UserId], ct) is not { } follower)
-            {
-                // Not one they unfollowed after this was sent (Removals).
-                if (!await db.RemovedSinceAsync(Removals.Follow, e.UserId, e.ShowId, e.CreatedAt, ct))
-                {
-                    db.Followers.Add(new Follower { ShowId = e.ShowId, UserId = e.UserId, FollowedAtUtc = e.CreatedAt.UtcDateTime });
-                }
-            }
-            else
-            {
-                // Followed again, and the unfollow between never got here: an unfollow older than this mustn't remove it.
-                follower.FollowedAtUtc = SnapshotRepair.Recorded(follower.FollowedAtUtc, e.CreatedAt);
-            }
-        }, ct);
-
-    // Not a follow made after the unfollow was sent (followed again). The unfollow is remembered, so a snapshot taken
-    // before it doesn't bring the follower back; that record and the delete are one change, and neither is made for a
-    // member already deleted.
-    public Task HandleAsync(ShowUnfollowedIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
-        {
-            await db.MarkRemovedAsync(Removals.Follow, e.UserId, e.ShowId, e.CreatedAt, ct);
-            await db.Followers.Where(f => f.ShowId == e.ShowId && f.UserId == e.UserId && f.FollowedAtUtc <= e.CreatedAt.UtcDateTime).ExecuteDeleteAsync(ct);
-        }, ct);
-
-    /// <summary>
-    /// Repairs who follows what from Catalog's daily snapshot, as the other copies are (<see cref="SnapshotRepair"/>):
-    /// a follow whose event was lost is added, and one whose unfollow was lost is removed, so nobody goes on being told
-    /// about a show they left. A follow recorded after the snapshot was taken is kept, and a show unfollowed after it was
-    /// taken isn't put back.
-    /// </summary>
-    public Task HandleAsync(TrackingSnapshotIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
-        {
-            var follows = SnapshotRepair.Of(await db.Followers.Where(f => f.UserId == e.UserId).ToListAsync(ct), e.Follows,
-                f => f.ShowId, f => f.ShowId, f => f.FollowedAtUtc, e.TakenAtUtc);
-            var left = await db.RemovedSinceAsync(Removals.Follow, e.UserId, follows.Missing.Select(f => f.ShowId).ToList(), e.TakenAtUtc, ct);
-            db.Followers.AddRange(follows.Missing.Where(f => !left.Contains(f.ShowId))
-                .Select(f => new Follower { ShowId = f.ShowId, UserId = e.UserId, FollowedAtUtc = e.TakenAtUtc.UtcDateTime }));
-            db.Followers.RemoveRange(follows.Gone);
-        }, ct);
-
     public Task HandleAsync(UserRegisteredIntegrationEvent e, CancellationToken ct) =>
-        db.HandleOnceAsync(e, InboxExtensions.HandlerName<UserEventHandlers>(e), async () =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<NotificationProfileHandlers>(e), async () =>
         {
             var prefs = await GetOrCreatePreferencesAsync(e.UserId, ct);
             prefs.Email ??= e.Email;
         }, ct);
 
-    public async Task HandleAsync(UserProfileUpdatedIntegrationEvent e, CancellationToken ct)
-    {
-        await db.HandleOnceAsync(e, nameof(UserProfileUpdatedIntegrationEvent), async () =>
+    public Task HandleAsync(UserProfileUpdatedIntegrationEvent e, CancellationToken ct) =>
+        db.HandleOnceAsync(e, InboxExtensions.HandlerName<NotificationProfileHandlers>(e), async () =>
         {
             var prefs = await GetOrCreatePreferencesAsync(e.UserId, ct);
             // A newer change to the profile is already here: this one arrived late.
@@ -223,32 +173,14 @@ public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPu
             prefs.Email = e.Email ?? prefs.Email;
             prefs.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;
         }, ct);
-    }
-
-    public async Task HandleAsync(UserDeletedIntegrationEvent e, CancellationToken ct)
-    {
-        // First: from here on an event about them that arrives late is skipped, not applied.
-        await db.MarkErasedAsync(e.UserId, ct);
-        foreach (var device in await db.Devices.Where(d => d.UserId == e.UserId).ToListAsync(ct))
-        {
-            await push.UnregisterAsync(device, ct);
-        }
-
-        await db.Devices.Where(d => d.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Deliveries.Where(d => d.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Inbox.Where(i => i.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Followers.Where(f => f.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.ShowPreferences.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
-        await db.Preferences.Where(p => p.UserId == e.UserId).ExecuteDeleteAsync(ct);
-    }
 
     private async Task<NotificationPreferences> GetOrCreatePreferencesAsync(string userId, CancellationToken ct)
     {
-        var prefs = await db.Preferences.FindAsync([userId], ct);
+        var prefs = await db.NotificationPreferences.FindAsync([userId], ct);
         if (prefs is null)
         {
             prefs = new NotificationPreferences { UserId = userId, UpdatedAtUtc = time.GetUtcNow().UtcDateTime };
-            db.Preferences.Add(prefs);
+            db.NotificationPreferences.Add(prefs);
         }
         return prefs;
     }
@@ -258,7 +190,7 @@ public sealed class UserEventHandlers(NotificationsContext db, NotificationHubPu
 /// A friend answered a Taste Match: one inbox item for the member who sent it, linking to the result. In the inbox
 /// only (no push or email): it is an answer to something they just did, and there is no preference for it yet.
 /// </summary>
-public sealed class TasteMatchNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<TasteMatchAnsweredIntegrationEvent>
+public sealed class TasteMatchNotificationHandler(SocialContext db) : IIntegrationEventHandler<TasteMatchAnsweredIntegrationEvent>
 {
     public Task HandleAsync(TasteMatchAnsweredIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<TasteMatchNotificationHandler>(e), () =>
@@ -284,7 +216,7 @@ public sealed class TasteMatchNotificationHandler(NotificationsContext db) : IIn
 /// show on their list unless they voted no on it or follow it already, so the words say no more than that: what
 /// Catalog did with it isn't known here.
 /// </summary>
-public sealed class GroupPickNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<GroupPickDecidedIntegrationEvent>
+public sealed class GroupPickNotificationHandler(SocialContext db) : IIntegrationEventHandler<GroupPickDecidedIntegrationEvent>
 {
     public Task HandleAsync(GroupPickDecidedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<GroupPickNotificationHandler>(e), () =>
@@ -322,7 +254,7 @@ internal static class GroupInbox
 /// round of picking a show has started. One inbox item linking to the group; in the inbox only, as the pick is. A
 /// kind this build doesn't know is left out.
 /// </summary>
-public sealed class GroupNewsNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<GroupNewsIntegrationEvent>
+public sealed class GroupNewsNotificationHandler(SocialContext db) : IIntegrationEventHandler<GroupNewsIntegrationEvent>
 {
     public Task HandleAsync(GroupNewsIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<GroupNewsNotificationHandler>(e), () =>
@@ -347,7 +279,7 @@ public sealed class GroupNewsNotificationHandler(NotificationsContext db) : IInt
 /// only, as a group's pick is. The words say nothing of the story, of anyone's answers or of who won: the member may
 /// not have watched the episode. A kind this build doesn't know is left out.
 /// </summary>
-public sealed class PlotTwistNotificationHandler(NotificationsContext db) : IIntegrationEventHandler<PlotTwistNewsIntegrationEvent>
+public sealed class PlotTwistNotificationHandler(SocialContext db) : IIntegrationEventHandler<PlotTwistNewsIntegrationEvent>
 {
     public Task HandleAsync(PlotTwistNewsIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<PlotTwistNotificationHandler>(e), () =>
@@ -382,10 +314,10 @@ public sealed class PlotTwistNotificationHandler(NotificationsContext db) : IInt
 
 /// <summary>
 /// Something about a member's plan they should hear of (<see cref="BillingNoticeIntegrationEvent"/>): one inbox item,
-/// and an email when Notifications has their address. Emailed whatever their alert settings say and outside quiet
+/// and an email when their address is known here. Emailed whatever their alert settings say and outside quiet
 /// hours' rules: it is about money they pay, not an alert about a show.
 /// </summary>
-public sealed partial class BillingNoticeHandler(NotificationsContext db, TimeProvider time, ILogger<BillingNoticeHandler> logger)
+public sealed partial class BillingNoticeHandler(SocialContext db, TimeProvider time, ILogger<BillingNoticeHandler> logger)
     : IIntegrationEventHandler<BillingNoticeIntegrationEvent>
 {
     public Task HandleAsync(BillingNoticeIntegrationEvent e, CancellationToken ct) =>
@@ -409,7 +341,7 @@ public sealed partial class BillingNoticeHandler(NotificationsContext db, TimePr
                 CreatedAtUtc = e.CreatedAt.UtcDateTime
             };
             db.Inbox.Add(item);
-            if (await db.Preferences.AsNoTracking().AnyAsync(p => p.UserId == e.UserId && p.Email != null && p.Email != "", ct))
+            if (await db.NotificationPreferences.AsNoTracking().AnyAsync(p => p.UserId == e.UserId && p.Email != null && p.Email != "", ct))
             {
                 db.Deliveries.Add(NotificationFanOut.NewDelivery(item, DeliveryChannel.Email, time.GetUtcNow().UtcDateTime));
             }

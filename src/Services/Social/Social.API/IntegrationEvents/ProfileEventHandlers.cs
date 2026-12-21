@@ -9,7 +9,7 @@ namespace Social.API.IntegrationEvents;
 /// <summary>
 /// Keeps users' display names from Identity, and forgets a deleted user entirely.
 /// </summary>
-public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
+public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time, Notifications.NotificationHubPush push) :
     IIntegrationEventHandler<UserRegisteredIntegrationEvent>,
     IIntegrationEventHandler<UserProfileUpdatedIntegrationEvent>,
     IIntegrationEventHandler<UserProfileSnapshotIntegrationEvent>,
@@ -29,6 +29,11 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
     {
         // First: from here on an event about them that arrives late is skipped, not applied.
         await db.MarkErasedAsync(e.UserId, ct);
+        // Their phones are taken off the push service before the rows that name them go.
+        foreach (var device in await db.Devices.Where(d => d.UserId == e.UserId).ToListAsync(ct))
+        {
+            await push.UnregisterAsync(device, ct);
+        }
         // The rest in one piece: ending a round that waited only for them needs the groups they were in, which the
         // deleting takes away. Had it failed half way, a second delivery would no longer know them.
         await db.HandleOnceAsync(e, InboxExtensions.HandlerName<ProfileEventHandlers>(e), () => EraseAsync(e.UserId, ct), ct);
@@ -57,6 +62,12 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time) :
         await Apis.GroupsApi.RemoveEmptyGroupsAsync(db, groups, ct);
         // A round that was waiting only for them ends now.
         await Apis.GroupsApi.SettleAsync(db, groups, time, outbox: null, ct);
+        // What they were told, and how they asked to be.
+        await db.Devices.Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Deliveries.Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Inbox.Where(i => i.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.ShowPreferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.NotificationPreferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Profiles.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Plans.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
     }

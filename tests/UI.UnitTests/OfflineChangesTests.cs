@@ -328,7 +328,8 @@ public class OfflineChangesTests
         // The names stay, since a phone's saved answers and queued changes go by them; the service behind them is Catalog's.
         Assert.Equal(ApiClients.Catalog, ApiClients.ServiceOf(ApiClients.Tracking));
         Assert.Equal(ApiClients.Catalog, ApiClients.ServiceOf(ApiClients.Ratings));
-        Assert.All(ApiClients.All.Except([ApiClients.Tracking, ApiClients.Ratings]), name => Assert.Equal(name, ApiClients.ServiceOf(name)));
+        Assert.Equal(ApiClients.Social, ApiClients.ServiceOf(ApiClients.Notifications));
+        Assert.All(ApiClients.All.Except([ApiClients.Tracking, ApiClients.Ratings, ApiClients.Notifications]), name => Assert.Equal(name, ApiClients.ServiceOf(name)));
     }
 
     [Fact]

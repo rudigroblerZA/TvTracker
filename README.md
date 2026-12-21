@@ -1177,7 +1177,7 @@ deployed. Refreshed every 10 seconds, it shows:
 
 The full dashboard above is at http://localhost:5130/ops, from Catalog.API's Development-only page. A service at another address than its launch
 profile's is given as `--Services:catalog-api=http://localhost:6002` (the AppHost's names: `identity-api`,
-`catalog-api`, `catalog-sync`, `analytics-api`, `analytics-worker`, `social-api`, `notifications-api`,
+`catalog-api`, `catalog-sync`, `analytics-api`, `analytics-worker`, `social-api`,
 `financials-api`, `mobile-bff`, `webapp`).
 
 Catalog.API gathers the other services' sections server-side (`/api/v1/ops/stats` on Analytics.API,
@@ -1778,11 +1778,10 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
 | Catalog.Search | `src/Services/Catalog` | Search: by title and near-spelling, by meaning, and the three put into pages |
 | Catalog.Mixes | `src/Services/Catalog` | Blend and Mixtape: the shows that sit between two or more others |
 | Catalog.SyncWorker | `src/Services/Catalog` | Imports/refreshes shows from the provider (including search matches for Catalog.API), embeds shows for semantic search, detects changes, publishes events, detects aired episodes |
-| Social.API | `src/Services/Social` | Following people, the activity feed, people search and pages, the "share my activity" setting |
+| Social.API | `src/Services/Social` | Following people, the activity feed, people search and pages, the "share my activity" setting; and members' alerts (`Social.API/Notifications`): preferences, quiet hours, devices, inbox, the weekly digest, push / web push / email delivery |
 | Financials.API | `src/Services/Financials` | The business's money: selling plans (checkout, the providers' webhooks, subscriptions, receipts; it tells Identity.API when a member starts or stops paying), the affiliate programs, clicks and commission (Catalog.API builds the links from the programs it publishes), the revenue report, and the monthly statement of that income against the costs an admin enters |
-| Notifications.API | `src/Services/Notifications` | Preferences, quiet hours, devices, inbox, push / web push / email delivery |
 | Analytics.Worker / Analytics.API | `src/Services/Analytics` | Insights for signed-in users: best and worst seasons, top episodes, season trends, episode patterns, run facts, premiere build-up, shared cast, discovery lists, actor insights, your taste |
-| Mobile.Bff | `src/ApiGateways/Mobile.Bff` | YARP gateway for the mobile app (`/catalog/...`, `/identity/...`, ...; `/tracking/...` and `/ratings/...` go to Catalog.API, which those services became part of) |
+| Mobile.Bff | `src/ApiGateways/Mobile.Bff` | YARP gateway for the mobile app (`/catalog/...`, `/identity/...`, ...; `/tracking/...` and `/ratings/...` go to Catalog.API and `/notifications/...` to Social.API, which those services became part of) |
 | TvTracker.UI | `src/Clients/TvTracker.UI` | Every page and component, shared by web and mobile |
 | WebApp | `src/Clients/WebApp` | Blazor web app; OIDC sign-in, tokens kept server-side in Redis, browser push |
 | MobileApp | `src/Clients/MobileApp` | MAUI Blazor Hybrid app; OIDC + PKCE, SQLite offline store, deep links |
@@ -2325,7 +2324,7 @@ How events flow:
     - **Inbox notifications**, each once and none saying anything of the story, anyone's answers or who won: the
       other members when a league opens; 24 hours before the lock, the members who haven't answered every question
       (not for a league opened inside that day); the players when every answer is final. Social.API publishes
-      `PlotTwistNewsIntegrationEvent` and Notifications.API files it; inbox only, as a group's pick is.
+      `PlotTwistNewsIntegrationEvent` and its own alert handlers file it; inbox only, as a group's pick is.
     - Leaving the group, or deleting the account, takes a player's answers and what they said happened with them.
     - An air time that moves moves the lock, and an older schedule arriving late doesn't move it back.
     - The rules are `PredictionRules` in Social.API (`Predictions/`), with no database or HTTP code.
@@ -2380,9 +2379,9 @@ Keycloak users are kept, since Keycloak has its own volume.
 
 | Feature | What to set | Where |
 | --- | --- | --- |
-| Mobile push (Android) | An Azure Notification Hubs hub with the Firebase project's key, and the Firebase project's four values in the app's build (Releasing the Android app) | Notifications.API user secrets `NotificationHubs:ConnectionString`, or `PUSH_HUB_CONNECTION_STRING` in a deployment; `-p:TvTrackerFirebase...` for the app |
-| Browser push | VAPID keys (e.g. `npx web-push generate-vapid-keys`) | Notifications.API user secrets `WebPush:PublicKey`, `WebPush:PrivateKey` |
-| Email | Azure Communication Services connection string and sender | Notifications.API user secrets `Email:ConnectionString`, `Email:SenderAddress` |
+| Mobile push (Android) | An Azure Notification Hubs hub with the Firebase project's key, and the Firebase project's four values in the app's build (Releasing the Android app) | Social.API user secrets `NotificationHubs:ConnectionString`, or `PUSH_HUB_CONNECTION_STRING` in a deployment; `-p:TvTrackerFirebase...` for the app |
+| Browser push | VAPID keys (e.g. `npx web-push generate-vapid-keys`) | Social.API user secrets `WebPush:PublicKey`, `WebPush:PrivateKey` |
+| Email | Azure Communication Services connection string and sender | Social.API user secrets `Email:ConnectionString`, `Email:SenderAddress` |
 | Google / Apple sign-in | Add identity providers to the `tvtracker` realm | Keycloak admin console |
 
 Until configured, each notification channel logs what it would have sent (visible in the Aspire dashboard logs); the in-app inbox always works.
@@ -2403,7 +2402,7 @@ the day and from the hour you pick, in your time zone. Phone and browser alerts 
   until `Email:*` is configured.
 - **Not in it yet:** Up Next and what people you follow finished, which live in Catalog and Social; Notifications
   can't read them for a user without the user's token.
-- **API:** `GET /api/v1/digest/preview` on Notifications.API (signed in), and the `weeklyDigest`, `digestDay` and
+- **API:** `GET /api/v1/digest/preview` on Social.API (signed in; `/notifications/...` at the gateway), and the `weeklyDigest`, `digestDay` and
   `digestHour` preference fields.
 
 ## Deploying
@@ -2446,6 +2445,21 @@ Tracking and Ratings became part of Catalog, with one database between them, and
 
 This one can't be walked back by deploying the previous version: once the old databases are dropped, the earlier
 Tracking and Ratings services would start empty.
+
+Notifications became part of Social the same way:
+
+- `scripts/deploy.sh` stops the old `notifications-api` container before anything starts.
+- Social.API, as it starts, copies members' rows out of `notificationsdb` into `socialdb`'s `notification_*` tables
+  (preferences, per-show preferences, devices, the inbox, deliveries, which events the alert handlers have dealt
+  with, who was erased, and events not yet sent) and records it in `moved_databases`. The old service's copy of who
+  follows which show isn't moved: alerts go by Social's own (`user_shows`).
+- The script drops `notificationsdb` once that record is there, and keeps it for the next deploy if it isn't.
+- Social.API takes over what was still waiting in the `Notifications.API` queue, then deletes it.
+- The gateway still answers `/notifications/...`, and the push, browser-push and email settings are now Social.API's
+  (`NotificationHubs`, `WebPush`, `Email`; the deploy's own variables keep their names).
+- A member's data export carries their alerts under `social.notifications`, no longer as a part of its own.
+
+This can't be walked back either, once `notificationsdb` is dropped.
 
 **What the machine needs:** Docker with the compose plugin, the .NET SDK (`global.json`), the Aspire CLI
 (`dotnet tool install -g Aspire.Cli`), `jq` and `openssl`; ports 80 and 443 open; and both host names pointing at it

@@ -1,5 +1,5 @@
-﻿using Notifications.API.Services;
-using Notifications.Data;
+﻿using Social.API.Notifications;
+using Social.Data;
 
 namespace Notifications.UnitTests;
 

@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
-using Notifications.Data;
+using Social.Data;
 using TvTracker.Tests;
 
 [assembly: AssemblyFixture(typeof(PostgresServer))]
@@ -32,7 +32,7 @@ public abstract class NotificationsDatabaseTests(PostgresServer server) : IAsync
         return ValueTask.CompletedTask;
     }
 
-    protected NotificationsContext Context() => new(new DbContextOptionsBuilder<NotificationsContext>().UseNpgsql(ConnectionString).Options);
+    protected SocialContext Context() => new(new DbContextOptionsBuilder<SocialContext>().UseNpgsql(ConnectionString).Options);
 
     protected async Task SaveAsync(params object[] rows)
     {

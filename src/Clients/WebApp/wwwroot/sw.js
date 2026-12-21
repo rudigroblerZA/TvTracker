@@ -1,4 +1,4 @@
-// Service worker for browser push notifications from Notifications.API.
+// Service worker for browser push notifications from Social.API.
 // Payload: { title, body, link }. Registered as /sw.js?app=<app name>, the title when a payload has none.
 
 const appName = new URL(self.location).searchParams.get("app") || "TV Tracker";

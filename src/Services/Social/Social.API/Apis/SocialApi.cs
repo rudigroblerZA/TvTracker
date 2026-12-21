@@ -106,7 +106,9 @@ public static partial class SocialApi
             LeaguesOpened = await db.PredictionLeagues.AsNoTracking().Where(l => l.OpenedByUserId == me).Select(l => new { l.GroupId, l.ShowId, l.EpisodeId, l.CreatedAtUtc }).ToListAsync(ct),
             LeaguesPlayed = await db.PredictionPlayers.AsNoTracking().Where(p => p.UserId == me).Select(p => new { p.LeagueId, p.JoinedAtUtc }).ToListAsync(ct),
             Predictions = await db.Predictions.AsNoTracking().Where(p => p.UserId == me).Select(p => new { p.LeagueId, p.QuestionId, p.Value, p.MadeAtUtc }).ToListAsync(ct),
-            AnswerVotes = await db.AnswerVotes.AsNoTracking().Where(v => v.UserId == me).Select(v => new { v.LeagueId, v.QuestionId, v.Value, v.VotedAtUtc }).ToListAsync(ct)
+            AnswerVotes = await db.AnswerVotes.AsNoTracking().Where(v => v.UserId == me).Select(v => new { v.LeagueId, v.QuestionId, v.Value, v.VotedAtUtc }).ToListAsync(ct),
+            // How they asked to be told, their devices and their inbox: Notifications was a service of its own.
+            Notifications = await Notifications.NotificationsApi.ExportAsync(me, db, ct)
         });
     }
 

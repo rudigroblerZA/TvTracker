@@ -662,7 +662,7 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
 
         await using (var db = app.Context())
         {
-            await new ProfileEventHandlers(db, app.Time).HandleAsync(new UserDeletedIntegrationEvent(bob), Ct);
+            await app.ProfileHandlers(db).HandleAsync(new UserDeletedIntegrationEvent(bob), Ct);
         }
 
         Assert.Equal(2, (await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Questions.Count);
@@ -913,7 +913,7 @@ public sealed class PredictionsApiTests(SocialApp app) : IClassFixture<SocialApp
         for (var delivery = 0; delivery < 2; delivery++)
         {
             await using var db = app.Context();
-            await new ProfileEventHandlers(db, app.Time).HandleAsync(deleted, Ct);
+            await app.ProfileHandlers(db).HandleAsync(deleted, Ct);
         }
 
         Assert.Equal("Ada", Assert.Single((await SocialApp.GetAsync<LeagueDto>(adaClient, $"/api/v1/leagues/{league.Id}")).Players!).Name);

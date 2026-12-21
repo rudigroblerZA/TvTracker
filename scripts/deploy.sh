@@ -182,15 +182,16 @@ done
 # And the import tool's, which isn't a service: scripts/deploy-import.sh runs it on demand.
 build_image import-cli "$repo/src/Tools/Catalog.ImportCli/Catalog.ImportCli.csproj" "$(current IMPORT_CLI_IMAGE)"
 
-# Tracking and Ratings became part of Catalog, which brings their rows into its own database as it starts. They stop
-# first, so nothing is written to the old databases behind that copy. Neither is in the compose file any more, so
-# they are found by their labels; on a deployment that never had them, or has already lost them, there is nothing.
-for merged in tracking-api ratings-api; do
+# Tracking and Ratings became part of Catalog, and Notifications part of Social; each brings the old service's rows
+# into its own database as it starts. The old ones stop first, so nothing is written to their databases behind that
+# copy. None is in the compose file any more, so they are found by their labels; on a deployment that never had
+# them, or has already lost them, there is nothing.
+for merged in tracking-api:catalog-api ratings-api:catalog-api notifications-api:social-api; do
   while read -r container; do
     [[ -n $container ]] || continue
-    echo "Stopping $merged, which is now part of catalog-api..."
+    echo "Stopping ${merged%%:*}, which is now part of ${merged##*:}..."
     docker stop "$container" > /dev/null
-  done < <(docker ps -q --filter label=com.docker.compose.project=tvtracker --filter "label=com.docker.compose.service=$merged" || true)
+  done < <(docker ps -q --filter label=com.docker.compose.project=tvtracker --filter "label=com.docker.compose.service=${merged%%:*}" || true)
 done
 
 echo "Starting..."
@@ -273,25 +274,27 @@ if pg -d postgres -Atc "select 1 from pg_database where datname = 'recommendatio
   fi
 fi
 
-# Tracking and Ratings became part of Catalog. Catalog.API copies members' rows out of their databases as it starts,
-# before it answers anything (Catalog.Data/MergedDatabases.cs), and records each database it has brought across in
-# moved_databases, in the same transaction as the rows. An old database goes once that record is there, and not
-# before: if Catalog.API isn't up, or the copy failed, the database is kept and the next deploy looks again.
-for merged in trackingdb ratingsdb; do
-  if pg -d postgres -Atc "select 1 from pg_database where datname = '$merged'" 2> /dev/null | grep -x 1 > /dev/null; then
-    echo "Waiting for catalog-api to bring $merged's rows into catalogdb..."
+# Tracking and Ratings became part of Catalog, and Notifications part of Social. The service that took one in copies
+# members' rows out of its database as it starts, before it answers anything (Catalog.Data's and Social.Data's
+# MergedDatabases.cs), and records each database it has brought across in its moved_databases, in the same
+# transaction as the rows. An old database goes once that record is there, and not before: if the service isn't up,
+# or the copy failed, the database is kept and the next deploy looks again.
+for merged in trackingdb:catalog ratingsdb:catalog notificationsdb:social; do
+  old=${merged%%:*} into=${merged##*:}
+  if pg -d postgres -Atc "select 1 from pg_database where datname = '$old'" 2> /dev/null | grep -x 1 > /dev/null; then
+    echo "Waiting for $into-api to bring $old's rows into ${into}db..."
     rows=
     for _ in $(seq 60); do
-      rows=$(pg -d catalogdb -Atc "select \"Rows\" from moved_databases where \"Name\" = '$merged'" 2> /dev/null || true)
+      rows=$(pg -d "${into}db" -Atc "select \"Rows\" from moved_databases where \"Name\" = '$old'" 2> /dev/null || true)
       [[ -n $rows ]] && break
       sleep 5
     done
     if [[ -n $rows ]]; then
-      echo "Dropping $merged: its $rows rows are in catalogdb now."
-      pg -d postgres -c "drop database if exists $merged with (force)" > /dev/null \
-        || echo "Couldn't drop $merged; the next deploy tries again." >&2
+      echo "Dropping $old: its $rows rows are in ${into}db now."
+      pg -d postgres -c "drop database if exists $old with (force)" > /dev/null \
+        || echo "Couldn't drop $old; the next deploy tries again." >&2
     else
-      echo "catalog-api hasn't brought $merged across after five minutes (docker compose -p tvtracker logs catalog-api); $merged is kept, and the next deploy looks again." >&2
+      echo "$into-api hasn't brought $old across after five minutes (docker compose -p tvtracker logs $into-api); $old is kept, and the next deploy looks again." >&2
     fi
   fi
 done

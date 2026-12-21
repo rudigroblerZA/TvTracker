@@ -6,9 +6,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
-using Notifications.API.Apis;
-using Notifications.API.Services;
-using Notifications.Data;
+using Social.API.Notifications;
+using Social.Data;
 using OpenFeature;
 using OpenFeature.Hosting.Providers.Memory;
 using TvTracker;
@@ -17,9 +16,9 @@ using TvTracker.Tests;
 namespace Notifications.IntegrationTests;
 
 /// <summary>
-/// Notifications.API's endpoints on an in-memory server, for one test class: the routes as the service maps them
+/// The alerts' endpoints of Social.API on an in-memory server, for one test class: the routes as the service maps them
 /// (<see cref="NotificationsApi.MapNotificationsApi"/>), with their sign-in rules and flag gate, over a real
-/// notifications database of the class's own. What stands in for the rest of the service's surroundings:
+/// database of the class's own. What stands in for the rest of the service's surroundings:
 /// <list type="bullet">
 /// <item><b>Sign-in:</b> <see cref="TestSignIn"/>: a request is the member's its header names.</item>
 /// <item><b>Flags:</b> every flag is on.</item>
@@ -65,7 +64,7 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
 
-        builder.Services.AddDbContext<NotificationsContext>(options => options.UseNpgsql(connectionString));
+        builder.Services.AddDbContext<SocialContext>(options => options.UseNpgsql(connectionString));
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<TimeProvider>(Time);
 
@@ -85,6 +84,9 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapNotificationsApi();
+        // A member's alerts are a part of Social's export, which is asked for here as the service maps it.
+        app.MapGroup("/api/v1").RequireAuthorization().MapGet("/me/export",
+            (System.Security.Claims.ClaimsPrincipal user, SocialContext db, CancellationToken ct) => Social.API.Apis.SocialApi.ExportAsync(user, db, ct));
         await app.StartAsync();
         Visitor = app.GetTestClient();
     }
@@ -101,7 +103,7 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A context of its own, for a test to fill the database with or read it back.
     /// </summary>
-    public NotificationsContext Context() => new(new DbContextOptionsBuilder<NotificationsContext>().UseNpgsql(connectionString).Options);
+    public SocialContext Context() => new(new DbContextOptionsBuilder<SocialContext>().UseNpgsql(connectionString).Options);
 
     /// <summary>
     /// A client whose requests are the member's, signed in with the email if one is given.

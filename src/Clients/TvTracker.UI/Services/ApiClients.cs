@@ -5,8 +5,8 @@
 /// the web app points straight at each client's service (<see cref="ServiceOf"/>, by Aspire service discovery),
 /// the mobile app points at the Mobile BFF with a path prefix per client.
 /// Base addresses end with "/" and calls use relative paths such as "api/v1/status".
-/// Tracking and Ratings are Catalog.API's since those services became part of it; they keep their names here, which
-/// a phone's saved answers and queued changes go by.
+/// Tracking and Ratings are Catalog.API's since those services became part of it, and Notifications is Social.API's;
+/// they keep their names here, which a phone's saved answers and queued changes go by.
 /// </summary>
 public static class ApiClients
 {
@@ -25,7 +25,12 @@ public static class ApiClients
     /// <summary>
     /// The service that answers the client named <paramref name="name"/>: its own, unless that became part of another.
     /// </summary>
-    public static string ServiceOf(string name) => name is Tracking or Ratings ? Catalog : name;
+    public static string ServiceOf(string name) => name switch
+    {
+        Tracking or Ratings => Catalog,
+        Notifications => Social,
+        _ => name
+    };
 
     /// <summary>
     /// The client to send a change through that was queued, while offline, under <paramref name="name"/>: its own,

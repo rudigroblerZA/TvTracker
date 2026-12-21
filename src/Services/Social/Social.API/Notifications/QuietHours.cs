@@ -1,6 +1,6 @@
-﻿using Notifications.Data;
+﻿using Social.Data;
 
-namespace Notifications.API.Services;
+namespace Social.API.Notifications;
 
 public static class QuietHours
 {

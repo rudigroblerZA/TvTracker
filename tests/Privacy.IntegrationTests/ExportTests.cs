@@ -35,7 +35,8 @@ public sealed class ExportTests(PostgresServer server)
             ["profiles"] = "A copy of their name and picture, which Identity keeps and exports.",
             ["shared_lists"] = "A copy of the lists they share, which Catalog keeps and exports.",
             ["user_shows"] = "A copy of what they follow and rated, which Catalog keeps and exports.",
-            ["user_watches"] = "A copy of what they watched, which Catalog keeps and exports."
+            ["user_watches"] = "A copy of what they watched, which Catalog keeps and exports.",
+            ["notification_deliveries"] = "The sending of an inbox item on one channel; the item itself is exported."
         });
 
     [Fact]

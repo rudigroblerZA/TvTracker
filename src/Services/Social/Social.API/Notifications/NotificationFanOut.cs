@@ -1,14 +1,14 @@
 ﻿using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
-using Notifications.Data;
+using Social.Data;
 using TvTracker;
 using TvTracker.EventBus;
 using TvTracker.Persistence;
 
-namespace Notifications.API.Services;
+namespace Social.API.Notifications;
 
 /// <param name="Flag">A feature flag the alert is behind, evaluated per follower (their id, and their email when
-/// Notifications has it), so a flag targeted at some users holds it back from the others only.</param>
+/// it is known here), so a flag targeted at some users holds it back from the others only.</param>
 public record NotificationContent(NotificationKind Kind, Guid ShowId, Guid? EpisodeId, string Title, string Body, string Link, string? Flag = null);
 
 
@@ -16,7 +16,7 @@ public record NotificationContent(NotificationKind Kind, Guid ShowId, Guid? Epis
 /// Turns one catalog event into an inbox item per interested follower plus one queued delivery per channel.
 /// The delivery worker sends the deliveries; this only writes rows, in batches.
 /// </summary>
-public sealed partial class NotificationFanOut(NotificationsContext db, CachedFlags flags, TimeProvider time, ILogger<NotificationFanOut> logger)
+public sealed partial class NotificationFanOut(SocialContext db, CachedFlags flags, TimeProvider time, ILogger<NotificationFanOut> logger)
 {
     private const int BatchSize = 500;
     private const int ConcurrentFlagChecks = 16;
@@ -52,7 +52,7 @@ public sealed partial class NotificationFanOut(NotificationsContext db, CachedFl
     {
         var now = time.GetUtcNow().UtcDateTime;
 
-        var followers = await db.Followers.Where(f => f.ShowId == content.ShowId).Select(f => f.UserId).ToListAsync(ct);
+        var followers = await db.UserShows.Where(s => s.ShowId == content.ShowId && s.Followed).Select(s => s.UserId).ToListAsync(ct);
         if (followers.Count == 0)
         {
             return 0;
@@ -74,7 +74,7 @@ public sealed partial class NotificationFanOut(NotificationsContext db, CachedFl
 
         foreach (var batch in recipients.Chunk(BatchSize))
         {
-            var prefs = await db.Preferences.AsNoTracking()
+            var prefs = await db.NotificationPreferences.AsNoTracking()
                 .Where(p => batch.Contains(p.UserId))
                 .ToDictionaryAsync(p => p.UserId, ct);
 
