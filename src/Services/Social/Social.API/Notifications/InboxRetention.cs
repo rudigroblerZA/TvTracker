@@ -1,9 +1,9 @@
 ﻿using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
-using Notifications.Data;
+using Social.Data;
 using TvTracker.Persistence;
 
-namespace Notifications.API.Services;
+namespace Social.API.Notifications;
 
 /// <summary>
 /// Keeps inboxes and the delivery log bounded: daily, deletes inbox items read more than <see cref="ReadDays"/> days
@@ -62,7 +62,7 @@ public sealed class InboxRetention(IServiceScopeFactory scopes, TimeProvider tim
 
     protected override async Task<IReadOnlyList<(string Rows, int Deleted)>> TrimBatchAsync(IServiceProvider services, DateTime nowUtc, CancellationToken ct)
     {
-        var db = services.GetRequiredService<NotificationsContext>();
+        var db = services.GetRequiredService<SocialContext>();
         // An item whose delivery the worker still owes is kept, whichever rule it falls under.
         var deletable = db.Inbox.Where(i => !db.Deliveries.Any(d => d.InboxItemId == i.Id && d.Status == DeliveryStatus.Pending));
         var read = await deletable.Where(ReadLongAgo(nowUtc)).OrderBy(i => i.ReadAtUtc).Take(Batch).ExecuteDeleteAsync(ct);

@@ -39,12 +39,11 @@ TvTracker is a .NET 10 and Aspire application composed of independently owned se
 
 - Catalog owns shows, episodes, cast, member follows, watches, lists, ratings, comments, votes and moderation.
 - Identity owns profiles and plan state; Keycloak owns sign-in and password recovery.
-- Social owns follows, feed activity, groups and pick rounds.
-- Notifications owns digests and notification delivery.
+- Social owns follows, feed activity, groups and pick rounds, and members' alerts: digests and notification delivery.
 - Analytics owns copies used for insights and recommendations; the insights worker recomputes results.
 - Financials owns plans, payments, affiliates and financial reporting.
 
-The AppHost at `src/TvTracker.AppHost` defines infrastructure, service resources and local publishing. It supplies separate databases: `identitydb`, `catalogdb`, `financialsdb`, `notificationsdb`, `analyticsdb` and `socialdb`. Services communicate through integration events over RabbitMQ and persist an outbox/inbox; they do not read each other's database tables.
+The AppHost at `src/TvTracker.AppHost` defines infrastructure, service resources and local publishing. It supplies separate databases: `identitydb`, `catalogdb`, `financialsdb`, `analyticsdb` and `socialdb`. Services communicate through integration events over RabbitMQ and persist an outbox/inbox; they do not read each other's database tables.
 
 `src/Clients/TvTracker.UI` contains every shared Razor page and component. `src/Clients/WebApp` is the Blazor host and `src/Clients/MobileApp` is the MAUI Blazor Hybrid host. Mobile requests go through `src/ApiGateways/Mobile.Bff`; UI HTTP access is organized under `ApiClients`.
 

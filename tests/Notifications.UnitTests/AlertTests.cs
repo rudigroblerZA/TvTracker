@@ -1,6 +1,5 @@
-﻿using Notifications.API.IntegrationEvents;
-using Notifications.API.Services;
-using Notifications.Data;
+﻿using Social.API.Notifications;
+using Social.Data;
 using TvTracker.IntegrationEvents;
 
 namespace Notifications.UnitTests;

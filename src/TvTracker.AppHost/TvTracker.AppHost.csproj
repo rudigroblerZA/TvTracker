@@ -25,7 +25,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Services\Identity\Identity.API\Identity.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Catalog\Catalog.API\Catalog.API.csproj" ReferenceOutputAssembly="false" Private="false" />
-    <ProjectReference Include="..\Services\Notifications\Notifications.API\Notifications.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Analytics\Analytics.API\Analytics.API.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Analytics\Analytics.Worker\Analytics.Worker.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Services\Social\Social.API\Social.API.csproj" ReferenceOutputAssembly="false" Private="false" />

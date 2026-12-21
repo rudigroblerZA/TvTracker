@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Notifications.API.IntegrationEvents;
-using Notifications.Data;
+using Social.API.Notifications;
+using Social.Data;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
 

@@ -5,10 +5,10 @@ using Azure;
 using Azure.Communication.Email;
 using Microsoft.Azure.NotificationHubs;
 using Microsoft.EntityFrameworkCore;
-using Notifications.Data;
+using Social.Data;
 using WebPush;
 
-namespace Notifications.API.Services;
+namespace Social.API.Notifications;
 
 public record SendResult(bool Success, string? Error = null)
 {
@@ -35,7 +35,7 @@ public sealed class NotificationHubOptions
 /// Mobile push through Azure Notification Hubs. Each device is an installation tagged "user:{id}",
 /// so one send reaches all of a user's phones. Without a connection string it only logs.
 /// </summary>
-public sealed partial class NotificationHubPush(NotificationsContext db, IConfiguration configuration, ILogger<NotificationHubPush> logger) : IChannelSender
+public sealed partial class NotificationHubPush(SocialContext db, IConfiguration configuration, ILogger<NotificationHubPush> logger) : IChannelSender
 {
     private readonly NotificationHubClient? _client = CreateClient(configuration);
 
@@ -139,7 +139,7 @@ public sealed class WebPushOptions
 /// <summary>
 /// Browser push (VAPID). Subscriptions the push service reports as gone are removed.
 /// </summary>
-public sealed partial class WebPushSender(NotificationsContext db, IConfiguration configuration, ILogger<WebPushSender> logger) : IChannelSender
+public sealed partial class WebPushSender(SocialContext db, IConfiguration configuration, ILogger<WebPushSender> logger) : IChannelSender
 {
     private readonly WebPushOptions _options = configuration.GetSection("WebPush").Get<WebPushOptions>() ?? new WebPushOptions();
 
@@ -236,7 +236,7 @@ public sealed class SmtpOptions
 /// <summary>
 /// Email, as <see cref="EmailOptions"/> says where.
 /// </summary>
-public sealed partial class EmailSender(NotificationsContext db, IConfiguration configuration, IHostEnvironment environment, ILogger<EmailSender> logger) : IChannelSender
+public sealed partial class EmailSender(SocialContext db, IConfiguration configuration, IHostEnvironment environment, ILogger<EmailSender> logger) : IChannelSender
 {
     private readonly EmailOptions _options = configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
 
@@ -245,7 +245,7 @@ public sealed partial class EmailSender(NotificationsContext db, IConfiguration 
     public async Task<SendResult> SendAsync(Delivery delivery, CancellationToken ct)
     {
         var item = delivery.InboxItem;
-        var email = await db.Preferences.Where(p => p.UserId == delivery.UserId).Select(p => p.Email).SingleOrDefaultAsync(ct);
+        var email = await db.NotificationPreferences.Where(p => p.UserId == delivery.UserId).Select(p => p.Email).SingleOrDefaultAsync(ct);
         if (string.IsNullOrWhiteSpace(email))
         {
             return new SendResult(false, "No email address.");

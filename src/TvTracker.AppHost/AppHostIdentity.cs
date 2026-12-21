@@ -3,7 +3,7 @@
 internal static class AppHostIdentity
 {
     public static void Configure(IDistributedApplicationBuilder builder, IResourceBuilder<DotnetProjectResource> identityApi,
-        IResourceBuilder<DotnetProjectResource> notificationsApi, string appName)
+        IResourceBuilder<DotnetProjectResource> socialApi, string appName)
     {
         // A mail account for Keycloak (any SMTP service): with it people can reset a forgotten password and new accounts
         // confirm their address; without it Keycloak can send nothing. Identity.API puts it on the realm (RealmSecretsSeeder).
@@ -56,7 +56,7 @@ internal static class AppHostIdentity
             if (builder.Configuration["Parameters:email-connection-string"] is not { Length: > 0 })
             {
                 var smtp = mailpit.GetEndpoint("smtp");
-                notificationsApi
+                socialApi
                     .WithEnvironment("Email__Smtp__Host", smtp.Property(EndpointProperty.Host))
                     .WithEnvironment("Email__Smtp__Port", smtp.Property(EndpointProperty.Port))
                     .WithEnvironment("Email__SenderAddress", mailFrom);

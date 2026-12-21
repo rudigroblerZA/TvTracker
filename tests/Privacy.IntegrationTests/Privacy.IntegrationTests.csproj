@@ -12,7 +12,6 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\Services\Catalog\Catalog.API\Catalog.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Social\Social.API\Social.API.csproj" />
-    <ProjectReference Include="..\..\src\Services\Notifications\Notifications.API\Notifications.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Analytics\Analytics.Worker\Analytics.Worker.csproj" />
     <ProjectReference Include="..\..\src\Services\Analytics\Analytics.API\Analytics.API.csproj" />
     <ProjectReference Include="..\..\src\Services\Financials\Financials.API\Financials.API.csproj" />

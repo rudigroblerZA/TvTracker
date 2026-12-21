@@ -1,9 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- Social.API: who follows whom, and the activity feed built from tracking and rating events. -->
+  <!--
+    Social.API: who follows whom, the activity feed built from tracking and rating events, groups and leagues, and
+    alerts (Notifications/): preferences, devices, the inbox, and delivery by push (Azure Notification Hubs), web push
+    and email (Azure Communication Services). A channel without configuration logs instead of sending.
+  -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Azure.NotificationHubs" />
+    <PackageReference Include="WebPush" />
+    <PackageReference Include="Azure.Communication.Email" />
   </ItemGroup>
 
   <ItemGroup>
@@ -16,6 +23,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Social.IntegrationTests" />
+    <InternalsVisibleTo Include="Notifications.UnitTests" />
+    <InternalsVisibleTo Include="Notifications.IntegrationTests" />
     <InternalsVisibleTo Include="Privacy.IntegrationTests" />
   </ItemGroup>
 

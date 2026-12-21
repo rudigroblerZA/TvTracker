@@ -31,6 +31,15 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
 
     public DbSet<UserPlanCopy> Plans => Set<UserPlanCopy>();
 
+    // Alerts: Notifications was a service of its own (Notifications.cs).
+    public DbSet<NotificationPreferences> NotificationPreferences => Set<NotificationPreferences>();
+    public DbSet<ShowPreference> ShowPreferences => Set<ShowPreference>();
+    public DbSet<Device> Devices => Set<Device>();
+    public DbSet<InboxItem> Inbox => Set<InboxItem>();
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
+
+    public DbSet<MovedDatabase> MovedDatabases => Set<MovedDatabase>();
+
     public DbSet<IntegrationEventLogEntry> IntegrationEventLogs => Set<IntegrationEventLogEntry>();
     public DbSet<ProcessedIntegrationEvent> ProcessedIntegrationEvents => Set<ProcessedIntegrationEvent>();
 
@@ -236,6 +245,66 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.Property(v => v.Value).HasMaxLength(60);
             entity.HasIndex(v => v.LeagueId);
             entity.HasIndex(v => v.UserId);
+        });
+
+        modelBuilder.Entity<NotificationPreferences>(entity =>
+        {
+            entity.ToTable("notification_preferences");
+            entity.HasKey(p => p.UserId);
+            entity.Property(p => p.UserId).HasMaxLength(64);
+            entity.Property(p => p.Email).HasMaxLength(256);
+            entity.Property(p => p.TimeZone).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<ShowPreference>(entity =>
+        {
+            entity.ToTable("notification_show_preferences");
+            entity.HasKey(p => new { p.UserId, p.ShowId });
+            entity.Property(p => p.UserId).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<Device>(entity =>
+        {
+            entity.ToTable("notification_devices");
+            entity.HasIndex(d => d.UserId);
+            entity.HasIndex(d => d.Token).IsUnique();
+            entity.Property(d => d.UserId).HasMaxLength(64);
+            entity.Property(d => d.Token).HasMaxLength(1024);
+            entity.Property(d => d.P256dh).HasMaxLength(256);
+            entity.Property(d => d.Auth).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<InboxItem>(entity =>
+        {
+            entity.ToTable("notification_inbox");
+            entity.HasIndex(i => new { i.UserId, i.CreatedAtUtc });
+            // Source first: the fan-out's "already told" check looks up one event's recipients.
+            entity.HasIndex(i => new { i.SourceEventId, i.UserId }).IsUnique();
+            // For the retention's two rules (InboxRetention).
+            entity.HasIndex(i => i.CreatedAtUtc);
+            entity.HasIndex(i => i.ReadAtUtc).HasFilter("\"ReadAtUtc\" IS NOT NULL");
+            entity.Property(i => i.UserId).HasMaxLength(64);
+            entity.Property(i => i.Title).HasMaxLength(256);
+            entity.Property(i => i.Body).HasMaxLength(1024);
+            entity.Property(i => i.Link).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<Delivery>(entity =>
+        {
+            entity.ToTable("notification_deliveries");
+            entity.HasIndex(d => new { d.Status, d.ScheduledForUtc });
+            // For the retention's delete of finished deliveries by age (InboxRetention).
+            entity.HasIndex(d => d.ScheduledForUtc).HasFilter($"\"Status\" <> {(int)DeliveryStatus.Pending}");
+            entity.HasOne(d => d.InboxItem).WithMany().HasForeignKey(d => d.InboxItemId).OnDelete(DeleteBehavior.Cascade);
+            entity.Property(d => d.UserId).HasMaxLength(64);
+            entity.Property(d => d.LastError).HasMaxLength(1024);
+        });
+
+        modelBuilder.Entity<MovedDatabase>(entity =>
+        {
+            entity.ToTable("moved_databases");
+            entity.HasKey(m => m.Name);
+            entity.Property(m => m.Name).HasMaxLength(63);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals();

@@ -2,10 +2,10 @@
 using System.Net;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Notifications.Data;
+using Social.Data;
 using TvTracker;
 
-namespace Notifications.API.Services;
+namespace Social.API.Notifications;
 
 public sealed record DigestLine(string Text, string? Link);
 
@@ -74,10 +74,9 @@ public sealed class CatalogSchedule(HttpClient http)
 /// <item><b>Since the last one:</b> their inbox since the last digest (a week at most): crossovers, season verdicts,
 /// new seasons and status changes as they were sent, and new episodes counted per show.</item>
 /// </list>
-/// Up Next and what people they follow finished aren't in it: those live in Tracking and Social, which Notifications
-/// can't read for a user without their token.
+/// Up Next isn't in it: that is Catalog's, which can't be read for a user without their token.
 /// </summary>
-public sealed class WeeklyDigest(NotificationsContext db, CatalogSchedule schedule, Branding branding, TimeProvider time)
+public sealed class WeeklyDigest(SocialContext db, CatalogSchedule schedule, Branding branding, TimeProvider time)
 {
     private const int MaxComingUp = 30;
     private static readonly TimeSpan Week = TimeSpan.FromDays(7);
@@ -90,7 +89,7 @@ public sealed class WeeklyDigest(NotificationsContext db, CatalogSchedule schedu
         var sections = new List<DigestSection>();
 
         var muted = db.ShowPreferences.Where(p => p.UserId == prefs.UserId && p.Muted).Select(p => p.ShowId);
-        var shows = await db.Followers.Where(f => f.UserId == prefs.UserId && !muted.Contains(f.ShowId)).Select(f => f.ShowId).ToListAsync(ct);
+        var shows = await db.UserShows.Where(s => s.UserId == prefs.UserId && s.Followed && !muted.Contains(s.ShowId)).Select(s => s.ShowId).ToListAsync(ct);
         var coming = (await schedule.GetAsync(shows, now, now + Week, ct))
             .Where(e => e.Episode.AirsAtUtc is not null)
             .OrderBy(e => e.Episode.AirsAtUtc)
@@ -198,12 +197,12 @@ public sealed partial class DigestWorker(IServiceScopeFactory scopes, IConfigura
     {
         await using var scope = scopes.CreateAsyncScope();
         var flags = scope.ServiceProvider.GetRequiredService<CachedFlags>();
-        var db = scope.ServiceProvider.GetRequiredService<NotificationsContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SocialContext>();
         var digests = scope.ServiceProvider.GetRequiredService<WeeklyDigest>();
         var now = time.GetUtcNow().UtcDateTime;
         var cutoff = now - MinGap;
 
-        var candidates = await db.Preferences
+        var candidates = await db.NotificationPreferences
             .Where(p => p.WeeklyDigest && p.Email != null && (p.LastDigestAtUtc == null || p.LastDigestAtUtc < cutoff))
             .ToListAsync(ct);
         var sent = 0;

@@ -1,8 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
-using TvTracker.Persistence;
+﻿namespace Social.Data;
 
-namespace Notifications.Data;
-
+/// <summary>
+/// What a member wants to be told and how. Notifications was a service of its own; its tables are here now, each
+/// named <c>notification_...</c>. Who follows a show, which alerts go by, is <see cref="UserShow"/>.
+/// </summary>
 public class NotificationPreferences
 {
     public required string UserId { get; set; }
@@ -104,21 +105,6 @@ public class Device
     public DateTime LastSeenAtUtc { get; set; }
 }
 
-/// <summary>
-/// Local copy of who follows which show (from ShowFollowed / ShowUnfollowed).
-/// </summary>
-public class Follower
-{
-    public required string UserId { get; set; }
-    public Guid ShowId { get; set; }
-
-    /// <summary>
-    /// When Tracking recorded the follow (the event's time, or a snapshot's; never this service's clock): an unfollow
-    /// sent before it doesn't remove it, and a snapshot taken before it doesn't either.
-    /// </summary>
-    public DateTime FollowedAtUtc { get; set; }
-}
-
 public enum NotificationKind
 {
     NewEpisode,
@@ -216,82 +202,4 @@ public class Delivery
     public DateTime? SentAtUtc { get; set; }
     public int Attempts { get; set; }
     public string? LastError { get; set; }
-}
-
-public class NotificationsContext(DbContextOptions<NotificationsContext> options) : DbContext(options), IIntegrationEventLogDbContext
-{
-    public DbSet<NotificationPreferences> Preferences => Set<NotificationPreferences>();
-    public DbSet<ShowPreference> ShowPreferences => Set<ShowPreference>();
-    public DbSet<Device> Devices => Set<Device>();
-    public DbSet<Follower> Followers => Set<Follower>();
-    public DbSet<InboxItem> Inbox => Set<InboxItem>();
-    public DbSet<Delivery> Deliveries => Set<Delivery>();
-
-    public DbSet<IntegrationEventLogEntry> IntegrationEventLogs => Set<IntegrationEventLogEntry>();
-    public DbSet<ProcessedIntegrationEvent> ProcessedIntegrationEvents => Set<ProcessedIntegrationEvent>();
-
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<NotificationPreferences>(entity =>
-        {
-            entity.ToTable("preferences");
-            entity.HasKey(p => p.UserId);
-            entity.Property(p => p.UserId).HasMaxLength(64);
-            entity.Property(p => p.Email).HasMaxLength(256);
-            entity.Property(p => p.TimeZone).HasMaxLength(64);
-        });
-
-        modelBuilder.Entity<ShowPreference>(entity =>
-        {
-            entity.ToTable("show_preferences");
-            entity.HasKey(p => new { p.UserId, p.ShowId });
-            entity.Property(p => p.UserId).HasMaxLength(64);
-        });
-
-        modelBuilder.Entity<Device>(entity =>
-        {
-            entity.ToTable("devices");
-            entity.HasIndex(d => d.UserId);
-            entity.HasIndex(d => d.Token).IsUnique();
-            entity.Property(d => d.UserId).HasMaxLength(64);
-            entity.Property(d => d.Token).HasMaxLength(1024);
-            entity.Property(d => d.P256dh).HasMaxLength(256);
-            entity.Property(d => d.Auth).HasMaxLength(256);
-        });
-
-        modelBuilder.Entity<Follower>(entity =>
-        {
-            entity.ToTable("followers");
-            entity.HasKey(f => new { f.ShowId, f.UserId });
-            entity.Property(f => f.UserId).HasMaxLength(64);
-        });
-
-        modelBuilder.Entity<InboxItem>(entity =>
-        {
-            entity.ToTable("inbox");
-            entity.HasIndex(i => new { i.UserId, i.CreatedAtUtc });
-            // Source first: the fan-out's "already told" check looks up one event's recipients.
-            entity.HasIndex(i => new { i.SourceEventId, i.UserId }).IsUnique();
-            // For the retention's two rules (InboxRetention).
-            entity.HasIndex(i => i.CreatedAtUtc);
-            entity.HasIndex(i => i.ReadAtUtc).HasFilter("\"ReadAtUtc\" IS NOT NULL");
-            entity.Property(i => i.UserId).HasMaxLength(64);
-            entity.Property(i => i.Title).HasMaxLength(256);
-            entity.Property(i => i.Body).HasMaxLength(1024);
-            entity.Property(i => i.Link).HasMaxLength(256);
-        });
-
-        modelBuilder.Entity<Delivery>(entity =>
-        {
-            entity.ToTable("deliveries");
-            entity.HasIndex(d => new { d.Status, d.ScheduledForUtc });
-            // For the retention's delete of finished deliveries by age (InboxRetention).
-            entity.HasIndex(d => d.ScheduledForUtc).HasFilter($"\"Status\" <> {(int)DeliveryStatus.Pending}");
-            entity.HasOne(d => d.InboxItem).WithMany().HasForeignKey(d => d.InboxItemId).OnDelete(DeleteBehavior.Cascade);
-            entity.Property(d => d.UserId).HasMaxLength(64);
-            entity.Property(d => d.LastError).HasMaxLength(1024);
-        });
-
-        modelBuilder.UseIntegrationEventLogs().UseRemovals();
-    }
 }

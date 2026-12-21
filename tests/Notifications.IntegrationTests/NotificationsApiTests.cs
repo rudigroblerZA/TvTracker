@@ -2,9 +2,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Notifications.API.Apis;
-using Notifications.API.Services;
-using Notifications.Data;
+using Social.API.Notifications;
+using Social.Data;
 
 namespace Notifications.IntegrationTests;
 
@@ -71,7 +70,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
                 DigestDay: DayOfWeek.Sunday, DigestHour: 9, SeasonVerdicts: true),
             prefs);
         await using var db = app.Context();
-        var stored = await db.Preferences.SingleAsync(p => p.UserId == member, Ct);
+        var stored = await db.NotificationPreferences.SingleAsync(p => p.UserId == member, Ct);
         Assert.Equal("ana@example.test", stored.Email);
     }
 
@@ -90,7 +89,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.Equal(expected, await response.Content.ReadFromJsonAsync<PreferencesDto>(Ct));
         Assert.Equal(expected, await NotificationsApp.GetAsync<PreferencesDto>(client, "/api/v1/preferences"));
         await using var db = app.Context();
-        var stored = await db.Preferences.SingleAsync(p => p.UserId == member, Ct);
+        var stored = await db.NotificationPreferences.SingleAsync(p => p.UserId == member, Ct);
         Assert.Equal(new TimeOnly(22, 0), stored.QuietHoursStart);
         Assert.True(stored.WeeklyDigest);
     }
@@ -168,7 +167,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await using var db = app.Context();
-        Assert.Equal(now, (await db.Preferences.SingleAsync(p => p.UserId == member, Ct)).UpdatedAtUtc);
+        Assert.Equal(now, (await db.NotificationPreferences.SingleAsync(p => p.UserId == member, Ct)).UpdatedAtUtc);
     }
 
     [Fact]
@@ -564,7 +563,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         using var theirDevice = await other.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, $"token-{Guid.NewGuid():N}", null, null), Ct);
         await AddItemAsync(neighbour, "Somebody else's", now);
 
-        var export = await NotificationsApp.GetAsync<JsonElement>(client, "/api/v1/me/export");
+        var export = (await NotificationsApp.GetAsync<JsonElement>(client, "/api/v1/me/export")).GetProperty("notifications");
 
         Assert.Equal("cy@example.test", export.GetProperty("preferences").GetProperty("email").GetString());
         Assert.Equal("22:00:00", export.GetProperty("preferences").GetProperty("quietHoursStart").GetString());
@@ -589,12 +588,12 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         var member = Member();
         using var client = app.ClientFor(member, "dee@example.test");
 
-        var export = await NotificationsApp.GetAsync<JsonElement>(client, "/api/v1/me/export");
+        var export = (await NotificationsApp.GetAsync<JsonElement>(client, "/api/v1/me/export")).GetProperty("notifications");
 
         Assert.Equal(JsonValueKind.Null, export.GetProperty("preferences").ValueKind);
         Assert.All(ExportLists, list => Assert.Equal(0, export.GetProperty(list).GetArrayLength()));
         await using var db = app.Context();
-        Assert.False(await db.Preferences.AnyAsync(p => p.UserId == member, Ct));
+        Assert.False(await db.NotificationPreferences.AnyAsync(p => p.UserId == member, Ct));
     }
 
     // Web push key
@@ -630,9 +629,9 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.Equal(new DateOnly(2031, 5, 7), DateOnly.FromDateTime(now.UtcDateTime));
         await using (var db = app.Context())
         {
-            db.Followers.AddRange(
-                new Follower { UserId = member, ShowId = harbor, FollowedAtUtc = now.UtcDateTime },
-                new Follower { UserId = member, ShowId = mutedShow, FollowedAtUtc = now.UtcDateTime });
+            db.UserShows.AddRange(
+                new UserShow { Followed = true, UserId = member, ShowId = harbor, FollowedAtUtc = now.UtcDateTime },
+                new UserShow { Followed = true, UserId = member, ShowId = mutedShow, FollowedAtUtc = now.UtcDateTime });
             db.ShowPreferences.Add(new ShowPreference { UserId = member, ShowId = mutedShow, Muted = true });
             db.Inbox.AddRange(
                 Item(member, "Harbor", now.UtcDateTime.AddDays(-1), NotificationKind.NewEpisode, harbor),
@@ -695,7 +694,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.Equal("TV Tracker: your week", digest.Subject);
         Assert.Empty(digest.Sections);
         await using var db = app.Context();
-        Assert.True(await db.Preferences.AnyAsync(p => p.UserId == member, Ct));
+        Assert.True(await db.NotificationPreferences.AnyAsync(p => p.UserId == member, Ct));
     }
 
     [Fact]
@@ -704,7 +703,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         var member = Member();
         await using (var db = app.Context())
         {
-            db.Followers.Add(new Follower { UserId = member, ShowId = Guid.NewGuid(), FollowedAtUtc = app.Time.GetUtcNow().UtcDateTime });
+            db.UserShows.Add(new UserShow { Followed = true, UserId = member, ShowId = Guid.NewGuid(), FollowedAtUtc = app.Time.GetUtcNow().UtcDateTime });
             await db.SaveChangesAsync(Ct);
         }
         using var client = app.ClientFor(member);
@@ -721,7 +720,7 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         var member = Member();
         await using (var db = app.Context())
         {
-            db.Followers.Add(new Follower { UserId = member, ShowId = Guid.NewGuid(), FollowedAtUtc = app.Time.GetUtcNow().UtcDateTime });
+            db.UserShows.Add(new UserShow { Followed = true, UserId = member, ShowId = Guid.NewGuid(), FollowedAtUtc = app.Time.GetUtcNow().UtcDateTime });
             await db.SaveChangesAsync(Ct);
         }
         using var client = app.ClientFor(member);

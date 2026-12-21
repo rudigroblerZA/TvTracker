@@ -133,6 +133,16 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A member with a profile, as Identity's events would have made it; gives their id.
     /// </summary>
+    /// <summary>
+    /// The handler that erases a member, on the app's clock. No notification hub is configured, so a device is only
+    /// forgotten.
+    /// </summary>
+    public Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db) => ProfileHandlers(db, Time);
+
+    public static Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db, TimeProvider time) => new(db, time,
+        new Social.API.Notifications.NotificationHubPush(db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Social.API.Notifications.NotificationHubPush>.Instance));
+
     public async Task<string> PersonAsync(string name, bool isPrivate = false, bool shares = true)
     {
         var userId = $"user-{Guid.NewGuid():N}";

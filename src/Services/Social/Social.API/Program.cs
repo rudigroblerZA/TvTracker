@@ -1,8 +1,10 @@
 ﻿using Social.API.Apis;
 using Social.API.IntegrationEvents;
+using Social.API.Notifications;
 using Social.API.Services;
 using Social.Data;
 using TvTracker;
+using TvTracker.EventBus.RabbitMQ;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
 using TvTracker.UserPlans;
@@ -15,7 +17,11 @@ builder.AddFeatureFlags();
 builder.Services.AddCopiedUserPlans<SocialContext>();
 
 builder.AddNpgsqlDbContext<SocialContext>("socialdb", configureSettings: s => s.ConnectionString = ConnectionPool.Limit(s.ConnectionString));
-builder.Services.AddDatabaseInitializer<SocialContext>();
+builder.Services.AddDatabaseInitializer<SocialContext>(async (db, services, ct) =>
+    // Notifications was a service with a database of its own: members' rows come across once, before anything is
+    // answered (MergedDatabases).
+    await MergedDatabases.MoveAsync(db, builder.Configuration.GetConnectionString("socialdb")!, services.GetRequiredService<TimeProvider>(),
+        services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(MergedDatabases)), ct));
 
 builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<UserPlanChangedIntegrationEvent, PlanCopyHandlers<SocialContext>>()
@@ -45,8 +51,23 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<RatingsSnapshotIntegrationEvent, UserStateHandlers>()
     .AddSubscription<ListSharedIntegrationEvent, SharedListHandlers>()
     .AddSubscription<ListUnsharedIntegrationEvent, SharedListHandlers>()
-    .AddSubscription<TrackingSnapshotIntegrationEvent, SharedListHandlers>();
+    .AddSubscription<TrackingSnapshotIntegrationEvent, SharedListHandlers>()
+    // Alerts (Notifications/). The group and league news are Social's own events, heard here like anyone else's.
+    .AddSubscription<EpisodeAiredIntegrationEvent, CatalogNotificationHandlers>()
+    .AddSubscription<SeasonAnnouncedIntegrationEvent, CatalogNotificationHandlers>()
+    .AddSubscription<ShowStatusChangedIntegrationEvent, CatalogNotificationHandlers>()
+    .AddSubscription<SeasonVerdictIntegrationEvent, AnalyticsNotificationHandlers>()
+    .AddSubscription<CrossoverScheduledIntegrationEvent, CrossoverNotificationHandler>()
+    .AddSubscription<UserRegisteredIntegrationEvent, NotificationProfileHandlers>()
+    .AddSubscription<UserProfileUpdatedIntegrationEvent, NotificationProfileHandlers>()
+    .AddSubscription<TasteMatchAnsweredIntegrationEvent, TasteMatchNotificationHandler>()
+    .AddSubscription<GroupPickDecidedIntegrationEvent, GroupPickNotificationHandler>()
+    .AddSubscription<GroupNewsIntegrationEvent, GroupNewsNotificationHandler>()
+    .AddSubscription<PlotTwistNewsIntegrationEvent, PlotTwistNotificationHandler>()
+    .AddSubscription<BillingNoticeIntegrationEvent, BillingNoticeHandler>();
 builder.Services.AddIntegrationEventOutbox<SocialContext>();
+// Notifications was a service of its own: what still waits in its queue is handled here.
+builder.Services.Configure<RabbitMQEventBusOptions>(options => options.TakesOverQueues = ["Notifications.API"]);
 
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -58,6 +79,21 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogReplayReque
 
 builder.Services.AddHostedService<Social.API.Picks.DueRoundCloser>();
 builder.Services.AddHostedService<Social.API.Predictions.LeagueSettler>();
+
+// Alerts. Each channel logs instead of sending until its configuration is set
+// (NotificationHubs:ConnectionString, WebPush:PublicKey/PrivateKey, Email:ConnectionString/SenderAddress).
+builder.Services.AddScoped<NotificationFanOut>();
+builder.Services.AddScoped<NotificationHubPush>();
+builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<NotificationHubPush>());
+builder.Services.AddScoped<IChannelSender, WebPushSender>();
+builder.Services.AddScoped<IChannelSender, EmailSender>();
+builder.Services.AddHostedService<DeliveryWorker>();
+
+// The weekly digest reads the coming week from Catalog.API's schedule.
+builder.Services.AddHttpClient<CatalogSchedule>(http => http.BaseAddress = new Uri("https+http://catalog-api/"));
+builder.Services.AddScoped<WeeklyDigest>();
+builder.Services.AddHostedService<DigestWorker>();
+builder.Services.AddHostedService<InboxRetention>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
@@ -80,5 +116,6 @@ app.MapGroupsApi();
 app.MapTonightTogetherApi();
 app.MapPredictionsApi();
 app.MapBlocksInternalApi();
+app.MapNotificationsApi();
 
 app.Run();

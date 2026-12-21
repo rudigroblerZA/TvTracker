@@ -20,10 +20,6 @@
     <Project Path="src/Services/Identity/Identity.API/Identity.API.csproj" />
     <Project Path="src/Services/Identity/Identity.Data/Identity.Data.csproj" />
   </Folder>
-  <Folder Name="/Services/Notifications/">
-    <Project Path="src/Services/Notifications/Notifications.API/Notifications.API.csproj" />
-    <Project Path="src/Services/Notifications/Notifications.Data/Notifications.Data.csproj" />
-  </Folder>
   <Folder Name="/Services/Social/">
     <Project Path="src/Services/Social/Social.API/Social.API.csproj" />
     <Project Path="src/Services/Social/Social.Data/Social.Data.csproj" />

@@ -12,7 +12,7 @@ internal static class AppHostDeployment
         IResourceBuilder<PostgresServerResource> postgres, IResourceBuilder<ContainerResource> keycloak,
         IResourceBuilder<DotnetProjectResource> webApp, IResourceBuilder<DotnetProjectResource> mobileBff,
         IResourceBuilder<DotnetProjectResource> identityApi, IResourceBuilder<DotnetProjectResource> financialsApi,
-        IResourceBuilder<DotnetProjectResource> notificationsApi, bool publishing, bool emailGivenToPublish)
+        IResourceBuilder<DotnetProjectResource> socialApi, bool publishing, bool emailGivenToPublish)
     {
         if (publishing)
         {
@@ -97,26 +97,26 @@ internal static class AppHostDeployment
                     Target = "/flags",
                     ReadOnly = false
                 }));
-            notificationsApi.WithEnvironment("Digest__BaseUrl", publicUrl);
+            socialApi.WithEnvironment("Digest__BaseUrl", publicUrl);
 
             var contactEmail = builder.AddParameter("contact-email");
             // Browser push: a deployment always has the two keys, empty until someone makes a pair (WEBPUSH_PUBLIC_KEY,
             // WEBPUSH_PRIVATE_KEY in .env; `npx web-push generate-vapid-keys`). Empty, the browser isn't offered push at all.
             // Push services are told the operator's address as who is sending.
-            notificationsApi
+            socialApi
                 .WithEnvironment("WebPush__PublicKey", builder.AddParameter("webpush-public-key", ""))
                 .WithEnvironment("WebPush__PrivateKey", builder.AddParameter("webpush-private-key", "", secret: true))
                 .WithEnvironment("WebPush__Subject", ReferenceExpression.Create($"mailto:{contactEmail}"));
             // Phone push: an Azure Notification Hubs connection string and the hub's name (PUSH_HUB_CONNECTION_STRING,
             // PUSH_HUB_NAME in .env). Empty, a phone's token is stored and nothing is sent to it.
-            notificationsApi
+            socialApi
                 .WithEnvironment("NotificationHubs__ConnectionString", builder.AddParameter("push-hub-connection-string", "", secret: true))
                 .WithEnvironment("NotificationHubs__HubName", builder.AddParameter("push-hub-name", "tvtracker"));
             // The app's own email (alerts, the weekly digest), likewise settable after the fact: EMAIL_CONNECTION_STRING (Azure
             // Communication Services) and EMAIL_SENDER_ADDRESS. Not when the publish was given them itself (above).
             if (!emailGivenToPublish)
             {
-                notificationsApi
+                socialApi
                     .WithEnvironment("Email__ConnectionString", builder.AddParameter("email-connection-string", "", secret: true))
                     .WithEnvironment("Email__SenderAddress", builder.AddParameter("email-sender-address", ""));
             }

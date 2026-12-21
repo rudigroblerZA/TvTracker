@@ -51,7 +51,6 @@ postgres.WithVolume(VolumeNameGenerator.Generate(postgres, "data"), "/var/lib/po
 var identityDb = postgres.AddDatabase("identitydb");
 var catalogDb = postgres.AddDatabase("catalogdb");
 var financialsDb = postgres.AddDatabase("financialsdb");
-var notificationsDb = postgres.AddDatabase("notificationsdb");
 var analyticsDb = postgres.AddDatabase("analyticsdb");
 var socialDb = postgres.AddDatabase("socialdb");
 
@@ -146,17 +145,6 @@ var catalogApi = Project("catalog-api", "../Services/Catalog/Catalog.API/Catalog
     .WithEnvironment("Identity__Url", keycloakUrl)
     .WithHttpHealthCheck("/health");
 
-var notificationsApi = Project("notifications-api", "../Services/Notifications/Notifications.API/Notifications.API.csproj")
-    // For the app's name as an admin set it in Settings (BrandingRefresher).
-    .WithReference(identityApi)
-    .WithEnvironment("Branding__AppName", appName)
-    .WithReference(notificationsDb).WaitFor(notificationsDb)
-    .WithReference(catalogApi)
-    .WithReference(eventBus).WaitFor(eventBus)
-    .WithReference(flagd)
-    .WithEnvironment("Identity__Url", keycloakUrl)
-    .WithHttpHealthCheck("/health");
-
 // Analytics.API owns analyticsdb; the worker consumes catalog and rating events and computes insights hourly.
 var analyticsApi = Project("analytics-api", "../Services/Analytics/Analytics.API/Analytics.API.csproj")
     .WithReference(analyticsDb).WaitFor(analyticsDb)
@@ -174,12 +162,14 @@ var analyticsWorker = Project("analytics-worker", "../Services/Analytics/Analyti
     .WithEnvironment("Identity__Url", keycloakUrl)
     .WithHttpHealthCheck("/health");
 
-// Social.API: who follows whom, and the feed of their activity, built from tracking and rating events.
+// Social.API: who follows whom, and the feed of their activity, built from tracking and rating events; and alerts
+// (Notifications was a service of its own), whose weekly digest reads the coming week from Catalog.API.
 var socialApi = Project("social-api", "../Services/Social/Social.API/Social.API.csproj")
     // For the app's name as an admin set it in Settings (BrandingRefresher).
     .WithReference(identityApi)
     .WithEnvironment("Branding__AppName", appName)
     .WithReference(socialDb).WaitFor(socialDb)
+    .WithReference(catalogApi)
     .WithReference(eventBus).WaitFor(eventBus)
     .WithReference(flagd)
     .WithEnvironment("Identity__Url", keycloakUrl)
@@ -231,7 +221,6 @@ identityApi
 
 identityApi
     .WithReference(catalogApi)
-    .WithReference(notificationsApi)
     .WithReference(socialApi)
     .WithReference(analyticsApi)
     .WithReference(financialsApi);
@@ -243,7 +232,6 @@ var catalogSync = Project("catalog-sync", "../Services/Catalog/Catalog.SyncWorke
     .WithReference(eventBus)
     .WithReference(redis)
     .WaitFor(catalogApi)
-    .WaitFor(notificationsApi)
     .WaitFor(analyticsWorker)
     .WaitFor(socialApi)
     .WithEnvironment("Identity__Url", keycloakUrl)
@@ -368,7 +356,6 @@ var mobileBff = Project("mobile-bff", "../ApiGateways/Mobile.Bff/Mobile.Bff.cspr
     .WithReference(flagd.GetEndpoint("ofrep"))
     .WithReference(identityApi)
     .WithReference(catalogApi)
-    .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)
     .WithReference(financialsApi);
@@ -382,7 +369,7 @@ if (!string.IsNullOrEmpty(webPublicUrl))
     identityApi.WithEnvironment("Keycloak__WebPublicUrl", webPublicUrl);
 }
 
-AppHostIdentity.Configure(builder, identityApi, notificationsApi, appName);
+AppHostIdentity.Configure(builder, identityApi, socialApi, appName);
 
 // Email (alerts and the weekly digest), through Azure Communication Services: the secret parameter
 // email-connection-string and Email:SenderAddress. Without them, development sends to Mailpit (above) and a deployment
@@ -391,13 +378,13 @@ var emailGivenToPublish = builder.Configuration["Parameters:email-connection-str
 if (emailGivenToPublish)
 {
     var sender = builder.Configuration["Email:SenderAddress"]!;
-    notificationsApi
+    socialApi
         .WithEnvironment("Email__ConnectionString", builder.AddParameter("email-connection-string", secret: true))
         .WithEnvironment("Email__SenderAddress", sender);
 }
 if ((builder.Configuration["Digest:BaseUrl"] ?? webPublicUrl) is { Length: > 0 } digestBaseUrl)
 {
-    notificationsApi.WithEnvironment("Digest__BaseUrl", digestBaseUrl);
+    socialApi.WithEnvironment("Digest__BaseUrl", digestBaseUrl);
 }
 
 var webApp = Project("webapp", "../Clients/WebApp/WebApp.csproj")
@@ -412,7 +399,6 @@ var webApp = Project("webapp", "../Clients/WebApp/WebApp.csproj")
     .WaitFor(keycloak)
     .WithReference(identityApi)
     .WithReference(catalogApi).WaitFor(catalogApi)
-    .WithReference(notificationsApi)
     .WithReference(analyticsApi)
     .WithReference(socialApi)
     .WithReference(financialsApi);
@@ -461,6 +447,6 @@ AppHostPayments.Configure(builder, financialsApi, webApp, publishing, Secret);
 // ---------------------------------------------------------------------------
 
 AppHostDeployment.Configure(builder, compose, postgres, keycloak, webApp, mobileBff, identityApi, financialsApi,
-    notificationsApi, publishing, emailGivenToPublish);
+    socialApi, publishing, emailGivenToPublish);
 
 builder.Build().Run();
