@@ -141,14 +141,23 @@ public static class Extensions
         });
 
         // For a developer's ops portal (src/Tools/TvTracker.OpsPortal): each alert this service checks and what it
-        // last found ("3 events unpublished, the oldest 12 min old"). Development only, since nobody signs in to ask.
-        if (app.Environment.IsDevelopment())
-        {
-            app.MapGet(AlertsEndpointPath, (IServiceProvider services) =>
-                (services.GetService<AlertMonitor>()?.States ?? [])
-                    .Select(s => new { Name = s.Key, Checked = s.Value is not null, Firing = s.Value?.Firing ?? false, s.Value?.Detail }));
-        }
+        // last found ("3 events unpublished, the oldest 12 min old").
+        app.MapDevOps(AlertsEndpointPath, (IServiceProvider services) =>
+            (services.GetService<AlertMonitor>()?.States ?? [])
+                .Select(s => new { Name = s.Key, Checked = s.Value is not null, Firing = s.Value?.Firing ?? false, s.Value?.Detail }));
 
         return app;
+    }
+
+    /// <summary>
+    /// Maps a GET that a developer's ops portal reads with no sign-in, in Development only: anywhere else this maps
+    /// nothing, wherever it is called from, so such an endpoint can't reach a deployment by a moved line.
+    /// </summary>
+    public static void MapDevOps(this WebApplication app, string pattern, Delegate handler)
+    {
+        if (app.Environment.IsDevelopment())
+        {
+            app.MapGet(pattern, handler);
+        }
     }
 }

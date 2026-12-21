@@ -21,6 +21,19 @@ public class FlagDefaultsTests
     }
 
     [Fact]
+    public void The_flags_in_code_are_the_flags_in_flagd_json_and_nothing_else()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "flagd.json")));
+
+        Assert.Equal(file.RootElement.GetProperty("flags").EnumerateObject().Select(f => f.Name).Order(), FeatureFlags.All.Order());
+        // "plans" is a flag as well as a metadata key; the context attribute, the free plan and the name key are not flags.
+        Assert.Contains(FeatureFlags.Plans, FeatureFlags.All);
+        Assert.DoesNotContain(FeatureFlags.PlanAttribute, FeatureFlags.All);
+        Assert.DoesNotContain(FeatureFlags.FreePlan, FeatureFlags.All);
+        Assert.DoesNotContain(FeatureFlags.NameMetadata, FeatureFlags.All);
+    }
+
+    [Fact]
     public void Every_flag_flagd_json_limits_to_plans_is_a_paid_insight_with_the_paid_plans_and_their_rule()
     {
         using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "flagd.json")));

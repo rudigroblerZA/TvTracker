@@ -73,4 +73,16 @@ public class AboutPageTests : PageTests
     [Fact]
     public void It_links_the_privacy_policy_and_the_terms() =>
         Assert.Equal(["privacy", "terms"], Render<AboutPage>().FindAll(".legal-links a").Select(a => a.GetAttribute("href")));
+
+    [Fact]
+    public void The_headers_mark_is_the_TV_in_its_own_colours_until_an_accent_colour_is_set()
+    {
+        Assert.DoesNotContain("brand-tinted", Layout().Find(".app-header a.brand").ClassName);
+
+        // As just loaded, so the layout doesn't ask Identity for the settings again.
+        Brand.Apply(new BrandingSettings(AccentColor: "#0f766e"), Services.GetRequiredService<TimeProvider>().GetUtcNow());
+
+        // Then it is the TV's outline in that colour (app.css), so it doesn't sit orange beside teal links.
+        Assert.Contains("brand-tinted", Layout().Find(".app-header a.brand").ClassName);
+    }
 }

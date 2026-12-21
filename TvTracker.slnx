@@ -60,6 +60,7 @@
     <Project Path="tests/Identity.UnitTests/Identity.UnitTests.csproj" />
     <Project Path="tests/Notifications.IntegrationTests/Notifications.IntegrationTests.csproj" />
     <Project Path="tests/Notifications.UnitTests/Notifications.UnitTests.csproj" />
+    <Project Path="tests/OpsPortal.UnitTests/OpsPortal.UnitTests.csproj" />
     <Project Path="tests/Privacy.IntegrationTests/Privacy.IntegrationTests.csproj" />
     <Project Path="tests/Social.IntegrationTests/Social.IntegrationTests.csproj" />
     <Project Path="tests/UI.UnitTests/UI.UnitTests.csproj" />

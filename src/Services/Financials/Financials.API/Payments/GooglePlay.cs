@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using TvTracker.IntegrationEvents;
 
 namespace Financials.API.Payments;
 
@@ -212,8 +213,42 @@ public sealed class GooglePlayAccess(IHttpClientFactory clients, IOptions<Paymen
 }
 
 /// <summary>
-/// The three calls made to Play's developer API: read a subscription purchase, acknowledge it (Play refunds one that
-/// isn't acknowledged within three days), and stop it.
+/// One of the app's products as the Play Console has it, for <see cref="GooglePlayClient.ProductsAsync"/>.
+/// </summary>
+/// <param name="State"><see cref="PlayProduct.Ready"/>, <see cref="PlayProduct.NoActiveBasePlan"/> (made, but nothing
+/// of it can be bought yet) or <see cref="PlayProduct.Missing"/>.</param>
+public sealed record PlayProduct(string Id, string State)
+{
+    public const string Ready = "ready";
+    public const string NoActiveBasePlan = "no-active-base-plan";
+    public const string Missing = "missing";
+
+    /// <summary>
+    /// Each of <see cref="StoreProducts.All"/> against Play's list of the app's subscriptions
+    /// (<c>monetization.subscriptions.list</c>): there with a base plan that is active, there without one, or not there.
+    /// </summary>
+    public static List<PlayProduct> Read(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var active = new Dictionary<string, bool>(StringComparer.Ordinal);
+        if (document.RootElement.TryGetProperty("subscriptions", out var subscriptions) && subscriptions.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var subscription in subscriptions.EnumerateArray())
+            {
+                if (subscription.TryGetProperty("productId", out var id) && id.GetString() is { } product)
+                {
+                    active[product] = subscription.TryGetProperty("basePlans", out var plans) && plans.ValueKind == JsonValueKind.Array
+                        && plans.EnumerateArray().Any(p => p.TryGetProperty("state", out var state) && state.GetString() == "ACTIVE");
+                }
+            }
+        }
+        return [.. StoreProducts.All.Select(id => new PlayProduct(id, !active.TryGetValue(id, out var sells) ? Missing : sells ? Ready : NoActiveBasePlan))];
+    }
+}
+
+/// <summary>
+/// The calls made to Play's developer API: read a subscription purchase, acknowledge it (Play refunds one that isn't
+/// acknowledged within three days), stop it, and list the app's subscription products (to check the setup).
 /// </summary>
 public sealed class GooglePlayClient(HttpClient http, GooglePlayAccess access, IOptions<PaymentOptions> options)
 {
@@ -239,6 +274,18 @@ public sealed class GooglePlayClient(HttpClient http, GooglePlayAccess access, I
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The app's four products as the Play Console has them. Getting an answer at all says the service account's key
+    /// is good and the account may see the app. The first page of Play's list is read, which is far more than four.
+    /// </summary>
+    public async Task<List<PlayProduct>> ProductsAsync(CancellationToken ct)
+    {
+        var package = Uri.EscapeDataString(Play.PackageName ?? throw new InvalidOperationException("Payments:GooglePlay:PackageName isn't set."));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(http.BaseAddress!, $"androidpublisher/v3/applications/{package}/subscriptions"));
+        using var response = await SendAsync(request, ct);
+        return PlayProduct.Read(await response.Content.ReadAsStringAsync(ct));
     }
 
     public async Task AcknowledgeAsync(string productId, string token, CancellationToken ct)

@@ -6,6 +6,7 @@ using Financials.API.Payments;
 using Financials.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using TvTracker;
 using TvTracker.IntegrationEvents;
 
 namespace Financials.API.Apis;
@@ -13,6 +14,14 @@ namespace Financials.API.Apis;
 /// <param name="Store">Which store sold it (<see cref="StoreProducts.Stores"/>).</param>
 /// <param name="Token">What the store gave the app for the purchase: Google Play's purchase token.</param>
 public record StorePurchaseRequest(string Store, string Token);
+
+/// <summary>
+/// Whether a store is set up to sell: its settings are there, it answers the service, and it has the app's products.
+/// </summary>
+/// <param name="Configured">The settings the service needs to ask the store are set.</param>
+/// <param name="Ready">Every product is there and can be bought.</param>
+/// <param name="Problem">What is in the way, in a sentence; null when ready.</param>
+public record StoreCheckDto(bool Configured, bool Ready, string? Problem, IReadOnlyList<PlayProduct> Products);
 
 // Plans bought in the phone app through its store. The app buys with the store's own billing, then presents the
 // purchase here; nothing it says is believed until the store confirms it (GooglePlayPurchases).
@@ -32,10 +41,37 @@ public static partial class PaymentsApi
     private static void MapStorePurchases(IEndpointRouteBuilder app, RouteGroupBuilder members)
     {
         members.MapPost("/me/store-purchases", ClaimStorePurchaseAsync);
+        // Before the first sale: whether Play is set up as the app needs. For admins, and not behind the flags.
+        app.MapGet("/api/v1/admin/payments/stores/googleplay/check", CheckGooglePlayAsync).RequireAuthorization().RequireAppAdmin();
 
         // Play's real-time developer notifications, pushed by Pub/Sub. Like the webhooks, not behind the flags.
         app.MapPost("/api/v1/payments/stores/googleplay/notifications", GooglePlayNotificationAsync).AllowAnonymous()
             .RequireRateLimiting(ClientRateLimiting.Webhook);
+    }
+
+    /// <summary>
+    /// Asks Play for the app's subscription products as the service account, which tries the three things a sale
+    /// depends on: the package and key are set, Google takes the key and lets the account see the app, and each of
+    /// the four products is there with a base plan that can be bought.
+    /// </summary>
+    private static async Task<Ok<StoreCheckDto>> CheckGooglePlayAsync(GooglePlayClient play, IOptions<PaymentOptions> options, CancellationToken ct)
+    {
+        if (!options.Value.GooglePlay.Configured)
+        {
+            return TypedResults.Ok(new StoreCheckDto(false, false, "The app's package and a service account's key aren't both set.", []));
+        }
+        try
+        {
+            var products = await play.ProductsAsync(ct);
+            var ready = products.All(p => p.State == PlayProduct.Ready);
+            return TypedResults.Ok(new StoreCheckDto(true, ready,
+                ready ? null : "Not every subscription is in the Play Console with an active base plan.", products));
+        }
+        catch (Exception ex) when (ProviderFailed(ex, ct))
+        {
+            // Google's own words (a key it doesn't know, an account not invited to the app) are what an admin needs here.
+            return TypedResults.Ok(new StoreCheckDto(true, false, $"Google Play couldn't be asked: {ex.Message}", []));
+        }
     }
 
     private static async Task<Results<Ok<SubscriptionDto>, Accepted, ValidationProblem, Conflict<string>, ProblemHttpResult>> ClaimStorePurchaseAsync(

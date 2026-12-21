@@ -128,6 +128,19 @@ public static class FeatureFlags
     ]);
 
     /// <summary>
+    /// Every flag's key: this class's string constants, less the four that name something else (a context attribute, a
+    /// plan, two metadata keys). <see cref="Plans"/> is a flag though <see cref="PlansMetadata"/> has the same text, so
+    /// they are left out by name, not by value.
+    /// </summary>
+    public static readonly IReadOnlyList<string> All =
+    [
+        .. typeof(FeatureFlags).GetFields()
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string)
+                && f.Name is not (nameof(PlanAttribute) or nameof(FreePlan) or nameof(PlansMetadata) or nameof(NameMetadata)))
+            .Select(f => (string)f.GetRawConstantValue()!)
+    ];
+
+    /// <summary>
     /// The plans each flag was last seen limited to (null: every plan), from the metadata flagd sent with an answer.
     /// The flags page can put any flag into the paid plans or take one out, which only flagd knows; this is what
     /// <see cref="DefaultFor"/> goes by when flagd stops answering. Per process, so a flag never evaluated in a

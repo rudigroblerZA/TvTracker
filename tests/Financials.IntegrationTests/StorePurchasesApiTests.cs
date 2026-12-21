@@ -119,6 +119,50 @@ public sealed class StorePurchasesApiTests : IClassFixture<GooglePlayApp>, IDisp
     }
 
     [Fact]
+    public async Task An_admin_can_check_that_Play_has_every_product_ready_to_buy()
+    {
+        using var admin = app.Admin();
+        app.Outside.PlayProducts = """
+            {"subscriptions":[
+              {"productId":"plus_month","basePlans":[{"basePlanId":"monthly","state":"ACTIVE"}]},
+              {"productId":"plus_year","basePlans":[{"basePlanId":"yearly","state":"DRAFT"}]},
+              {"productId":"family_month","basePlans":[{"basePlanId":"old","state":"INACTIVE"},{"basePlanId":"monthly","state":"ACTIVE"}]},
+              {"productId":"a_hat","basePlans":[{"basePlanId":"monthly","state":"ACTIVE"}]}
+            ]}
+            """;
+
+        var check = await FinancialsApp.GetAsync<StoreCheckDto>(admin, "/api/v1/admin/payments/stores/googleplay/check");
+
+        Assert.Equal((true, false), (check.Configured, check.Ready));
+        Assert.Equal(
+            [("plus_month", PlayProduct.Ready), ("plus_year", PlayProduct.NoActiveBasePlan), ("family_month", PlayProduct.Ready), ("family_year", PlayProduct.Missing)],
+            check.Products.Select(p => (p.Id, p.State)));
+        Assert.NotNull(check.Problem);
+        // Not for members: the answer names what the business sells and how its store account is set up.
+        using var asMember = await member.GetAsync("/api/v1/admin/payments/stores/googleplay/check", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, asMember.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_check_says_what_Google_said_when_it_wont_answer_as_the_service_account()
+    {
+        using var admin = app.Admin();
+        app.Outside.GoogleDown = true;
+        try
+        {
+            var check = await FinancialsApp.GetAsync<StoreCheckDto>(admin, "/api/v1/admin/payments/stores/googleplay/check");
+
+            Assert.Equal((true, false), (check.Configured, check.Ready));
+            Assert.Contains("Google Play couldn't be asked", check.Problem, StringComparison.Ordinal);
+            Assert.Empty(check.Products);
+        }
+        finally
+        {
+            app.Outside.GoogleDown = false;
+        }
+    }
+
+    [Fact]
     public async Task A_purchase_Play_confirms_starts_the_members_subscription_at_what_Play_charged_and_is_acknowledged()
     {
         app.Outside.PlayPurchases[token] = Purchase(product: "family_year", expiry: Now.AddYears(1));
@@ -452,5 +496,9 @@ public sealed class StorePurchasesNotSetUpTests(FinancialsApp app) : IClassFixtu
         Assert.Empty(prices.Stores!);
         Assert.Null(prices.StoreAccount);
         Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (claimed.StatusCode, notified.StatusCode));
+        // And the admins' check says so without asking Google anything.
+        using var admin = app.Admin();
+        var check = await FinancialsApp.GetAsync<StoreCheckDto>(admin, "/api/v1/admin/payments/stores/googleplay/check");
+        Assert.Equal((false, false), (check.Configured, check.Ready));
     }
 }

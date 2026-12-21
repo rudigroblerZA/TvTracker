@@ -1,5 +1,4 @@
-﻿using System.Reflection;
-using Catalog.API.Services;
+﻿using Catalog.API.Services;
 using Catalog.Data;
 using Microsoft.EntityFrameworkCore;
 using OpenFeature;
@@ -178,12 +177,8 @@ public static partial class OpsApi
     /// </summary>
     private static async Task<List<OpsFlag>> GetFlagsAsync(IFeatureClient features, CancellationToken ct)
     {
-        var keys = typeof(FeatureFlags).GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
-            .Select(f => (string)f.GetRawConstantValue()!)
-            .ToList();
         var flags = new List<OpsFlag>();
-        foreach (var key in keys)
+        foreach (var key in FeatureFlags.All)
         {
             flags.Add(new OpsFlag(key, await features.IsOnAsync(key, cancellationToken: ct)));
         }
