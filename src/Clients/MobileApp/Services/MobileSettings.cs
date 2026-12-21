@@ -35,6 +35,16 @@ public static class MobileSettings
         ?? (DeviceInfo.Platform == DevicePlatform.Android ? "10.0.2.2" : "localhost");
 
     /// <summary>
+    /// The Firebase project that gives this build its push tokens (<c>-p:TvTrackerFirebaseAppId=...</c> and its three
+    /// companions, MobileApp.csproj), or null when any of the four is missing: the app then doesn't offer push.
+    /// </summary>
+    public static FirebaseSettings? Firebase { get; } =
+        Built.GetValueOrDefault("TvTracker.FirebaseAppId") is { } app && Built.GetValueOrDefault("TvTracker.FirebaseApiKey") is { } key
+        && Built.GetValueOrDefault("TvTracker.FirebaseProjectId") is { } project && Built.GetValueOrDefault("TvTracker.FirebaseSenderId") is { } sender
+            ? new(app, key, project, sender)
+            : null;
+
+    /// <summary>
     /// Whether this build talks to a deployment (over https) and not to this machine, whatever its configuration. The
     /// same question MobileApp.csproj answers with LOCAL_BACKEND, for what has to be decided when it is built.
     /// </summary>
@@ -72,3 +82,9 @@ public static class MobileSettings
     public const string ClientId = "tvtracker-mobile";
     public const string RedirectUri = "tvtracker://callback";
 }
+
+/// <summary>
+/// A Firebase project as an Android app names it: the four values google-services.json calls <c>mobilesdk_app_id</c>,
+/// <c>current_key</c>, <c>project_id</c> and <c>project_number</c>.
+/// </summary>
+public sealed record FirebaseSettings(string AppId, string ApiKey, string ProjectId, string SenderId);

@@ -89,6 +89,12 @@
     <AssemblyMetadata Include="TvTracker.PublicHost" Value="$(TvTrackerPublicHost)" />
     <AssemblyMetadata Include="TvTracker.CatalogSource" Value="$(TvTrackerCatalogSource)" />
     <AssemblyMetadata Include="TvTracker.AppName" Value="$(TvTrackerName)" />
+    <!-- Push on Android: the Firebase project's four values, as google-services.json has them (README, Phone push).
+         None is a secret: every Android app carries them. Left out, the app doesn't offer push. -->
+    <AssemblyMetadata Include="TvTracker.FirebaseAppId" Value="$(TvTrackerFirebaseAppId)" />
+    <AssemblyMetadata Include="TvTracker.FirebaseApiKey" Value="$(TvTrackerFirebaseApiKey)" />
+    <AssemblyMetadata Include="TvTracker.FirebaseProjectId" Value="$(TvTrackerFirebaseProjectId)" />
+    <AssemblyMetadata Include="TvTracker.FirebaseSenderId" Value="$(TvTrackerFirebaseSenderId)" />
     <!-- For a build with no host, on a physical phone: this machine's LAN address, in place of the emulator's 10.0.2.2. -->
     <AssemblyMetadata Include="TvTracker.LocalHost" Value="$(TvTrackerLocalHost)" />
   </ItemGroup>
@@ -136,9 +142,11 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3.android" Version="2.1.14" ExcludeAssets="all" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
   </ItemGroup>
 
-  <!-- Billing: Google Play's client library, on Android alone. -->
+  <!-- Billing and push: Google's client libraries, on Android alone. -->
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
     <PackageReference Include="Xamarin.Android.Google.BillingClient" Version="8.0.0" />
+    <!-- Push: Firebase Cloud Messaging gives the device its token and shows what arrives while the app is closed. -->
+    <PackageReference Include="Xamarin.Firebase.Messaging" Version="125.0.0" />
   </ItemGroup>
 
   <!-- Each store's BillingService is compiled for its own target alone (Services/Billing; the App Store's serves iOS

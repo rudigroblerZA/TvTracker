@@ -22,8 +22,8 @@ public static class MauiProgram
         {
 #if ANDROID
             events.AddAndroid(android => android
-                .OnCreate((activity, _) => HandleDeepLink(activity.Intent?.Data?.ToString()))
-                .OnNewIntent((_, intent) => HandleDeepLink(intent?.Data?.ToString())));
+                .OnCreate((activity, _) => HandleDeepLink(LinkOf(activity.Intent)))
+                .OnNewIntent((_, intent) => HandleDeepLink(LinkOf(intent))));
 #elif IOS || MACCATALYST
             events.AddiOS(ios => ios.OpenUrl((_, url, _) =>
             {
@@ -66,7 +66,11 @@ public static class MauiProgram
         builder.Services.AddSingleton<OfflineSyncService>();
 
         // Platform features
+#if ANDROID
+        builder.Services.AddSingleton<IPushTokenProvider, FirebasePushTokens>();
+#else
         builder.Services.AddSingleton<IPushTokenProvider, NotConfiguredPushTokenProvider>();
+#endif
         builder.Services.AddScoped<IPlatformServices, MobilePlatformServices>();
         // The store this build is for: Google Play, the App Store or the Microsoft Store (Services/Billing).
         builder.Services.AddSingleton<IBillingService, Services.Billing.BillingService>();
@@ -93,6 +97,15 @@ public static class MauiProgram
     }
 
     private static DeepLinkService? _deepLinks;
+
+#if ANDROID
+    /// <summary>
+    /// The link an intent opens the app with: its own address (tvtracker://shows/5), or the page a tapped push
+    /// notification names ("/groups/3", which Notifications.API sends as the message's <c>link</c>).
+    /// </summary>
+    private static string? LinkOf(Android.Content.Intent? intent) =>
+        intent?.Data?.ToString() ?? DeepLinkService.FromPush(intent?.GetStringExtra("link"));
+#endif
 
     private static void HandleDeepLink(string? url)
     {

@@ -781,6 +781,49 @@ public class FinancialsPageTests : PageTests
     }
 
     [Fact]
+    public void Checking_Google_Play_asks_only_when_pressed_and_says_what_each_product_lacks()
+    {
+        const string Check = "financials/api/v1/admin/payments/stores/googleplay/check";
+        Service.Get(Check, new StoreCheck(true, false, "Not every subscription is in the Play Console with an active base plan.",
+            [new("plus_month", "ready"), new("plus_year", "no-active-base-plan"), new("family_month", "missing")]));
+        var cut = OpenWith(Payments("polar"));
+        var panel = cut.Find("[aria-label='Google Play']");
+        Assert.Equal(0, Reads(Check));
+        Assert.Empty(panel.QuerySelectorAll("[role=status]"));
+
+        panel.QuerySelector("button")!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Not ready to sell. Not every subscription is in the Play Console with an active base plan.",
+            Text(cut.Find("[aria-label='Google Play'] [role=status]"))));
+        Assert.Equal(
+            ["plus_month: ready", "plus_year: in the Play Console, but with no active base plan", "family_month: not in the Play Console"],
+            cut.FindAll("[aria-label='Google Play'] li").Select(Text));
+        Assert.Equal(1, Reads(Check));
+    }
+
+    [Fact]
+    public void A_Google_Play_that_is_ready_or_not_set_up_says_so_and_a_refused_check_says_only_admins_can()
+    {
+        const string Check = "financials/api/v1/admin/payments/stores/googleplay/check";
+        var cut = OpenWith(Payments("polar"));
+        IElement Panel() => cut.Find("[aria-label='Google Play']");
+
+        // Not an admin as far as the service is concerned: it answers 404, which the client reads as nothing.
+        Panel().QuerySelector("button")!.Click();
+        cut.WaitForAssertion(() => Assert.Contains("only admins can ask", Panel().TextContent, StringComparison.Ordinal));
+
+        Service.Get(Check, new StoreCheck(false, false, "The app's package and a service account's key aren't both set.", []));
+        Panel().QuerySelector("button")!.Click();
+        cut.WaitForAssertion(() => Assert.StartsWith("Not set up.", Text(Panel().QuerySelector("[role=status]")!), StringComparison.Ordinal));
+        Assert.DoesNotContain("only admins", Panel().TextContent, StringComparison.Ordinal);
+
+        Service.Get(Check, new StoreCheck(true, true, null, [new("plus_month", "ready")]));
+        Panel().QuerySelector("button")!.Click();
+        cut.WaitForAssertion(() => Assert.Equal("Ready to sell.", Text(Panel().QuerySelector("[role=status]")!)));
+    }
+
+    [Fact]
     public void Going_back_to_configuration_asks_first_then_deletes_what_was_set_here()
     {
         var cut = OpenWith(Payments("stripe", "settings", secretKey: "settings") with { HasStored = true });

@@ -121,6 +121,34 @@
             }
             <ErrorNotice Message="@error" />
         </EditForm>
+
+        @* The phone app sells through its store, whoever sells on the web. Nothing is set here: the page only asks. *@
+        <div class="panel stack" role="group" aria-label="Google Play">
+            <p>
+                <strong>Google Play</strong>
+                <span class="muted small"> sells plans in the Android app. Its package and service account come from the deployment's configuration (<code>GOOGLE_PLAY_*</code>).</span>
+            </p>
+            <div class="actions">
+                <button class="btn btn-quiet" type="button" disabled="@checking" @onclick="CheckGooglePlayAsync">@(checking ? "Asking Google Play…" : "Check Google Play")</button>
+            </div>
+            @if (play is not null)
+            {
+                <p class="@(play.Ready ? "" : "notice")" role="status">
+                    <strong>@(play.Ready ? "Ready to sell." : play.Configured ? "Not ready to sell." : "Not set up.")</strong>
+                    @(play.Problem is null ? "" : $" {play.Problem}")
+                </p>
+                @if (play.Products.Count > 0)
+                {
+                    <ul class="small">
+                        @foreach (var product in play.Products)
+                        {
+                            <li><code>@product.Id</code>: @ProductState(product.State)</li>
+                        }
+                    </ul>
+                }
+            }
+            <ErrorNotice Message="@playError" />
+        </div>
         }
 
         @if (fees is not null)
@@ -177,6 +205,9 @@
     private string? error;
     private string? feesNotice;
     private string? feesError;
+    private StoreCheck? play;
+    private bool checking;
+    private string? playError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -284,6 +315,35 @@
             }
         }
     }
+
+    /// <summary>
+    /// Asks only when an admin presses the button: the answer comes from Google, and costs a call to it.
+    /// </summary>
+    private async Task CheckGooglePlayAsync()
+    {
+        (checking, play, playError) = (true, null, null);
+        try
+        {
+            play = await Books.CheckGooglePlayAsync();
+            playError = play is null ? "That didn't go through: only admins can ask." : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
+        {
+            playError = ErrorNotice.Describe(ex);
+        }
+        finally
+        {
+            checking = false;
+        }
+    }
+
+    private static string ProductState(string state) => state switch
+    {
+        "ready" => "ready",
+        "no-active-base-plan" => "in the Play Console, but with no active base plan",
+        "missing" => "not in the Play Console",
+        _ => state
+    };
 
     private static string ProviderName(string provider) => provider switch
     {

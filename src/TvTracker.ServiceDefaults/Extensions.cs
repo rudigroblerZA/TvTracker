@@ -20,6 +20,7 @@ public static class Extensions
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
     private const string AlertsEndpointPath = "/ops/alerts";
+    private const string HealthChecksEndpointPath = "/ops/health";
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -95,7 +96,8 @@ public static class Extensions
                         options.Filter = context =>
                             !context.Request.Path.StartsWithSegments(HealthEndpointPath)
                             && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
-                            && !context.Request.Path.StartsWithSegments(AlertsEndpointPath))
+                            && !context.Request.Path.StartsWithSegments(AlertsEndpointPath)
+                            && !context.Request.Path.StartsWithSegments(HealthChecksEndpointPath))
                     .AddHttpClientInstrumentation();
             });
 
@@ -145,6 +147,16 @@ public static class Extensions
         app.MapDevOps(AlertsEndpointPath, (IServiceProvider services) =>
             (services.GetService<AlertMonitor>()?.States ?? [])
                 .Select(s => new { Name = s.Key, Checked = s.Value is not null, Firing = s.Value?.Firing ?? false, s.Value?.Detail }));
+
+        // And why /health says what it says: each check by name, with what it found. /health itself stays one word, which
+        // is all an orchestrator reads.
+        app.MapDevOps(HealthChecksEndpointPath, async (HealthCheckService health, CancellationToken ct) =>
+            (await health.CheckHealthAsync(ct)).Entries.Select(e => new
+            {
+                Name = e.Key,
+                Status = e.Value.Status.ToString(),
+                Detail = e.Value.Description ?? e.Value.Exception?.Message
+            }));
 
         return app;
     }

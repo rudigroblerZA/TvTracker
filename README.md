@@ -1167,7 +1167,9 @@ beside a running AppHost. It is a developer's tool: nobody signs in, it listens 
 deployed. Refreshed every 10 seconds, it shows:
 - **Services:** each one's health (what its `/health` says, or "Down" when it doesn't answer) and, under it, every
   alert it checks with what that last found, firing or not: `outbox-backlog: 3 events unpublished, the oldest 12 min
-  old` is a service's outbox backlog. A service says so at `/ops/alerts`, mapped in Development only.
+  old` is a service's outbox backlog. A service says so at `/ops/alerts`, mapped in Development only. A service
+  that isn't healthy also lists the checks that failed and why (`rabbitmq: Connection refused`), from its
+  `/ops/health`, mapped in Development only too; `/health` itself stays one word.
 - **Members and money, last 30 days:** accounts, new ones and those on a paid plan (Identity.API's `/ops/stats`), and
   paying accounts, what the running subscriptions come to a month, payments received and checkouts paid of started
   (Financials.API's `/ops/stats`). Both are mapped in Development only, with no sign-in.
@@ -1418,7 +1420,8 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
       - A deployment's `.env`: `GOOGLE_PLAY_PACKAGE` (`com.tvtracker.mobile`) and `GOOGLE_PLAY_SERVICE_ACCOUNT` (the
         key file, base64 on one line: `base64 -w0 key.json`). Locally, the AppHost's user secrets:
         `Parameters:google-play-package` and `Parameters:google-play-service-account` (the JSON itself, or its base64).
-      - **Checking it before the first sale:** an app admin's `GET /api/financials/api/v1/admin/payments/stores/googleplay/check`
+      - **Checking it before the first sale:** the **Check Google Play** button under Payment provider on the
+        admin's financials page, or `GET /api/financials/api/v1/admin/payments/stores/googleplay/check`. It
         asks Play for the app's subscriptions as the service account and answers `configured` (the package and key
         are set), `ready` (all four products are there with an active base plan), each product's state (`ready`,
         `no-active-base-plan`, `missing`) and, when Google refuses, what it said: a key it doesn't know, or an
@@ -1739,8 +1742,20 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
     phone app, through its store): the four subscriptions made in the Play Console, and `GOOGLE_PLAY_PACKAGE` and
     `GOOGLE_PLAY_SERVICE_ACCOUNT` set on the deployment. Until then the plan page shows the plans and what the
     person has, and offers nothing to buy. A plan bought on the web is honoured in the app either way.
-- **Not there yet:** push notifications (no `IPushTokenProvider` is configured, so the app doesn't offer them), and
-  `https://` app links (it opens `tvtracker://` links only).
+- **Push notifications** are in the Android app once it is built with a Firebase project's four values and the
+  deployment has a Notification Hubs hub (below). Built without them, the app doesn't offer push. A TV isn't
+  offered it either. Tapping a notification opens the page it is about.
+  - **Firebase:** add an Android app with the package `com.tvtracker.mobile` to a Firebase project, and from its
+    `google-services.json` pass `-p:TvTrackerFirebaseAppId=` (`mobilesdk_app_id`), `-p:TvTrackerFirebaseApiKey=`
+    (`current_key`), `-p:TvTrackerFirebaseProjectId=` (`project_id`) and `-p:TvTrackerFirebaseSenderId=`
+    (`project_number`) to the build. The release workflow passes them from the repository secrets
+    `FIREBASE_APP_ID`, `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID` and `FIREBASE_SENDER_ID` when all four are set.
+  - **Notification Hubs:** make a hub in Azure, give it the Firebase project's service-account key (FCM v1), and
+    set the hub's connection string as `PUSH_HUB_CONNECTION_STRING` (and `PUSH_HUB_NAME` if it isn't `tvtracker`)
+    in the deployment's `.env`.
+  - None of this has run on a phone yet: the code compiles and the hub's side is tested against a stand-in.
+- **Not there yet:** push on iOS and Windows (only Android has a token provider), and `https://` app links (it
+  opens `tvtracker://` links only).
 
 ## Architecture
 
@@ -2364,7 +2379,7 @@ Keycloak users are kept, since Keycloak has its own volume.
 
 | Feature | What to set | Where |
 | --- | --- | --- |
-| Mobile push | Azure Notification Hubs connection string, plus an `IPushTokenProvider` that gets FCM/APNs tokens (e.g. Plugin.Firebase) | Notifications.API user secrets `NotificationHubs:ConnectionString`; `MobileApp/Services/MobilePlatformServices.cs` |
+| Mobile push (Android) | An Azure Notification Hubs hub with the Firebase project's key, and the Firebase project's four values in the app's build (Releasing the Android app) | Notifications.API user secrets `NotificationHubs:ConnectionString`, or `PUSH_HUB_CONNECTION_STRING` in a deployment; `-p:TvTrackerFirebase...` for the app |
 | Browser push | VAPID keys (e.g. `npx web-push generate-vapid-keys`) | Notifications.API user secrets `WebPush:PublicKey`, `WebPush:PrivateKey` |
 | Email | Azure Communication Services connection string and sender | Notifications.API user secrets `Email:ConnectionString`, `Email:SenderAddress` |
 | Google / Apple sign-in | Add identity providers to the `tvtracker` realm | Keycloak admin console |
@@ -2575,6 +2590,7 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | `OFFSITE_BUCKET` and the other `OFFSITE_*` | Copies of the backups off the machine, encrypted (see Backups, above) |
 | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_ENCRYPTION` | A mail account, so password reset works and new accounts confirm their address (see [Mail for password reset](#mail-for-password-reset)) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google (see [Sign in with Google](#sign-in-with-google)) |
+| `PUSH_HUB_CONNECTION_STRING`, `PUSH_HUB_NAME` | Push to the Android app through Azure Notification Hubs: the hub's connection string and its name (`tvtracker` unless set). Empty, a phone's push is logged, not sent |
 | `WEBPUSH_PUBLIC_KEY`, `WEBPUSH_PRIVATE_KEY` | Browser push. Make a pair with `npx web-push generate-vapid-keys`. Empty, browsers aren't offered push. Push services are told `CONTACT_EMAIL` as the sender |
 | `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Shown in the privacy policy and terms |

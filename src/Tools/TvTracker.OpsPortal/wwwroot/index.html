@@ -109,6 +109,10 @@ async function services() {
       add("div", "name", s.name);
       add("div", `status ${tone(s.status)}`, s.status);
       add("small", "", `${s.url} · ${s.milliseconds} ms`);
+      // Why it isn't healthy: the checks that failed, by name.
+      for (const check of (s.checks ?? []).filter(c => c.status !== "Healthy")) {
+        add("span", `alert ${check.status === "Degraded" ? "warn" : "bad"}`, `${check.name}: ${check.detail ?? check.status}`);
+      }
       // What each of the service's alerts last found: its outbox's backlog is one of them.
       for (const alert of s.alerts ?? []) {
         add("span", `alert ${alert.firing ? "bad" : "muted"}`,
