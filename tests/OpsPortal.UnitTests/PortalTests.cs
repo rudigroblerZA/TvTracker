@@ -161,6 +161,8 @@ public sealed class PortalTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, another.StatusCode);
         Assert.Equal("""{"social":2}""", await pressed.Content.ReadAsStringAsync(Ct));
         Assert.Equal(HttpMethod.Post, Assert.Single(outside.Asked, r => r.Url.EndsWith("/replay", StringComparison.Ordinal)).Method);
+        // Catalog.API refuses a replay without the header, so the portal has to pass it on.
+        Assert.Equal(["replay"], outside.OpsActions);
     }
 
     private async Task<WebApplication> StartedAsync(params string[] args)
@@ -184,6 +186,9 @@ public sealed class PortalTests : IAsyncLifetime
 
         public List<(HttpMethod Method, string Url)> Asked { get; } = [];
 
+        /// <summary>What each request that carried the replay header said in it.</summary>
+        public List<string> OpsActions { get; } = [];
+
         public static Func<HttpResponseMessage> Text(string body, HttpStatusCode status = HttpStatusCode.OK) =>
             () => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "text/plain") };
 
@@ -196,6 +201,10 @@ public sealed class PortalTests : IAsyncLifetime
             lock (Asked)
             {
                 Asked.Add((request.Method, url));
+                if (request.Headers.TryGetValues("X-Ops-Action", out var actions))
+                {
+                    OpsActions.AddRange(actions);
+                }
             }
             return Answers.TryGetValue(url, out var answer)
                 ? Task.FromResult(answer())

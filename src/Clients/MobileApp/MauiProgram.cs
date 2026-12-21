@@ -71,6 +71,7 @@ public static class MauiProgram
 #else
         builder.Services.AddSingleton<IPushTokenProvider, NotConfiguredPushTokenProvider>();
 #endif
+        builder.Services.AddSingleton<PushRegistration>();
         builder.Services.AddScoped<IPlatformServices, MobilePlatformServices>();
         // The store this build is for: Google Play, the App Store or the Microsoft Store (Services/Billing).
         builder.Services.AddSingleton<IBillingService, Services.Billing.BillingService>();
@@ -80,6 +81,8 @@ public static class MauiProgram
 
         _deepLinks = app.Services.GetRequiredService<DeepLinkService>();
         app.Services.GetRequiredService<OfflineSyncService>().Start();
+        // The push token may have changed since it was registered; nothing waits on this.
+        _ = app.Services.GetRequiredService<PushRegistration>().RefreshAsync();
 
         // Clear cached personal data when the user signs out.
         var auth = app.Services.GetRequiredService<MobileAuthService>();

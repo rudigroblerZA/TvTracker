@@ -1,6 +1,4 @@
-﻿using TvTracker.UI.Models;
-using TvTracker.UI.Services;
-using UiDevicePlatform = TvTracker.UI.Models.DevicePlatform;
+﻿using TvTracker.UI.Services;
 
 namespace TvTracker.Mobile.Services;
 
@@ -23,7 +21,7 @@ public sealed class NotConfiguredPushTokenProvider : IPushTokenProvider
     public Task<string?> GetTokenAsync() => Task.FromResult<string?>(null);
 }
 
-public sealed class MobilePlatformServices(IPushTokenProvider pushTokens, NotificationsClient notifications) : IPlatformServices
+public sealed class MobilePlatformServices(PushRegistration push) : IPlatformServices
 {
     /// <summary>
     /// Android has its main sections in a bar at the foot of the screen; the other platforms keep the header's links,
@@ -64,28 +62,9 @@ public sealed class MobilePlatformServices(IPushTokenProvider pushTokens, Notifi
         return Task.CompletedTask;
     }
 
-    public bool SupportsPush => pushTokens.IsConfigured;
+    public bool SupportsPush => push.IsConfigured;
 
-    public async Task<bool> EnablePushAsync()
-    {
-        var status = await Permissions.RequestAsync<Permissions.PostNotifications>();
-        if (status != PermissionStatus.Granted)
-        {
-            return false;
-        }
-
-        var token = await pushTokens.GetTokenAsync();
-        if (string.IsNullOrEmpty(token))
-        {
-            return false;
-        }
-
-        var platform = DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android
-            ? UiDevicePlatform.Android
-            : UiDevicePlatform.iOS;
-
-        return await notifications.RegisterDeviceAsync(new RegisterDevice(platform, token, null, null)) is not null;
-    }
+    public Task<bool> EnablePushAsync() => push.EnableAsync();
 
     public string PublicWebAddress => MobileSettings.WebAddress.ToString();
 

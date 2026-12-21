@@ -142,11 +142,16 @@ public static class Catalog
     public const string ReplayHeader = "X-Ops-Action";
 
     /// <summary>
-    /// Catalog.API's answer passed on as it came; 502 when it can't be reached.
+    /// Catalog.API's answer passed on as it came, asked with the replay header when the page sent it; 502 when it
+    /// can't be reached.
     /// </summary>
     public static async Task<IResult> ForwardAsync(IHttpClientFactory clients, Uri catalog, HttpMethod method, string path, HttpContext http)
     {
         using var request = new HttpRequestMessage(method, new Uri(catalog, path));
+        if (http.Request.Headers.TryGetValue(ReplayHeader, out var action))
+        {
+            request.Headers.Add(ReplayHeader, action.ToArray());
+        }
         try
         {
             using var response = await clients.CreateClient(Client).SendAsync(request, http.RequestAborted);

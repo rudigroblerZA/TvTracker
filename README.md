@@ -1744,7 +1744,8 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
     person has, and offers nothing to buy. A plan bought on the web is honoured in the app either way.
 - **Push notifications** are in the Android app once it is built with a Firebase project's four values and the
   deployment has a Notification Hubs hub (below). Built without them, the app doesn't offer push. A TV isn't
-  offered it either. Tapping a notification opens the page it is about.
+  offered it either. Tapping a notification opens the page it is about, and one that arrives while the app is open
+  is shown too. The device's token is registered again when Firebase replaces it, and checked at each start.
   - **Firebase:** add an Android app with the package `com.tvtracker.mobile` to a Firebase project, and from its
     `google-services.json` pass `-p:TvTrackerFirebaseAppId=` (`mobilesdk_app_id`), `-p:TvTrackerFirebaseApiKey=`
     (`current_key`), `-p:TvTrackerFirebaseProjectId=` (`project_id`) and `-p:TvTrackerFirebaseSenderId=`
