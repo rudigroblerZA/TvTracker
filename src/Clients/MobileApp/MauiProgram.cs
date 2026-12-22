@@ -82,12 +82,12 @@ public static class MauiProgram
         _deepLinks = app.Services.GetRequiredService<DeepLinkService>();
         app.Services.GetRequiredService<OfflineSyncService>().Start();
         // The push token may have changed since it was registered; nothing waits on this.
-        _ = app.Services.GetRequiredService<PushRegistration>().RefreshAsync();
+        var push = app.Services.GetRequiredService<PushRegistration>();
+        _ = push.RefreshAsync();
 
         // Clear cached personal data when the user signs out.
         var auth = app.Services.GetRequiredService<MobileAuthService>();
         var store = app.Services.GetRequiredService<SqliteOfflineStore>();
-        var push = app.Services.GetRequiredService<PushRegistration>();
         auth.SigningOut = push.ForgetAsync;
         auth.SignedInChanged += async () =>
         {

@@ -195,17 +195,9 @@ public sealed class TasteMatchNotificationHandler(SocialContext db) : IIntegrati
     public Task HandleAsync(TasteMatchAnsweredIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<TasteMatchNotificationHandler>(e), () =>
         {
-            db.Inbox.Add(new InboxItem
-            {
-                Id = Guid.CreateVersion7(),
-                UserId = e.InviterUserId,
-                Kind = NotificationKind.TasteMatch,
-                Title = $"{e.FriendName ?? "Your friend"} answered your taste match",
-                Body = $"{e.Score}% match. See what you have in common and what to watch together.",
-                Link = $"/match/{e.Token}",
-                SourceEventId = e.Id,
-                CreatedAtUtc = e.CreatedAt.UtcDateTime
-            });
+            db.Inbox.Add(InboxItems.Of(e, e.InviterUserId, NotificationKind.TasteMatch,
+                $"{e.FriendName ?? "Your friend"} answered your taste match",
+                $"{e.Score}% match. See what you have in common and what to watch together.", $"/match/{e.Token}"));
             return Task.CompletedTask;
         }, ct);
 }
@@ -221,7 +213,7 @@ public sealed class GroupPickNotificationHandler(SocialContext db) : IIntegratio
     public Task HandleAsync(GroupPickDecidedIntegrationEvent e, CancellationToken ct) =>
         db.HandleOnceAsync(e, InboxExtensions.HandlerName<GroupPickNotificationHandler>(e), () =>
         {
-            db.Inbox.Add(GroupInbox.Item(e, e.UserId, e.GroupId, $"{e.GroupName} picked {e.ShowTitle}", e.VotedNo switch
+            db.Inbox.Add(InboxItems.OfGroup(e, e.UserId, e.GroupId, $"{e.GroupName} picked {e.ShowTitle}", e.VotedNo switch
             {
                 true => "That's the group's next show. You voted no, so we haven't added it to your list: open the group if you want it there.",
                 false => "That's the group's next show. We've put it on your list if it wasn't there already.",
@@ -232,21 +224,27 @@ public sealed class GroupPickNotificationHandler(SocialContext db) : IIntegratio
 }
 
 /// <summary>
-/// What a group's news looks like in a member's inbox, whatever the news: an item that links to the group.
+/// An inbox item for one member about an event, dated when the event was sent.
 /// </summary>
-internal static class GroupInbox
+internal static class InboxItems
 {
-    public static InboxItem Item(IntegrationEvent e, string userId, Guid groupId, string title, string body) => new()
+    public static InboxItem Of(IntegrationEvent e, string userId, NotificationKind kind, string title, string body, string link) => new()
     {
         Id = Guid.CreateVersion7(),
         UserId = userId,
-        Kind = NotificationKind.GroupPick,
+        Kind = kind,
         Title = title,
         Body = body,
-        Link = $"/groups/{groupId}",
+        Link = link,
         SourceEventId = e.Id,
         CreatedAtUtc = e.CreatedAt.UtcDateTime
     };
+
+    /// <summary>
+    /// What a group's news looks like, whatever the news: an item that links to the group.
+    /// </summary>
+    public static InboxItem OfGroup(IntegrationEvent e, string userId, Guid groupId, string title, string body) =>
+        Of(e, userId, NotificationKind.GroupPick, title, body, $"/groups/{groupId}");
 }
 
 /// <summary>
@@ -267,7 +265,7 @@ public sealed class GroupNewsNotificationHandler(SocialContext db) : IIntegratio
             };
             if (text is var (title, body))
             {
-                db.Inbox.Add(GroupInbox.Item(e, e.UserId, e.GroupId, title, body));
+                db.Inbox.Add(InboxItems.OfGroup(e, e.UserId, e.GroupId, title, body));
             }
             return Task.CompletedTask;
         }, ct);
@@ -296,17 +294,7 @@ public sealed class PlotTwistNotificationHandler(SocialContext db) : IIntegratio
             };
             if (text is var (kind, title, body))
             {
-                db.Inbox.Add(new InboxItem
-                {
-                    Id = Guid.CreateVersion7(),
-                    UserId = e.UserId,
-                    Kind = kind,
-                    Title = title,
-                    Body = body,
-                    Link = $"/leagues/{e.LeagueId}",
-                    SourceEventId = e.Id,
-                    CreatedAtUtc = e.CreatedAt.UtcDateTime
-                });
+                db.Inbox.Add(InboxItems.Of(e, e.UserId, kind, title, body, $"/leagues/{e.LeagueId}"));
             }
             return Task.CompletedTask;
         }, ct);
@@ -329,17 +317,7 @@ public sealed partial class BillingNoticeHandler(SocialContext db, TimeProvider 
                 UnknownKindPassedOver(logger, e.Kind);
                 return;
             }
-            var item = new InboxItem
-            {
-                Id = Guid.CreateVersion7(),
-                UserId = e.UserId,
-                Kind = NotificationKind.Billing,
-                Title = title,
-                Body = body,
-                Link = "/plan",
-                SourceEventId = e.Id,
-                CreatedAtUtc = e.CreatedAt.UtcDateTime
-            };
+            var item = InboxItems.Of(e, e.UserId, NotificationKind.Billing, title, body, "/plan");
             db.Inbox.Add(item);
             if (await db.NotificationPreferences.AsNoTracking().AnyAsync(p => p.UserId == e.UserId && p.Email != null && p.Email != "", ct))
             {

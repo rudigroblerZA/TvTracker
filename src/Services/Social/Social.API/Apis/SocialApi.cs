@@ -44,11 +44,16 @@ public static partial class SocialApi
         api.MapGet("/people/{userId}/following", GetFollowingAsync);
         api.MapGet("/people/{userId}/lists/{listId:guid}", GetListAsync);
 
-        // The data export works whether or not the feature is on: it's the user's data either way.
-        app.MapGroup("/api/v1").RequireAuthorization().MapGet("/me/export", ExportAsync);
+        app.MapExportApi();
 
         return api;
     }
+
+    /// <summary>
+    /// The data export works whether or not the feature is on: it's the user's data either way.
+    /// </summary>
+    public static void MapExportApi(this IEndpointRouteBuilder app) =>
+        app.MapGroup("/api/v1").RequireAuthorization().MapGet("/me/export", ExportAsync);
 
     private static async Task<Ok<MySocialDto>> GetMeAsync(ClaimsPrincipal user, SocialContext db, TimeProvider time, Branding brand, CancellationToken ct)
     {
@@ -161,7 +166,7 @@ public static partial class SocialApi
             .ToList();
     }
 
-    internal static string UserId(ClaimsPrincipal user) => user.FindFirst("sub")?.Value ?? throw new InvalidOperationException("No sub claim.");
+    internal static string UserId(ClaimsPrincipal user) => user.GetUserId();
 
     /// <summary>
     /// The caller's profile. Identity sends names for everyone, but a caller can arrive here first; their token's name

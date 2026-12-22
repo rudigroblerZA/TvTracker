@@ -24,6 +24,10 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 home=${1:-$HOME/tvtracker}
 apphost=$repo/src/TvTracker.AppHost
+# Services that became part of another, as old:new. A deploy stops the old one's container and, once the new one has
+# brought its rows across, drops its database (both further down). The same pairs are RabbitMQEventBusOptions.MergedQueues
+# and each service's MergedDatabases.cs.
+merged_services="tracking:catalog ratings:catalog notifications:social"
 
 for tool in docker dotnet aspire jq openssl; do
   command -v "$tool" > /dev/null || { echo "Missing $tool." >&2; exit 1; }
@@ -186,12 +190,13 @@ build_image import-cli "$repo/src/Tools/Catalog.ImportCli/Catalog.ImportCli.cspr
 # into its own database as it starts. The old ones stop first, so nothing is written to their databases behind that
 # copy. None is in the compose file any more, so they are found by their labels; on a deployment that never had
 # them, or has already lost them, there is nothing.
-for merged in tracking-api:catalog-api ratings-api:catalog-api notifications-api:social-api; do
+for merged in $merged_services; do
+  old=${merged%%:*} into=${merged##*:}
   while read -r container; do
     [[ -n $container ]] || continue
-    echo "Stopping ${merged%%:*}, which is now part of ${merged##*:}..."
+    echo "Stopping $old-api, which is now part of $into-api..."
     docker stop "$container" > /dev/null
-  done < <(docker ps -q --filter label=com.docker.compose.project=tvtracker --filter "label=com.docker.compose.service=${merged%%:*}" || true)
+  done < <(docker ps -q --filter label=com.docker.compose.project=tvtracker --filter "label=com.docker.compose.service=$old-api" || true)
 done
 
 echo "Starting..."
@@ -279,8 +284,8 @@ fi
 # MergedDatabases.cs), and records each database it has brought across in its moved_databases, in the same
 # transaction as the rows. An old database goes once that record is there, and not before: if the service isn't up,
 # or the copy failed, the database is kept and the next deploy looks again.
-for merged in trackingdb:catalog ratingsdb:catalog notificationsdb:social; do
-  old=${merged%%:*} into=${merged##*:}
+for merged in $merged_services; do
+  old=${merged%%:*}db into=${merged##*:}
   if pg -d postgres -Atc "select 1 from pg_database where datname = '$old'" 2> /dev/null | grep -x 1 > /dev/null; then
     echo "Waiting for $into-api to bring $old's rows into ${into}db..."
     rows=

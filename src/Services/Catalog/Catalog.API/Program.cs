@@ -8,7 +8,6 @@ using Catalog.Search;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TvTracker;
-using TvTracker.EventBus.RabbitMQ;
 using TvTracker.IntegrationEvents;
 using TvTracker.UserPlans;
 

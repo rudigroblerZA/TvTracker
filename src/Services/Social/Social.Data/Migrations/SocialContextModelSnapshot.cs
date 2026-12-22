@@ -127,6 +127,8 @@ namespace Social.Data.Migrations
                     b.HasIndex("ScheduledForUtc")
                         .HasFilter("\"Status\" <> 0");
 
+                    b.HasIndex("UserId");
+
                     b.HasIndex("Status", "ScheduledForUtc");
 
                     b.ToTable("notification_deliveries", (string)null);
@@ -292,23 +294,6 @@ namespace Social.Data.Migrations
                     b.HasIndex("UserId", "CreatedAtUtc");
 
                     b.ToTable("notification_inbox", (string)null);
-                });
-
-            modelBuilder.Entity("Social.Data.MovedDatabase", b =>
-                {
-                    b.Property<string>("Name")
-                        .HasMaxLength(63)
-                        .HasColumnType("character varying(63)");
-
-                    b.Property<DateTime>("MovedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("Rows")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Name");
-
-                    b.ToTable("moved_databases", (string)null);
                 });
 
             modelBuilder.Entity("Social.Data.NotificationPreferences", b =>
@@ -709,6 +694,9 @@ namespace Social.Data.Migrations
 
                     b.HasKey("UserId", "ShowId");
 
+                    b.HasIndex("ShowId", "UserId")
+                        .HasFilter("\"Muted\"");
+
                     b.ToTable("notification_show_preferences", (string)null);
                 });
 
@@ -784,6 +772,9 @@ namespace Social.Data.Migrations
                     b.HasKey("UserId", "ShowId");
 
                     b.HasIndex("ShowId");
+
+                    b.HasIndex("ShowId", "UserId")
+                        .HasFilter("\"Followed\"");
 
                     b.ToTable("user_shows", (string)null);
                 });
@@ -896,6 +887,23 @@ namespace Social.Data.Migrations
                     b.HasIndex("State", "CreatedAtUtc");
 
                     b.ToTable("integration_event_log", (string)null);
+                });
+
+            modelBuilder.Entity("TvTracker.Persistence.MovedDatabase", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)");
+
+                    b.Property<DateTime>("MovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Rows")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("moved_databases", (string)null);
                 });
 
             modelBuilder.Entity("TvTracker.Persistence.ProcessedIntegrationEvent", b =>

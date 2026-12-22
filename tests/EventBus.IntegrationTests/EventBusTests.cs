@@ -91,7 +91,7 @@ public sealed class EventBusTests(RabbitMqServer server) : IAsyncLifetime
             return true;
         });
 
-        await using var catalog = await StandInService.StartAsync(connectionString, "catalog", ToAired, takesOver: ["ratings"]);
+        await using var catalog = await StandInService.StartAsync(connectionString, "catalog", ToAired, merged: new() { ["ratings"] = "catalog" });
 
         await Wait.UntilAsync(() => catalog.Heard.Events.Count == 2, "the service it became part of to hear both");
         Assert.Equivalent(new[] { aired, retried }, catalog.Heard.Events);
@@ -296,7 +296,7 @@ public sealed class EventBusTests(RabbitMqServer server) : IAsyncLifetime
     [Fact]
     public async Task A_dead_letter_from_a_service_that_became_part_of_this_one_is_replayed_to_this_one()
     {
-        await using var catalog = await StandInService.StartAsync(connectionString, "catalog", ToAired, takesOver: ["ratings"]);
+        await using var catalog = await StandInService.StartAsync(connectionString, "catalog", ToAired, merged: new() { ["ratings"] = "catalog" });
         await BrokerAsync(async channel =>
         {
             // It failed in Ratings before the merge; the takeover has since deleted Ratings' queue.

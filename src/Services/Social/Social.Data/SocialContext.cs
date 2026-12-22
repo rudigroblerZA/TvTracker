@@ -81,6 +81,8 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.ToTable("user_shows");
             entity.HasKey(s => new { s.UserId, s.ShowId });
             entity.HasIndex(s => s.ShowId);
+            // Who follows a show, for the alerts' fan-out: answered from the index alone.
+            entity.HasIndex(s => new { s.ShowId, s.UserId }).HasFilter("\"Followed\"");
             entity.Property(s => s.UserId).HasMaxLength(64);
         });
 
@@ -260,6 +262,8 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
         {
             entity.ToTable("notification_show_preferences");
             entity.HasKey(p => new { p.UserId, p.ShowId });
+            // Who muted a show, which every fan-out asks.
+            entity.HasIndex(p => new { p.ShowId, p.UserId }).HasFilter("\"Muted\"");
             entity.Property(p => p.UserId).HasMaxLength(64);
         });
 
@@ -293,6 +297,8 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
         {
             entity.ToTable("notification_deliveries");
             entity.HasIndex(d => new { d.Status, d.ScheduledForUtc });
+            // For deleting a member's.
+            entity.HasIndex(d => d.UserId);
             // For the retention's delete of finished deliveries by age (InboxRetention).
             entity.HasIndex(d => d.ScheduledForUtc).HasFilter($"\"Status\" <> {(int)DeliveryStatus.Pending}");
             entity.HasOne(d => d.InboxItem).WithMany().HasForeignKey(d => d.InboxItemId).OnDelete(DeleteBehavior.Cascade);
@@ -300,13 +306,6 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.Property(d => d.LastError).HasMaxLength(1024);
         });
 
-        modelBuilder.Entity<MovedDatabase>(entity =>
-        {
-            entity.ToTable("moved_databases");
-            entity.HasKey(m => m.Name);
-            entity.Property(m => m.Name).HasMaxLength(63);
-        });
-
-        modelBuilder.UseIntegrationEventLogs().UseRemovals();
+        modelBuilder.UseIntegrationEventLogs().UseRemovals().UseMovedDatabases();
     }
 }

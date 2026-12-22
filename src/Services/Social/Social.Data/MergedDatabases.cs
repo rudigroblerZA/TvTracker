@@ -6,23 +6,6 @@ using static TvTracker.Persistence.DatabaseMoves;
 namespace Social.Data;
 
 /// <summary>
-/// A database whose rows were brought into this one (<c>moved_databases</c>): Notifications', when that service
-/// became part of Social. The row is written with the rows it stands for, so its being here says the move is whole
-/// and isn't to be done again; the deploy script drops the old database once it sees it.
-/// </summary>
-public class MovedDatabase
-{
-    public required string Name { get; set; }
-
-    public DateTime MovedAtUtc { get; set; }
-
-    /// <summary>
-    /// How many rows came across, all tables together.
-    /// </summary>
-    public long Rows { get; set; }
-}
-
-/// <summary>
 /// Brings members' rows out of Notifications' old database (<c>notificationsdb</c>) into this one, once, as Social.API
 /// starts and before it answers anything. The copying, and why it is done once, is <see cref="DatabaseMoves"/>.
 /// <list type="bullet">
@@ -53,7 +36,7 @@ public static class MergedDatabases
     ];
 
     /// <summary>
-    /// The databases this reads, for the deploy script's and the tests' sake.
+    /// The databases this reads, for the tests' sake; scripts/deploy.sh names them itself.
     /// </summary>
     public static IReadOnlyList<string> Names { get; } = [.. Sources.Select(s => s.Database)];
 
@@ -62,10 +45,7 @@ public static class MergedDatabases
     /// up to date; the old database is on the same server, under the same account.
     /// </summary>
     public static Task MoveAsync(SocialContext db, string connectionString, TimeProvider time, ILogger logger, CancellationToken ct) =>
-        DatabaseMoves.MoveAsync(db, connectionString, Sources,
-            (social, name, ct) => social.MovedDatabases.AnyAsync(m => m.Name == name, ct),
-            (social, name, rows) => social.MovedDatabases.Add(new MovedDatabase { Name = name, MovedAtUtc = time.GetUtcNow().UtcDateTime, Rows = rows }),
-            logger, ct, EraseTheErasedAsync);
+        DatabaseMoves.MoveAsync(db, connectionString, Sources, time, logger, ct, EraseTheErasedAsync);
 
     /// <summary>
     /// Runs when the old rows are here, their record of who was erased with them: either service's word is enough.

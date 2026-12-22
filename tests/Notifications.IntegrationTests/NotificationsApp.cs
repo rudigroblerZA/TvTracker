@@ -85,8 +85,7 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
         app.UseAuthorization();
         app.MapNotificationsApi();
         // A member's alerts are a part of Social's export, which is asked for here as the service maps it.
-        app.MapGroup("/api/v1").RequireAuthorization().MapGet("/me/export",
-            (System.Security.Claims.ClaimsPrincipal user, SocialContext db, CancellationToken ct) => Social.API.Apis.SocialApi.ExportAsync(user, db, ct));
+        Social.API.Apis.SocialApi.MapExportApi(app);
         await app.StartAsync();
         Visitor = app.GetTestClient();
     }
