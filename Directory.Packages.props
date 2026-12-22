@@ -98,5 +98,7 @@
     <PackageVersion Include="Microsoft.Azure.NotificationHubs" Version="4.2.0" />
     <PackageVersion Include="WebPush" Version="1.0.13" />
     <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
+    <!-- Aspire.Hosting brings in 18.1.0, which has a known vulnerability (GHSA-r5w3-c3gf-w53h); pinned here for every project until Aspire asks for a fixed one itself. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>

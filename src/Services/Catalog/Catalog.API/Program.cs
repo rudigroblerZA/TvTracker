@@ -96,8 +96,8 @@ builder.Services.AddHostedService<RatingsSnapshotPublisher>();
 
 // Publishes crossover alerts, where-to-watch clicks and what members follow, watch and rate; hears the affiliate
 // programs Financials.API publishes, members' plans, the accounts they delete and the shows their groups pick.
-// Tracking and Ratings were services of their own: what still waits in their queues is handled here.
-builder.Services.Configure<RabbitMQEventBusOptions>(options => options.TakesOverQueues = ["Tracking.API", "Ratings.API"]);
+// Tracking and Ratings were services of their own: what still waits in their queues is handled here
+// (RabbitMQEventBusOptions.MergedQueues).
 builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<AffiliateProgramsChangedIntegrationEvent, AffiliateProgramsChangedHandler>()
     .AddSubscription<UserDeletedIntegrationEvent, UserDeletedHandler>()

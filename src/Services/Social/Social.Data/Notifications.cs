@@ -1,4 +1,7 @@
-﻿namespace Social.Data;
+﻿using Microsoft.EntityFrameworkCore;
+using TvTracker.Persistence;
+
+namespace Social.Data;
 
 /// <summary>
 /// What a member wants to be told and how. Notifications was a service of its own; its tables are here now, each
@@ -202,4 +205,33 @@ public class Delivery
     public DateTime? SentAtUtc { get; set; }
     public int Attempts { get; set; }
     public string? LastError { get; set; }
+}
+
+/// <summary>
+/// Everything kept about members' alerts, for when a member is deleted.
+/// </summary>
+public static class NotificationRows
+{
+    /// <summary>
+    /// Deletes what these members were told and how they asked to be: devices, deliveries, inbox and preferences.
+    /// </summary>
+    public static async Task DeleteAsync(SocialContext db, IReadOnlyCollection<string> userIds, CancellationToken ct)
+    {
+        await db.Devices.Where(d => userIds.Contains(d.UserId)).ExecuteDeleteAsync(ct);
+        await db.Deliveries.Where(d => userIds.Contains(d.UserId)).ExecuteDeleteAsync(ct);
+        await db.Inbox.Where(i => userIds.Contains(i.UserId)).ExecuteDeleteAsync(ct);
+        await db.ShowPreferences.Where(p => userIds.Contains(p.UserId)).ExecuteDeleteAsync(ct);
+        await db.NotificationPreferences.Where(p => userIds.Contains(p.UserId)).ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>
+    /// Every member with a row in any of them.
+    /// </summary>
+    public static Task<List<string>> MembersAsync(SocialContext db, CancellationToken ct) =>
+        db.Devices.Select(d => d.UserId)
+            .Union(db.Deliveries.Select(d => d.UserId))
+            .Union(db.Inbox.Select(i => i.UserId))
+            .Union(db.ShowPreferences.Select(p => p.UserId))
+            .Union(db.NotificationPreferences.Select(p => p.UserId))
+            .ToListAsync(ct);
 }

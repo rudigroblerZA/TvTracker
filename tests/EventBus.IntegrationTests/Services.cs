@@ -65,7 +65,8 @@ public sealed class StandInService : IAsyncDisposable
 
     public RabbitMQEventBus Bus => host.Services.GetRequiredService<RabbitMQEventBus>();
 
-    public static async Task<StandInService> StartAsync(string connectionString, string name, Action<IEventBusBuilder>? subscribe = null, string[]? takesOver = null)
+    public static async Task<StandInService> StartAsync(string connectionString, string name, Action<IEventBusBuilder>? subscribe = null, string[]? takesOver = null,
+        Dictionary<string, string>? merged = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration["ConnectionStrings:eventbus"] = connectionString;
@@ -74,7 +75,12 @@ public sealed class StandInService : IAsyncDisposable
         {
             options.SubscriptionClientName = name;
             options.RetryDelays = RetryDelays;
-            options.TakesOverQueues = takesOver ?? [];
+            // The services that became part of this one, and those that became part of another.
+            options.MergedQueues = (takesOver ?? []).ToDictionary(q => q, _ => name);
+            foreach (var (old, into) in merged ?? [])
+            {
+                options.MergedQueues[old] = into;
+            }
         });
         var bus = builder.AddRabbitMQEventBus("eventbus");
         subscribe?.Invoke(bus);

@@ -87,10 +87,14 @@ public static class MauiProgram
         // Clear cached personal data when the user signs out.
         var auth = app.Services.GetRequiredService<MobileAuthService>();
         var store = app.Services.GetRequiredService<SqliteOfflineStore>();
+        var push = app.Services.GetRequiredService<PushRegistration>();
+        auth.SigningOut = push.ForgetAsync;
         auth.SignedInChanged += async () =>
         {
             if ((await auth.GetUserAsync()).Identity?.IsAuthenticated != true)
             {
+                // Already done when the member signed out; this is for a sign-in that ended by itself.
+                await push.ForgetAsync();
                 await store.ClearAsync();
                 app.Services.GetRequiredService<ConnectionState>().SetPending(0);
             }

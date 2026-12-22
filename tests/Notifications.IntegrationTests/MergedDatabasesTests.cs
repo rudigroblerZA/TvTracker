@@ -88,6 +88,12 @@ public sealed class MergedDatabasesTests(PostgresServer server) : IAsyncLifetime
             insert into inbox ("Id", "UserId", "Kind", "Title", "Body", "Link", "ShowId", "SourceEventId", "CreatedAtUtc")
             values (@item, 'ann', 0, 'Harbor', 'S01E02 is out now.', '/shows/1', @show, gen_random_uuid(), @then);
             insert into deliveries ("Id", "InboxItemId", "UserId", "Channel", "Status", "ScheduledForUtc", "Attempts") values (gen_random_uuid(), @item, 'ann', 2, 0, @then, 0);
+            insert into preferences ("UserId", "NewEpisodes", "NewSeasons", "StatusChanges", "SeasonVerdicts", "PushEnabled", "WebPushEnabled", "EmailEnabled",
+                "Email", "TimeZone", "WeeklyDigest", "DigestDay", "DigestHour", "UpdatedAtUtc")
+            values ('bob', true, true, true, true, true, false, true, 'bob@example.test', 'UTC', false, 0, 8, @then);
+            insert into devices ("Id", "UserId", "Platform", "Token", "CreatedAtUtc", "LastSeenAtUtc") values (gen_random_uuid(), 'bob', 0, 'bobs-token', @then, @then);
+            insert into inbox ("Id", "UserId", "Kind", "Title", "Body", "ShowId", "SourceEventId", "CreatedAtUtc")
+            values (gen_random_uuid(), 'bob', 0, 'Harbor', 'S01E02 is out now.', @show, gen_random_uuid(), @then);
             insert into integration_event_log ("EventId", "EventTypeName", "Content", "CreatedAtUtc", "State", "TimesSent")
             values (@unsent, 'An.Event', '{}', @then, 0, 0), (gen_random_uuid(), 'An.Event', '{}', @then, 1, 1);
             insert into processed_integration_events ("EventId", "Handler", "ProcessedAtUtc")
@@ -100,10 +106,18 @@ public sealed class MergedDatabasesTests(PostgresServer server) : IAsyncLifetime
             await old.MarkErasedAsync("gone-from-notifications", Ct);
         }
 
+        // Bob deleted his account just before the move: Social had dealt with it, Notifications was stopped first.
+        await using (var db = Context())
+        {
+            await db.MarkErasedAsync("bob", Ct);
+        }
+
         await MoveAsync();
 
         await using (var db = Context())
         {
+            // Nothing of Bob's is here: every table below holds Ann's row alone.
+            Assert.Equal(["ann"], await NotificationRows.MembersAsync(db, Ct));
             var prefs = await db.NotificationPreferences.SingleAsync(Ct);
             Assert.Equal(("ann", false, "ann@example.test", new TimeOnly(22, 0), "Africa/Johannesburg", true, DayOfWeek.Saturday, 8, Then),
                 (prefs.UserId, prefs.NewSeasons, prefs.Email, prefs.QuietHoursStart, prefs.TimeZone, prefs.WeeklyDigest, prefs.DigestDay, prefs.DigestHour, prefs.ProfileAsOfUtc));
@@ -124,7 +138,7 @@ public sealed class MergedDatabasesTests(PostgresServer server) : IAsyncLifetime
             var dealtWith = await db.ProcessedIntegrationEvents.SingleAsync(Ct);
             Assert.Equal((crossover, "CrossoverNotificationHandler"), (dealtWith.EventId, dealtWith.Handler));
             var moved = await db.MovedDatabases.SingleAsync(Ct);
-            Assert.Equal(("notificationsdb", time.GetUtcNow().UtcDateTime, 8L), (moved.Name, moved.MovedAtUtc, moved.Rows));
+            Assert.Equal(("notificationsdb", time.GetUtcNow().UtcDateTime, 11L), (moved.Name, moved.MovedAtUtc, moved.Rows));
 
             // She takes her phone off; the next start doesn't bring it back from the old database, which is still there.
             await db.Devices.ExecuteDeleteAsync(Ct);

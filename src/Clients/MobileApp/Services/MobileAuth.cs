@@ -152,6 +152,11 @@ public sealed class MobileAuthService
     public event Action? SignedInChanged;
 
     /// <summary>
+    /// Runs as a sign-out begins, while calls can still be made as the member (taking this device off their account).
+    /// </summary>
+    public Func<Task>? SigningOut { get; set; }
+
+    /// <summary>
     /// Null when signed in or when the member cancelled; otherwise why sign-in failed.
     /// </summary>
     public async Task<string?> SignInAsync()
@@ -179,6 +184,10 @@ public sealed class MobileAuthService
 
     public async Task SignOutAsync()
     {
+        if (SigningOut is { } leaving)
+        {
+            await leaving();
+        }
         var idToken = (await LoadAsync())?.IdToken;
         await SaveAsync(null);
         SignedInChanged?.Invoke();

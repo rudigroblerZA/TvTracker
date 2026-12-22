@@ -9,11 +9,21 @@ namespace TvTracker.Mobile.Services;
 /// Keeps Social.API told of this device's push token. A token isn't for good: the push service replaces it
 /// (a reinstall, restored app data, or in its own time), and what is sent to the old one goes nowhere. So the token
 /// last registered is remembered, and compared again at each start and whenever the push service names a new one.
+/// <list type="bullet">
+/// <item><b>Push is the member's, not the phone's:</b> signing out takes the device off their account and gives up the
+/// token (<see cref="ForgetAsync"/>), so the next member to sign in here isn't shown the last one's alerts, and turns
+/// push on for themselves.</item>
+/// <item><b>Removed stays removed:</b> a device the member took off in settings isn't registered again when its token
+/// changes; the phone finds it gone and forgets it.</item>
+/// </list>
 /// </summary>
 public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFactory scopes, ILogger<PushRegistration> logger)
 {
     /// <summary>The token Social.API was last given; absent until push is turned on on this device.</summary>
     private const string RegisteredKey = "push.registered-token";
+
+    /// <summary>The device Social.API made of it. Absent on a phone that registered before this was kept.</summary>
+    private const string DeviceKey = "push.registered-device";
 
     public bool IsConfigured => tokens.IsConfigured;
 
@@ -26,7 +36,47 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
         {
             return false;
         }
-        return await tokens.GetTokenAsync() is { Length: > 0 } token && await RegisterAsync(token);
+        if (await tokens.GetTokenAsync() is not { Length: > 0 } token)
+        {
+            return false;
+        }
+        await using var scope = scopes.CreateAsyncScope();
+        return await RegisterAsync(scope.ServiceProvider.GetRequiredService<NotificationsClient>(), token);
+    }
+
+    /// <summary>
+    /// Signing out: takes this device off the member's account while they are still signed in, gives the token up so
+    /// nothing sent to it arrives whether or not the server was reached, and forgets both. Safe to call again once
+    /// signed out (the server then isn't asked), which is how a sign-out the app didn't choose is covered.
+    /// </summary>
+    public async Task ForgetAsync()
+    {
+        if (Preferences.Default.Get<string?>(RegisteredKey, null) is null)
+        {
+            return;
+        }
+        try
+        {
+            if (DeviceOf() is { } device)
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<NotificationsClient>().RemoveDeviceAsync(device);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException or TaskCanceledException)
+        {
+            logger.LogInformation(ex, "The device wasn't taken off the account; its token is given up all the same");
+        }
+        await tokens.ForgetTokenAsync();
+        Forget();
+    }
+
+    private static Guid? DeviceOf() => Guid.TryParse(Preferences.Default.Get<string?>(DeviceKey, null), out var id) ? id : null;
+
+    private static void Forget()
+    {
+        Preferences.Default.Remove(RegisteredKey);
+        Preferences.Default.Remove(DeviceKey);
     }
 
     /// <summary>
@@ -46,7 +96,28 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
         }
         try
         {
-            await RegisterAsync(token);
+            await using var scope = scopes.CreateAsyncScope();
+            var notifications = scope.ServiceProvider.GetRequiredService<NotificationsClient>();
+            var was = DeviceOf();
+            if (was is not null)
+            {
+                if (await notifications.GetDevicesAsync() is not { } devices)
+                {
+                    // Not known whether it is still theirs: the next start asks again.
+                    return;
+                }
+                if (devices.All(d => d.Id != was))
+                {
+                    // The member took this device off in settings: push stays off here until they turn it on again.
+                    Forget();
+                    return;
+                }
+            }
+            if (await RegisterAsync(notifications, token) && was is not null && was != DeviceOf())
+            {
+                // The old token's device is of no more use.
+                await notifications.RemoveDeviceAsync(was.Value);
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException or TaskCanceledException)
         {
@@ -55,18 +126,17 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
         }
     }
 
-    private async Task<bool> RegisterAsync(string token)
+    private static async Task<bool> RegisterAsync(NotificationsClient notifications, string token)
     {
         var platform = DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android
             ? UiDevicePlatform.Android
             : UiDevicePlatform.iOS;
-        await using var scope = scopes.CreateAsyncScope();
-        var notifications = scope.ServiceProvider.GetRequiredService<NotificationsClient>();
-        if (await notifications.RegisterDeviceAsync(new RegisterDevice(platform, token, null, null)) is null)
+        if (await notifications.RegisterDeviceAsync(new RegisterDevice(platform, token, null, null)) is not { } device)
         {
             return false;
         }
         Preferences.Default.Set(RegisteredKey, token);
+        Preferences.Default.Set(DeviceKey, device.Id.ToString());
         return true;
     }
 }
