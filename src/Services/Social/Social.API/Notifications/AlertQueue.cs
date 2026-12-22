@@ -1,6 +1,6 @@
 ﻿using System.Text.Json;
-using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Social.Data;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
@@ -19,112 +19,101 @@ namespace Social.API.Notifications;
 /// its alert was made, the makers leave out whoever was already told.</item>
 /// </list>
 /// </summary>
-public sealed class AlertQueueHandler(SocialContext db, TimeProvider time, AlertSignal signal) :
-    IIntegrationEventHandler<EpisodeAiredIntegrationEvent>,
-    IIntegrationEventHandler<SeasonAnnouncedIntegrationEvent>,
-    IIntegrationEventHandler<ShowStatusChangedIntegrationEvent>,
-    IIntegrationEventHandler<SeasonVerdictIntegrationEvent>,
-    IIntegrationEventHandler<CrossoverScheduledIntegrationEvent>
+public sealed class AlertQueueHandler<TEvent>(SocialContext db, TimeProvider time, AlertSignal signal, AlertShows<TEvent> shows) : IIntegrationEventHandler<TEvent>
+    where TEvent : IntegrationEvent
 {
-    public Task HandleAsync(EpisodeAiredIntegrationEvent e, CancellationToken ct) => QueueAsync(e, ct);
-
-    public Task HandleAsync(SeasonAnnouncedIntegrationEvent e, CancellationToken ct) => QueueAsync(e, ct);
-
-    public Task HandleAsync(ShowStatusChangedIntegrationEvent e, CancellationToken ct) => QueueAsync(e, ct);
-
-    public Task HandleAsync(SeasonVerdictIntegrationEvent e, CancellationToken ct) => QueueAsync(e, ct);
-
-    public Task HandleAsync(CrossoverScheduledIntegrationEvent e, CancellationToken ct) => QueueAsync(e, ct);
-
-    private async Task QueueAsync(IntegrationEvent e, CancellationToken ct)
+    public async Task HandleAsync(TEvent e, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var content = JsonSerializer.Serialize(e, e.GetType(), AlertMakers.Json);
-        // One statement, the same done twice: an event heard again finds its row and adds nothing.
-        await db.Database.ExecuteSqlAsync($"""
+        var content = JsonSerializer.Serialize(e, EventJson.Options);
+        var about = shows.Of(e).Distinct().ToArray();
+        // One statement, the same done twice: an event heard again finds its row and adds nothing. Nor does one about
+        // shows nobody here follows, which is most of the episodes that air.
+        var added = await db.Database.ExecuteSqlAsync($"""
             INSERT INTO notification_pending_alerts ("EventId", "EventType", "Content", "ReceivedAtUtc", "DueAtUtc", "Attempts")
-            VALUES ({e.Id}, {EventName.For(e.GetType())}, {content}, {now}, {now}, 0)
+            SELECT {e.Id}, {EventName.For(typeof(TEvent))}, {content}, {now}, {now}, 0
+            WHERE EXISTS (SELECT 1 FROM user_shows WHERE "ShowId" = ANY({about}) AND "Followed")
             ON CONFLICT DO NOTHING
             """, ct);
-        signal.Raise();
+        if (added > 0)
+        {
+            signal.Raise();
+        }
     }
 }
+
+/// <summary>
+/// Which shows' followers an event is for.
+/// </summary>
+public sealed record AlertShows<TEvent>(Func<TEvent, IEnumerable<Guid>> Of);
+
+/// <summary>
+/// Makes the alert of one kind of event from its row. Registered under the event's name.
+/// </summary>
+public sealed record AlertMaker(Func<IServiceProvider, PendingAlert, CancellationToken, Task> MakeAsync);
 
 /// <summary>
 /// Wakes <see cref="AlertFanOutWorker"/> when an alert is set down, so it needn't wait for its next look.
 /// </summary>
-public sealed class AlertSignal
+public sealed class AlertSignal : IDisposable
 {
-    // Room for one: raised twice before the worker looks is raised once.
-    private readonly Channel<bool> raised = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+    private readonly SemaphoreSlim raised = new(0);
 
-    public void Raise() => raised.Writer.TryWrite(true);
+    /// <summary>
+    /// Raised twice before the worker looks is raised once; two at the same instant cost it one look too many.
+    /// </summary>
+    public void Raise()
+    {
+        if (raised.CurrentCount == 0)
+        {
+            raised.Release();
+        }
+    }
 
     /// <summary>
     /// Returns when raised, or after <paramref name="atMost"/>.
     /// </summary>
-    public async Task WaitAsync(TimeSpan atMost, CancellationToken ct)
-    {
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        waiting.CancelAfter(atMost);
-        try
-        {
-            await raised.Reader.ReadAsync(waiting.Token);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            // Time's up: look anyway.
-        }
-    }
+    public Task WaitAsync(TimeSpan atMost, CancellationToken ct) => raised.WaitAsync(atMost, ct);
+
+    public void Dispose() => raised.Dispose();
 }
 
-/// <summary>
-/// Which handler makes the alert for each kind of event set down, and how the event is kept.
-/// </summary>
-public static class AlertMakers
+public static class AlertQueue
 {
-    // As the event bus writes its events.
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
-    private static readonly Dictionary<string, (Type Event, Func<IServiceProvider, IntegrationEvent, CancellationToken, Task> Make)> Makers = new[]
+    /// <summary>
+    /// The alerts for a show's every follower, and the worker that makes them. A new kind is a line here.
+    /// </summary>
+    public static IEventBusBuilder AddShowAlerts(this IEventBusBuilder bus)
     {
-        Maker<EpisodeAiredIntegrationEvent, CatalogNotificationHandlers>(),
-        Maker<SeasonAnnouncedIntegrationEvent, CatalogNotificationHandlers>(),
-        Maker<ShowStatusChangedIntegrationEvent, CatalogNotificationHandlers>(),
-        Maker<SeasonVerdictIntegrationEvent, AnalyticsNotificationHandlers>(),
-        Maker<CrossoverScheduledIntegrationEvent, CrossoverNotificationHandler>()
-    }.ToDictionary(m => m.Name, m => (m.Event, m.Make));
-
-    private static (string Name, Type Event, Func<IServiceProvider, IntegrationEvent, CancellationToken, Task> Make) Maker<TEvent, THandler>()
-        where TEvent : IntegrationEvent
-        where THandler : IIntegrationEventHandler<TEvent> =>
-        (EventName.For(typeof(TEvent)), typeof(TEvent), (services, e, ct) => services.GetRequiredService<THandler>().HandleAsync((TEvent)e, ct));
-
-    public static IServiceCollection AddAlertMakers(this IServiceCollection services) => services
-        .AddSingleton<AlertSignal>()
-        .AddScoped<CatalogNotificationHandlers>()
-        .AddScoped<AnalyticsNotificationHandlers>()
-        .AddScoped<CrossoverNotificationHandler>()
-        .AddHostedService<AlertFanOutWorker>();
+        bus.Services.AddSingleton<AlertSignal>().AddHostedService<AlertFanOutWorker>();
+        return bus
+            .AddShowAlert<EpisodeAiredIntegrationEvent, CatalogNotificationHandlers>(e => [e.ShowId])
+            .AddShowAlert<SeasonAnnouncedIntegrationEvent, CatalogNotificationHandlers>(e => [e.ShowId])
+            .AddShowAlert<ShowStatusChangedIntegrationEvent, CatalogNotificationHandlers>(e => [e.ShowId])
+            .AddShowAlert<SeasonVerdictIntegrationEvent, AnalyticsNotificationHandlers>(e => [e.ShowId])
+            .AddShowAlert<CrossoverScheduledIntegrationEvent, CrossoverNotificationHandler>(e => e.Parts.Select(p => p.ShowId));
+    }
 
     /// <summary>
-    /// Makes the alert a row stands for. Throws when the row is of a kind unknown here or can't be read: it is tried
-    /// again, and given up on, as any failure is.
+    /// Has <typeparamref name="TEvent"/> set down as it is heard, and its alert made by <typeparamref name="THandler"/>
+    /// afterwards: the one registration does both, so neither is without the other.
     /// </summary>
-    public static Task MakeAsync(IServiceProvider services, PendingAlert alert, CancellationToken ct)
+    private static IEventBusBuilder AddShowAlert<TEvent, THandler>(this IEventBusBuilder bus, Func<TEvent, IEnumerable<Guid>> shows)
+        where TEvent : IntegrationEvent
+        where THandler : class, IIntegrationEventHandler<TEvent>
     {
-        if (!Makers.TryGetValue(alert.EventType, out var maker))
-        {
-            throw new InvalidOperationException($"No alert is made from {alert.EventType}.");
-        }
-        var e = (IntegrationEvent?)JsonSerializer.Deserialize(alert.Content, maker.Event, Json)
-            ?? throw new InvalidOperationException($"The {alert.EventType} set down as {alert.EventId} is empty.");
-        return maker.Make(services, e, ct);
+        bus.Services.TryAddScoped<THandler>();
+        bus.Services.AddSingleton(new AlertShows<TEvent>(shows));
+        bus.Services.AddKeyedSingleton(EventName.For(typeof(TEvent)), new AlertMaker((services, alert, ct) =>
+            services.GetRequiredService<THandler>().HandleAsync(
+                JsonSerializer.Deserialize<TEvent>(alert.Content, EventJson.Options)
+                    ?? throw new InvalidOperationException($"The {alert.EventType} set down as {alert.EventId} is empty."), ct)));
+        return bus.AddSubscription<TEvent, AlertQueueHandler<TEvent>>();
     }
 }
 
 /// <summary>
-/// Makes the alerts set down by <see cref="AlertQueueHandler"/>, oldest first, one at a time.
+/// Makes the alerts set down by <see cref="AlertQueueHandler{TEvent}"/>, oldest first, one at a time.
 /// <list type="bullet">
 /// <item><b>One at a time, even with several of this service running:</b> a row is claimed before its alert is made
 /// (its due time moved on in one statement, which only one can win), and deleted when it is done.</item>
@@ -186,7 +175,8 @@ public sealed partial class AlertFanOutWorker(IServiceScopeFactory scopes, Alert
 
         try
         {
-            await AlertMakers.MakeAsync(scope.ServiceProvider, alert, ct);
+            // A kind unknown here, or a row that can't be read, throws: tried again and given up on as any failure is.
+            await scope.ServiceProvider.GetRequiredKeyedService<AlertMaker>(alert.EventType).MakeAsync(scope.ServiceProvider, alert, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -55,11 +55,7 @@ builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<TrackingSnapshotIntegrationEvent, SharedListHandlers>()
     // Alerts (Notifications/). The group and league news are Social's own events, heard here like anyone else's.
     // An alert for a show's every follower is only set down as it is heard, and made by a worker (AlertQueue.cs).
-    .AddSubscription<EpisodeAiredIntegrationEvent, AlertQueueHandler>()
-    .AddSubscription<SeasonAnnouncedIntegrationEvent, AlertQueueHandler>()
-    .AddSubscription<ShowStatusChangedIntegrationEvent, AlertQueueHandler>()
-    .AddSubscription<SeasonVerdictIntegrationEvent, AlertQueueHandler>()
-    .AddSubscription<CrossoverScheduledIntegrationEvent, AlertQueueHandler>()
+    .AddShowAlerts()
     .AddSubscription<UserRegisteredIntegrationEvent, NotificationProfileHandlers>()
     .AddSubscription<UserProfileUpdatedIntegrationEvent, NotificationProfileHandlers>()
     .AddSubscription<TasteMatchAnsweredIntegrationEvent, TasteMatchNotificationHandler>()
@@ -87,7 +83,6 @@ builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<Notificat
 builder.Services.AddScoped<IChannelSender, WebPushSender>();
 builder.Services.AddScoped<IChannelSender, EmailSender>();
 builder.Services.AddHostedService<DeliveryWorker>();
-builder.Services.AddAlertMakers();
 
 // The weekly digest reads the coming week from Catalog.API's schedule.
 builder.Services.AddHttpClient<CatalogSchedule>(http => http.BaseAddress = new Uri("https+http://catalog-api/"));

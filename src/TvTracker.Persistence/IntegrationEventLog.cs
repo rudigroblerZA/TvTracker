@@ -29,8 +29,6 @@ public class IntegrationEventLogEntry
 
     public int TimesSent { get; set; }
 
-    private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
-
     /// <summary>
     /// The entry for an event, not yet published. <see cref="IntegrationEventOutbox{TContext}"/> adds these and publishes
     /// them after the save; a process with no event bus of its own (an API whose worker has the outbox) adds one to its
@@ -44,7 +42,7 @@ public class IntegrationEventLogEntry
         {
             EventId = @event.Id,
             EventTypeName = type.AssemblyQualifiedName!,
-            Content = System.Text.Json.JsonSerializer.Serialize(@event, type, JsonOptions),
+            Content = System.Text.Json.JsonSerializer.Serialize(@event, type, TvTracker.EventBus.EventJson.Options),
             CreatedAtUtc = time.GetUtcNow().UtcDateTime,
             State = EventState.NotPublished
         };

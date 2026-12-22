@@ -14,8 +14,8 @@ namespace TvTracker.Persistence;
 /// there, the database isn't read again: a second copy would put back what a member has since removed.</item>
 /// <item><b>A database that isn't there</b> (a new deployment, or one already dropped) is nothing to do. One that
 /// can't be read stops the service from starting, which is tried again: better late than without members' data.</item>
-/// <item><b>As long as it takes:</b> no statement of a move has a time limit. A big table (a year's inbox) takes longer
-/// than the usual 30 seconds, and a limit would undo the whole move at every start, so the service never came up.</item>
+/// <item><b>As long as it takes:</b> no statement of a move has a time limit, as none has in
+/// <see cref="DatabaseInitializer{TContext}"/>, which runs it. These go past its context, so they say so themselves.</item>
 /// </list>
 /// The old service must be stopped first, so nothing is written behind the copy (scripts/deploy.sh stops it).
 /// </summary>
@@ -76,8 +76,6 @@ public static partial class DatabaseMoves
             var rows = await db.Database.CreateExecutionStrategy().ExecuteAsync(async ct =>
             {
                 db.ChangeTracker.Clear();
-                var limit = db.Database.GetCommandTimeout();
-                db.Database.SetCommandTimeout(0);
                 await db.Database.OpenConnectionAsync(ct);
                 try
                 {
@@ -102,7 +100,6 @@ public static partial class DatabaseMoves
                 finally
                 {
                     await db.Database.CloseConnectionAsync();
-                    db.Database.SetCommandTimeout(limit);
                 }
             }, ct);
             MovedAll(logger, source.Database, rows);

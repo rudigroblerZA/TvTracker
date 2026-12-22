@@ -35,6 +35,10 @@ public sealed partial class DatabaseInitializer<TContext>(
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<TContext>();
+                // No time limit on anything done here: a big table takes longer to rewrite or move than a request's
+                // command may, a second copy of the service waits for the lock all that while, and being cut off would
+                // undo the work at every start. The context is this start-up's own.
+                db.Database.SetCommandTimeout(0);
 
                 // Running locally the AppHost creates each database; deployed, nothing has, and it's made here (as
                 // MigrateAsync would, were there a connection to lock on first).

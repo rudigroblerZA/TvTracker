@@ -2,7 +2,7 @@
 
 namespace TvTracker.Mobile.Services;
 
-public sealed class MobilePlatformServices(PushRegistration push) : IPlatformServices
+public sealed class MobilePlatformServices(PushDevice push) : IPlatformServices
 {
     /// <summary>
     /// Android has its main sections in a bar at the foot of the screen; the other platforms keep the header's links,
@@ -45,7 +45,11 @@ public sealed class MobilePlatformServices(PushRegistration push) : IPlatformSer
 
     public bool SupportsPush => push.IsConfigured;
 
-    public Task<bool> EnablePushAsync() => push.EnableAsync();
+    /// <summary>
+    /// Asks whether the app may show notifications, then registers the token.
+    /// </summary>
+    public async Task<bool> EnablePushAsync() =>
+        await Permissions.RequestAsync<Permissions.PostNotifications>() == PermissionStatus.Granted && await push.EnableAsync();
 
     public string PublicWebAddress => MobileSettings.WebAddress.ToString();
 

@@ -74,7 +74,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<IPushMemory, PushPreferences>();
         builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<PushDevice>(sp,
             DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android ? UI.Models.DevicePlatform.Android : UI.Models.DevicePlatform.iOS));
-        builder.Services.AddSingleton<PushRegistration>();
         builder.Services.AddScoped<IPlatformServices, MobilePlatformServices>();
         // The store this build is for: Google Play, the App Store or the Microsoft Store (Services/Billing).
         builder.Services.AddSingleton<IBillingService, Services.Billing.BillingService>();
@@ -85,7 +84,7 @@ public static class MauiProgram
         _deepLinks = app.Services.GetRequiredService<DeepLinkService>();
         app.Services.GetRequiredService<OfflineSyncService>().Start();
         // The push token may have changed since it was registered; nothing waits on this.
-        var push = app.Services.GetRequiredService<PushRegistration>();
+        var push = app.Services.GetRequiredService<PushDevice>();
         _ = push.RefreshAsync();
         // Nor on this: a member who signed out without a connection left a token to give up.
         Connectivity.Current.ConnectivityChanged += (_, e) =>

@@ -58,7 +58,7 @@ public interface IPushMemory
 /// changes: the phone names the device the new token replaces, Social.API answers that it is gone, and the phone
 /// forgets it.</item>
 /// <item><b>Here, not in the app:</b> it has nothing of the phone's own in it (the permission prompt is the app's
-/// <c>PushRegistration</c>), so it is tested without one (<c>PushDeviceTests</c>).</item>
+/// <c>MobilePlatformServices</c>), so it is tested without one (<c>PushDeviceTests</c>).</item>
 /// </list>
 /// </summary>
 public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory memory, IServiceScopeFactory scopes, DevicePlatform platform, ILogger<PushDevice> logger) : IDisposable
@@ -72,13 +72,16 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     /// <summary>There while a signed-out member's token still works and is to be given up.</summary>
     public const string GiveUpKey = "push.token-to-give-up";
 
+    /// <summary>
+    /// There while a registration's answer hasn't been heard: Social.API may have the token all the same, also when
+    /// the app was closed meanwhile.
+    /// </summary>
+    public const string RegisteringKey = "push.registering";
+
     private readonly SemaphoreSlim turn = new(1, 1);
 
     /// <summary>Cancelled, and replaced, by a sign-out: what was under way was for the member who is leaving.</summary>
     private CancellationTokenSource member = new();
-
-    /// <summary>A registration was sent and its answer never heard: Social.API may have the token all the same.</summary>
-    private bool unanswered;
 
     public bool IsConfigured => tokens.IsConfigured;
 
@@ -93,11 +96,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     public async Task<bool> EnableAsync()
     {
         var ct = member.Token;
-        try
-        {
-            await turn.WaitAsync(ct);
-        }
-        catch (OperationCanceledException)
+        if (!await TakeTurnAsync(ct))
         {
             return false;
         }
@@ -132,7 +131,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         await turn.WaitAsync();
         try
         {
-            if (Registered() is null && !unanswered)
+            if (Registered() is null && memory.Read(RegisteringKey) is null)
             {
                 return;
             }
@@ -140,10 +139,13 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
             // Set down before anything is asked: were the app closed half way, the next start gives the token up.
             memory.Keep(GiveUpKey, "yes");
             Forget();
-            unanswered = false;
 
             using var limit = new CancellationTokenSource(SignOutLimit);
-            await Task.WhenAll(TakeOffAsync(device, limit.Token), GiveUpInTimeAsync(limit.Token));
+            await Task.WhenAll(TakeOffAsync(device, limit.Token), GiveUpAsync(limit.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            // Out of time: the token is still set down as to be given up.
         }
         finally
         {
@@ -163,11 +165,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
             return;
         }
         var ct = member.Token;
-        try
-        {
-            await turn.WaitAsync(ct);
-        }
-        catch (OperationCanceledException)
+        if (!await TakeTurnAsync(ct))
         {
             return;
         }
@@ -202,6 +200,22 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     }
 
     /// <summary>
+    /// Waits for the turn. False when a sign-out came first, and the turn isn't held.
+    /// </summary>
+    private async Task<bool> TakeTurnAsync(CancellationToken ct)
+    {
+        try
+        {
+            await turn.WaitAsync(ct);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Gives the token up if a sign-out left it to be. False when it still can't be.
     /// </summary>
     private async Task<bool> GiveUpAsync(CancellationToken ct)
@@ -218,18 +232,6 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         return true;
     }
 
-    private async Task GiveUpInTimeAsync(CancellationToken limit)
-    {
-        try
-        {
-            await GiveUpAsync(limit);
-        }
-        catch (OperationCanceledException)
-        {
-            // Still set down as to be given up.
-        }
-    }
-
     private async Task TakeOffAsync(Guid? device, CancellationToken limit)
     {
         if (device is null)
@@ -239,8 +241,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            // Waited for apart from the call: renewing the sign-in before it doesn't stop when told to.
-            await scope.ServiceProvider.GetRequiredService<NotificationsClient>().RemoveDeviceAsync(device.Value, limit).WaitAsync(limit);
+            await scope.ServiceProvider.GetRequiredService<NotificationsClient>().RemoveDeviceAsync(device.Value, limit);
         }
         catch (Exception ex) when (Unreachable(ex))
         {
@@ -259,15 +260,16 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     {
         memory.Forget(RegisteredKey);
         memory.Forget(DeviceKey);
+        memory.Forget(RegisteringKey);
     }
 
     private async Task<bool> RegisterAsync(string token, Guid? replaces, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        unanswered = true;
+        memory.Keep(RegisteringKey, "yes");
         var device = await scope.ServiceProvider.GetRequiredService<NotificationsClient>()
-            .RegisterDeviceAsync(new RegisterDevice(platform, token, null, null, replaces), ct).WaitAsync(ct);
-        unanswered = false;
+            .RegisterDeviceAsync(new RegisterDevice(platform, token, null, null, replaces), ct);
+        memory.Forget(RegisteringKey);
         if (device is null)
         {
             return false;

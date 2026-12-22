@@ -2,7 +2,7 @@
 using Android.Content;
 using AndroidX.Core.App;
 using Firebase.Messaging;
-using TvTracker.Mobile.Services;
+using TvTracker.UI.Services;
 
 namespace TvTracker.Mobile;
 
@@ -19,7 +19,7 @@ public class PushService : FirebaseMessagingService
     public override void OnNewToken(string token)
     {
         base.OnNewToken(token);
-        if (IPlatformApplication.Current?.Services.GetService<PushRegistration>() is { } push)
+        if (IPlatformApplication.Current?.Services.GetService<PushDevice>() is { } push)
         {
             _ = push.RefreshAsync(token);
         }

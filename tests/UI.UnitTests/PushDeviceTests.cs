@@ -263,6 +263,17 @@ public sealed class PushDeviceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_registration_the_app_was_closed_in_the_middle_of_is_given_up_at_the_next_sign_out()
+    {
+        memory.Keep(PushDevice.RegisteringKey, "yes");
+
+        await push.ForgetAsync();
+
+        Assert.Equal(1, tokens.Forgotten);
+        Assert.Empty(memory.Kept);
+    }
+
+    [Fact]
     public async Task Signing_out_doesnt_wait_on_a_network_that_never_answers()
     {
         await TurnedOnAsync();
@@ -319,6 +330,6 @@ public sealed class PushDeviceTests : IDisposable
     {
         public Task<string?> Answer { get; set; } = Task.FromResult<string?>("token");
 
-        public Task<string?> GetAccessTokenAsync(CancellationToken ct = default) => Answer;
+        public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) => Answer.WaitAsync(cancellationToken);
     }
 }

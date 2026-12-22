@@ -1,13 +1,10 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using OpenFeature;
-using OpenFeature.Providers.Memory;
 using Social.API.Notifications;
 using Social.Data;
-using TvTracker;
+using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
 using TvTracker.Tests;
 
@@ -15,7 +12,7 @@ namespace Notifications.IntegrationTests;
 
 /// <summary>
 /// An alert for a show's every follower is set down as its event is heard and made afterwards by a worker
-/// (<see cref="AlertQueueHandler"/>, <see cref="AlertFanOutWorker"/>), against a real database.
+/// (<see cref="AlertQueueHandler{TEvent}"/>, <see cref="AlertFanOutWorker"/>), against a real database.
 /// </summary>
 public sealed class AlertQueueTests(PostgresServer server) : NotificationsDatabaseTests(server)
 {
@@ -31,16 +28,13 @@ public sealed class AlertQueueTests(PostgresServer server) : NotificationsDataba
     /// </summary>
     private async Task<ServiceProvider> ServicesAsync()
     {
-        var domain = Guid.NewGuid().ToString();
-        await Api.Instance.SetProviderAsync(domain, new InMemoryProvider(new Dictionary<string, Flag>()));
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<TimeProvider>(Time);
         services.AddDbContext<SocialContext>(options => options.UseNpgsql(ConnectionString));
-        services.AddSingleton(new CachedFlags(Api.Instance.GetClient(domain), new MemoryCache(new MemoryCacheOptions())));
+        services.AddSingleton(await FlagsAsync());
         services.AddScoped<NotificationFanOut>();
-        services.AddScoped<AlertQueueHandler>();
-        services.AddAlertMakers();
+        new EventBusBuilder(services).AddShowAlerts();
         return services.BuildServiceProvider();
     }
 
@@ -51,7 +45,7 @@ public sealed class AlertQueueTests(PostgresServer server) : NotificationsDataba
     private static async Task HearAsync(ServiceProvider services, EpisodeAiredIntegrationEvent e)
     {
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<AlertQueueHandler>().HandleAsync(e, Ct);
+        await scope.ServiceProvider.GetRequiredService<AlertQueueHandler<EpisodeAiredIntegrationEvent>>().HandleAsync(e, Ct);
     }
 
     private async Task<List<PendingAlert>> PendingAsync()
@@ -93,6 +87,17 @@ public sealed class AlertQueueTests(PostgresServer server) : NotificationsDataba
         await HearAsync(services, aired);
         Assert.True(await worker.MakeNextAsync(Ct));
         Assert.Equal(2, (await ToldAsync()).Count);
+        Assert.Empty(await PendingAsync());
+    }
+
+    [Fact]
+    public async Task An_episode_of_a_show_nobody_follows_isnt_set_down()
+    {
+        await SaveAsync(new UserShow { UserId = "ann", ShowId = show, Followed = false }, new UserShow { UserId = "ben", ShowId = Guid.NewGuid(), Followed = true });
+        await using var services = await ServicesAsync();
+
+        await HearAsync(services, Aired());
+
         Assert.Empty(await PendingAsync());
     }
 

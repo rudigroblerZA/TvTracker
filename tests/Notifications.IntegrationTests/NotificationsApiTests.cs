@@ -282,22 +282,27 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.Equal(later.AddMinutes(-5), stored.CreatedAtUtc);
     }
 
+    private static async Task<DeviceDto> RegisteredAsync(HttpClient client, string token, Guid? replaces = null)
+    {
+        using var response = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, token, null, null, replaces), Ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<DeviceDto>(Ct))!;
+    }
+
     [Fact]
     public async Task A_new_token_that_replaces_a_device_is_that_device_under_the_new_token()
     {
         var member = Member();
         var (old, renewed) = ($"token-{Guid.NewGuid():N}", $"token-{Guid.NewGuid():N}");
         using var client = app.ClientFor(member);
-        using var first = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, old, null, null), Ct);
-        var registered = await first.Content.ReadFromJsonAsync<DeviceDto>(Ct);
-        Assert.NotNull(registered);
+        var registered = await RegisteredAsync(client, old);
 
-        using var second = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, renewed, null, null, registered.Id), Ct);
+        var second = await RegisteredAsync(client, renewed, registered.Id);
         // Sent again, as a phone that never got the answer would: the same device.
-        using var third = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, renewed, null, null, registered.Id), Ct);
+        var third = await RegisteredAsync(client, renewed, registered.Id);
 
-        Assert.Equal(registered, await second.Content.ReadFromJsonAsync<DeviceDto>(Ct));
-        Assert.Equal(registered, await third.Content.ReadFromJsonAsync<DeviceDto>(Ct));
+        Assert.Equal(registered, second);
+        Assert.Equal(registered, third);
         await using var db = app.Context();
         Assert.Equal([renewed], await db.Devices.Where(d => d.UserId == member).Select(d => d.Token).ToListAsync(Ct));
     }
@@ -308,16 +313,13 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         var member = Member();
         var (old, renewed) = ($"token-{Guid.NewGuid():N}", $"token-{Guid.NewGuid():N}");
         using var client = app.ClientFor(member);
-        using var first = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, old, null, null), Ct);
-        var registered = await first.Content.ReadFromJsonAsync<DeviceDto>(Ct);
-        Assert.NotNull(registered);
+        var registered = await RegisteredAsync(client, old);
         // An older app registered the new token as a device of its own before this one named what it replaces.
-        using var stray = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, renewed, null, null), Ct);
-        stray.EnsureSuccessStatusCode();
+        await RegisteredAsync(client, renewed);
 
-        using var second = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, renewed, null, null, registered.Id), Ct);
+        var second = await RegisteredAsync(client, renewed, registered.Id);
 
-        Assert.Equal(registered, await second.Content.ReadFromJsonAsync<DeviceDto>(Ct));
+        Assert.Equal(registered, second);
         Assert.Equal([registered], await NotificationsApp.GetAsync<List<DeviceDto>>(client, "/api/v1/devices"));
     }
 
@@ -327,12 +329,8 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         var member = Member();
         using var client = app.ClientFor(member);
         using var other = app.ClientFor(Member());
-        using var first = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, $"token-{Guid.NewGuid():N}", null, null), Ct);
-        var removed = await first.Content.ReadFromJsonAsync<DeviceDto>(Ct);
-        using var theirs = await other.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, $"token-{Guid.NewGuid():N}", null, null), Ct);
-        var notMine = await theirs.Content.ReadFromJsonAsync<DeviceDto>(Ct);
-        Assert.NotNull(removed);
-        Assert.NotNull(notMine);
+        var removed = await RegisteredAsync(client, $"token-{Guid.NewGuid():N}");
+        var notMine = await RegisteredAsync(other, $"token-{Guid.NewGuid():N}");
         using var gone = await client.DeleteAsync($"/api/v1/devices/{removed.Id}", Ct);
         gone.EnsureSuccessStatusCode();
 
