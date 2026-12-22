@@ -2,6 +2,7 @@
 using Firebase;
 using Firebase.Messaging;
 using TvTracker.Mobile.Services;
+using TvTracker.UI.Services;
 
 namespace TvTracker.Mobile;
 

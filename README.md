@@ -2329,6 +2329,14 @@ Until configured, each notification channel logs what it would have sent (visibl
 **Push on a phone is the member's, not the phone's:** signing out of the app takes the device off their account and
 gives up its push token, so the next member to sign in there isn't shown the last one's alerts and turns push on for
 themselves. A device removed under Settings → Notifications stays removed when the push service changes its token.
+When the token changes, the phone registers the new one as the device it had, in one call (`replaces` on
+`POST /notifications/api/v1/devices`); the answer is 410 when that device was removed.
+
+**Alerts for a show's followers are made off the event queue:** hearing a new episode, an announced season, a status
+change, a season verdict or a crossover only sets the event down (`notification_pending_alerts`); a worker in
+Social.API then writes each follower's inbox item and deliveries. A well-followed show's alert so doesn't hold up the
+follows, watches and group news Social hears next. One that fails is tried again after a growing wait, and given up
+on (with an error in the log) after eight attempts.
 
 **How long the inbox keeps things:** an item goes 90 days after you read it, and an unread one after a year. The log of
 what was sent by phone, browser or email (each delivery) is kept for 30 days. A daily pass trims both.
@@ -2405,8 +2413,8 @@ Notifications became part of Social the same way:
 - Rows of a member whose deletion either service had recorded aren't kept: they are removed in the same step as the
   copy, since the deletion's event, heard again from the old queue, is one Social has already dealt with.
 - Dead letters that failed in a merged service's queue are replayed to the queue of the service it became part of
-  (`RabbitMQEventBusOptions.MergedQueues`: Tracking and Ratings to Catalog, Notifications to Social), whichever
-  service does the replaying.
+  (`MergedServices.Queues`: Tracking and Ratings to Catalog, Notifications to Social), whichever service does the
+  replaying. `scripts/deploy.sh` names the same services, and a test fails when the two lists differ.
 
 This can't be walked back either, once `notificationsdb` is dropped.
 

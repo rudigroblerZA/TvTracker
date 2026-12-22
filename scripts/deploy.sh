@@ -25,7 +25,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 home=${1:-$HOME/tvtracker}
 apphost=$repo/src/TvTracker.AppHost
 # Services that became part of another, as old:new. A deploy stops the old one's container and, once the new one has
-# brought its rows across, drops its database (both further down). The same pairs are RabbitMQEventBusOptions.MergedQueues
+# brought its rows across, drops its database (both further down). The same pairs are MergedServices.Queues (a test compares them)
 # and each service's MergedDatabases.cs.
 merged_services="tracking:catalog ratings:catalog notifications:social"
 

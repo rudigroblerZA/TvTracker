@@ -71,6 +71,9 @@ public static class MauiProgram
 #else
         builder.Services.AddSingleton<IPushTokenProvider, NotConfiguredPushTokenProvider>();
 #endif
+        builder.Services.AddSingleton<IPushMemory, PushPreferences>();
+        builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<PushDevice>(sp,
+            DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android ? UI.Models.DevicePlatform.Android : UI.Models.DevicePlatform.iOS));
         builder.Services.AddSingleton<PushRegistration>();
         builder.Services.AddScoped<IPlatformServices, MobilePlatformServices>();
         // The store this build is for: Google Play, the App Store or the Microsoft Store (Services/Billing).
