@@ -174,7 +174,7 @@ public sealed partial class RabbitMQEventBus(
         }
 
         // After this queue is bound, so an event sent from here on is in it whatever happens to the old ones.
-        foreach (var merged in options.Value.TakesOverQueues)
+        foreach (var merged in options.Value.MergedQueues.Where(m => m.Value == queueName).Select(m => m.Key))
         {
             await TakeOverAsync(connection, channel, merged, cancellationToken);
         }

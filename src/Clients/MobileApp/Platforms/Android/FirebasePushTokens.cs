@@ -56,4 +56,19 @@ public sealed class FirebasePushTokens : IPushTokenProvider
             return null;
         }
     }
+
+    public async Task ForgetTokenAsync()
+    {
+        try
+        {
+            if (Start(Android.App.Application.Context))
+            {
+                await FirebaseMessaging.Instance.DeleteToken().AsAsync<Java.Lang.Object>();
+            }
+        }
+        catch (Java.Lang.Exception)
+        {
+            // No network: the token lives on at Firebase, but the device was taken off the account if that could be done.
+        }
+    }
 }

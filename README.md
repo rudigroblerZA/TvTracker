@@ -2386,6 +2386,10 @@ Keycloak users are kept, since Keycloak has its own volume.
 
 Until configured, each notification channel logs what it would have sent (visible in the Aspire dashboard logs); the in-app inbox always works.
 
+**Push on a phone is the member's, not the phone's:** signing out of the app takes the device off their account and
+gives up its push token, so the next member to sign in there isn't shown the last one's alerts and turns push on for
+themselves. A device removed under Settings → Notifications stays removed when the push service changes its token.
+
 **How long the inbox keeps things:** an item goes 90 days after you read it, and an unread one after a year. The log of
 what was sent by phone, browser or email (each delivery) is kept for 30 days. A daily pass trims both.
 
@@ -2458,6 +2462,11 @@ Notifications became part of Social the same way:
 - The gateway still answers `/notifications/...`, and the push, browser-push and email settings are now Social.API's
   (`NotificationHubs`, `WebPush`, `Email`; the deploy's own variables keep their names).
 - A member's data export carries their alerts under `social.notifications`, no longer as a part of its own.
+- Rows of a member whose deletion either service had recorded aren't kept: they are removed in the same step as the
+  copy, since the deletion's event, heard again from the old queue, is one Social has already dealt with.
+- Dead letters that failed in a merged service's queue are replayed to the queue of the service it became part of
+  (`RabbitMQEventBusOptions.MergedQueues`: Tracking and Ratings to Catalog, Notifications to Social), whichever
+  service does the replaying.
 
 This can't be walked back either, once `notificationsdb` is dropped.
 

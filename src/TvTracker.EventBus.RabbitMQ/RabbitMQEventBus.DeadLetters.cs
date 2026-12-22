@@ -30,9 +30,9 @@ public sealed partial class RabbitMQEventBus
 
     /// <summary>
     /// Sends up to <paramref name="max"/> dead letters back to the queue each came from, with a fresh attempt count, and
-    /// says how many went to each. A letter from a service that became part of this one
-    /// (<see cref="RabbitMQEventBusOptions.TakesOverQueues"/>) goes to this service's queue: its own was deleted in the
-    /// takeover, and this service now does what it failed at. A letter without its queue, or whose queue is gone (the
+    /// says how many went to each. A letter from a service that became part of another
+    /// (<see cref="RabbitMQEventBusOptions.MergedQueues"/>) goes to that other's queue, this service's or not: its own
+    /// was deleted in the takeover, and that service now does what it failed at. A letter without its queue, or whose queue is gone (the
     /// broker returns it), stays in the dead letters and is counted under <see cref="KeptKey"/>.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, int>> ReplayDeadLettersAsync(int max, CancellationToken cancellationToken = default)
@@ -57,9 +57,9 @@ public sealed partial class RabbitMQEventBus
                 kept.Add(letter.DeliveryTag);
                 continue;
             }
-            if (options.Value.TakesOverQueues.Contains(queue))
+            if (options.Value.MergedQueues.TryGetValue(queue, out var mergedInto))
             {
-                queue = QueueName();
+                queue = mergedInto;
             }
 
             var properties = CopyProperties(letter.BasicProperties, type: null, headers =>

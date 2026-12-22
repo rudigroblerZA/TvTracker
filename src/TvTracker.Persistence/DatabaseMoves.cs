@@ -36,9 +36,12 @@ public static partial class DatabaseMoves
     /// Moves each old database that exists and hasn't been moved. <paramref name="db"/> has its schema up to date; the
     /// old databases are on the same server, under the same account. <paramref name="isMoved"/> asks the service's
     /// record, and <paramref name="record"/> adds to it (to the context, unsaved): it is saved with the rows.
+    /// <paramref name="moved"/> runs once a database's rows are here and before they are saved, in the same
+    /// transaction: for what must be put right about them (rows of a member this service has already erased).
     /// </summary>
     public static async Task MoveAsync<TContext>(TContext db, string connectionString, IReadOnlyList<Source> sources,
-        Func<TContext, string, CancellationToken, Task<bool>> isMoved, Action<TContext, string, long> record, ILogger logger, CancellationToken ct)
+        Func<TContext, string, CancellationToken, Task<bool>> isMoved, Action<TContext, string, long> record, ILogger logger, CancellationToken ct,
+        Func<TContext, CancellationToken, Task>? moved = null)
         where TContext : DbContext
     {
         foreach (var source in sources)
@@ -67,9 +70,13 @@ public static partial class DatabaseMoves
                     long rows = 0;
                     foreach (var table in source.Tables)
                     {
-                        var moved = await MoveAsync(old, here, table, ct);
-                        Moved(logger, moved, table.Name, source.Database);
-                        rows += moved;
+                        var added = await MoveAsync(old, here, table, ct);
+                        Moved(logger, added, table.Name, source.Database);
+                        rows += added;
+                    }
+                    if (moved is not null)
+                    {
+                        await moved(db, ct);
                     }
                     record(db, source.Database, rows);
                     await db.SaveChangesAsync(ct);

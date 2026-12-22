@@ -12,6 +12,11 @@ public interface IPushTokenProvider
     bool IsConfigured { get; }
 
     Task<string?> GetTokenAsync();
+
+    /// <summary>
+    /// Gives the token up: the push service stops delivering to it, and the next one asked for is new.
+    /// </summary>
+    Task ForgetTokenAsync();
 }
 
 public sealed class NotConfiguredPushTokenProvider : IPushTokenProvider
@@ -19,6 +24,8 @@ public sealed class NotConfiguredPushTokenProvider : IPushTokenProvider
     public bool IsConfigured => false;
 
     public Task<string?> GetTokenAsync() => Task.FromResult<string?>(null);
+
+    public Task ForgetTokenAsync() => Task.CompletedTask;
 }
 
 public sealed class MobilePlatformServices(PushRegistration push) : IPlatformServices

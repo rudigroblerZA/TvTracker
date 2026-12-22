@@ -73,6 +73,19 @@ public static class InboxExtensions
     }
 
     /// <summary>
+    /// Which of these members this service has recorded the deletion of. For rows that arrive in bulk from elsewhere
+    /// (a merged service's database), where there is no event per member to skip.
+    /// </summary>
+    public static async Task<List<string>> ErasedAmongAsync<TContext>(this TContext db, IEnumerable<string> userIds, CancellationToken ct)
+        where TContext : DbContext, IIntegrationEventLogDbContext
+    {
+        var erased = await db.Set<ErasedMember>().Select(m => m.Key)
+            .Union(db.ProcessedIntegrationEvents.Where(p => p.Handler == LegacyErasedMember).Select(p => p.EventId))
+            .ToHashSetAsync(ct);
+        return [.. userIds.Where(id => erased.Contains(HashKey(id)))];
+    }
+
+    /// <summary>
     /// Whether this service has recorded the member's deletion. Inside a transaction it also holds the member's lock
     /// until the transaction ends, so a deletion can't be recorded between this answer and the caller's change.
     /// </summary>
