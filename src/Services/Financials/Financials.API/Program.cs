@@ -31,7 +31,7 @@ builder.Services.AddDatabaseInitializer<FinancialsContext>(async (db, services, 
     }
 });
 
-builder.AddRabbitMQEventBus("eventbus")
+builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<UserDeletedIntegrationEvent, UserDeletedHandler>()
     .AddSubscription<OutboundClickedIntegrationEvent, OutboundClickedHandler>();
 builder.Services.AddIntegrationEventOutbox<FinancialsContext>();

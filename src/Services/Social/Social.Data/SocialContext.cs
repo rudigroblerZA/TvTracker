@@ -37,6 +37,7 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<InboxItem> Inbox => Set<InboxItem>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
+    public DbSet<PendingAlert> PendingAlerts => Set<PendingAlert>();
 
     public DbSet<MovedDatabase> MovedDatabases => Set<MovedDatabase>();
 
@@ -304,6 +305,14 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.HasOne(d => d.InboxItem).WithMany().HasForeignKey(d => d.InboxItemId).OnDelete(DeleteBehavior.Cascade);
             entity.Property(d => d.UserId).HasMaxLength(64);
             entity.Property(d => d.LastError).HasMaxLength(1024);
+        });
+
+        modelBuilder.Entity<PendingAlert>(entity =>
+        {
+            entity.ToTable("notification_pending_alerts");
+            entity.HasKey(a => a.EventId);
+            entity.HasIndex(a => a.DueAtUtc);
+            entity.Property(a => a.EventType).HasMaxLength(128);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals().UseMovedDatabases();

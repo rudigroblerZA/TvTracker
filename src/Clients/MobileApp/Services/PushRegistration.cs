@@ -14,7 +14,8 @@ namespace TvTracker.Mobile.Services;
 /// token (<see cref="ForgetAsync"/>), so the next member to sign in here isn't shown the last one's alerts, and turns
 /// push on for themselves.</item>
 /// <item><b>Removed stays removed:</b> a device the member took off in settings isn't registered again when its token
-/// changes; the phone finds it gone and forgets it.</item>
+/// changes: the phone names the device the new token replaces, Social.API answers that it is gone, and the phone
+/// forgets it.</item>
 /// </list>
 /// </summary>
 public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFactory scopes, ILogger<PushRegistration> logger)
@@ -108,26 +109,13 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
             }
             await using var scope = scopes.CreateAsyncScope();
             var notifications = scope.ServiceProvider.GetRequiredService<NotificationsClient>();
-            var was = DeviceOf();
-            if (was is not null)
-            {
-                if (await notifications.GetDevicesAsync() is not { } devices)
-                {
-                    // Not known whether it is still theirs: the next start asks again.
-                    return;
-                }
-                if (devices.All(d => d.Id != was))
-                {
-                    // The member took this device off in settings: push stays off here until they turn it on again.
-                    Forget();
-                    return;
-                }
-            }
-            if (await RegisterAsync(notifications, token) && was is not null && was != DeviceOf())
-            {
-                // The old token's device is of no more use.
-                await notifications.RemoveDeviceAsync(was.Value);
-            }
+            // One call: the device it had carries on under the new token, or was taken off and stays off.
+            await RegisterAsync(notifications, token, replaces: DeviceOf());
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
+        {
+            // The member took this device off in settings: push stays off here until they turn it on again.
+            Forget();
         }
         catch (Exception ex) when (Unreachable(ex))
         {
@@ -140,12 +128,12 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
         }
     }
 
-    private static async Task<bool> RegisterAsync(NotificationsClient notifications, string token)
+    private static async Task<bool> RegisterAsync(NotificationsClient notifications, string token, Guid? replaces = null)
     {
         var platform = DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android
             ? UiDevicePlatform.Android
             : UiDevicePlatform.iOS;
-        if (await notifications.RegisterDeviceAsync(new RegisterDevice(platform, token, null, null)) is not { } device)
+        if (await notifications.RegisterDeviceAsync(new RegisterDevice(platform, token, null, null, replaces)) is not { } device)
         {
             return false;
         }

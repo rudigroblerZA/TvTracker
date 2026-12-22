@@ -14,7 +14,7 @@ builder.AddFeatureFlags();
 builder.AddNpgsqlDbContext<IdentityContext>("identitydb", configureSettings: s => s.ConnectionString = ConnectionPool.Limit(s.ConnectionString));
 builder.Services.AddDatabaseInitializer<IdentityContext>(baseline: "InitialCreate");
 
-builder.AddRabbitMQEventBus("eventbus")
+builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<SubscriptionStartedIntegrationEvent, SubscriptionPlanHandlers>()
     .AddSubscription<SubscriptionEndedIntegrationEvent, SubscriptionPlanHandlers>();
 builder.Services.AddIntegrationEventOutbox<IdentityContext>();

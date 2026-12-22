@@ -12,11 +12,15 @@ public static class RabbitMQEventBusExtensions
     /// gets its own queue. Add subscriptions with <c>.AddSubscription&lt;TEvent, THandler&gt;()</c>.
     /// Tracing for the bus ("TvTracker.EventBus") is enabled in ServiceDefaults.
     /// </summary>
-    public static IEventBusBuilder AddRabbitMQEventBus(this IHostApplicationBuilder builder, string connectionName)
+    /// <param name="mergedQueues">The queues of services that became part of another, each with the queue that took it
+    /// over (<see cref="RabbitMQEventBusOptions.MergedQueues"/>). Asked of every caller, so that no service is without
+    /// it: one that left it out would replay an old queue's dead letters to a queue nobody reads.</param>
+    public static IEventBusBuilder AddRabbitMQEventBus(this IHostApplicationBuilder builder, string connectionName, IReadOnlyDictionary<string, string> mergedQueues)
     {
         builder.Services.Configure<RabbitMQEventBusOptions>(options =>
         {
             options.ConnectionName = connectionName;
+            options.MergedQueues = mergedQueues;
             if (string.IsNullOrWhiteSpace(options.SubscriptionClientName))
             {
                 options.SubscriptionClientName = builder.Environment.ApplicationName;
