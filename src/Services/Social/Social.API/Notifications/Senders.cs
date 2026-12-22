@@ -37,13 +37,15 @@ public sealed class NotificationHubOptions
 /// </summary>
 public sealed partial class NotificationHubPush(SocialContext db, IConfiguration configuration, ILogger<NotificationHubPush> logger) : IChannelSender
 {
-    private readonly NotificationHubClient? _client = CreateClient(configuration);
+    // Made when first used: a connection string that can't be read fails the push that needs it, not whoever is given
+    // this (the handler that erases members among them).
+    private readonly Lazy<NotificationHubClient?> _client = new(() => CreateClient(configuration));
 
     public DeliveryChannel Channel => DeliveryChannel.Push;
 
     public async Task RegisterAsync(Device device, CancellationToken ct)
     {
-        if (_client is null || device.Platform == DevicePlatform.Web)
+        if (device.Platform == DevicePlatform.Web || _client.Value is not { } client)
         {
             DeviceStoredOnly(logger, device.Id);
             return;
@@ -56,22 +58,38 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
             PushChannel = device.Token,
             Tags = [UserTag(device.UserId)]
         };
-        await _client.CreateOrUpdateInstallationAsync(installation, ct);
+        await client.CreateOrUpdateInstallationAsync(installation, ct);
     }
 
     public async Task UnregisterAsync(Device device, CancellationToken ct)
     {
-        if (_client is null || device.Platform == DevicePlatform.Web)
+        if (device.Platform == DevicePlatform.Web || _client.Value is not { } client)
         {
             return;
         }
-        await _client.DeleteInstallationAsync(device.Id.ToString(), ct);
+        await client.DeleteInstallationAsync(device.Id.ToString(), ct);
+    }
+
+    /// <summary>
+    /// Takes a device off the hub if the hub will have it; a failure is logged and goes no further. For erasing a
+    /// member, which mustn't wait on another company's service: nothing is sent to their tag once their rows are gone.
+    /// </summary>
+    public async Task TryUnregisterAsync(Device device, CancellationToken ct)
+    {
+        try
+        {
+            await UnregisterAsync(device, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            NotUnregistered(logger, ex, device.Id);
+        }
     }
 
     public async Task<SendResult> SendAsync(Delivery delivery, CancellationToken ct)
     {
         var item = delivery.InboxItem;
-        if (_client is null)
+        if (_client.Value is not { } client)
         {
             PushNotConfigured(logger, delivery.UserId, item.Title, item.Body);
             return SendResult.Ok;
@@ -90,7 +108,7 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
                     data = new { link = item.Link ?? "" }
                 }
             });
-            await _client.SendFcmV1NativeNotificationAsync(fcm, tag, ct);
+            await client.SendFcmV1NativeNotificationAsync(fcm, tag, ct);
         }
 
         if (platforms.Contains(DevicePlatform.iOS))
@@ -100,7 +118,7 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
                 aps = new { alert = new { title = item.Title, body = item.Body }, sound = "default" },
                 link = item.Link ?? ""
             });
-            await _client.SendAppleNativeNotificationAsync(apns, tag, ct);
+            await client.SendAppleNativeNotificationAsync(apns, tag, ct);
         }
 
         return SendResult.Ok;
@@ -115,6 +133,9 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
     }
 
     private static string UserTag(string userId) => $"user:{userId}";
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Device {DeviceId} couldn't be taken off Notification Hubs; its installation of that id is left there")]
+    private static partial void NotUnregistered(ILogger logger, Exception ex, Guid deviceId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Notification Hubs not configured; device {DeviceId} stored only")]
     private static partial void DeviceStoredOnly(ILogger logger, Guid deviceId);

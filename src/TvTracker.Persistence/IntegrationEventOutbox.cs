@@ -37,8 +37,6 @@ public sealed partial class IntegrationEventOutbox<TContext>(
     ILogger<IntegrationEventOutbox<TContext>> logger) : IIntegrationEventOutbox
     where TContext : DbContext, IIntegrationEventLogDbContext
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     private readonly List<Guid> _added = [];
 
     public void Add(IntegrationEvent e)
@@ -114,7 +112,7 @@ public sealed partial class IntegrationEventOutbox<TContext>(
             {
                 var type = Type.GetType(entry.EventTypeName)
                     ?? throw new InvalidOperationException($"Unknown event type {entry.EventTypeName}");
-                var @event = (IntegrationEvent)JsonSerializer.Deserialize(entry.Content, type, JsonOptions)!;
+                var @event = (IntegrationEvent)JsonSerializer.Deserialize(entry.Content, type, EventJson.Options)!;
 
                 await eventBus.PublishAsync(@event, cancellationToken);
                 entry.State = EventState.Published;

@@ -60,8 +60,6 @@ public sealed partial class RabbitMQEventBus(
 
     internal static readonly ActivitySource ActivitySource = new("TvTracker.EventBus");
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     /// <summary>
     /// Channels kept open between publishes, at most this many per pool.
     /// </summary>
@@ -269,7 +267,7 @@ public sealed partial class RabbitMQEventBus(
             {
                 try
                 {
-                    @event = (IntegrationEvent?)JsonSerializer.Deserialize(args.Body.Span, eventType, JsonOptions);
+                    @event = (IntegrationEvent?)JsonSerializer.Deserialize(args.Body.Span, eventType, EventJson.Options);
                 }
                 catch (JsonException ex)
                 {

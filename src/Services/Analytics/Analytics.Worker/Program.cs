@@ -14,7 +14,7 @@ builder.AddServiceDefaults();
 // The schema is created by Analytics.API; the AppHost starts this worker once that service is healthy.
 builder.AddNpgsqlDbContext<AnalyticsContext>("analyticsdb", configureSettings: s => s.ConnectionString = ConnectionPool.Limit(s.ConnectionString));
 
-builder.AddRabbitMQEventBus("eventbus")
+builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<ShowAddedIntegrationEvent, CatalogEventHandlers>()
     .AddSubscription<ShowUpdatedIntegrationEvent, CatalogEventHandlers>()
     .AddSubscription<PeopleCareersUpdatedIntegrationEvent, CatalogEventHandlers>()

@@ -17,7 +17,7 @@ public sealed partial class RabbitMQEventBus
         // declared once per connection.
         await EnsureExchangeAsync(await GetConnectionAsync(cancellationToken), cancellationToken);
 
-        var body = JsonSerializer.SerializeToUtf8Bytes(e, e.GetType(), JsonOptions);
+        var body = JsonSerializer.SerializeToUtf8Bytes(e, e.GetType(), EventJson.Options);
         var properties = new BasicProperties
         {
             DeliveryMode = DeliveryModes.Persistent,

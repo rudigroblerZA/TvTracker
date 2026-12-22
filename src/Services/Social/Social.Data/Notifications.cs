@@ -208,6 +208,28 @@ public class Delivery
 }
 
 /// <summary>
+/// An event whose alert, for a show's every follower, is still to be made (<c>notification_pending_alerts</c>): set
+/// down as the event is heard, made and deleted by Social.API's AlertFanOutWorker. Nothing of a member is in it.
+/// </summary>
+public class PendingAlert
+{
+    /// <summary>The event's own id: one heard twice is here once.</summary>
+    public Guid EventId { get; set; }
+
+    public required string EventType { get; set; }
+
+    /// <summary>The event, as the event bus wrote it.</summary>
+    public required string Content { get; set; }
+
+    public DateTime ReceivedAtUtc { get; set; }
+
+    /// <summary>When it is next to be tried: now for a new one, later after a failure or while one is at it.</summary>
+    public DateTime DueAtUtc { get; set; }
+
+    public int Attempts { get; set; }
+}
+
+/// <summary>
 /// Everything kept about members' alerts, for when a member is deleted.
 /// </summary>
 public static class NotificationRows

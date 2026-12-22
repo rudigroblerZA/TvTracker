@@ -282,6 +282,69 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.Equal(later.AddMinutes(-5), stored.CreatedAtUtc);
     }
 
+    private static async Task<DeviceDto> RegisteredAsync(HttpClient client, string token, Guid? replaces = null)
+    {
+        using var response = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Android, token, null, null, replaces), Ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<DeviceDto>(Ct))!;
+    }
+
+    [Fact]
+    public async Task A_new_token_that_replaces_a_device_is_that_device_under_the_new_token()
+    {
+        var member = Member();
+        var (old, renewed) = ($"token-{Guid.NewGuid():N}", $"token-{Guid.NewGuid():N}");
+        using var client = app.ClientFor(member);
+        var registered = await RegisteredAsync(client, old);
+
+        var second = await RegisteredAsync(client, renewed, registered.Id);
+        // Sent again, as a phone that never got the answer would: the same device.
+        var third = await RegisteredAsync(client, renewed, registered.Id);
+
+        Assert.Equal(registered, second);
+        Assert.Equal(registered, third);
+        await using var db = app.Context();
+        Assert.Equal([renewed], await db.Devices.Where(d => d.UserId == member).Select(d => d.Token).ToListAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_new_token_takes_over_from_a_device_already_holding_it()
+    {
+        var member = Member();
+        var (old, renewed) = ($"token-{Guid.NewGuid():N}", $"token-{Guid.NewGuid():N}");
+        using var client = app.ClientFor(member);
+        var registered = await RegisteredAsync(client, old);
+        // An older app registered the new token as a device of its own before this one named what it replaces.
+        await RegisteredAsync(client, renewed);
+
+        var second = await RegisteredAsync(client, renewed, registered.Id);
+
+        Assert.Equal(registered, second);
+        Assert.Equal([registered], await NotificationsApp.GetAsync<List<DeviceDto>>(client, "/api/v1/devices"));
+    }
+
+    [Fact]
+    public async Task A_new_token_for_a_device_the_member_removed_or_never_had_is_not_registered()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        using var other = app.ClientFor(Member());
+        var removed = await RegisteredAsync(client, $"token-{Guid.NewGuid():N}");
+        var notMine = await RegisteredAsync(other, $"token-{Guid.NewGuid():N}");
+        using var gone = await client.DeleteAsync($"/api/v1/devices/{removed.Id}", Ct);
+        gone.EnsureSuccessStatusCode();
+
+        foreach (var replaces in new[] { removed.Id, notMine.Id })
+        {
+            using var response = await client.PostAsJsonAsync("/api/v1/devices",
+                new RegisterDeviceRequest(DevicePlatform.Android, $"token-{Guid.NewGuid():N}", null, null, replaces), Ct);
+
+            Assert.Equal(HttpStatusCode.Gone, response.StatusCode);
+        }
+        Assert.Empty(await NotificationsApp.GetAsync<List<DeviceDto>>(client, "/api/v1/devices"));
+        Assert.Equal([notMine], await NotificationsApp.GetAsync<List<DeviceDto>>(other, "/api/v1/devices"));
+    }
+
     [Fact]
     public async Task A_token_another_member_registered_goes_to_whoever_registers_it_next()
     {

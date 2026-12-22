@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace TvTracker.EventBus;
 
@@ -26,4 +27,12 @@ public static class EventName
     /// The routing key used on the bus: the event type's name.
     /// </summary>
     public static string For(Type eventType) => eventType.Name;
+}
+
+/// <summary>
+/// How an event is written as JSON: on the bus, in the outbox, and wherever else one is set down to be read again.
+/// </summary>
+public static class EventJson
+{
+    public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web);
 }

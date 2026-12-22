@@ -14,6 +14,8 @@ namespace TvTracker.Persistence;
 /// there, the database isn't read again: a second copy would put back what a member has since removed.</item>
 /// <item><b>A database that isn't there</b> (a new deployment, or one already dropped) is nothing to do. One that
 /// can't be read stops the service from starting, which is tried again: better late than without members' data.</item>
+/// <item><b>As long as it takes:</b> no statement of a move has a time limit, as none has in
+/// <see cref="DatabaseInitializer{TContext}"/>, which runs it. These go past its context, so they say so themselves.</item>
 /// </list>
 /// The old service must be stopped first, so nothing is written behind the copy (scripts/deploy.sh stops it).
 /// </summary>
@@ -65,7 +67,7 @@ public static partial class DatabaseMoves
             }
 
             // Not pooled: a connection kept open to the old database would be in the way of dropping it.
-            var settings = new NpgsqlConnectionStringBuilder(connectionString) { Database = source.Database, Pooling = false };
+            var settings = new NpgsqlConnectionStringBuilder(connectionString) { Database = source.Database, Pooling = false, CommandTimeout = 0 };
             await using var old = new NpgsqlConnection(settings.ConnectionString);
             await old.OpenAsync(ct);
 
@@ -146,7 +148,7 @@ public static partial class DatabaseMoves
 
     private static async Task<int> ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken ct)
     {
-        await using var command = new NpgsqlCommand(sql, connection);
+        await using var command = new NpgsqlCommand(sql, connection) { CommandTimeout = 0 };
         return await command.ExecuteNonQueryAsync(ct);
     }
 

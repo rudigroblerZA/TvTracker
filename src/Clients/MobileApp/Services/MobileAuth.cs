@@ -146,6 +146,9 @@ public sealed class MobileAuthService
     });
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>Held only while the tokens are read or written, never over the network.</summary>
+    private readonly SemaphoreSlim _storing = new(1, 1);
     private MobileTokens? _tokens;
     private bool _loaded;
 
@@ -153,6 +156,7 @@ public sealed class MobileAuthService
 
     /// <summary>
     /// Runs as a sign-out begins, while calls can still be made as the member (taking this device off their account).
+    /// Signing out waits for it, so it keeps itself short (<see cref="PushDevice.SignOutLimit"/>).
     /// </summary>
     public Func<Task>? SigningOut { get; set; }
 
@@ -228,8 +232,10 @@ public sealed class MobileAuthService
                 // Rejected refresh token: sign out.
                 if (Connectivity.Current.NetworkAccess == NetworkAccess.Internet)
                 {
-                    await SaveAsync(null);
-                    SignedInChanged?.Invoke();
+                    if (await ReplaceAsync(tokens, null))
+                    {
+                        SignedInChanged?.Invoke();
+                    }
                     return null;
                 }
                 return tokens.AccessToken;
@@ -237,8 +243,8 @@ public sealed class MobileAuthService
 
             var updated = new MobileTokens(refreshed.AccessToken, refreshed.RefreshToken ?? tokens.RefreshToken,
                 refreshed.IdentityToken ?? tokens.IdToken, refreshed.AccessTokenExpiration);
-            await SaveAsync(updated);
-            return updated.AccessToken;
+            // Not when signed out meanwhile (signing out doesn't wait for this): it would sign them in again.
+            return await ReplaceAsync(tokens, updated) ? updated.AccessToken : null;
         }
         finally
         {
@@ -263,18 +269,61 @@ public sealed class MobileAuthService
 
     private async Task<MobileTokens?> LoadAsync()
     {
-        if (_loaded)
+        await _storing.WaitAsync();
+        try
         {
+            if (!_loaded)
+            {
+                var json = await SecureStorage.Default.GetAsync(StorageKey);
+                _tokens = json is null ? null : JsonSerializer.Deserialize<MobileTokens>(json);
+                _loaded = true;
+            }
             return _tokens;
         }
-
-        var json = await SecureStorage.Default.GetAsync(StorageKey);
-        _tokens = json is null ? null : JsonSerializer.Deserialize<MobileTokens>(json);
-        _loaded = true;
-        return _tokens;
+        finally
+        {
+            _storing.Release();
+        }
     }
 
+    /// <summary>
+    /// Signing in and out: whatever was there is replaced.
+    /// </summary>
     private async Task SaveAsync(MobileTokens? tokens)
+    {
+        await _storing.WaitAsync();
+        try
+        {
+            await WriteAsync(tokens);
+        }
+        finally
+        {
+            _storing.Release();
+        }
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="expected"/>, or does nothing and answers false when others have taken its place.
+    /// </summary>
+    private async Task<bool> ReplaceAsync(MobileTokens expected, MobileTokens? next)
+    {
+        await _storing.WaitAsync();
+        try
+        {
+            if (!ReferenceEquals(_tokens, expected))
+            {
+                return false;
+            }
+            await WriteAsync(next);
+            return true;
+        }
+        finally
+        {
+            _storing.Release();
+        }
+    }
+
+    private async Task WriteAsync(MobileTokens? tokens)
     {
         _tokens = tokens;
         _loaded = true;
@@ -335,7 +384,9 @@ public sealed class MobileAuthStateProvider : AuthenticationStateProvider, IDisp
 
 public sealed class MobileAccessTokenProvider(MobileAuthService auth) : IAccessTokenProvider
 {
-    public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) => auth.GetAccessTokenAsync();
+    public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) =>
+        // Only the waiting stops: a renewal under way still finishes, and its new refresh token is kept.
+        auth.GetAccessTokenAsync().WaitAsync(cancellationToken);
 }
 
 public sealed class MobileAuthActions(MobileAuthService auth) : IAuthActions

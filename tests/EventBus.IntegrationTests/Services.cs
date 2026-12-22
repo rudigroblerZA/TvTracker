@@ -74,10 +74,9 @@ public sealed class StandInService : IAsyncDisposable
         {
             options.SubscriptionClientName = name;
             options.RetryDelays = RetryDelays;
-            // Which services became part of which, as every service is told it.
-            options.MergedQueues = merged ?? [];
         });
-        var bus = builder.AddRabbitMQEventBus("eventbus");
+        // Which services became part of which, as every service is told it.
+        var bus = builder.AddRabbitMQEventBus("eventbus", merged ?? []);
         subscribe?.Invoke(bus);
 
         var service = new StandInService(builder.Build());

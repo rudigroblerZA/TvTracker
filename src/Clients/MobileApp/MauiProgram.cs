@@ -22,7 +22,7 @@ public static class MauiProgram
         {
 #if ANDROID
             events.AddAndroid(android => android
-                .OnCreate((activity, _) => HandleDeepLink(LinkOf(activity.Intent)))
+                .OnCreate((activity, saved) => HandleDeepLink(OpenedBefore(activity.Intent, saved) ? null : LinkOf(activity.Intent)))
                 .OnNewIntent((_, intent) => HandleDeepLink(LinkOf(intent))));
 #elif IOS || MACCATALYST
             events.AddiOS(ios => ios.OpenUrl((_, url, _) =>
@@ -71,7 +71,9 @@ public static class MauiProgram
 #else
         builder.Services.AddSingleton<IPushTokenProvider, NotConfiguredPushTokenProvider>();
 #endif
-        builder.Services.AddSingleton<PushRegistration>();
+        builder.Services.AddSingleton<IPushMemory, PushPreferences>();
+        builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<PushDevice>(sp,
+            DeviceInfo.Platform == Microsoft.Maui.Devices.DevicePlatform.Android ? UI.Models.DevicePlatform.Android : UI.Models.DevicePlatform.iOS));
         builder.Services.AddScoped<IPlatformServices, MobilePlatformServices>();
         // The store this build is for: Google Play, the App Store or the Microsoft Store (Services/Billing).
         builder.Services.AddSingleton<IBillingService, Services.Billing.BillingService>();
@@ -82,8 +84,16 @@ public static class MauiProgram
         _deepLinks = app.Services.GetRequiredService<DeepLinkService>();
         app.Services.GetRequiredService<OfflineSyncService>().Start();
         // The push token may have changed since it was registered; nothing waits on this.
-        var push = app.Services.GetRequiredService<PushRegistration>();
+        var push = app.Services.GetRequiredService<PushDevice>();
         _ = push.RefreshAsync();
+        // Nor on this: a member who signed out without a connection left a token to give up.
+        Connectivity.Current.ConnectivityChanged += (_, e) =>
+        {
+            if (e.NetworkAccess == NetworkAccess.Internet)
+            {
+                _ = push.RefreshAsync();
+            }
+        };
 
         // Clear cached personal data when the user signs out.
         var auth = app.Services.GetRequiredService<MobileAuthService>();
@@ -93,10 +103,10 @@ public static class MauiProgram
         {
             if ((await auth.GetUserAsync()).Identity?.IsAuthenticated != true)
             {
-                // Already done when the member signed out; this is for a sign-in that ended by itself.
-                await push.ForgetAsync();
                 await store.ClearAsync();
                 app.Services.GetRequiredService<ConnectionState>().SetPending(0);
+                // Already done when the member signed out; this is for a sign-in that ended by itself.
+                await push.ForgetAsync();
             }
         };
 
@@ -106,6 +116,13 @@ public static class MauiProgram
     private static DeepLinkService? _deepLinks;
 
 #if ANDROID
+    /// <summary>
+    /// Whether the app is only coming back: Android hands it the intent it was first opened with when it is opened
+    /// again from the recent apps, or made anew after being put away, and that link has been followed already.
+    /// </summary>
+    private static bool OpenedBefore(Android.Content.Intent? intent, Android.OS.Bundle? saved) =>
+        saved is not null || intent?.Flags.HasFlag(Android.Content.ActivityFlags.LaunchedFromHistory) == true;
+
     /// <summary>
     /// The link an intent opens the app with: its own address (tvtracker://shows/5), or the page a tapped push
     /// notification names ("/groups/3", which Social.API sends as the message's <c>link</c>).

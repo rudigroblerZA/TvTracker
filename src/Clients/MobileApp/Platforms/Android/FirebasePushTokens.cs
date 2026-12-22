@@ -2,6 +2,7 @@
 using Firebase;
 using Firebase.Messaging;
 using TvTracker.Mobile.Services;
+using TvTracker.UI.Services;
 
 namespace TvTracker.Mobile;
 
@@ -57,7 +58,7 @@ public sealed class FirebasePushTokens : IPushTokenProvider
         }
     }
 
-    public async Task ForgetTokenAsync()
+    public async Task<bool> ForgetTokenAsync()
     {
         try
         {
@@ -65,10 +66,12 @@ public sealed class FirebasePushTokens : IPushTokenProvider
             {
                 await FirebaseMessaging.Instance.DeleteToken().AsAsync<Java.Lang.Object>();
             }
+            return true;
         }
         catch (Java.Lang.Exception)
         {
-            // No network: the token lives on at Firebase, but the device was taken off the account if that could be done.
+            // No network: the token lives on at Firebase, and is given up once there is one.
+            return false;
         }
     }
 }

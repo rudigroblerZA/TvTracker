@@ -1,10 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Social.API.Notifications;
 using Social.Data;
-using OpenFeature;
-using OpenFeature.Providers.Memory;
 using TvTracker;
 using TvTracker.EventBus;
 using TvTracker.IntegrationEvents;
@@ -20,7 +17,6 @@ namespace Notifications.IntegrationTests;
 public sealed class FanOutTests(PostgresServer server) : NotificationsDatabaseTests(server)
 {
     private const string Handler = "A handler";
-    private const string Flag = "season-verdicts";
 
     private readonly Guid show = Guid.NewGuid();
 
@@ -31,21 +27,6 @@ public sealed class FanOutTests(PostgresServer server) : NotificationsDatabaseTe
 
     private static Device Device(string user, DevicePlatform platform) =>
         new() { Id = Guid.NewGuid(), UserId = user, Platform = platform, Token = $"{user}-{platform}" };
-
-    /// <summary>
-    /// Flags answered from memory: <see cref="Flag"/> is on for everyone but those in <paramref name="offFor"/>.
-    /// </summary>
-    private static async Task<CachedFlags> FlagsAsync(params string[] offFor)
-    {
-        var provider = new InMemoryProvider(new Dictionary<string, Flag>
-        {
-            [Flag] = new Flag<bool>(new Dictionary<string, bool> { ["on"] = true, ["off"] = false }, "on",
-                context => offFor.Contains(context.TargetingKey) ? "off" : "on")
-        });
-        var domain = Guid.NewGuid().ToString();
-        await Api.Instance.SetProviderAsync(domain, provider);
-        return new CachedFlags(Api.Instance.GetClient(domain), new MemoryCache(new MemoryCacheOptions()));
-    }
 
     private async Task NotifyAsync(IntegrationEvent e, NotificationContent content, CachedFlags? flags = null)
     {

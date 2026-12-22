@@ -27,7 +27,7 @@ builder.AddCatalogDbContext();
 builder.AddRedisDistributedCache("redis");
 builder.Services.AddHybridCache();
 
-builder.AddRabbitMQEventBus("eventbus")
+builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<ShowFollowedIntegrationEvent, ShowFollowedHandler>()
     .AddSubscription<ShowTagsChangedIntegrationEvent, ShowTagsChangedHandler>();
 builder.Services.AddIntegrationEventOutbox<CatalogContext>();

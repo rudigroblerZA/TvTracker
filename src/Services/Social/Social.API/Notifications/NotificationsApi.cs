@@ -46,7 +46,9 @@ public record ShowPreferenceDto(Guid ShowId, bool Muted);
 public record UpdateShowPreferenceRequest(bool Muted);
 
 /// <param name="Token">FCM/APNs token for Android/iOS, or the push subscription endpoint for web.</param>
-public record RegisterDeviceRequest(DevicePlatform Platform, string Token, string? P256dh, string? Auth);
+/// <param name="Replaces">The device this token takes the place of, when the push service gave the phone a new one:
+/// that device carries on under the new token. Left out, the token is a device of its own.</param>
+public record RegisterDeviceRequest(DevicePlatform Platform, string Token, string? P256dh, string? Auth, Guid? Replaces = null);
 
 public record DeviceDto(Guid Id, DevicePlatform Platform, DateTime CreatedAtUtc);
 
@@ -150,8 +152,11 @@ public static class NotificationsApi
 
     /// <summary>
     /// Registers (or re-registers) a device. A token moves to the signed-in user if it was registered by someone else.
+    /// <para>A phone whose token changed names the device it had (<see cref="RegisterDeviceRequest.Replaces"/>), and
+    /// that device takes the new token in this one call. When the member has since taken that device off, the answer is
+    /// 410 and nothing is registered: removed stays removed, and the phone forgets it.</para>
     /// </summary>
-    private static async Task<Results<Ok<DeviceDto>, ValidationProblem>> RegisterDeviceAsync(
+    private static async Task<Results<Ok<DeviceDto>, ValidationProblem, ProblemHttpResult>> RegisterDeviceAsync(
         RegisterDeviceRequest request, ClaimsPrincipal user, SocialContext db, NotificationHubPush push, TimeProvider time, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Token) || request.Token.Length > 1024)
@@ -167,6 +172,23 @@ public static class NotificationsApi
         var now = time.GetUtcNow().UtcDateTime;
 
         var device = await db.Devices.SingleOrDefaultAsync(d => d.Token == request.Token, ct);
+        if (request.Replaces is { } replaces && device?.Id != replaces)
+        {
+            var replaced = await db.Devices.SingleOrDefaultAsync(d => d.Id == replaces && d.UserId == userId, ct);
+            if (replaced is null)
+            {
+                return TypedResults.Problem("The device this token replaces is no longer registered.", statusCode: StatusCodes.Status410Gone);
+            }
+            if (device is not null)
+            {
+                // The new token was registered some other way first: that row gives way, as a token is one device's.
+                await push.UnregisterAsync(device, ct);
+                db.Devices.Remove(device);
+                await db.SaveChangesAsync(ct);
+            }
+            device = replaced;
+            device.Token = request.Token;
+        }
         if (device is null)
         {
             device = new Device { Id = Guid.CreateVersion7(), UserId = userId, Token = request.Token, CreatedAtUtc = now };

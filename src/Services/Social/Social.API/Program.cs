@@ -23,8 +23,8 @@ builder.Services.AddDatabaseInitializer<SocialContext>(async (db, services, ct) 
         services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(MergedDatabases)), ct));
 
 // Notifications was a service of its own: what still waits in its queue is handled here
-// (RabbitMQEventBusOptions.MergedQueues).
-builder.AddRabbitMQEventBus("eventbus")
+// (MergedServices.Queues).
+builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<UserPlanChangedIntegrationEvent, PlanCopyHandlers<SocialContext>>()
     .AddSubscription<UserProfileSnapshotIntegrationEvent, PlanCopyHandlers<SocialContext>>()
     .AddSubscription<ShowAddedIntegrationEvent, CatalogEventHandlers>()
@@ -54,11 +54,8 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<ListUnsharedIntegrationEvent, SharedListHandlers>()
     .AddSubscription<TrackingSnapshotIntegrationEvent, SharedListHandlers>()
     // Alerts (Notifications/). The group and league news are Social's own events, heard here like anyone else's.
-    .AddSubscription<EpisodeAiredIntegrationEvent, CatalogNotificationHandlers>()
-    .AddSubscription<SeasonAnnouncedIntegrationEvent, CatalogNotificationHandlers>()
-    .AddSubscription<ShowStatusChangedIntegrationEvent, CatalogNotificationHandlers>()
-    .AddSubscription<SeasonVerdictIntegrationEvent, AnalyticsNotificationHandlers>()
-    .AddSubscription<CrossoverScheduledIntegrationEvent, CrossoverNotificationHandler>()
+    // An alert for a show's every follower is only set down as it is heard, and made by a worker (AlertQueue.cs).
+    .AddShowAlerts()
     .AddSubscription<UserRegisteredIntegrationEvent, NotificationProfileHandlers>()
     .AddSubscription<UserProfileUpdatedIntegrationEvent, NotificationProfileHandlers>()
     .AddSubscription<TasteMatchAnsweredIntegrationEvent, TasteMatchNotificationHandler>()
