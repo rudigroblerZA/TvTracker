@@ -29,10 +29,11 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time, No
     {
         // First: from here on an event about them that arrives late is skipped, not applied.
         await db.MarkErasedAsync(e.UserId, ct);
-        // Their phones are taken off the push service before the rows that name them go.
+        // Their phones are taken off the push service before the rows that name them go. One it won't take off doesn't
+        // stop the erasing.
         foreach (var device in await db.Devices.Where(d => d.UserId == e.UserId).ToListAsync(ct))
         {
-            await push.UnregisterAsync(device, ct);
+            await push.TryUnregisterAsync(device, ct);
         }
         // The rest in one piece: ending a round that waited only for them needs the groups they were in, which the
         // deleting takes away. Had it failed half way, a second delivery would no longer know them.

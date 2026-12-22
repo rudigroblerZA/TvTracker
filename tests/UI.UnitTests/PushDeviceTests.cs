@@ -18,6 +18,7 @@ public sealed class PushDeviceTests : IDisposable
 
     private readonly Memory memory = new();
     private readonly PushTokens tokens = new();
+    private readonly Access access = new();
     private readonly List<string> asked = [];
     private readonly PushDevice push;
 
@@ -34,9 +35,12 @@ public sealed class PushDeviceTests : IDisposable
             return service?.Invoke(request) ?? throw new HttpRequestException("No route to host.");
         });
         var services = new ServiceCollection()
-            .AddScoped(_ => new NotificationsClient(http, new Tokens(), new PhoneStorage(), new ConnectionState(), new ClientInfo()))
+            .AddScoped(_ => new NotificationsClient(http, access, new PhoneStorage(), new ConnectionState(), new ClientInfo()))
             .BuildServiceProvider();
-        push = new PushDevice(tokens, memory, services.GetRequiredService<IServiceScopeFactory>(), DevicePlatform.Android, NullLogger<PushDevice>.Instance);
+        push = new PushDevice(tokens, memory, services.GetRequiredService<IServiceScopeFactory>(), DevicePlatform.Android, NullLogger<PushDevice>.Instance)
+        {
+            SignOutLimit = TimeSpan.FromMilliseconds(300)
+        };
     }
 
     public void Dispose() => push.Dispose();
@@ -162,19 +166,17 @@ public sealed class PushDeviceTests : IDisposable
         Assert.Equal(Device.ToString(), memory.Read(PushDevice.DeviceKey));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Signing_out_takes_the_device_off_gives_the_token_up_and_forgets_both_reached_or_not(bool reached)
+    [Fact]
+    public async Task Signing_out_takes_the_device_off_gives_the_token_up_and_forgets_both()
     {
         await TurnedOnAsync();
-        service = reached ? _ => new HttpResponseMessage(HttpStatusCode.NoContent) : null;
+        service = _ => new HttpResponseMessage(HttpStatusCode.NoContent);
 
         await push.ForgetAsync();
 
         Assert.Equal([$"DELETE /api/v1/devices/{Device}"], asked);
         Assert.Equal(1, tokens.Forgotten);
-        Assert.Equal((null, null), (memory.Read(PushDevice.RegisteredKey), memory.Read(PushDevice.DeviceKey)));
+        Assert.Empty(memory.Kept);
 
         // Signed out a second time, by a sign-out the app didn't choose: nothing left to do.
         asked.Clear();
@@ -183,9 +185,100 @@ public sealed class PushDeviceTests : IDisposable
         Assert.Equal(1, tokens.Forgotten);
     }
 
+    [Fact]
+    public async Task Signed_out_without_a_connection_the_token_is_given_up_when_there_is_one()
+    {
+        await TurnedOnAsync();
+        (service, tokens.Offline) = (null, true);
+
+        await push.ForgetAsync();
+
+        Assert.Equal([PushDevice.GiveUpKey], memory.Kept);
+        // Still none at the next start.
+        await push.RefreshAsync();
+        Assert.Equal([PushDevice.GiveUpKey], memory.Kept);
+
+        tokens.Offline = false;
+        asked.Clear();
+        await push.RefreshAsync();
+
+        Assert.Equal(1, tokens.Forgotten);
+        Assert.Empty(memory.Kept);
+        // Nobody is signed in: the new token isn't registered for anyone.
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task The_next_member_doesnt_turn_push_on_with_a_token_the_last_one_still_has()
+    {
+        await TurnedOnAsync();
+        (service, tokens.Offline) = (null, true);
+        await push.ForgetAsync();
+        service = _ => Registered();
+        asked.Clear();
+
+        Assert.False(await push.EnableAsync());
+        Assert.Empty(asked);
+
+        (tokens.Offline, tokens.Token) = (false, "theirs");
+        Assert.True(await push.EnableAsync());
+        Assert.Equal(1, tokens.Forgotten);
+        Assert.Equal([Registration("theirs")], asked);
+        Assert.Null(memory.Read(PushDevice.GiveUpKey));
+    }
+
+    [Fact]
+    public async Task Signing_out_cuts_a_registration_short_and_it_leaves_nothing_behind()
+    {
+        await TurnedOnAsync();
+        var renewing = new TaskCompletionSource<string?>();
+        access.Answer = renewing.Task;
+        var refresh = push.RefreshAsync("second");
+        Assert.False(refresh.IsCompleted);
+
+        access.Answer = Task.FromResult<string?>("token");
+        await push.ForgetAsync();
+        await refresh;
+        // The call that was cut short goes through after all.
+        renewing.SetResult("token");
+        await Task.Yield();
+
+        Assert.Empty(memory.Kept);
+        Assert.Equal(1, tokens.Forgotten);
+        Assert.Contains($"DELETE /api/v1/devices/{Device}", asked);
+    }
+
+    [Fact]
+    public async Task Signing_out_while_push_is_being_turned_on_gives_the_token_up_though_nothing_was_remembered()
+    {
+        tokens.Token = "first";
+        access.Answer = new TaskCompletionSource<string?>().Task;
+        var enabling = push.EnableAsync();
+
+        await push.ForgetAsync();
+
+        Assert.False(await enabling);
+        Assert.Equal(1, tokens.Forgotten);
+        Assert.Empty(memory.Kept);
+    }
+
+    [Fact]
+    public async Task Signing_out_doesnt_wait_on_a_network_that_never_answers()
+    {
+        await TurnedOnAsync();
+        access.Answer = new TaskCompletionSource<string?>().Task;
+        tokens.Hangs = true;
+
+        await push.ForgetAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Equal([PushDevice.GiveUpKey], memory.Kept);
+    }
+
     private sealed class Memory : IPushMemory
     {
         private readonly Dictionary<string, string> kept = [];
+
+        public IEnumerable<string> Kept => kept.Keys;
 
         public string? Read(string key) => kept.GetValueOrDefault(key);
 
@@ -204,10 +297,28 @@ public sealed class PushDeviceTests : IDisposable
 
         public Task<string?> GetTokenAsync() => Task.FromResult(Token);
 
-        public Task ForgetTokenAsync()
+        public bool Offline { get; set; }
+
+        public bool Hangs { get; set; }
+
+        public Task<bool> ForgetTokenAsync()
         {
-            Forgotten++;
-            return Task.CompletedTask;
+            if (Hangs)
+            {
+                return new TaskCompletionSource<bool>().Task;
+            }
+            Forgotten += Offline ? 0 : 1;
+            return Task.FromResult(!Offline);
         }
+    }
+
+    /// <summary>
+    /// The member's sign-in, which can be kept waiting: as slow as the network it is renewed over.
+    /// </summary>
+    private sealed class Access : IAccessTokenProvider
+    {
+        public Task<string?> Answer { get; set; } = Task.FromResult<string?>("token");
+
+        public Task<string?> GetAccessTokenAsync(CancellationToken ct = default) => Answer;
     }
 }

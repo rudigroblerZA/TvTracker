@@ -57,6 +57,40 @@ public sealed class MergedDatabasesTests(PostgresServer server) : IAsyncLifetime
         await MergedDatabases.MoveAsync(db, social, time, NullLogger.Instance, Ct);
     }
 
+    private async Task OldDatabaseAsync(string name)
+    {
+        await ExecuteAsync("postgres", $"create database {name}");
+        await using var script = typeof(MergedDatabasesTests).Assembly.GetManifestResourceStream("notificationsdb.sql")!;
+        using var reader = new StreamReader(script);
+        await ExecuteAsync(name, await reader.ReadToEndAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_table_that_takes_longer_than_a_command_may_still_comes_across()
+    {
+        await using (var db = Context())
+        {
+            await db.Database.MigrateAsync(Ct);
+        }
+        await OldDatabaseAsync("notificationsdb");
+        await ExecuteAsync("notificationsdb", """
+            insert into devices ("Id", "UserId", "Platform", "Token", "CreatedAtUtc", "LastSeenAtUtc") values (gen_random_uuid(), 'ann', 0, 'fcm-token', @then, @then)
+            """, ("then", Then));
+        // Stands in for millions of rows: writing them takes three seconds, where a command may take one.
+        await ExecuteAsync(new NpgsqlConnectionStringBuilder(social).Database!, """
+            create function slow() returns trigger language plpgsql as 'begin perform pg_sleep(3); return new; end';
+            create trigger slow before insert on notification_devices for each row execute function slow();
+            """);
+        social = new NpgsqlConnectionStringBuilder(social) { CommandTimeout = 1 }.ConnectionString;
+
+        await MoveAsync();
+
+        await using (var db = Context())
+        {
+            Assert.Equal("fcm-token", (await db.Devices.SingleAsync(Ct)).Token);
+        }
+    }
+
     [Fact]
     public async Task Members_rows_come_across_once_and_the_copy_of_who_follows_what_does_not()
     {
@@ -72,12 +106,7 @@ public sealed class MergedDatabasesTests(PostgresServer server) : IAsyncLifetime
         }
 
         const string Old = "notificationsdb";
-        await ExecuteAsync("postgres", $"create database {Old}");
-        await using (var script = typeof(MergedDatabasesTests).Assembly.GetManifestResourceStream("notificationsdb.sql")!)
-        using (var reader = new StreamReader(script))
-        {
-            await ExecuteAsync(Old, await reader.ReadToEndAsync(Ct));
-        }
+        await OldDatabaseAsync(Old);
         await ExecuteAsync(Old, """
             insert into preferences ("UserId", "NewEpisodes", "NewSeasons", "StatusChanges", "SeasonVerdicts", "PushEnabled", "WebPushEnabled", "EmailEnabled",
                 "Email", "QuietHoursStart", "QuietHoursEnd", "TimeZone", "WeeklyDigest", "DigestDay", "DigestHour", "UpdatedAtUtc", "ProfileAsOfUtc")

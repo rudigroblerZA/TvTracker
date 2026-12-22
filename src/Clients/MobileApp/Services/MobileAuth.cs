@@ -153,6 +153,7 @@ public sealed class MobileAuthService
 
     /// <summary>
     /// Runs as a sign-out begins, while calls can still be made as the member (taking this device off their account).
+    /// Signing out waits for it, so it keeps itself short (<see cref="PushDevice.SignOutLimit"/>).
     /// </summary>
     public Func<Task>? SigningOut { get; set; }
 
@@ -226,13 +227,19 @@ public sealed class MobileAuthService
             {
                 // Offline: keep the old token (calls will fail and use the offline cache).
                 // Rejected refresh token: sign out.
-                if (Connectivity.Current.NetworkAccess == NetworkAccess.Internet)
+                if (Connectivity.Current.NetworkAccess == NetworkAccess.Internet && ReferenceEquals(tokens, _tokens))
                 {
                     await SaveAsync(null);
                     SignedInChanged?.Invoke();
                     return null;
                 }
                 return tokens.AccessToken;
+            }
+
+            // Signed out meanwhile (signing out doesn't wait for this): saving these would sign them in again.
+            if (!ReferenceEquals(tokens, _tokens))
+            {
+                return null;
             }
 
             var updated = new MobileTokens(refreshed.AccessToken, refreshed.RefreshToken ?? tokens.RefreshToken,

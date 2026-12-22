@@ -16,9 +16,10 @@ public interface IPushTokenProvider
     Task<string?> GetTokenAsync();
 
     /// <summary>
-    /// Gives the token up: the push service stops delivering to it, and the next one asked for is new.
+    /// Gives the token up: the push service stops delivering to it, and the next one asked for is new. False when that
+    /// couldn't be done (no connection), so the token still works.
     /// </summary>
-    Task ForgetTokenAsync();
+    Task<bool> ForgetTokenAsync();
 }
 
 public sealed class NotConfiguredPushTokenProvider : IPushTokenProvider
@@ -27,7 +28,7 @@ public sealed class NotConfiguredPushTokenProvider : IPushTokenProvider
 
     public Task<string?> GetTokenAsync() => Task.FromResult<string?>(null);
 
-    public Task ForgetTokenAsync() => Task.CompletedTask;
+    public Task<bool> ForgetTokenAsync() => Task.FromResult(true);
 }
 
 /// <summary>
@@ -49,7 +50,10 @@ public interface IPushMemory
 /// <list type="bullet">
 /// <item><b>Push is the member's, not the phone's:</b> signing out takes the device off their account and gives up the
 /// token (<see cref="ForgetAsync"/>), so the next member to sign in here isn't shown the last one's alerts, and turns
-/// push on for themselves.</item>
+/// push on for themselves. Without a connection the token can't be given up yet, so that it is still to be is
+/// remembered, and done at the next start or when the connection returns (<see cref="RefreshAsync"/>).</item>
+/// <item><b>One thing at a time:</b> registering, refreshing and signing out take turns, and signing out cuts short
+/// what is under way, so a registration can't finish behind it.</item>
 /// <item><b>Removed stays removed:</b> a device the member took off in settings isn't registered again when its token
 /// changes: the phone names the device the new token replaces, Social.API answers that it is gone, and the phone
 /// forgets it.</item>
@@ -65,73 +69,121 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     /// <summary>The device Social.API made of it. Absent on a phone that registered before this was kept.</summary>
     public const string DeviceKey = "push.registered-device";
 
-    private readonly SemaphoreSlim refreshing = new(1, 1);
+    /// <summary>There while a signed-out member's token still works and is to be given up.</summary>
+    public const string GiveUpKey = "push.token-to-give-up";
+
+    private readonly SemaphoreSlim turn = new(1, 1);
+
+    /// <summary>Cancelled, and replaced, by a sign-out: what was under way was for the member who is leaving.</summary>
+    private CancellationTokenSource member = new();
+
+    /// <summary>A registration was sent and its answer never heard: Social.API may have the token all the same.</summary>
+    private bool unanswered;
 
     public bool IsConfigured => tokens.IsConfigured;
+
+    /// <summary>
+    /// How long signing out waits for the network, all told. What isn't done by then is left for later.
+    /// </summary>
+    public TimeSpan SignOutLimit { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Turning push on, once the phone allows notifications: registers the token.
     /// </summary>
     public async Task<bool> EnableAsync()
     {
-        if (await tokens.GetTokenAsync() is not { Length: > 0 } token)
+        var ct = member.Token;
+        try
+        {
+            await turn.WaitAsync(ct);
+        }
+        catch (OperationCanceledException)
         {
             return false;
         }
-        await using var scope = scopes.CreateAsyncScope();
-        return await RegisterAsync(scope.ServiceProvider.GetRequiredService<NotificationsClient>(), token);
+        try
+        {
+            // The last member's token goes first, so this one doesn't share it.
+            if (!await GiveUpAsync(ct) || await tokens.GetTokenAsync().WaitAsync(ct) is not { Length: > 0 } token)
+            {
+                return false;
+            }
+            return await RegisterAsync(token, replaces: null, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return false;
+        }
+        finally
+        {
+            turn.Release();
+        }
     }
 
     /// <summary>
-    /// Signing out: takes this device off the member's account while they are still signed in, gives the token up so
-    /// nothing sent to it arrives whether or not the server was reached, and forgets both. Safe to call again once
-    /// signed out (the server then isn't asked), which is how a sign-out the app didn't choose is covered.
+    /// Signing out: takes this device off the member's account while they are still signed in, and gives the token up
+    /// so nothing sent to it arrives whether or not Social.API was reached. Takes <see cref="SignOutLimit"/> at most,
+    /// and never fails. Safe to call again once signed out, which is how a sign-out the app didn't choose is covered.
     /// </summary>
     public async Task ForgetAsync()
     {
-        if (Registered() is null)
-        {
-            return;
-        }
+        await Interlocked.Exchange(ref member, new CancellationTokenSource()).CancelAsync();
+        // What was under way stops at once, so the turn comes at once.
+        await turn.WaitAsync();
         try
         {
-            if (DeviceOf() is { } device)
-            {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<NotificationsClient>().RemoveDeviceAsync(device);
-            }
-        }
-        catch (Exception ex) when (Unreachable(ex))
-        {
-            NotTakenOff(logger, ex);
-        }
-        await tokens.ForgetTokenAsync();
-        Forget();
-    }
-
-    /// <summary>
-    /// Registers the token again when it is no longer the one registered. Does nothing on a device where push was
-    /// never turned on. <paramref name="token"/> is the new one when the push service has just named it.
-    /// </summary>
-    public async Task RefreshAsync(string? token = null)
-    {
-        if (!tokens.IsConfigured || Registered() is null)
-        {
-            return;
-        }
-        token ??= await tokens.GetTokenAsync();
-        // One at a time: the start-up's look and the push service naming a new token can come together (after a
-        // reinstall, say), and the second finds the first has done it.
-        await refreshing.WaitAsync();
-        try
-        {
-            if (token is not { Length: > 0 } || token == Registered() || Registered() is null)
+            if (Registered() is null && !unanswered)
             {
                 return;
             }
-            await using var scope = scopes.CreateAsyncScope();
+            var device = DeviceOf();
+            // Set down before anything is asked: were the app closed half way, the next start gives the token up.
+            memory.Keep(GiveUpKey, "yes");
+            Forget();
+            unanswered = false;
+
+            using var limit = new CancellationTokenSource(SignOutLimit);
+            await Task.WhenAll(TakeOffAsync(device, limit.Token), GiveUpInTimeAsync(limit.Token));
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    /// <summary>
+    /// Called at each start, when the connection returns, and when the push service names a new token
+    /// (<paramref name="token"/>). Gives up a token a sign-out couldn't, and registers the token again when it is no
+    /// longer the one registered. Asks nothing on a device where push was never turned on.
+    /// </summary>
+    public async Task RefreshAsync(string? token = null)
+    {
+        if (!tokens.IsConfigured)
+        {
+            return;
+        }
+        var ct = member.Token;
+        try
+        {
+            await turn.WaitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        try
+        {
+            if (!await GiveUpAsync(ct) || Registered() is not { } registered)
+            {
+                return;
+            }
+            token ??= await tokens.GetTokenAsync().WaitAsync(ct);
+            if (token is not { Length: > 0 } || token == registered)
+            {
+                return;
+            }
             // One call: the device it had carries on under the new token, or was taken off and stays off.
-            await RegisterAsync(scope.ServiceProvider.GetRequiredService<NotificationsClient>(), token, replaces: DeviceOf());
+            await RegisterAsync(token, replaces: DeviceOf(), ct);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
         {
@@ -145,14 +197,61 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         }
         finally
         {
-            refreshing.Release();
+            turn.Release();
+        }
+    }
+
+    /// <summary>
+    /// Gives the token up if a sign-out left it to be. False when it still can't be.
+    /// </summary>
+    private async Task<bool> GiveUpAsync(CancellationToken ct)
+    {
+        if (memory.Read(GiveUpKey) is null)
+        {
+            return true;
+        }
+        if (!await tokens.ForgetTokenAsync().WaitAsync(ct))
+        {
+            return false;
+        }
+        memory.Forget(GiveUpKey);
+        return true;
+    }
+
+    private async Task GiveUpInTimeAsync(CancellationToken limit)
+    {
+        try
+        {
+            await GiveUpAsync(limit);
+        }
+        catch (OperationCanceledException)
+        {
+            // Still set down as to be given up.
+        }
+    }
+
+    private async Task TakeOffAsync(Guid? device, CancellationToken limit)
+    {
+        if (device is null)
+        {
+            return;
+        }
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            // Waited for apart from the call: renewing the sign-in before it doesn't stop when told to.
+            await scope.ServiceProvider.GetRequiredService<NotificationsClient>().RemoveDeviceAsync(device.Value, limit).WaitAsync(limit);
+        }
+        catch (Exception ex) when (Unreachable(ex))
+        {
+            NotTakenOff(logger, ex);
         }
     }
 
     private string? Registered() => memory.Read(RegisteredKey);
 
     /// <summary>Offline, or no longer signed in: the server couldn't be asked.</summary>
-    private static bool Unreachable(Exception ex) => ex is HttpRequestException or SignInRequiredException or TaskCanceledException;
+    private static bool Unreachable(Exception ex) => ex is HttpRequestException or SignInRequiredException or OperationCanceledException;
 
     private Guid? DeviceOf() => Guid.TryParse(memory.Read(DeviceKey), out var id) ? id : null;
 
@@ -162,9 +261,14 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         memory.Forget(DeviceKey);
     }
 
-    private async Task<bool> RegisterAsync(NotificationsClient notifications, string token, Guid? replaces = null)
+    private async Task<bool> RegisterAsync(string token, Guid? replaces, CancellationToken ct)
     {
-        if (await notifications.RegisterDeviceAsync(new RegisterDevice(platform, token, null, null, replaces)) is not { } device)
+        await using var scope = scopes.CreateAsyncScope();
+        unanswered = true;
+        var device = await scope.ServiceProvider.GetRequiredService<NotificationsClient>()
+            .RegisterDeviceAsync(new RegisterDevice(platform, token, null, null, replaces), ct).WaitAsync(ct);
+        unanswered = false;
+        if (device is null)
         {
             return false;
         }
@@ -173,9 +277,13 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         return true;
     }
 
-    public void Dispose() => refreshing.Dispose();
+    public void Dispose()
+    {
+        turn.Dispose();
+        member.Dispose();
+    }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "The device wasn't taken off the account; its token is given up all the same")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "The device wasn't taken off the account; its token is given up all the same, now or once there is a connection")]
     private static partial void NotTakenOff(ILogger logger, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The new push token wasn't registered; it will be tried again at the next start")]

@@ -2328,7 +2328,8 @@ Until configured, each notification channel logs what it would have sent (visibl
 
 **Push on a phone is the member's, not the phone's:** signing out of the app takes the device off their account and
 gives up its push token, so the next member to sign in there isn't shown the last one's alerts and turns push on for
-themselves. A device removed under Settings → Notifications stays removed when the push service changes its token.
+themselves. Signed out without a connection, the phone gives the token up once it has one; the device then stays listed
+on the account until it is removed there. A device removed under Settings → Notifications stays removed when the push service changes its token.
 When the token changes, the phone registers the new one as the device it had, in one call (`replaces` on
 `POST /notifications/api/v1/devices`); the answer is 410 when that device was removed.
 
