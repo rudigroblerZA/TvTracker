@@ -1,6 +1,10 @@
 # TV Tracker
 
 A TV Time–style app for tracking shows: what you follow, what you've watched, when new episodes air, and what to watch next.
+
+> [!WARNING]
+> **AI-Generated Experiment:** Roughly 90% of this project was created using AI as an experiment to better understand AI capabilities and workflows. Expect rough edges, unoptimized code, or unexpected behavior—please review the code carefully before using it in production.
+
 Built as eShop-style microservices on .NET 10 and Aspire, with a Blazor web app and a MAUI Blazor Hybrid mobile app
 that share one Razor component library. The design behind it is in the "TV Tracker – Service Design" doc.
 
@@ -20,6 +24,11 @@ of when a show is back, search by meaning and computed show tags. Many more feat
 - The Aspire CLI (`dotnet tool install -g Aspire.Cli`, or Aspire's install script): the AppHost uses its bundle
   (`AspireUseCliBundle`), and it gives `aspire secret` and `aspire terminal` below
 - For the mobile app only: the MAUI workload (`dotnet workload install maui`), plus Xcode for iOS or the Android SDK for Android
+
+## Setup guides
+
+- [Set up Google sign-in](docs/setup-google.md)
+- [Set up payments](docs/setup-payments.md) (Stripe, Polar and Google Play)
 
 ## Run it
 
@@ -1358,41 +1367,10 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
   - **Trying it locally:** the AppHost turns on the test provider. "Buy" goes to the web app's `/dev/payments` page,
     which charges nothing; "Pay" sends Financials a signed webhook as a real provider would. Its subscription page
     (linked from your plan) renews it or ends it at once, to try a renewal or a period's end.
-  - **Stripe:** "Buy" goes to Stripe's hosted checkout and comes back to `/settings/plan`; "Manage billing" on your plan
-    opens Stripe's customer portal (card, invoices). To set it up:
-    - In Stripe (test mode first): a webhook endpoint at `https://<financials>/api/v1/payments/webhooks/stripe` for
-      `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.updated` and `customer.subscription.deleted`, and the customer portal turned
-      on, with its login link.
-    - A deployment's parameters: `stripe-secret-key` and `stripe-webhook-secret` (secrets), `stripe-portal-url`, and
-      `payments-return-url` (the web app's public `/settings/plan`).
-    - Locally, in the AppHost's user secrets: `Parameters:stripe-secret-key` (`sk_test_…`) and
-      `Parameters:stripe-webhook-secret` from `stripe listen --forward-to http://localhost:5115/api/v1/payments/webhooks/stripe`
-      (Stripe's CLI), and optionally `Parameters:stripe-portal-url`. With the key set, Stripe sells instead of the test
-      provider; the checkout comes back to the web app's own address (https when it has one). Card `4242 4242 4242 4242` pays in test mode.
-    - Prices: the checkout is made for `Payments:Prices`' amount, so nothing needs creating in Stripe's product list.
-  - **Polar** (polar.sh), for where Stripe opens no accounts (South Africa among them). Polar is a merchant of record:
-    it is the seller, so it charges and pays the sales tax and VAT wherever the buyer is, and takes more for it (5%
-    plus $0.50 a payment on its starter plan, about 22% of $2.99). "Buy" goes to Polar's hosted checkout and comes
-    back to `/settings/plan`. To set it up:
-    - In Polar (its sandbox first, which has tokens and products of its own):
-      - four recurring products, one for each plan and interval (Pro monthly, Pro yearly, Family monthly, Family
-        yearly). At Polar the product says how often it renews and carries the name the buyer sees; its price there
-        doesn't matter, since every checkout sets the amount from `Payments:Prices`.
-      - an organization access token that may write checkouts and subscriptions;
-      - a webhook endpoint at `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/polar` for `order.paid`,
-        `order.refunded`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due` and
-        `subscription.revoked`, and its signing secret.
-    - A deployment's `.env`: `PAYMENT_PROVIDER=polar`, `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`,
-      `POLAR_PRODUCT_PLUS_MONTH`, `POLAR_PRODUCT_PLUS_YEAR`, `POLAR_PRODUCT_FAMILY_MONTH`, `POLAR_PRODUCT_FAMILY_YEAR`
-      (the products' ids), and optionally `POLAR_PORTAL_URL` (the customer portal, shown as "Manage billing").
-    - Locally, in the AppHost's user secrets: `Parameters:polar-access-token` and `Parameters:polar-webhook-secret`
-      (with both, Polar sells, against `https://sandbox-api.polar.sh/` unless `Polar:ApiBase` says otherwise), and
-      `Parameters:polar-product-plus-month` and the other three. Polar's webhooks need a public address to reach
-      Financials: a tunnel to `http://localhost:5115/api/v1/payments/webhooks/polar`.
-    - The Financials page can choose Polar as the provider and says what it still lacks, but doesn't hold its keys:
-      those come from configuration. Set the fee rate there to Polar's, for the statement's estimate.
-    - **Not tried against Polar:** the provider is written to Polar's published API (version 2026-10) and covered by
-      unit tests of its webhooks, signatures and checkout request; no checkout has been made in its sandbox yet.
+  - **Stripe:** "Buy" uses hosted checkout and "Manage billing" opens Stripe's customer portal. See
+    [Set up payments](docs/setup-payments.md#stripe) for configuration.
+  - **Polar** (polar.sh) is a merchant of record and provides hosted checkout. See
+    [Set up payments](docs/setup-payments.md#polar) for product, webhook and credential setup.
   - **In the phone app, through its store.** The app stores require their own billing for a subscription bought
     inside an app, so there the plan page sells through the store the app came from, after the .NET MAUI billing
     sample (`IBillingService` in the shared UI; `BaseBillingService` and one `BillingService.<Store>.cs` per store in
@@ -1411,28 +1389,8 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
       **Google Play is checked; the App Store and the Microsoft Store are not yet**, so the iOS, Mac and Windows apps
       have the store's half written (StoreKit, `Windows.Services.Store`) and sell nothing until Financials can verify
       their purchases (the App Store Server API; the Microsoft Store's collections API).
-    - **Google Play, setting up:**
-      - In the Play Console: four subscriptions with the ids above, each with one auto-renewing base plan (monthly
-        or yearly), priced to match `Payments:Prices`.
-      - A Google Cloud service account with a JSON key, invited in the Play Console (Users and permissions) with
-        "View financial data" and "Manage orders and subscriptions". Financials calls the Android Publisher API as
-        it (`purchases.subscriptionsv2.get` and `.cancel`, `purchases.subscriptions.acknowledge`).
-      - A deployment's `.env`: `GOOGLE_PLAY_PACKAGE` (`com.tvtracker.mobile`) and `GOOGLE_PLAY_SERVICE_ACCOUNT` (the
-        key file, base64 on one line: `base64 -w0 key.json`). Locally, the AppHost's user secrets:
-        `Parameters:google-play-package` and `Parameters:google-play-service-account` (the JSON itself, or its base64).
-      - **Checking it before the first sale:** the **Check Google Play** button under Payment provider on the
-        admin's financials page, or `GET /api/financials/api/v1/admin/payments/stores/googleplay/check`. It
-        asks Play for the app's subscriptions as the service account and answers `configured` (the package and key
-        are set), `ready` (all four products are there with an active base plan), each product's state (`ready`,
-        `no-active-base-plan`, `missing`) and, when Google refuses, what it said: a key it doesn't know, or an
-        account not invited to the app.
-      - Optional but worth having, real-time developer notifications: a Pub/Sub topic named in the Play Console
-        (Monetization setup), with a push subscription to
-        `https://PUBLIC_HOST/api/financials/api/v1/payments/stores/googleplay/notifications?token=SECRET`, and that
-        secret as `GOOGLE_PLAY_NOTIFICATION_TOKEN`. A notification is only a reason to ask Play about a purchase, so
-        a forged one changes nothing. Without them, renewals, cancellations and ends are found by asking Play when a
-        subscription's paid period ends (every half hour), and whenever the member opens the plan page in the app;
-        a refund is only heard of through a notification.
+    - **Google Play setup, notifications and configuration check:** see
+      [Set up payments](docs/setup-payments.md#google-play-billing).
     - **Afterwards:** a renewal extends the period with a receipt of its own (Play's order id, so it counts once); a
       cancellation in Play shows as "ends on"; Play's grace period after a failed renewal tells the member; on hold,
       paused, expired or revoked ends the plan, and a hold that recovers brings it back. A store's subscription is
@@ -1554,27 +1512,8 @@ Postmark, Brevo, a mailbox at your domain's host).
 
 ### Sign in with Google
 
-People can sign up and sign in with a Google account once the app has been given a Google client. Keycloak does the
-work: its sign-in and registration pages show a Google button, and a first sign-in creates the account with the name
-and (already confirmed) email address Google gives.
-
-- **Get a client:** in the Google Cloud console, create an "OAuth client ID" of type "Web application", and add this
-  as an authorised redirect URI:
-  - deployed: `https://<PUBLIC_HOST>/realms/tvtracker/broker/google/endpoint`
-  - locally: `http://localhost:8080/realms/tvtracker/broker/google/endpoint`
-- **Give it to the app:** the client's id and secret.
-  - deployed: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the deployment's `.env`, then run `scripts/deploy.sh`
-    again.
-  - locally: `aspire secret set "Parameters:google-client-id" "<id>"` and `"Parameters:google-client-secret"`,
-    in `src/TvTracker.AppHost`.
-- **What happens:** Identity.API creates Keycloak's Google identity provider on start, or brings it up to date
-  (`RealmSecretsSeeder`). With neither value set nothing is touched; taking them away again doesn't remove a provider
-  already there (do that in Keycloak's admin console).
-- **An address already registered** with a password isn't taken over: Keycloak asks the person to prove the existing
-  account is theirs before linking the two.
-- **Tried** with placeholder credentials: the provider was created, the sign-in page offered Google, and the button
-  sent the browser to Google with the client id and that redirect address. Signing in for real needs a real client.
-- The privacy policy says what Google learns and tells the app.
+See [Set up Google sign-in](docs/setup-google.md) for the Google Cloud OAuth client and local or deployment
+configuration. Google Play billing is separate; see [Set up payments](docs/setup-payments.md#google-play-billing).
 
 ### Landing page, privacy and terms
 
@@ -1738,10 +1677,11 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
     comments can be flagged and are moderated.
   - **Paid plans:** Play requires its own billing for a subscription bought inside an app, and doesn't allow sending
     people to another checkout. So the app never links to the web's checkout (`IPlatformServices.SellsPlans` is
-    false on the phone), and sells through Play Billing once the backend can check Play's purchases (Plans, In the
-    phone app, through its store): the four subscriptions made in the Play Console, and `GOOGLE_PLAY_PACKAGE` and
-    `GOOGLE_PLAY_SERVICE_ACCOUNT` set on the deployment. Until then the plan page shows the plans and what the
-    person has, and offers nothing to buy. A plan bought on the web is honoured in the app either way.
+    false on the phone), and sells through Play Billing once the backend can check Play's purchases
+    ([Set up payments](docs/setup-payments.md#google-play-billing)): the four subscriptions made in the Play Console
+    and `GOOGLE_PLAY_PACKAGE` and `GOOGLE_PLAY_SERVICE_ACCOUNT` set on the deployment. Until then the plan page shows
+    the plans and what the person has, and offers nothing to buy. A plan bought on the web is honoured in the app
+    either way.
 - **Push notifications** are in the Android app once it is built with a Firebase project's four values and the
   deployment has a Notification Hubs hub (below). Built without them, the app doesn't offer push. A TV isn't
   offered it either. Tapping a notification opens the page it is about, and one that arrives while the app is open
@@ -2382,7 +2322,7 @@ Keycloak users are kept, since Keycloak has its own volume.
 | Mobile push (Android) | An Azure Notification Hubs hub with the Firebase project's key, and the Firebase project's four values in the app's build (Releasing the Android app) | Social.API user secrets `NotificationHubs:ConnectionString`, or `PUSH_HUB_CONNECTION_STRING` in a deployment; `-p:TvTrackerFirebase...` for the app |
 | Browser push | VAPID keys (e.g. `npx web-push generate-vapid-keys`) | Social.API user secrets `WebPush:PublicKey`, `WebPush:PrivateKey` |
 | Email | Azure Communication Services connection string and sender | Social.API user secrets `Email:ConnectionString`, `Email:SenderAddress` |
-| Google / Apple sign-in | Add identity providers to the `tvtracker` realm | Keycloak admin console |
+| Google sign-in | Google Cloud OAuth client credentials | [Set up Google sign-in](docs/setup-google.md) |
 
 Until configured, each notification channel logs what it would have sent (visible in the Aspire dashboard logs); the in-app inbox always works.
 
@@ -2598,13 +2538,13 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 
 | Setting | For |
 | --- | --- |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PORTAL_URL` | Selling Pro and Family. Point Stripe's webhook at `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/stripe`. Until they're set, turn the `payments` flag off on the flags page, or checkout fails. |
-| `PAYMENT_PROVIDER`, `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_*`, `POLAR_PORTAL_URL` | Selling through Polar instead (`PAYMENT_PROVIDER=polar`; `stripe` when left empty). Point Polar's webhook at `https://PUBLIC_HOST/api/financials/api/v1/payments/webhooks/polar`. See Payments. |
-| `GOOGLE_PLAY_PACKAGE`, `GOOGLE_PLAY_SERVICE_ACCOUNT`, `GOOGLE_PLAY_NOTIFICATION_TOKEN` | Selling Pro and Family in the Android app through Google Play: the app's package, a service account's key (base64 of the JSON file) and, for Play's notifications, the token their push address carries (see Plans, In the phone app, through its store). Empty, the app sells nothing |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PORTAL_URL` | Selling Pro and Family through Stripe. See [Set up payments](docs/setup-payments.md#stripe). |
+| `PAYMENT_PROVIDER`, `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_*`, `POLAR_PORTAL_URL` | Selling through Polar (`PAYMENT_PROVIDER=polar`; `stripe` when left empty). See [Set up payments](docs/setup-payments.md#polar). |
+| `GOOGLE_PLAY_PACKAGE`, `GOOGLE_PLAY_SERVICE_ACCOUNT`, `GOOGLE_PLAY_NOTIFICATION_TOKEN` | Selling Pro and Family in the Android app through Google Play. See [Set up payments](docs/setup-payments.md#google-play-billing). |
 | `PROXY_PORT` | The local port your own reverse proxy sends the site to, when you run one in front (see Behind your own reverse proxy, above) |
 | `OFFSITE_BUCKET` and the other `OFFSITE_*` | Copies of the backups off the machine, encrypted (see Backups, above) |
 | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_ENCRYPTION` | A mail account, so password reset works and new accounts confirm their address (see [Mail for password reset](#mail-for-password-reset)) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google (see [Sign in with Google](#sign-in-with-google)) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google (see [Set up Google sign-in](docs/setup-google.md)) |
 | `PUSH_HUB_CONNECTION_STRING`, `PUSH_HUB_NAME` | Push to the Android app through Azure Notification Hubs: the hub's connection string and its name (`tvtracker` unless set). Empty, a phone's push is logged, not sent |
 | `WEBPUSH_PUBLIC_KEY`, `WEBPUSH_PRIVATE_KEY` | Browser push. Make a pair with `npx web-push generate-vapid-keys`. Empty, browsers aren't offered push. Push services are told `CONTACT_EMAIL` as the sender |
 | `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent |
