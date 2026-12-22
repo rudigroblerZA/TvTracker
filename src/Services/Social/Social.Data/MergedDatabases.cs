@@ -29,7 +29,9 @@ public class MovedDatabase
 /// <item><b>What comes across:</b> how each member asked to be told, their devices, their inbox and what is still to
 /// be sent, which events the alert handlers have dealt with, the record of who was erased, and events not yet sent. The tables are named <c>notification_...</c> here.</item>
 /// <item><b>What doesn't:</b> Notifications' copy of who follows which show. Social has its own
-/// (<see cref="UserShow"/>), and alerts go by that now.</item>
+/// (<see cref="UserShow"/>), and alerts go by that now. Nor the rows of a member Social has erased but Notifications
+/// hadn't yet when it was stopped: the deletion's event, heard again from the old queue, is one Social has dealt with
+/// and skips, so nothing later would take them away.</item>
 /// </list>
 /// </summary>
 public static class MergedDatabases
@@ -63,5 +65,17 @@ public static class MergedDatabases
         DatabaseMoves.MoveAsync(db, connectionString, Sources,
             (social, name, ct) => social.MovedDatabases.AnyAsync(m => m.Name == name, ct),
             (social, name, rows) => social.MovedDatabases.Add(new MovedDatabase { Name = name, MovedAtUtc = time.GetUtcNow().UtcDateTime, Rows = rows }),
-            logger, ct);
+            logger, ct, EraseTheErasedAsync);
+
+    /// <summary>
+    /// Runs when the old rows are here, their record of who was erased with them: either service's word is enough.
+    /// </summary>
+    private static async Task EraseTheErasedAsync(SocialContext db, CancellationToken ct)
+    {
+        var erased = await db.ErasedAmongAsync(await NotificationRows.MembersAsync(db, ct), ct);
+        if (erased.Count > 0)
+        {
+            await NotificationRows.DeleteAsync(db, erased, ct);
+        }
+    }
 }

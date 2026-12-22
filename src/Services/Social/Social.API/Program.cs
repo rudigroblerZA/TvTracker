@@ -66,8 +66,8 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<PlotTwistNewsIntegrationEvent, PlotTwistNotificationHandler>()
     .AddSubscription<BillingNoticeIntegrationEvent, BillingNoticeHandler>();
 builder.Services.AddIntegrationEventOutbox<SocialContext>();
-// Notifications was a service of its own: what still waits in its queue is handled here.
-builder.Services.Configure<RabbitMQEventBusOptions>(options => options.TakesOverQueues = ["Notifications.API"]);
+// Notifications was a service of its own: what still waits in its queue is handled here
+// (RabbitMQEventBusOptions.MergedQueues).
 
 builder.Services.AddSingleton(TimeProvider.System);
 

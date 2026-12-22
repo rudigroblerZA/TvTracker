@@ -13,11 +13,22 @@ public sealed class RabbitMQEventBusOptions
     public string SubscriptionClientName { get; set; } = "";
 
     /// <summary>
-    /// The queues of services that became part of this one (Tracking and Ratings, now in Catalog). When this service
-    /// starts, what still waits in them for an event this service subscribes to is moved to its own queue, and they
-    /// are deleted: an event sent while the old service was already stopped is handled, not lost.
+    /// The queues of services that became part of another, each with the queue of the service it is now part of. It is
+    /// the same in every service, because two things go by it:
+    /// <list type="bullet">
+    /// <item><b>Taking over:</b> when a service starts, what still waits in a queue that became part of its own, for
+    /// an event it subscribes to, is moved to its own queue, and the old queue is deleted: an event sent while the old
+    /// service was already stopped is handled, not lost.</item>
+    /// <item><b>Replaying dead letters:</b> whichever service replays them sends a letter that failed in an old queue
+    /// to the queue that took it over, its own or not.</item>
+    /// </list>
     /// </summary>
-    public string[] TakesOverQueues { get; set; } = [];
+    public Dictionary<string, string> MergedQueues { get; set; } = new()
+    {
+        ["Tracking.API"] = "Catalog.API",
+        ["Ratings.API"] = "Catalog.API",
+        ["Notifications.API"] = "Social.API"
+    };
 
     public ushort PrefetchCount { get; set; } = 10;
 

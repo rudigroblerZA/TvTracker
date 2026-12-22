@@ -63,11 +63,7 @@ public sealed class ProfileEventHandlers(SocialContext db, TimeProvider time, No
         // A round that was waiting only for them ends now.
         await Apis.GroupsApi.SettleAsync(db, groups, time, outbox: null, ct);
         // What they were told, and how they asked to be.
-        await db.Devices.Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.Deliveries.Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.Inbox.Where(i => i.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.ShowPreferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.NotificationPreferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+        await NotificationRows.DeleteAsync(db, [userId], ct);
         await db.Profiles.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Plans.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
     }
