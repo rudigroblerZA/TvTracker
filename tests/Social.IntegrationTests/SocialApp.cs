@@ -131,9 +131,6 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         app!.GetTestClient().SignedInAs($"service-{Guid.NewGuid():N}", username: ServiceAccountPrefix + client);
 
     /// <summary>
-    /// A member with a profile, as Identity's events would have made it; gives their id.
-    /// </summary>
-    /// <summary>
     /// The handler that erases a member, on the app's clock. No notification hub is configured, so a device is only
     /// forgotten.
     /// </summary>

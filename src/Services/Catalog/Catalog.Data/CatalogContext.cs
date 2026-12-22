@@ -454,13 +454,6 @@ public class CatalogContext(DbContextOptions<CatalogContext> options) : DbContex
             entity.Property(d => d.UserId).HasMaxLength(64);
         });
 
-        modelBuilder.Entity<MovedDatabase>(entity =>
-        {
-            entity.ToTable("moved_databases");
-            entity.HasKey(m => m.Name);
-            entity.Property(m => m.Name).HasMaxLength(63);
-        });
-
-        modelBuilder.UseIntegrationEventLogs();
+        modelBuilder.UseIntegrationEventLogs().UseMovedDatabases();
     }
 }

@@ -84,7 +84,7 @@ public sealed class WeeklyDigest(SocialContext db, CatalogSchedule schedule, Bra
     public async Task<Digest> BuildAsync(NotificationPreferences prefs, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        var tz = TimeZoneInfo.TryFindSystemTimeZoneById(prefs.TimeZone, out var found) ? found : TimeZoneInfo.Utc;
+        var tz = QuietHours.FindTimeZone(prefs.TimeZone);
         var since = prefs.LastDigestAtUtc is { } last && now.UtcDateTime - last < Week ? last : now.UtcDateTime - Week;
         var sections = new List<DigestSection>();
 
@@ -242,7 +242,7 @@ public sealed partial class DigestWorker(IServiceScopeFactory scopes, IConfigura
     /// </summary>
     internal static bool IsDue(NotificationPreferences prefs, DateTime nowUtc)
     {
-        var tz = TimeZoneInfo.TryFindSystemTimeZoneById(prefs.TimeZone, out var found) ? found : TimeZoneInfo.Utc;
+        var tz = QuietHours.FindTimeZone(prefs.TimeZone);
         var local = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, tz);
         return local.DayOfWeek == prefs.DigestDay && local.Hour >= prefs.DigestHour;
     }

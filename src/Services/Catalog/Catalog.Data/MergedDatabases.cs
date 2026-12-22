@@ -35,7 +35,7 @@ public static class MergedDatabases
     ];
 
     /// <summary>
-    /// The databases this reads, for the deploy script's and the tests' sake.
+    /// The databases this reads, for the tests' sake; scripts/deploy.sh names them itself.
     /// </summary>
     public static IReadOnlyList<string> Names { get; } = [.. Sources.Select(s => s.Database)];
 
@@ -44,8 +44,5 @@ public static class MergedDatabases
     /// schema up to date; the old databases are on the same server, under the same account.
     /// </summary>
     public static Task MoveAsync(CatalogContext db, string connectionString, TimeProvider time, ILogger logger, CancellationToken ct) =>
-        DatabaseMoves.MoveAsync(db, connectionString, Sources,
-            (catalog, name, ct) => catalog.MovedDatabases.AnyAsync(m => m.Name == name, ct),
-            (catalog, name, rows) => catalog.MovedDatabases.Add(new MovedDatabase { Name = name, MovedAtUtc = time.GetUtcNow().UtcDateTime, Rows = rows }),
-            logger, ct);
+        DatabaseMoves.MoveAsync(db, connectionString, Sources, time, logger, ct);
 }

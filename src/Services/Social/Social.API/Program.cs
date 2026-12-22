@@ -4,7 +4,6 @@ using Social.API.Notifications;
 using Social.API.Services;
 using Social.Data;
 using TvTracker;
-using TvTracker.EventBus.RabbitMQ;
 using TvTracker.IntegrationEvents;
 using TvTracker.Persistence;
 using TvTracker.UserPlans;
@@ -23,6 +22,8 @@ builder.Services.AddDatabaseInitializer<SocialContext>(async (db, services, ct) 
     await MergedDatabases.MoveAsync(db, builder.Configuration.GetConnectionString("socialdb")!, services.GetRequiredService<TimeProvider>(),
         services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(MergedDatabases)), ct));
 
+// Notifications was a service of its own: what still waits in its queue is handled here
+// (RabbitMQEventBusOptions.MergedQueues).
 builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<UserPlanChangedIntegrationEvent, PlanCopyHandlers<SocialContext>>()
     .AddSubscription<UserProfileSnapshotIntegrationEvent, PlanCopyHandlers<SocialContext>>()
@@ -66,9 +67,6 @@ builder.AddRabbitMQEventBus("eventbus")
     .AddSubscription<PlotTwistNewsIntegrationEvent, PlotTwistNotificationHandler>()
     .AddSubscription<BillingNoticeIntegrationEvent, BillingNoticeHandler>();
 builder.Services.AddIntegrationEventOutbox<SocialContext>();
-// Notifications was a service of its own: what still waits in its queue is handled here
-// (RabbitMQEventBusOptions.MergedQueues).
-
 builder.Services.AddSingleton(TimeProvider.System);
 
 // Backfill on first start; the sync worker's internal replay endpoint.

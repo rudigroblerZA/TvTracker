@@ -25,6 +25,8 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
     /// <summary>The device Social.API made of it. Absent on a phone that registered before this was kept.</summary>
     private const string DeviceKey = "push.registered-device";
 
+    private readonly SemaphoreSlim refreshing = new(1, 1);
+
     public bool IsConfigured => tokens.IsConfigured;
 
     /// <summary>
@@ -51,7 +53,7 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
     /// </summary>
     public async Task ForgetAsync()
     {
-        if (Preferences.Default.Get<string?>(RegisteredKey, null) is null)
+        if (Registered() is null)
         {
             return;
         }
@@ -63,13 +65,18 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
                 await scope.ServiceProvider.GetRequiredService<NotificationsClient>().RemoveDeviceAsync(device);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException or TaskCanceledException)
+        catch (Exception ex) when (Unreachable(ex))
         {
             logger.LogInformation(ex, "The device wasn't taken off the account; its token is given up all the same");
         }
         await tokens.ForgetTokenAsync();
         Forget();
     }
+
+    private static string? Registered() => Preferences.Default.Get<string?>(RegisteredKey, null);
+
+    /// <summary>Offline, or no longer signed in: the server couldn't be asked.</summary>
+    private static bool Unreachable(Exception ex) => ex is HttpRequestException or SignInRequiredException or TaskCanceledException;
 
     private static Guid? DeviceOf() => Guid.TryParse(Preferences.Default.Get<string?>(DeviceKey, null), out var id) ? id : null;
 
@@ -85,17 +92,20 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
     /// </summary>
     public async Task RefreshAsync(string? token = null)
     {
-        if (!tokens.IsConfigured || Preferences.Default.Get<string?>(RegisteredKey, null) is not { } registered)
+        if (!tokens.IsConfigured || Registered() is null)
         {
             return;
         }
         token ??= await tokens.GetTokenAsync();
-        if (token is not { Length: > 0 } || token == registered)
-        {
-            return;
-        }
+        // One at a time: the start-up's look and the push service naming a new token can come together (after a
+        // reinstall, say), and the second finds the first has done it.
+        await refreshing.WaitAsync();
         try
         {
+            if (token is not { Length: > 0 } || token == Registered() || Registered() is null)
+            {
+                return;
+            }
             await using var scope = scopes.CreateAsyncScope();
             var notifications = scope.ServiceProvider.GetRequiredService<NotificationsClient>();
             var was = DeviceOf();
@@ -119,10 +129,14 @@ public sealed class PushRegistration(IPushTokenProvider tokens, IServiceScopeFac
                 await notifications.RemoveDeviceAsync(was.Value);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException or TaskCanceledException)
+        catch (Exception ex) when (Unreachable(ex))
         {
             // Offline or signed out: what is remembered still differs from the token, so the next start tries again.
             logger.LogInformation(ex, "The new push token wasn't registered; it will be tried again at the next start");
+        }
+        finally
+        {
+            refreshing.Release();
         }
     }
 

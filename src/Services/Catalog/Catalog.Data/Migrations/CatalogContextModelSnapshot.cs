@@ -563,7 +563,7 @@ namespace Catalog.Data.Migrations
                     b.ToTable("moderation_actions", (string)null);
                 });
 
-            modelBuilder.Entity("Catalog.Data.MovedDatabase", b =>
+            modelBuilder.Entity("TvTracker.Persistence.MovedDatabase", b =>
                 {
                     b.Property<string>("Name")
                         .HasMaxLength(63)

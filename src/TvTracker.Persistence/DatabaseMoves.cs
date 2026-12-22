@@ -6,8 +6,9 @@ namespace TvTracker.Persistence;
 
 /// <summary>
 /// Brings rows out of the database of a service that became part of another into that other's database, once, as it
-/// starts and before it answers anything. Which databases and tables, and the record that a database has been moved,
-/// are the service's own (Catalog's and Social's <c>MergedDatabases</c>); this is the copying.
+/// starts and before it answers anything. Which databases and tables is the service's own (Catalog's and Social's
+/// <c>MergedDatabases</c>); this is the copying, and the record that a database has been moved
+/// (<see cref="MovedDatabase"/>, which the service's context maps with <see cref="UseMovedDatabases"/>).
 /// <list type="bullet">
 /// <item><b>Once:</b> a database's rows and the service's record of the move are saved together. With the record
 /// there, the database isn't read again: a second copy would put back what a member has since removed.</item>
@@ -26,6 +27,20 @@ public static partial class DatabaseMoves
 
     public sealed record Source(string Database, Table[] Tables);
 
+    /// <summary>
+    /// Call from OnModelCreating in a context that brings another service's database in.
+    /// </summary>
+    public static ModelBuilder UseMovedDatabases(this ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<MovedDatabase>(entity =>
+        {
+            entity.ToTable("moved_databases");
+            entity.HasKey(m => m.Name);
+            entity.Property(m => m.Name).HasMaxLength(63);
+        });
+        return modelBuilder;
+    }
+
     /// <summary>Events not yet sent (EventState.Published is 1): the outbox here sends them.</summary>
     public static Table Unsent { get; } = new("integration_event_log", From: "\"State\" <> 1");
 
@@ -34,19 +49,16 @@ public static partial class DatabaseMoves
 
     /// <summary>
     /// Moves each old database that exists and hasn't been moved. <paramref name="db"/> has its schema up to date; the
-    /// old databases are on the same server, under the same account. <paramref name="isMoved"/> asks the service's
-    /// record, and <paramref name="record"/> adds to it (to the context, unsaved): it is saved with the rows.
-    /// <paramref name="moved"/> runs once a database's rows are here and before they are saved, in the same
+    /// old databases are on the same server, under the same account. <paramref name="moved"/> runs once a database's rows are here and before they are saved, in the same
     /// transaction: for what must be put right about them (rows of a member this service has already erased).
     /// </summary>
     public static async Task MoveAsync<TContext>(TContext db, string connectionString, IReadOnlyList<Source> sources,
-        Func<TContext, string, CancellationToken, Task<bool>> isMoved, Action<TContext, string, long> record, ILogger logger, CancellationToken ct,
-        Func<TContext, CancellationToken, Task>? moved = null)
+        TimeProvider time, ILogger logger, CancellationToken ct, Func<TContext, CancellationToken, Task>? moved = null)
         where TContext : DbContext
     {
         foreach (var source in sources)
         {
-            if (await isMoved(db, source.Database, ct)
+            if (await db.Set<MovedDatabase>().AnyAsync(m => m.Name == source.Database, ct)
                 || !await db.Database.SqlQuery<int>($"select 1 as \"Value\" from pg_database where datname = {source.Database}").AnyAsync(ct))
             {
                 continue;
@@ -78,7 +90,7 @@ public static partial class DatabaseMoves
                     {
                         await moved(db, ct);
                     }
-                    record(db, source.Database, rows);
+                    db.Add(new MovedDatabase { Name = source.Database, MovedAtUtc = time.GetUtcNow().UtcDateTime, Rows = rows });
                     await db.SaveChangesAsync(ct);
                     await transaction.CommitAsync(ct);
                     return rows;
@@ -143,4 +155,21 @@ public static partial class DatabaseMoves
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Moved {Database} into this service's database: {Rows} rows. The old database can be dropped")]
     private static partial void MovedAll(ILogger logger, string database, long rows);
+}
+
+/// <summary>
+/// A database whose rows were brought into this one (<c>moved_databases</c>), when its service became part of this
+/// one. The row is written with the rows it stands for, so its being here says the move is whole and isn't to be done
+/// again; the deploy script drops the old database once it sees it.
+/// </summary>
+public class MovedDatabase
+{
+    public required string Name { get; set; }
+
+    public DateTime MovedAtUtc { get; set; }
+
+    /// <summary>
+    /// How many rows came across, all tables together.
+    /// </summary>
+    public long Rows { get; set; }
 }
