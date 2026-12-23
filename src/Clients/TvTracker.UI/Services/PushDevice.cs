@@ -86,6 +86,11 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     public bool IsConfigured => tokens.IsConfigured;
 
     /// <summary>
+    /// The device this phone was last registered as; null while it isn't.
+    /// </summary>
+    public Guid? DeviceId => DeviceOf();
+
+    /// <summary>
     /// How long signing out waits for the network, all told. What isn't done by then is left for later.
     /// </summary>
     public TimeSpan SignOutLimit { get; init; } = TimeSpan.FromSeconds(5);

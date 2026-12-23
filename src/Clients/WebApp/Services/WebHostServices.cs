@@ -1,7 +1,6 @@
 ﻿using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
-using TvTracker.UI.Models;
 using TvTracker.UI.Services;
 
 namespace WebApp.Services;
@@ -20,9 +19,10 @@ public sealed class WebAccessTokenProvider(AuthenticationStateProvider authState
 }
 
 /// <summary>
-/// Sign-in and sign-out are full-page redirects through the account endpoints (see Program.cs).
+/// Sign-in and sign-out are full-page redirects through the account endpoints (see Program.cs). Signing out first ends
+/// this browser's push, which is the member's.
 /// </summary>
-public sealed class WebAuthActions(NavigationManager navigation) : IAuthActions
+public sealed class WebAuthActions(NavigationManager navigation, BrowserPush push) : IAuthActions
 {
     public Task SignInAsync(string? returnUrl = null)
     {
@@ -31,20 +31,19 @@ public sealed class WebAuthActions(NavigationManager navigation) : IAuthActions
         return Task.CompletedTask;
     }
 
-    public Task SignOutAsync()
+    public async Task SignOutAsync()
     {
+        await push.ForgetAsync();
         navigation.NavigateTo("account/logout", forceLoad: true);
-        return Task.CompletedTask;
     }
 }
 
 /// <summary>
 /// Browser features through wwwroot/js/tvtracker.js.
 /// </summary>
-public sealed class WebPlatformServices(IJSRuntime js, NotificationsClient notifications, Branding brand, NavigationManager navigation)
-    : IPlatformServices
+public sealed class WebPlatformServices(IJSRuntime js, BrowserPush push, NavigationManager navigation) : IPlatformServices
 {
-    public bool SupportsPush => true;
+    public Task<PushStatus> GetPushStatusAsync() => push.GetStatusAsync();
 
     public bool BottomBarWhenNarrow => true;
 
@@ -54,24 +53,7 @@ public sealed class WebPlatformServices(IJSRuntime js, NotificationsClient notif
 
     public async Task<string?> GetDeviceTimeZoneAsync() => await js.InvokeAsync<string?>("tvtracker.timeZone");
 
-    public async Task<bool> EnablePushAsync()
-    {
-        var publicKey = await notifications.GetWebPushPublicKeyAsync();
-        if (string.IsNullOrEmpty(publicKey))
-        {
-            return false;
-        }
-
-        var subscription = await js.InvokeAsync<BrowserPushSubscription?>("tvtracker.subscribePush", publicKey, brand.AppName);
-        if (subscription is null)
-        {
-            return false;
-        }
-
-        var device = await notifications.RegisterDeviceAsync(
-            new RegisterDevice(DevicePlatform.Web, subscription.Endpoint, subscription.P256dh, subscription.Auth));
-        return device is not null;
-    }
+    public Task<bool> EnablePushAsync() => push.EnableAsync();
 
     public async Task SaveTextFileAsync(string fileName, string content) =>
         await js.InvokeVoidAsync("tvtracker.downloadText", fileName, content);
@@ -79,6 +61,4 @@ public sealed class WebPlatformServices(IJSRuntime js, NotificationsClient notif
     public async Task<string?> GetPreferenceAsync(string key) => await js.InvokeAsync<string?>("tvtracker.getPreference", key);
 
     public async Task SetPreferenceAsync(string key, string? value) => await js.InvokeVoidAsync("tvtracker.setPreference", key, value);
-
-    private sealed record BrowserPushSubscription(string Endpoint, string P256dh, string Auth);
 }

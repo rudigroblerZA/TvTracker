@@ -1,0 +1,122 @@
+﻿using System.Net;
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Social.API.Notifications;
+using Social.Data;
+using TvTracker.Tests;
+
+namespace Notifications.IntegrationTests;
+
+/// <summary>
+/// An alert sent to a member's browsers: signed with the server's key, and a browser that is gone or fails kept from
+/// costing the others theirs.
+/// </summary>
+public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDatabaseTests(server)
+{
+    private readonly string privateKey = Encode(RandomNumberGenerator.GetBytes(32));
+    private readonly List<HttpRequestMessage> asked = [];
+
+    private static string Encode(byte[] bytes) => System.Buffers.Text.Base64Url.EncodeToString(bytes);
+
+    /// <summary>
+    /// A browser of Ann's, with keys as a browser makes them.
+    /// </summary>
+    private static Device Browser(string endpoint)
+    {
+        using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var point = key.ExportParameters(false).Q;
+        return new Device
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = "ann",
+            Platform = DevicePlatform.Web,
+            Token = endpoint,
+            P256dh = Encode([4, .. point.X!, .. point.Y!]),
+            Auth = Encode(RandomNumberGenerator.GetBytes(16)),
+            CreatedAtUtc = Now.UtcDateTime
+        };
+    }
+
+    private async Task<SendResult> SendAsync()
+    {
+        var item = new InboxItem { Id = Guid.CreateVersion7(), UserId = "ann", Kind = NotificationKind.NewEpisode, Title = "Harbor", Body = "S1E2 is out", Link = "/shows/1", SourceEventId = Guid.NewGuid(), CreatedAtUtc = Now.UtcDateTime };
+        var delivery = NotificationFanOut.NewDelivery(item, DeliveryChannel.WebPush, Now.UtcDateTime);
+        delivery.InboxItem = item;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection([new("WebPush:PrivateKey", privateKey)]).Build();
+        await using var db = Context();
+        return await new WebPushSender(db, configuration, new PushServices(asked), NullLogger<WebPushSender>.Instance).SendAsync(delivery, Ct);
+    }
+
+    private async Task<List<string>> LeftAsync()
+    {
+        await using var db = Context();
+        return await db.Devices.OrderBy(d => d.Token).Select(d => d.Token).ToListAsync(Ct);
+    }
+
+    [Fact]
+    public async Task A_browser_is_sent_the_alert_encrypted_and_signed_with_the_servers_key()
+    {
+        await SaveAsync(Browser("https://push.test/ok"));
+
+        Assert.Equal(SendResult.Ok, await SendAsync());
+
+        var sent = Assert.Single(asked);
+        Assert.Equal("https://push.test/ok", sent.RequestUri!.ToString());
+        var signed = sent.Headers.ToString() + sent.Content!.Headers;
+        Assert.Contains(new WebPushOptions { PrivateKey = privateKey }.PublicKey()!, signed);
+    }
+
+    [Fact]
+    public async Task Browsers_that_are_gone_or_fail_do_not_cost_the_others_the_alert()
+    {
+        // The last was registered before addresses were checked: nothing is sent there.
+        await SaveAsync(Browser("https://push.test/a-gone"), Browser("https://push.test/b-unreachable"), Browser("https://push.test/c-refuses"),
+            Browser("https://push.test/ok"), Browser("http://catalog-api/x"));
+
+        Assert.Equal(SendResult.Ok, await SendAsync());
+
+        Assert.Contains(asked, r => r.RequestUri!.AbsolutePath == "/ok");
+        Assert.DoesNotContain(asked, r => r.RequestUri!.Host == "catalog-api");
+        Assert.Equal(["https://push.test/b-unreachable", "https://push.test/c-refuses", "https://push.test/ok"], await LeftAsync());
+    }
+
+    [Fact]
+    public async Task An_alert_no_browser_took_is_to_be_tried_again()
+    {
+        await SaveAsync(Browser("https://push.test/b-unreachable"));
+
+        Assert.False((await SendAsync()).Success);
+    }
+
+    [Theory]
+    [InlineData("too-short")]
+    [InlineData("not base64url!")]
+    public void A_key_that_is_none_says_which_setting_is_wrong(string key)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => new WebPushOptions { PrivateKey = key }.PublicKey());
+
+        Assert.StartsWith("WebPush:PrivateKey isn't a VAPID private key", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The browsers' push services, answering by the address asked.
+    /// </summary>
+    private sealed class PushServices(List<HttpRequestMessage> asked) : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            asked.Add(request);
+            return request.RequestUri!.AbsolutePath switch
+            {
+                "/a-gone" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Gone)),
+                "/b-unreachable" => throw new HttpRequestException("No route to host."),
+                "/c-refuses" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)),
+                _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created))
+            };
+        }
+    }
+}

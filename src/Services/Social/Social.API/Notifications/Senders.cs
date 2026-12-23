@@ -1,5 +1,7 @@
-﻿using System.Net;
+﻿using System.Buffers.Text;
+using System.Net;
 using System.Net.Mail;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Azure;
 using Azure.Communication.Email;
@@ -146,7 +148,11 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
 
 public sealed class WebPushOptions
 {
-    public string? PublicKey { get; set; }
+    /// <summary>
+    /// The VAPID private key: 32 random bytes, base64url. The public key browsers subscribe with comes from it
+    /// (<see cref="PublicKey"/>), so it is the only one to set. Changing it ends every browser's push until its
+    /// member turns it on again.
+    /// </summary>
     public string? PrivateKey { get; set; }
 
     /// <summary>
@@ -154,15 +160,51 @@ public sealed class WebPushOptions
     /// </summary>
     public string Subject { get; set; } = "mailto:admin@tvtracker.local";
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(PublicKey) && !string.IsNullOrWhiteSpace(PrivateKey);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(PrivateKey);
+
+    /// <summary>
+    /// The public key as browsers take it (the uncompressed point, base64url); null when push isn't configured.
+    /// </summary>
+    public string? PublicKey()
+    {
+        if (!IsConfigured)
+        {
+            return null;
+        }
+        try
+        {
+            using var key = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = Base64Url.DecodeFromChars(PrivateKey!.Trim()) });
+            var point = key.ExportParameters(includePrivateParameters: false).Q;
+            return Base64Url.EncodeToString([4, .. point.X!, .. point.Y!]);
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            throw new InvalidOperationException("WebPush:PrivateKey isn't a VAPID private key: 32 bytes, base64url (43 characters).", ex);
+        }
+    }
+
+    public static WebPushOptions From(IConfiguration configuration) => configuration.GetSection("WebPush").Get<WebPushOptions>() ?? new WebPushOptions();
+
+    /// <summary>
+    /// Whether a member may have alerts sent to this address: https, by name, on the usual port. The address is the
+    /// browser's word, and Social.API posts to it, so it can't be let name a service inside the deployment. Push services
+    /// aren't listed by name, since browsers move between them.
+    /// </summary>
+    public static bool IsPushService(string endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+        && uri is { Scheme: "https", IsDefaultPort: true, HostNameType: UriHostNameType.Dns, UserInfo: "" }
+        && uri.Host.TrimEnd('.').Contains('.');
 }
 
 /// <summary>
 /// Browser push (VAPID). Subscriptions the push service reports as gone are removed.
 /// </summary>
-public sealed partial class WebPushSender(SocialContext db, IConfiguration configuration, ILogger<WebPushSender> logger) : IChannelSender
+public sealed partial class WebPushSender(SocialContext db, IConfiguration configuration, IHttpClientFactory clients, ILogger<WebPushSender> logger)
+    : IChannelSender
 {
-    private readonly WebPushOptions _options = configuration.GetSection("WebPush").Get<WebPushOptions>() ?? new WebPushOptions();
+    public const string ClientName = "webpush";
+
+    private readonly WebPushOptions _options = WebPushOptions.From(configuration);
 
     public DeliveryChannel Channel => DeliveryChannel.WebPush;
 
@@ -177,12 +219,20 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
 
         var devices = await db.Devices.Where(d => d.UserId == delivery.UserId && d.Platform == DevicePlatform.Web).ToListAsync(ct);
         var payload = JsonSerializer.Serialize(new { title = item.Title, body = item.Body, link = item.Link });
-        var vapid = new VapidDetails(_options.Subject, _options.PublicKey, _options.PrivateKey);
-        var client = new WebPushClient();
+        var vapid = new VapidDetails(_options.Subject, _options.PublicKey(), _options.PrivateKey!.Trim());
+        using var http = clients.CreateClient(ClientName);
+        using var client = new WebPushClient(http);
         var sent = 0;
 
         foreach (var device in devices)
         {
+            if (!WebPushOptions.IsPushService(device.Token))
+            {
+                // Registered before addresses were checked.
+                RemovingExpiredSubscription(logger, device.Id);
+                db.Devices.Remove(device);
+                continue;
+            }
             try
             {
                 await client.SendNotificationAsync(new PushSubscription(device.Token, device.P256dh, device.Auth), payload, vapid, ct);
@@ -193,7 +243,7 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
                 RemovingExpiredSubscription(logger, device.Id);
                 db.Devices.Remove(device);
             }
-            catch (WebPushException ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested) // One browser that fails doesn't cost the member's others the alert.
             {
                 WebPushFailed(logger, ex, device.Id);
             }

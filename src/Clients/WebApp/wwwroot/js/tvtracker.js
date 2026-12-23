@@ -33,31 +33,69 @@ window.tvtracker = {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     },
 
+    // Whether push is on here: "unavailable" (the browser has none, as on an iPhone outside a Home Screen app),
+    // "blocked" (refused, which only the browser's own settings undo), "on" or "off". A subscription made for another
+    // server key counts as off: nothing sent now reaches it.
+    pushStatus: async (publicKey) => {
+        if (!canPush()) return "unavailable";
+        if (Notification.permission === "denied") return "blocked";
+        const subscription = await currentSubscription();
+        return Notification.permission === "granted" && subscription && isFor(subscription, publicKey) ? "on" : "off";
+    },
+
     // Asks for permission, registers the service worker and subscribes to push.
     // Returns { endpoint, p256dh, auth } or null if push isn't available or was refused.
     subscribePush: async (publicKey, appName) => {
-        if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        if (!canPush() || await Notification.requestPermission() !== "granted") return null;
+
+        await navigator.serviceWorker.register("/sw.js?app=" + encodeURIComponent(appName));
+        const registration = await navigator.serviceWorker.ready;
+
+        let subscription = await registration.pushManager.getSubscription();
+        if (subscription && !isFor(subscription, publicKey)) {
+            await subscription.unsubscribe();
+            subscription = null;
+        }
+        try {
+            subscription ??= await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(publicKey)
+            });
+        } catch (error) {
+            // The browser's push service can't be reached, or the browser has it switched off (Brave, unless allowed).
+            console.warn("Push couldn't be turned on", error);
             return null;
         }
-
-        const permission = await Notification.requestPermission();
-        if (permission !== "granted") {
-            return null;
-        }
-
-        const registration = await navigator.serviceWorker.register("/sw.js?app=" + encodeURIComponent(appName));
-        await navigator.serviceWorker.ready;
-
-        const existing = await registration.pushManager.getSubscription();
-        const subscription = existing ?? await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(publicKey)
-        });
 
         const json = subscription.toJSON();
         return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth };
+    },
+
+    // Signing out: what is sent to the subscription from now on goes nowhere, and what is already showing is closed.
+    unsubscribePush: async () => {
+        const registration = canPush() ? await navigator.serviceWorker.getRegistration("/") : null;
+        if (!registration) return;
+        await (await registration.pushManager.getSubscription())?.unsubscribe();
+        for (const shown of await registration.getNotifications()) shown.close();
     }
 };
+
+function canPush() {
+    return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+async function currentSubscription() {
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    return registration ? await registration.pushManager.getSubscription() : null;
+}
+
+function isFor(subscription, publicKey) {
+    const made = subscription.options?.applicationServerKey;
+    if (!made) return true; // The browser doesn't say.
+    const wanted = urlBase64ToUint8Array(publicKey);
+    const bytes = new Uint8Array(made);
+    return bytes.length === wanted.length && bytes.every((b, i) => b === wanted[i]);
+}
 
 function urlBase64ToUint8Array(base64) {
     const padding = "=".repeat((4 - (base64.length % 4)) % 4);

@@ -2320,7 +2320,6 @@ Keycloak users are kept, since Keycloak has its own volume.
 | Feature | What to set | Where |
 | --- | --- | --- |
 | Mobile push (Android) | An Azure Notification Hubs hub with the Firebase project's key, and the Firebase project's four values in the app's build (Releasing the Android app) | Social.API user secrets `NotificationHubs:ConnectionString`, or `PUSH_HUB_CONNECTION_STRING` in a deployment; `-p:TvTrackerFirebase...` for the app |
-| Browser push | VAPID keys (e.g. `npx web-push generate-vapid-keys`) | Social.API user secrets `WebPush:PublicKey`, `WebPush:PrivateKey` |
 | Email | Azure Communication Services connection string and sender | Social.API user secrets `Email:ConnectionString`, `Email:SenderAddress` |
 | Google sign-in | Google Cloud OAuth client credentials | [Set up Google sign-in](docs/setup-google.md) |
 
@@ -2332,6 +2331,16 @@ themselves. Signed out without a connection, the phone gives the token up once i
 on the account until it is removed there. A device removed under Settings → Notifications stays removed when the push service changes its token.
 When the token changes, the phone registers the new one as the device it had, in one call (`replaces` on
 `POST /notifications/api/v1/devices`); the answer is 410 when that device was removed.
+
+**Push in a browser** needs nothing set up: Settings → Notifications → "Turn on notifications on this device". The key
+alerts are signed with is made up by the AppHost on its first local run (kept with its other secrets, `Parameters:webpush-private-key`)
+and by `scripts/deploy.sh` in a deployment. Push needs https (or localhost).
+- **Turning it on** also ticks "Browser notifications" under "Send them by", or nothing would be sent.
+- **Signing out** ends the browser's push and takes it off the member's devices. A session that merely runs out doesn't.
+- **Not offered** where the browser has no push. An iPhone or iPad only has it for a site added to the Home Screen as an
+  app, which this one can't be yet (it has no web app manifest).
+- **Addresses:** Social.API posts to the address the browser gives, so only an https one, by name and on the usual port,
+  is taken.
 
 **Alerts for a show's followers are made off the event queue:** hearing a new episode, an announced season, a status
 change, a season verdict or a crossover only sets the event down (`notification_pending_alerts`); a worker in
@@ -2564,7 +2573,7 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_ENCRYPTION` | A mail account, so password reset works and new accounts confirm their address (see [Mail for password reset](#mail-for-password-reset)) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google (see [Set up Google sign-in](docs/setup-google.md)) |
 | `PUSH_HUB_CONNECTION_STRING`, `PUSH_HUB_NAME` | Push to the Android app through Azure Notification Hubs: the hub's connection string and its name (`tvtracker` unless set). Empty, a phone's push is logged, not sent |
-| `WEBPUSH_PUBLIC_KEY`, `WEBPUSH_PRIVATE_KEY` | Browser push. Make a pair with `npx web-push generate-vapid-keys`. Empty, browsers aren't offered push. Push services are told `CONTACT_EMAIL` as the sender |
+| `WEBPUSH_PRIVATE_KEY` | Browser push: nothing to set, `deploy.sh` makes the key up once and keeps it. The private key of a pair you already have works too (its public key comes from it). Changing it ends every browser's push until its member turns it on again. Push services are told `CONTACT_EMAIL` as the sender |
 | `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Shown in the privacy policy and terms |
 | `OPERATOR_ADDRESS`, `COMPANY_NUMBER`, `GOVERNING_LAW` | The operator's postal address, its registration ("registered in …, no. …") and whose law the terms are under: shown in the privacy policy and terms, and wanted by law from anyone selling to the public |

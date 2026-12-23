@@ -76,10 +76,11 @@ builder.Services.AddHostedService<Social.API.Picks.DueRoundCloser>();
 builder.Services.AddHostedService<Social.API.Predictions.LeagueSettler>();
 
 // Alerts. Each channel logs instead of sending until its configuration is set
-// (NotificationHubs:ConnectionString, WebPush:PublicKey/PrivateKey, Email:ConnectionString/SenderAddress).
+// (NotificationHubs:ConnectionString, WebPush:PrivateKey, Email:ConnectionString/SenderAddress).
 builder.Services.AddScoped<NotificationFanOut>();
 builder.Services.AddScoped<NotificationHubPush>();
 builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<NotificationHubPush>());
+builder.Services.AddHttpClient(WebPushSender.ClientName);
 builder.Services.AddScoped<IChannelSender, WebPushSender>();
 builder.Services.AddScoped<IChannelSender, EmailSender>();
 builder.Services.AddHostedService<DeliveryWorker>();

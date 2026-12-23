@@ -17,6 +17,7 @@ dotnet test tests/Social.IntegrationTests -c Release  # one test project
 - The solution build fails only in `src/Clients/MobileApp` (error XA5300) where the Android SDK is missing; that is expected. CI builds `src/TvTracker.AppHost` and the projects under `src/Tools` instead.
 - Tests are xUnit v3 on Microsoft.Testing.Platform (`global.json`), so each test project builds to an executable. Run one class or test from it: `tests/Social.IntegrationTests/bin/Release/net10.0/Social.IntegrationTests -class "*PredictionsApiTests"` or `-method "*name_of_test*"`.
 - The TV remote's script (`src/Clients/TvTracker.UI/wwwroot/tv.js`) is tested with Node's runner against a stand-in page: `node --test tests/TvRemote/tv.test.mjs`. A change to where an arrow goes gets a test there.
+- The web app's push script and service worker (`src/Clients/WebApp/wwwroot/js/tvtracker.js`, `sw.js`) are tested the same way: `node --test tests/BrowserPush/push.test.mjs`.
 - `*.UnitTests` need nothing running. `*.IntegrationTests` start their own Postgres (and RabbitMQ for `EventBus.IntegrationTests`) with Testcontainers, so they need Docker; each test class gets its own migrated database.
 - CI (`.github/workflows/ci.yml`) runs format, build and every project in `tests/`, and fails under the line-coverage `FLOOR` set there.
 - C# and Razor files start with a UTF-8 BOM; keep it when rewriting a file.

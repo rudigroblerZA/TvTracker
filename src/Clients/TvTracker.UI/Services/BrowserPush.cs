@@ -1,0 +1,122 @@
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+using TvTracker.UI.Models;
+
+namespace TvTracker.UI.Services;
+
+/// <summary>
+/// Push in a browser: the browser's side of it is wwwroot/js/tvtracker.js in the web app, and Social.API is told of the
+/// subscription as a device. As on a phone (<see cref="PushDevice"/>), push is the member's and not the browser's:
+/// signing out ends the subscription, so the next member here isn't shown the last one's alerts.
+/// </summary>
+public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notifications, Branding brand, ILogger<BrowserPush> logger)
+{
+    /// <summary>
+    /// The device this browser was last registered as, kept in the browser.
+    /// </summary>
+    public const string DeviceKey = "push.device";
+
+    // Kept from when the settings page asked, so that turning push on goes straight to the browser's question: some
+    // browsers only ask it in the moment after a click.
+    private string? _publicKey;
+
+    /// <summary>
+    /// How long signing out waits for the browser and the server; it goes on without them after that.
+    /// </summary>
+    public TimeSpan SignOutLimit { get; init; } = TimeSpan.FromSeconds(5);
+
+    public async Task<PushStatus> GetStatusAsync()
+    {
+        try
+        {
+            _publicKey = await notifications.GetWebPushPublicKeyAsync();
+            if (string.IsNullOrEmpty(_publicKey))
+            {
+                return new PushStatus(PushAccess.Unavailable);
+            }
+            return await js.InvokeAsync<string>("tvtracker.pushStatus", _publicKey) switch
+            {
+                "on" => new PushStatus(PushAccess.Available, await DeviceAsync()),
+                "off" => new PushStatus(PushAccess.Available),
+                "blocked" => new PushStatus(PushAccess.Blocked),
+                _ => new PushStatus(PushAccess.Unavailable)
+            };
+        }
+        catch (Exception ex) when (Failed(ex))
+        {
+            // The rest of the settings page is still of use.
+            StatusUnknown(logger, ex);
+            return new PushStatus(PushAccess.Unavailable);
+        }
+    }
+
+    /// <summary>
+    /// Asks for permission, subscribes and registers the subscription. False when the browser refused.
+    /// </summary>
+    public async Task<bool> EnableAsync()
+    {
+        _publicKey ??= await notifications.GetWebPushPublicKeyAsync();
+        if (string.IsNullOrEmpty(_publicKey)
+            || await js.InvokeAsync<BrowserSubscription?>("tvtracker.subscribePush", _publicKey, brand.AppName) is not { } subscription)
+        {
+            return false;
+        }
+
+        var before = await DeviceAsync();
+        var device = await notifications.RegisterDeviceAsync(
+            new RegisterDevice(DevicePlatform.Web, subscription.Endpoint, subscription.P256dh, subscription.Auth));
+        if (device is null)
+        {
+            return false;
+        }
+        await js.InvokeVoidAsync("tvtracker.setPreference", DeviceKey, device.Id.ToString());
+        if (before is { } old && old != device.Id)
+        {
+            // This browser under a subscription it no longer has. Left listed it does no harm, so this may fail.
+            await TryAsync(ct => notifications.RemoveDeviceAsync(old, ct), CancellationToken.None);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the subscription and takes this browser off the member's devices, before signing out. Each is tried whatever
+    /// becomes of the other: either alone stops the alerts.
+    /// </summary>
+    public async Task ForgetAsync()
+    {
+        using var limit = new CancellationTokenSource(SignOutLimit);
+        Guid? device = null;
+        await TryAsync(async ct => device = await DeviceAsync(ct), limit.Token);
+        await Task.WhenAll(
+            TryAsync(async ct => await js.InvokeVoidAsync("tvtracker.unsubscribePush", ct), limit.Token),
+            device is { } id ? TryAsync(ct => notifications.RemoveDeviceAsync(id, ct), limit.Token) : Task.CompletedTask);
+        await TryAsync(async ct => await js.InvokeVoidAsync("tvtracker.setPreference", ct, DeviceKey, null), limit.Token);
+    }
+
+    private async Task<Guid?> DeviceAsync(CancellationToken ct = default) =>
+        Guid.TryParse(await js.InvokeAsync<string?>("tvtracker.getPreference", ct, DeviceKey), out var id) ? id : null;
+
+    private async Task TryAsync(Func<CancellationToken, Task> step, CancellationToken ct)
+    {
+        try
+        {
+            await step(ct);
+        }
+        catch (Exception ex) when (Failed(ex))
+        {
+            StepFailed(logger, ex);
+        }
+    }
+
+    // The server or the browser couldn't be reached, didn't answer in time or answered with an error.
+    private static bool Failed(Exception ex) =>
+        ex is HttpRequestException or SignInRequiredException or JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Whether this browser can have push couldn't be told")]
+    private static partial void StatusUnknown(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Taking a browser off push failed in part")]
+    private static partial void StepFailed(ILogger logger, Exception exception);
+
+    private sealed record BrowserSubscription(string Endpoint, string P256dh, string Auth);
+}
