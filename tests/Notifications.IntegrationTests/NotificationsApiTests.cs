@@ -411,6 +411,27 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.False(await db.Devices.AnyAsync(d => d.UserId == member, Ct));
     }
 
+    [Theory]
+    [InlineData("http://push.example.test/1")]
+    [InlineData("https://catalog-api/1")]
+    [InlineData("https://localhost/1")]
+    [InlineData("https://10.0.0.5/1")]
+    [InlineData("https://[::1]/1")]
+    [InlineData("https://push.example.test:8443/1")]
+    [InlineData("https://me@push.example.test/1")]
+    [InlineData("not an address")]
+    public async Task A_web_push_subscription_to_an_address_that_can_not_be_a_push_services_is_refused(string address)
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+
+        using var response = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(DevicePlatform.Web, address, "the-key", "the-auth"), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var db = app.Context();
+        Assert.False(await db.Devices.AnyAsync(d => d.UserId == member, Ct));
+    }
+
     [Fact]
     public async Task A_web_push_subscription_is_stored_with_its_keys()
     {
@@ -661,21 +682,25 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
 
     // Web push key
 
+    // A pair made with openssl for this test and used nowhere else.
+    private const string PrivateKey = "sONynMFKYZp7tFltRmWZfEpiyXh8DcGN6cBTxdTsq34";
+    private const string PublicKey = "BDEaVPKFkDe_0Q3VXTcZqW8mpS_KXnoKWQmWy07CezWnLN6G4ZYcGUBMsDRrQdxGZ1_3XjSaH353My7ZRU4OFQY";
+
     [Fact]
     public async Task The_web_push_key_is_a_visitors_to_read_once_one_is_configured()
     {
         using var without = await app.Visitor.GetAsync("/api/v1/webpush/public-key", Ct);
-        app.Configuration["WebPush:PublicKey"] = "BPublicKey";
+        app.Configuration["WebPush:PrivateKey"] = PrivateKey;
         try
         {
             var with = await NotificationsApp.GetAsync<JsonElement>(app.Visitor, "/api/v1/webpush/public-key");
 
             Assert.Equal(HttpStatusCode.NotFound, without.StatusCode);
-            Assert.Equal("BPublicKey", with.GetProperty("publicKey").GetString());
+            Assert.Equal(PublicKey, with.GetProperty("publicKey").GetString());
         }
         finally
         {
-            app.Configuration["WebPush:PublicKey"] = null;
+            app.Configuration["WebPush:PrivateKey"] = null;
         }
     }
 

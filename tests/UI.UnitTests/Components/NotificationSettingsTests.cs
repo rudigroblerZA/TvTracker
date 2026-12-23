@@ -4,6 +4,7 @@ using Bunit;
 using TvTracker;
 using TvTracker.UI.Components;
 using TvTracker.UI.Models;
+using TvTracker.UI.Services;
 using UI.UnitTests.Pages;
 
 namespace UI.UnitTests.Components;
@@ -357,7 +358,7 @@ public class NotificationSettingsTests : PageTests
     [Fact]
     public void Turning_notifications_on_where_the_device_refuses_says_where_to_look_and_reads_the_devices_again()
     {
-        Device.SupportsPush = true;
+        Device.Push = new PushStatus(PushAccess.Available);
         var cut = Open();
         var asked = Service.Calls.Count(c => c == $"GET {DevicesPath}");
 
@@ -365,6 +366,68 @@ public class NotificationSettingsTests : PageTests
 
         cut.WaitForAssertion(() => Assert.Equal("Notifications weren't turned on. Check your browser or phone settings.", status.Saved));
         cut.WaitForAssertion(() => Assert.Equal(asked + 1, Service.Calls.Count(c => c == $"GET {DevicesPath}")));
+    }
+
+    [Fact]
+    public void Once_on_here_the_device_is_marked_and_the_button_goes_until_it_is_removed()
+    {
+        Service.Get(DevicesPath, new[] { Handset });
+        Device.Push = new PushStatus(PushAccess.Available);
+        Device.EnablesPush = () =>
+        {
+            Service.Get(DevicesPath, new[] { Handset, Browser });
+            Device.Push = new PushStatus(PushAccess.Available, Browser.Id);
+            return true;
+        };
+        var cut = Open();
+
+        Button(cut, "Turn on notifications on this device").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Notifications are on for this device.", status.Saved));
+        cut.WaitForAssertion(() => Assert.Equal(
+            ["Android · added 9 Mar 2026 Remove", "Web (this device) · added 21 Nov 2026 Remove"], Texts(cut, "ul.devices li")));
+        Assert.DoesNotContain("Turn on notifications on this device", Texts(cut, "button"));
+
+        // Taken off the account, it can be turned on again.
+        Service.Get(DevicesPath, new[] { Handset });
+        cut.FindAll("ul.devices button")[1].Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Turn on notifications on this device", Texts(cut, "button")));
+    }
+
+    [Fact]
+    public void Turned_on_here_the_way_it_is_sent_is_ticked_and_saved_without_the_forms_other_changes()
+    {
+        Service.Get(DevicesPath, new[] { Browser });
+        Device.Push = new PushStatus(PushAccess.Available);
+        Device.EnablesPush = () =>
+        {
+            Device.Push = new PushStatus(PushAccess.Available, Browser.Id);
+            return true;
+        };
+        var cut = Open(Saved with { WebPushEnabled = false });
+        Field(cut, "New seasons").Change(true);
+
+        Button(cut, "Turn on notifications on this device").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Notifications are on for this device.", status.Saved));
+        var sent = Assert.Single(Service.Sent(HttpMethod.Put, PreferencesPath));
+        Assert.Contains("\"webPushEnabled\":true", sent, StringComparison.Ordinal);
+        Assert.Contains("\"newSeasons\":false", sent, StringComparison.Ordinal);
+        Assert.True(Ticked(cut, "Browser notifications"));
+        Assert.True(Ticked(cut, "New seasons"));
+        Assert.False(Ticked(cut, "Phone notifications"));
+    }
+
+    [Fact]
+    public void A_browser_that_blocks_notifications_says_where_to_allow_them_instead_of_a_button()
+    {
+        Device.Push = new PushStatus(PushAccess.Blocked);
+
+        var cut = Open();
+
+        Assert.Contains(Texts(cut, "p.muted"), t => t.StartsWith("Your browser is blocking notifications from this site.", StringComparison.Ordinal));
+        Assert.DoesNotContain("Turn on notifications on this device", Texts(cut, "button"));
     }
 
     [Fact]

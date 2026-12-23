@@ -1,4 +1,4 @@
-@inject NotificationsClient Notifications
+﻿@inject NotificationsClient Notifications
 @inject IPlatformServices Platform
 
 @* Settings' notifications: what the member is told about and how, the weekly digest, quiet hours, and the devices
@@ -91,7 +91,11 @@
             <div><button class="btn" type="submit">Save notification settings</button></div>
         </form>
 
-        @if (Platform.SupportsPush)
+        @if (push.Access == PushAccess.Blocked)
+        {
+            <p class="muted small">Your browser is blocking notifications from this site. Allow them in the browser's settings for this site, then open this page again.</p>
+        }
+        else if (push.Access == PushAccess.Available && !OnHere)
         {
             <div class="actions">
                 <button class="btn btn-quiet" @onclick="EnablePushAsync">Turn on notifications on this device</button>
@@ -105,7 +109,7 @@
                 @foreach (var device in devices)
                 {
                     <li>
-                        @device.Platform · added @device.CreatedAtUtc.ToString("d MMM yyyy")
+                        @device.Platform@(device.Id == push.DeviceId ? " (this device)" : "") · added @device.CreatedAtUtc.ToString("d MMM yyyy")
                         <button class="link small" @onclick="() => RemoveDeviceAsync(device.Id)">Remove</button>
                     </li>
                 }
@@ -119,23 +123,49 @@
 
     private EditablePreferences? prefs;
     private List<RegisteredDevice>? devices;
+    private PushStatus push = new(PushAccess.Unavailable);
+
+    private bool OnHere => devices?.Any(d => d.Id == push.DeviceId) == true;
 
     private Task SavePreferencesAsync() => Status.RunAsync(async () =>
     {
-        await Notifications.UpdatePreferencesAsync(new UpdateNotificationPreferences(
-            prefs!.NewEpisodes, prefs.NewSeasons, prefs.StatusChanges, prefs.PushEnabled, prefs.WebPushEnabled,
-            prefs.EmailEnabled, prefs.QuietHoursStart, prefs.QuietHoursEnd, prefs.WeeklyDigest, prefs.DigestDay, prefs.DigestHour, prefs.SeasonVerdicts));
+        await SaveAsync(prefs!);
         Status.Say("Notification settings saved.");
     });
+
+    private Task SaveAsync(EditablePreferences choices) => Notifications.UpdatePreferencesAsync(new UpdateNotificationPreferences(
+        choices.NewEpisodes, choices.NewSeasons, choices.StatusChanges, choices.PushEnabled, choices.WebPushEnabled,
+        choices.EmailEnabled, choices.QuietHoursStart, choices.QuietHoursEnd, choices.WeeklyDigest, choices.DigestDay, choices.DigestHour, choices.SeasonVerdicts));
 
     private Task PreviewDigestAsync() => Status.RunAsync(async () => digest = await Notifications.GetDigestPreviewAsync());
 
     private Task EnablePushAsync() => Status.RunAsync(async () =>
     {
         var ok = await Platform.EnablePushAsync();
+        await ReadDevicesAsync();
+        if (ok && devices?.FirstOrDefault(d => d.Id == push.DeviceId) is { } here)
+        {
+            await SendToAsync(here.Platform);
+        }
         Status.Say(ok ? "Notifications are on for this device." : "Notifications weren't turned on. Check your browser or phone settings.");
-        devices = await Notifications.GetDevicesAsync();
     });
+
+    // Turned on here, but unticked under "Send them by", nothing would come: it is ticked too. Only that is saved, over
+    // the choices as the service has them, not what else is changed on the form.
+    private async Task SendToAsync(DevicePlatform platform)
+    {
+        if (await Notifications.GetPreferencesAsync() is not { } saved)
+        {
+            return;
+        }
+        var web = platform == DevicePlatform.Web;
+        if (!(web ? saved.WebPushEnabled : saved.PushEnabled))
+        {
+            await SaveAsync(Editable(web ? saved with { WebPushEnabled = true } : saved with { PushEnabled = true }));
+        }
+        prefs!.WebPushEnabled |= web;
+        prefs.PushEnabled |= !web;
+    }
 
     private Task RemoveDeviceAsync(Guid id) => Status.RunAsync(async () =>
     {
@@ -183,23 +213,31 @@
     {
         if (await Notifications.GetPreferencesAsync() is { } p)
         {
-            prefs = new EditablePreferences
-            {
-                NewEpisodes = p.NewEpisodes,
-                NewSeasons = p.NewSeasons,
-                StatusChanges = p.StatusChanges,
-                PushEnabled = p.PushEnabled,
-                WebPushEnabled = p.WebPushEnabled,
-                EmailEnabled = p.EmailEnabled,
-                Email = p.Email,
-                QuietHoursStart = p.QuietHoursStart,
-                QuietHoursEnd = p.QuietHoursEnd,
-                WeeklyDigest = p.WeeklyDigest,
-                DigestDay = p.DigestDay,
-                DigestHour = p.DigestHour,
-                SeasonVerdicts = p.SeasonVerdicts
-            };
+            prefs = Editable(p);
         }
+        await ReadDevicesAsync();
+    }
+
+    private static EditablePreferences Editable(NotificationPreferences p) => new()
+    {
+        NewEpisodes = p.NewEpisodes,
+        NewSeasons = p.NewSeasons,
+        StatusChanges = p.StatusChanges,
+        PushEnabled = p.PushEnabled,
+        WebPushEnabled = p.WebPushEnabled,
+        EmailEnabled = p.EmailEnabled,
+        Email = p.Email,
+        QuietHoursStart = p.QuietHoursStart,
+        QuietHoursEnd = p.QuietHoursEnd,
+        WeeklyDigest = p.WeeklyDigest,
+        DigestDay = p.DigestDay,
+        DigestHour = p.DigestHour,
+        SeasonVerdicts = p.SeasonVerdicts
+    };
+
+    private async Task ReadDevicesAsync()
+    {
+        push = await Platform.GetPushStatusAsync();
         devices = await Notifications.GetDevicesAsync();
     }
 }

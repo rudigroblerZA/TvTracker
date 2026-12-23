@@ -63,8 +63,8 @@ public static class NotificationsApi
         // The web app needs the VAPID public key before the user subscribes.
         app.MapGet("/api/v1/webpush/public-key", (IConfiguration config) =>
         {
-            var key = config["WebPush:PublicKey"];
-            return string.IsNullOrWhiteSpace(key) ? Results.NotFound() : Results.Ok(new { publicKey = key });
+            var key = WebPushOptions.From(config).PublicKey();
+            return key is null ? Results.NotFound() : Results.Ok(new { publicKey = key });
         });
 
         var api = app.MapGroup("/api/v1").RequireAuthorization();
@@ -166,6 +166,10 @@ public static class NotificationsApi
         if (request.Platform == DevicePlatform.Web && (string.IsNullOrWhiteSpace(request.P256dh) || string.IsNullOrWhiteSpace(request.Auth)))
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["p256dh"] = ["Web push subscriptions need p256dh and auth keys."] });
+        }
+        if (request.Platform == DevicePlatform.Web && !WebPushOptions.IsPushService(request.Token))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["token"] = ["A web push subscription's address is a push service's: https, by name."] });
         }
 
         var userId = user.GetUserId();

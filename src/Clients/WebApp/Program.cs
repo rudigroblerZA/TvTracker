@@ -122,6 +122,7 @@ builder.Services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
 static bool IsTransientExceptTooManyRequests(Polly.Outcome<HttpResponseMessage> outcome) =>
     outcome.Result?.StatusCode != System.Net.HttpStatusCode.TooManyRequests && HttpClientResiliencePredicates.IsTransient(outcome);
 builder.Services.AddScoped<IAccessTokenProvider, WebAccessTokenProvider>();
+builder.Services.AddScoped<BrowserPush>();
 builder.Services.AddScoped<IAuthActions, WebAuthActions>();
 builder.Services.AddScoped<IPlatformServices, WebPlatformServices>();
 

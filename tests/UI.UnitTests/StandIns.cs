@@ -147,7 +147,11 @@ public sealed class Device : IPlatformServices
     public bool BottomBar { get; set; }
     public bool BottomBarWhenNarrow { get; set; }
     public bool Tv { get; set; }
-    public bool SupportsPush { get; set; }
+
+    /// <summary>
+    /// What the device says of push: that it has none, unless the test says so.
+    /// </summary>
+    public PushStatus Push { get; set; } = new(PushAccess.Unavailable);
 
     /// <summary>
     /// The files the page handed over to be saved, by name.
@@ -156,7 +160,14 @@ public sealed class Device : IPlatformServices
 
     public string PublicWebAddress => "https://tv.example/";
     public Task<string?> GetDeviceTimeZoneAsync() => Task.FromResult<string?>(null);
-    public Task<bool> EnablePushAsync() => Task.FromResult(false);
+    public Task<PushStatus> GetPushStatusAsync() => Task.FromResult(Push);
+
+    /// <summary>
+    /// Turning push on, as the device does it; refused unless the test says otherwise.
+    /// </summary>
+    public Func<bool> EnablesPush { get; set; } = () => false;
+
+    public Task<bool> EnablePushAsync() => Task.FromResult(EnablesPush());
     public Task SaveTextFileAsync(string fileName, string content)
     {
         SavedFiles[fileName] = content;

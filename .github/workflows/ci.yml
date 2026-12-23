@@ -49,6 +49,10 @@ jobs:
       - name: TV remote script
         run: node --test tests/TvRemote/tv.test.mjs
 
+      # The web app's push script and service worker, against a stand-in browser, likewise.
+      - name: Browser push scripts
+        run: node --test tests/BrowserPush/push.test.mjs
+
       # The AppHost references every service and the web app.
       - name: Build services and web app
         run: dotnet build src/TvTracker.AppHost -c Release

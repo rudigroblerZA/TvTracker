@@ -100,11 +100,10 @@ internal static class AppHostDeployment
             socialApi.WithEnvironment("Digest__BaseUrl", publicUrl);
 
             var contactEmail = builder.AddParameter("contact-email");
-            // Browser push: a deployment always has the two keys, empty until someone makes a pair (WEBPUSH_PUBLIC_KEY,
-            // WEBPUSH_PRIVATE_KEY in .env; `npx web-push generate-vapid-keys`). Empty, the browser isn't offered push at all.
+            // Browser push: one key, which scripts/deploy.sh makes up once and keeps (WEBPUSH_PRIVATE_KEY in .env). Deployed
+            // some other way and left empty, the browser isn't offered push at all.
             // Push services are told the operator's address as who is sending.
             socialApi
-                .WithEnvironment("WebPush__PublicKey", builder.AddParameter("webpush-public-key", ""))
                 .WithEnvironment("WebPush__PrivateKey", builder.AddParameter("webpush-private-key", "", secret: true))
                 .WithEnvironment("WebPush__Subject", ReferenceExpression.Create($"mailto:{contactEmail}"));
             // Phone push: an Azure Notification Hubs connection string and the hub's name (PUSH_HUB_CONNECTION_STRING,

@@ -3,29 +3,42 @@
 
 const appName = new URL(self.location).searchParams.get("app") || "TV Tracker";
 
+// A new worker takes over at once, and takes over the pages already open: a page can only be sent to a notification's
+// link by the worker that controls it.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+
 self.addEventListener("push", event => {
-    const data = event.data ? event.data.json() : {};
+    // Something is always shown: a browser takes push away from a site that receives it silently.
+    let data = {};
+    try { data = event.data?.json() ?? {}; } catch { }
     event.waitUntil(
         self.registration.showNotification(data.title || appName, {
             body: data.body || "",
+            icon: "/favicon.png",
             data: { link: data.link || "/" },
-            tag: data.link || undefined
+            // A newer alert for the same page takes the older one's place, and still makes itself noticed.
+            tag: data.link || undefined,
+            renotify: !!data.link
         })
     );
 });
 
 self.addEventListener("notificationclick", event => {
     event.notification.close();
-    const link = event.notification.data?.link || "/";
-    event.waitUntil(
-        self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
-            for (const client of windows) {
-                if ("focus" in client) {
-                    client.navigate(link);
-                    return client.focus();
-                }
-            }
-            return self.clients.openWindow(link);
-        })
-    );
+    event.waitUntil(open(event.notification.data?.link));
 });
+
+// Takes a window that is open to the link, or opens one. Only the site's own pages.
+async function open(link) {
+    const url = new URL(link || "/", self.location.origin);
+    const target = url.origin === self.location.origin ? url.href : self.location.origin + "/";
+    const [page] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    try {
+        const there = await page?.navigate(target);
+        if (there) return await there.focus();
+    } catch {
+        // Not a page this worker controls.
+    }
+    return await self.clients.openWindow(target);
+}

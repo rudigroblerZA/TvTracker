@@ -2,6 +2,7 @@
 using Bunit;
 using TvTracker;
 using TvTracker.UI.Models;
+using TvTracker.UI.Services;
 using TvTracker.UI.Pages;
 
 namespace UI.UnitTests.Pages;
@@ -162,7 +163,7 @@ public class SettingsTests : PageTests
     [Fact]
     public void A_device_that_can_be_notified_offers_to_turn_it_on_and_says_when_it_wasnt()
     {
-        Device.SupportsPush = true;
+        Device.Push = new PushStatus(PushAccess.Available);
         var cut = Open();
 
         cut.FindAll("button").Single(b => b.TextContent == "Turn on notifications on this device").Click();

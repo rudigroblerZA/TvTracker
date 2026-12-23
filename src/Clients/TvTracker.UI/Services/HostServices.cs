@@ -21,6 +21,21 @@ public interface IAuthActions
 }
 
 /// <summary>
+/// Whether push can be turned on here: not at all (the device can't, or nothing is set up to send it), not until the
+/// member allows it in the browser's own settings, or yes.
+/// </summary>
+public enum PushAccess
+{
+    Unavailable,
+    Blocked,
+    Available
+}
+
+/// <param name="DeviceId">The device this one was registered as, when it still holds what push is sent to. It may have
+/// been removed since, so it is on only while it is also among the member's devices.</param>
+public record PushStatus(PushAccess Access, Guid? DeviceId = null);
+
+/// <summary>
 /// Platform features that differ between the browser and the phone.
 /// </summary>
 public interface IPlatformServices
@@ -31,9 +46,9 @@ public interface IPlatformServices
     Task<string?> GetDeviceTimeZoneAsync();
 
     /// <summary>
-    /// Whether this host can receive push notifications.
+    /// Whether this device or browser can receive push notifications, and which registered device it is.
     /// </summary>
-    bool SupportsPush { get; }
+    Task<PushStatus> GetPushStatusAsync();
 
     /// <summary>
     /// Asks for permission and registers this device or browser for push. Returns true on success.

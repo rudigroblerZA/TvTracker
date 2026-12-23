@@ -382,6 +382,12 @@ if (emailGivenToPublish)
         .WithEnvironment("Email__ConnectionString", builder.AddParameter("email-connection-string", secret: true))
         .WithEnvironment("Email__SenderAddress", sender);
 }
+if (!builder.ExecutionContext.IsPublishMode)
+{
+    // Browser push, locally: a key made up on the first run and kept with the AppHost's secrets (Parameters:
+    // webpush-private-key), so a browser's subscription outlives a restart. A deployment has its own (AppHostDeployment).
+    socialApi.WithEnvironment("WebPush__PrivateKey", builder.AddParameter("webpush-private-key", new RandomKey(), secret: true, persist: true));
+}
 if ((builder.Configuration["Digest:BaseUrl"] ?? webPublicUrl) is { Length: > 0 } digestBaseUrl)
 {
     socialApi.WithEnvironment("Digest__BaseUrl", digestBaseUrl);

@@ -43,7 +43,8 @@ public sealed class MobilePlatformServices(PushDevice push) : IPlatformServices
         return Task.CompletedTask;
     }
 
-    public bool SupportsPush => push.IsConfigured;
+    public Task<PushStatus> GetPushStatusAsync() =>
+        Task.FromResult(push.IsConfigured ? new PushStatus(PushAccess.Available, push.DeviceId) : new PushStatus(PushAccess.Unavailable));
 
     /// <summary>
     /// Asks whether the app may show notifications, then registers the token.
