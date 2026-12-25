@@ -10,16 +10,27 @@ window.tvtrackerTheme = {
         const root = document.documentElement;
         if (theme === "light" || theme === "dark") root.dataset.theme = theme;
         else delete root.dataset.theme;
+        window.tvtrackerTheme.paintRound(theme);
         try {
             if (theme === "light" || theme === "dark") localStorage.setItem("tvtracker.theme", theme);
             else localStorage.removeItem("tvtracker.theme");
         } catch { }
+    },
+
+    // The colour a phone or an installed app gives the bar round the page, as the page's own (app.css's --bg). The web
+    // page's head has it for each of the device's themes; a theme picked here goes over both.
+    paintRound: (theme) => {
+        const colour = { light: "#fafaf9", dark: "#0c0a09" }[theme];
+        for (const meta of document.querySelectorAll("meta[name=theme-color][data-device]")) meta.content = colour ?? meta.dataset.device;
     }
 };
 
 (() => {
     try {
         const theme = localStorage.getItem("tvtracker.theme");
-        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+        if (theme === "light" || theme === "dark") {
+            document.documentElement.dataset.theme = theme;
+            window.tvtrackerTheme.paintRound(theme);
+        }
     } catch { }
 })();

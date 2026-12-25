@@ -70,6 +70,12 @@ public sealed class NotificationsClient(IHttpClientFactory f, IAccessTokenProvid
     public Task MarkAllReadAsync(CancellationToken ct = default) =>
         SendAsync(ApiClients.Notifications, HttpMethod.Post, "api/v1/inbox/read-all", null, ct, queueIfOffline: true);
 
+    /// <summary>
+    /// Has a test sent to the member now, every way alerts go out, and says what became of it on each.
+    /// </summary>
+    public Task<List<TestNotification>?> SendTestAsync(CancellationToken ct = default) =>
+        SendAsync<List<TestNotification>>(ApiClients.Notifications, HttpMethod.Post, "api/v1/test", null, ct);
+
     public async Task<string?> GetWebPushPublicKeyAsync(CancellationToken ct = default) =>
         (await GetAsync<WebPushKey>(ApiClients.Notifications, "api/v1/webpush/public-key", ct))?.PublicKey;
 

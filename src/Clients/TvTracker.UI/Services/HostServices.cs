@@ -22,11 +22,13 @@ public interface IAuthActions
 
 /// <summary>
 /// Whether push can be turned on here: not at all (the device can't, or nothing is set up to send it), not until the
-/// member allows it in the browser's own settings, or yes.
+/// site is on the Home Screen and opened from there (an iPhone or iPad), not until the member allows it in the browser's
+/// own settings, or yes.
 /// </summary>
 public enum PushAccess
 {
     Unavailable,
+    NeedsInstall,
     Blocked,
     Available
 }

@@ -10,7 +10,7 @@ const key = fill => Buffer.alloc(65, fill);
 const text = bytes => bytes.toString("base64url");
 
 // A page whose browser has the subscription given (made for `madeFor`), or none.
-function page({ permission = "default", answers = "granted", madeFor = null, push = true, fails = false } = {}) {
+function page({ permission = "default", answers = "granted", madeFor = null, push = true, fails = false, standalone } = {}) {
     const did = [];
     let subscription = madeFor && subscribed(madeFor);
     function subscribed(bytes) {
@@ -34,6 +34,7 @@ function page({ permission = "default", answers = "granted", madeFor = null, pus
     const Notification = { permission, requestPermission: async () => Notification.permission = answers };
     const window = { Notification, ...(push ? { PushManager: class { } } : {}) };
     const navigator = {
+        standalone,
         serviceWorker: {
             register: async url => { did.push(`register ${url}`); return registration; },
             ready: Promise.resolve(registration),
@@ -47,6 +48,9 @@ function page({ permission = "default", answers = "granted", madeFor = null, pus
 test("push is on, off, blocked or not there", async () => {
     const status = options => page(options).tvtracker.pushStatus(text(key(4)));
     assert.equal(await status({ push: false }), "unavailable");
+    // An iPhone in the browser, then from the Home Screen on an iOS too old for push.
+    assert.equal(await status({ push: false, standalone: false }), "install");
+    assert.equal(await status({ push: false, standalone: true }), "unavailable");
     assert.equal(await status({ permission: "denied" }), "blocked");
     assert.equal(await status({ permission: "granted" }), "off");
     assert.equal(await status({ permission: "granted", madeFor: key(4) }), "on");

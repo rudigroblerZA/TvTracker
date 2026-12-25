@@ -1,4 +1,5 @@
 ﻿using System.Buffers.Text;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Mail;
 using System.Security.Cryptography;
@@ -24,6 +25,11 @@ public interface IChannelSender
 {
     DeliveryChannel Channel { get; }
 
+    /// <summary>
+    /// Whether there is anything to send with. Without it a sender logs what it would have sent and calls that sent.
+    /// </summary>
+    bool IsConfigured { get; }
+
     Task<SendResult> SendAsync(Delivery delivery, CancellationToken ct);
 }
 
@@ -44,6 +50,8 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
     private readonly Lazy<NotificationHubClient?> _client = new(() => CreateClient(configuration));
 
     public DeliveryChannel Channel => DeliveryChannel.Push;
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["NotificationHubs:ConnectionString"]);
 
     public async Task RegisterAsync(Device device, CancellationToken ct)
     {
@@ -208,6 +216,8 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
 
     public DeliveryChannel Channel => DeliveryChannel.WebPush;
 
+    public bool IsConfigured => _options.IsConfigured;
+
     public async Task<SendResult> SendAsync(Delivery delivery, CancellationToken ct)
     {
         var item = delivery.InboxItem;
@@ -222,34 +232,44 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
         var vapid = new VapidDetails(_options.Subject, _options.PublicKey(), _options.PrivateKey!.Trim());
         using var http = clients.CreateClient(ClientName);
         using var client = new WebPushClient(http);
+        var gone = new ConcurrentBag<Device>();
         var sent = 0;
 
-        foreach (var device in devices)
+        // Side by side, so a browser whose push service is slow or refuses doesn't hold up or cost the member's others.
+        await Parallel.ForEachAsync(devices, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = CancellationToken.None }, async (device, _) =>
         {
             if (!WebPushOptions.IsPushService(device.Token))
             {
                 // Registered before addresses were checked.
-                RemovingExpiredSubscription(logger, device.Id);
-                db.Devices.Remove(device);
-                continue;
+                gone.Add(device);
+                return;
             }
             try
             {
                 await client.SendNotificationAsync(new PushSubscription(device.Token, device.P256dh, device.Auth), payload, vapid, ct);
-                sent++;
+                Interlocked.Increment(ref sent);
             }
             catch (WebPushException ex) when (ex.StatusCode is HttpStatusCode.Gone or HttpStatusCode.NotFound)
             {
-                RemovingExpiredSubscription(logger, device.Id);
-                db.Devices.Remove(device);
+                gone.Add(device);
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested) // One browser that fails doesn't cost the member's others the alert.
+            catch (Exception ex)
             {
                 WebPushFailed(logger, ex, device.Id);
             }
-        }
+        });
 
-        await db.SaveChangesAsync(ct);
+        foreach (var device in gone)
+        {
+            RemovingExpiredSubscription(logger, device.Id);
+            db.Devices.Remove(device);
+        }
+        // Kept when time ran out too: what was sent and what was found gone still hold.
+        await db.SaveChangesAsync(CancellationToken.None);
+        if (sent == 0)
+        {
+            ct.ThrowIfCancellationRequested();
+        }
         return sent > 0 || devices.Count == 0 ? SendResult.Ok : new SendResult(false, "No web push subscription accepted the message.");
     }
 
@@ -312,6 +332,8 @@ public sealed partial class EmailSender(SocialContext db, IConfiguration configu
     private readonly EmailOptions _options = configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
 
     public DeliveryChannel Channel => DeliveryChannel.Email;
+
+    public bool IsConfigured => _options.IsConfigured;
 
     public async Task<SendResult> SendAsync(Delivery delivery, CancellationToken ct)
     {

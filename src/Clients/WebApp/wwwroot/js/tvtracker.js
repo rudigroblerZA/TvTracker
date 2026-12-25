@@ -33,11 +33,12 @@ window.tvtracker = {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     },
 
-    // Whether push is on here: "unavailable" (the browser has none, as on an iPhone outside a Home Screen app),
-    // "blocked" (refused, which only the browser's own settings undo), "on" or "off". A subscription made for another
-    // server key counts as off: nothing sent now reaches it.
+    // Whether push is on here: "unavailable" (the browser has none), "install" (an iPhone or iPad has it once the site is
+    // opened from the Home Screen; navigator.standalone is theirs alone, and says whether it was), "blocked" (refused,
+    // which only the browser's own settings undo), "on" or "off". A subscription made for another server key counts as
+    // off: nothing sent now reaches it.
     pushStatus: async (publicKey) => {
-        if (!canPush()) return "unavailable";
+        if (!canPush()) return navigator.standalone === false ? "install" : "unavailable";
         if (Notification.permission === "denied") return "blocked";
         const subscription = await currentSubscription();
         return Notification.permission === "granted" && subscription && isFor(subscription, publicKey) ? "on" : "off";

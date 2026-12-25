@@ -1,5 +1,6 @@
 ﻿@inject NotificationsClient Notifications
 @inject IPlatformServices Platform
+@inject Branding Brand
 
 @* Settings' notifications: what the member is told about and how, the weekly digest, quiet hours, and the devices
    that receive them. *@
@@ -91,7 +92,11 @@
             <div><button class="btn" type="submit">Save notification settings</button></div>
         </form>
 
-        @if (push.Access == PushAccess.Blocked)
+        @if (push.Access == PushAccess.NeedsInstall)
+        {
+            <p class="muted small">On an iPhone or iPad, notifications need @Brand.AppName on your Home Screen: tap Share, then "Add to Home Screen", and open it from there.</p>
+        }
+        else if (push.Access == PushAccess.Blocked)
         {
             <p class="muted small">Your browser is blocking notifications from this site. Allow them in the browser's settings for this site, then open this page again.</p>
         }
@@ -112,6 +117,19 @@
                         @device.Platform@(device.Id == push.DeviceId ? " (this device)" : "") · added @device.CreatedAtUtc.ToString("d MMM yyyy")
                         <button class="link small" @onclick="() => RemoveDeviceAsync(device.Id)">Remove</button>
                     </li>
+                }
+            </ul>
+        }
+
+        <div class="actions">
+            <button class="btn btn-quiet" type="button" disabled="@testing" @onclick="SendTestAsync">Send me a test notification</button>
+        </div>
+        @if (tested is not null)
+        {
+            <ul class="tested">
+                @foreach (var test in tested)
+                {
+                    <li><strong>@Name(test.Channel):</strong> @Became(test)</li>
                 }
             </ul>
         }
@@ -172,6 +190,55 @@
         await Notifications.RemoveDeviceAsync(id);
         devices = await Notifications.GetDevicesAsync();
     });
+
+    private List<TestNotification>? tested;
+    private bool testing;
+
+    private async Task SendTestAsync()
+    {
+        (testing, tested) = (true, null);
+        await Status.RunAsync(async () =>
+        {
+            try
+            {
+                tested = await Notifications.SendTestAsync();
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                Status.Fail("You've sent a lot of tests in the last hour. Try again in a few minutes.");
+                return;
+            }
+            Status.Say(tested?.Any(t => t.Outcome == TestOutcome.Sent) == true
+                ? "Test sent. It should arrive within a minute."
+                : "No test was sent. See why under Notifications.");
+            // A browser found to be gone is off the list now.
+            await ReadDevicesAsync();
+        });
+        testing = false;
+    }
+
+    private static string Name(NotificationChannel channel) => channel switch
+    {
+        NotificationChannel.Phone => "Phone",
+        NotificationChannel.Browser => "Browser",
+        _ => "Email"
+    };
+
+    private string Became(TestNotification test) => (test.Outcome, test.Channel) switch
+    {
+        (TestOutcome.Sent, NotificationChannel.Email) => $"sent to {prefs?.Email}.",
+        (TestOutcome.Sent, NotificationChannel.Browser) => "sent. If one of your browsers doesn't get it, turn notifications on in it again, removing it above first if it's listed.",
+        (TestOutcome.Sent, _) => "sent.",
+        (TestOutcome.Off, _) => "off. Tick it under \"Send them by\" and save.",
+        (TestOutcome.NoDevice, NotificationChannel.Phone) => "no phone has notifications on. Turn them on in the app, on the phone.",
+        (TestOutcome.NoDevice, _) => "no browser has notifications on. Turn them on in each browser you want them in.",
+        (TestOutcome.NoAddress, _) => "your account has no email address.",
+        (TestOutcome.NotSetUp, _) => $"{Brand.AppName} isn't set up to send these yet.",
+        (_, NotificationChannel.Browser) when devices?.Any(d => d.Platform == DevicePlatform.Web) != true =>
+            "your browser no longer takes them, so it's off the list. Turn notifications on in it again.",
+        (_, NotificationChannel.Browser) => "couldn't be sent. Try again; if it keeps failing, remove the browser above and turn notifications on in it again.",
+        _ => "couldn't be sent. Try again in a few minutes."
+    };
 
     private DigestPreview? digest;
 

@@ -2337,10 +2337,19 @@ alerts are signed with is made up by the AppHost on its first local run (kept wi
 and by `scripts/deploy.sh` in a deployment. Push needs https (or localhost).
 - **Turning it on** also ticks "Browser notifications" under "Send them by", or nothing would be sent.
 - **Signing out** ends the browser's push and takes it off the member's devices. A session that merely runs out doesn't.
-- **Not offered** where the browser has no push. An iPhone or iPad only has it for a site added to the Home Screen as an
-  app, which this one can't be yet (it has no web app manifest).
+- **iPhone and iPad** (iOS 16.4 or later) only have it for a site added to the Home Screen and opened from there;
+  Settings says so in the browser.
 - **Addresses:** Social.API posts to the address the browser gives, so only an https one, by name and on the usual port,
   is taken.
+
+**Installing the web app:** a phone or computer can install the site ("Add to Home Screen", "Install"), under the app's
+own name: the web app serves `/manifest.webmanifest` with the name as Settings has it, and the icons in its `wwwroot`
+(`icon-*.png`, `apple-touch-icon.png`), which are the phone app's picture. A white-labelled deployment replaces those files.
+
+**"Send me a test notification"** (Settings → Notifications) sends one at once by phone, browser and email, and says of
+each whether it was sent, is off, has no device or address to go to, isn't set up in this deployment, or failed (why is
+in Social.API's log). It leaves nothing in the inbox and ignores quiet hours. "Sent" means the delivering service took it.
+Five an hour each (`RateLimits:TestNotificationsPerHour`); `POST /api/v1/test` on Social.API.
 
 **Alerts for a show's followers are made off the event queue:** hearing a new episode, an announced season, a status
 change, a season verdict or a crossover only sets the event down (`notification_pending_alerts`); a worker in
@@ -2574,7 +2583,7 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google (see [Set up Google sign-in](docs/setup-google.md)) |
 | `PUSH_HUB_CONNECTION_STRING`, `PUSH_HUB_NAME` | Push to the Android app through Azure Notification Hubs: the hub's connection string and its name (`tvtracker` unless set). Empty, a phone's push is logged, not sent |
 | `WEBPUSH_PRIVATE_KEY` | Browser push: nothing to set, `deploy.sh` makes the key up once and keeps it. The private key of a pair you already have works too (its public key comes from it). Changing it ends every browser's push until its member turns it on again. Push services are told `CONTACT_EMAIL` as the sender |
-| `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent |
+| `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent. Set `SMTP_HOST` as well: without it nobody has to confirm an address is theirs before email goes to it |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Shown in the privacy policy and terms |
 | `OPERATOR_ADDRESS`, `COMPANY_NUMBER`, `GOVERNING_LAW` | The operator's postal address, its registration ("registered in …, no. …") and whose law the terms are under: shown in the privacy policy and terms, and wanted by law from anyone selling to the public |
 

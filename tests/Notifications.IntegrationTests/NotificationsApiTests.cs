@@ -704,6 +704,64 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         }
     }
 
+    // Test notification
+
+    [Fact]
+    public async Task A_test_says_what_became_of_it_each_way_leaves_nothing_behind_and_is_limited()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member, "ann@example.com");
+
+        for (var i = 0; i < NotificationsApp.TestsPerHour; i++)
+        {
+            using var response = await client.PostAsync("/api/v1/test", null, Ct);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            // Nothing is configured to send push here, and email is off until a member turns it on.
+            Assert.Equal([new(DeliveryChannel.Push, TestOutcome.NotSetUp), new(DeliveryChannel.WebPush, TestOutcome.NotSetUp), new(DeliveryChannel.Email, TestOutcome.Off)],
+                (await response.Content.ReadFromJsonAsync<TestResultDto[]>(Ct))!);
+        }
+        using var refused = await client.PostAsync("/api/v1/test", null, Ct);
+        using var another = app.ClientFor(Member());
+        using var theirs = await another.PostAsync("/api/v1/test", null, Ct);
+        using var visitors = await app.Visitor.PostAsync("/api/v1/test", null, Ct);
+
+        Assert.Equal((HttpStatusCode.TooManyRequests, HttpStatusCode.OK, HttpStatusCode.Unauthorized), (refused.StatusCode, theirs.StatusCode, visitors.StatusCode));
+        await using var db = app.Context();
+        Assert.False(await db.Inbox.AnyAsync(i => i.UserId == member, Ct) || await db.Deliveries.AnyAsync(d => d.UserId == member, Ct));
+    }
+
+    [Fact]
+    public async Task A_test_goes_to_the_members_own_devices()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        // Not a push service's address, so nothing leaves the test: the sender takes such a browser off.
+        Device Web(string userId) => new() { Id = Guid.CreateVersion7(), UserId = userId, Platform = DevicePlatform.Web, Token = $"http://localhost/{Guid.NewGuid():N}", P256dh = "p", Auth = "a" };
+        async Task<TestOutcome> BrowserAsync()
+        {
+            using var response = await client.PostAsync("/api/v1/test", null, Ct);
+            return (await response.Content.ReadFromJsonAsync<TestResultDto[]>(Ct))!.Single(r => r.Channel == DeliveryChannel.WebPush).Outcome;
+        }
+        await using var db = app.Context();
+        db.Devices.Add(Web(Member()));
+        await db.SaveChangesAsync(Ct);
+        app.Configuration["WebPush:PrivateKey"] = PrivateKey;
+        try
+        {
+            Assert.Equal(TestOutcome.NoDevice, await BrowserAsync());
+
+            db.Devices.Add(Web(member));
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(TestOutcome.Failed, await BrowserAsync());
+            Assert.False(await db.Devices.AnyAsync(d => d.UserId == member, Ct));
+        }
+        finally
+        {
+            app.Configuration["WebPush:PrivateKey"] = null;
+        }
+    }
+
     // Digest preview
 
     [Fact]
