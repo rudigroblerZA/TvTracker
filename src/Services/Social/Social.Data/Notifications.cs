@@ -254,13 +254,11 @@ public static class NotificationRows
     /// </summary>
     public static async Task DeleteAsync(SocialContext db, IReadOnlyCollection<string> userIds, CancellationToken ct)
     {
-        var phones = await db.Devices.Where(d => userIds.Contains(d.UserId) && d.Platform != DevicePlatform.Web).Select(d => d.Id).ToListAsync(ct);
-        foreach (var phone in phones)
-        {
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notification_hub_removals ("DeviceId", "DueAtUtc", "Attempts") VALUES ({phone}, {DateTime.UnixEpoch}, 0) ON CONFLICT DO NOTHING
-                """, ct);
-        }
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO notification_hub_removals ("DeviceId", "DueAtUtc", "Attempts")
+            SELECT "Id", {DateTime.UnixEpoch}, 0 FROM notification_devices WHERE "UserId" = ANY({userIds.ToArray()}) AND "Platform" <> {(int)DevicePlatform.Web}
+            ON CONFLICT DO NOTHING
+            """, ct);
         await db.Devices.Where(d => userIds.Contains(d.UserId)).ExecuteDeleteAsync(ct);
         await db.Deliveries.Where(d => userIds.Contains(d.UserId)).ExecuteDeleteAsync(ct);
         await db.Inbox.Where(i => userIds.Contains(i.UserId)).ExecuteDeleteAsync(ct);

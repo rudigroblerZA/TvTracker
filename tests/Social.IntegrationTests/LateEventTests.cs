@@ -27,7 +27,7 @@ public sealed class LateEventTests(SocialDatabase database) : IClassFixture<Soci
         foreach (var e in inOrderOfArrival)
         {
             await using var db = database.Context();
-            var (state, activity, profiles) = (new UserStateHandlers(db), new ActivityEventHandlers(db), SocialApp.ProfileHandlers(db, new FakeTimeProvider()));
+            var (state, activity, profiles) = (new UserStateHandlers(db), new ActivityEventHandlers(db), new ProfileEventHandlers(db, new FakeTimeProvider()));
             switch (e)
             {
                 case ShowFollowedIntegrationEvent x: await state.HandleAsync(x, Ct); await activity.HandleAsync(x, Ct); break;

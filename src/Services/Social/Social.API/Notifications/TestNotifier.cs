@@ -40,30 +40,29 @@ public sealed partial class TestNotifier(IServiceScopeFactory scopes, Branding b
 
     public async Task<TestResultDto[]> SendAsync(NotificationPreferences prefs, IReadOnlyCollection<DevicePlatform> devices, CancellationToken ct) =>
         await Task.WhenAll(
-            SendAsync(DeliveryChannel.Push, prefs, prefs.PushEnabled,
+            ResultAsync(DeliveryChannel.Push, prefs, prefs.PushEnabled,
                 devices.Any(p => p != DevicePlatform.Web) ? null : TestOutcome.NoDevice, ct),
-            SendAsync(DeliveryChannel.WebPush, prefs, prefs.WebPushEnabled,
+            ResultAsync(DeliveryChannel.WebPush, prefs, prefs.WebPushEnabled,
                 devices.Contains(DevicePlatform.Web) ? null : TestOutcome.NoDevice, ct),
             // The weekly digest is email too, whether or not alerts are.
-            SendAsync(DeliveryChannel.Email, prefs, prefs.EmailEnabled || prefs.WeeklyDigest,
+            ResultAsync(DeliveryChannel.Email, prefs, prefs.EmailEnabled || prefs.WeeklyDigest,
                 string.IsNullOrWhiteSpace(prefs.Email) ? TestOutcome.NoAddress : null, ct));
 
-    private async Task<TestResultDto> SendAsync(DeliveryChannel channel, NotificationPreferences prefs, bool on, TestOutcome? nowhere, CancellationToken ct)
+    private async Task<TestResultDto> ResultAsync(DeliveryChannel channel, NotificationPreferences prefs, bool on, TestOutcome? nowhere, CancellationToken ct) =>
+        new(channel, on ? await SendAsync(channel, prefs, nowhere, ct) : TestOutcome.Off);
+
+    private async Task<TestOutcome> SendAsync(DeliveryChannel channel, NotificationPreferences prefs, TestOutcome? nowhere, CancellationToken ct)
     {
         // The channels are sent at the same time, so each has senders and a database context of its own.
         await using var scope = scopes.CreateAsyncScope();
         var sender = scope.ServiceProvider.GetServices<IChannelSender>().Single(s => s.Channel == channel);
-        if (!on)
-        {
-            return new TestResultDto(channel, TestOutcome.Off);
-        }
         if (!sender.IsConfigured)
         {
-            return new TestResultDto(channel, TestOutcome.NotSetUp);
+            return TestOutcome.NotSetUp;
         }
         if (nowhere is { } reason)
         {
-            return new TestResultDto(channel, reason);
+            return reason;
         }
 
         var now = time.GetUtcNow().UtcDateTime;
@@ -86,7 +85,7 @@ public sealed partial class TestNotifier(IServiceScopeFactory scopes, Branding b
             var result = await sender.SendAsync(delivery, limit.Token);
             if (result.Success)
             {
-                return new TestResultDto(channel, TestOutcome.Sent);
+                return TestOutcome.Sent;
             }
             Refused(logger, channel, result.Error);
         }
@@ -95,7 +94,7 @@ public sealed partial class TestNotifier(IServiceScopeFactory scopes, Branding b
             // What went wrong is the operator's to read; the member is told that it did.
             NotSent(logger, ex, channel);
         }
-        return new TestResultDto(channel, TestOutcome.Failed);
+        return TestOutcome.Failed;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A test notification by {Channel} wasn't sent: {Error}")]

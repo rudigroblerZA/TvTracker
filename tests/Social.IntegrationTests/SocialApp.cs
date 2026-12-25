@@ -133,9 +133,7 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// The handler that erases a member, on the app's clock.
     /// </summary>
-    public Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db) => ProfileHandlers(db, Time);
-
-    public static Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db, TimeProvider time) => new(db, time);
+    public Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db) => new(db, Time);
 
     public async Task<string> PersonAsync(string name, bool isPrivate = false, bool shares = true)
     {

@@ -33,11 +33,12 @@ public sealed partial class RabbitMQEventBus
     }
 
     /// <summary>
-    /// A confirmed publish for the consumer, given <see cref="ForwardTimeout"/>; a timeout throws, and the caller nacks.
+    /// A confirmed publish given <see cref="ForwardTimeout"/>. A timeout throws, and the caller keeps the original (the consumer nacks it).
     /// </summary>
-    private async Task ForwardAsync(string queue, BasicProperties properties, ReadOnlyMemory<byte> body)
+    private async Task ForwardAsync(string queue, BasicProperties properties, ReadOnlyMemory<byte> body, CancellationToken ct = default)
     {
-        using var timeout = new CancellationTokenSource(ForwardTimeout);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ForwardTimeout);
         await PublishConfirmedAsync(queue, properties, body, timeout.Token);
     }
 

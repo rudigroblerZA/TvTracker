@@ -4,14 +4,9 @@ namespace TvTracker.EventBus.RabbitMQ;
 
 public sealed partial class RabbitMQEventBus
 {
-    public async Task AddAsync(string eventName, Guid eventId, string content, int attempts, string reason, CancellationToken ct = default)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(ForwardTimeout);
-        await PublishConfirmedAsync(DeadLetterQueue,
-            DeadLetterProperties(new BasicProperties { MessageId = eventId.ToString() }, eventName, attempts, reason),
-            System.Text.Encoding.UTF8.GetBytes(content), timeout.Token);
-    }
+    public Task AddAsync(string eventName, Guid eventId, string content, int attempts, string reason, CancellationToken ct = default) =>
+        ForwardAsync(DeadLetterQueue, DeadLetterProperties(new BasicProperties { MessageId = eventId.ToString() }, eventName, attempts, reason),
+            System.Text.Encoding.UTF8.GetBytes(content), ct);
 
     /// <summary>
     /// The dead-letter queue's depth, or null before any service has declared it (the broker closes the channel then).

@@ -88,8 +88,7 @@ test("signing out ends the subscription and closes what is showing", async () =>
 function worker(windows = []) {
     const did = [], handlers = {};
     const self = {
-        location: { href: "https://tv.test/sw.js?app=Couch%20Club", origin: "https://tv.test" },
-        toString: () => "https://tv.test/sw.js?app=Couch%20Club",
+        location: { href: "https://tv.test/sw.js?app=Couch%20Club", origin: "https://tv.test", toString() { return this.href; } },
         addEventListener: (type, handler) => handlers[type] = handler,
         skipWaiting: () => did.push("skipWaiting"),
         registration: { showNotification: async (title, options) => did.push({ title, ...options }) },
@@ -109,7 +108,6 @@ function worker(windows = []) {
             openWindow: async url => did.push(`open ${url}`)
         }
     };
-    self.location.toString = () => self.location.href;
     vm.runInNewContext(source("sw.js"), { self, URL });
     return {
         did,

@@ -20,8 +20,9 @@ window.tvtrackerTheme = {
     // The colour a phone or an installed app gives the bar round the page, as the page's own (app.css's --bg). The web
     // page's head has it for each of the device's themes; a theme picked here goes over both.
     paintRound: (theme) => {
-        const colour = { light: "#fafaf9", dark: "#0c0a09" }[theme];
-        for (const meta of document.querySelectorAll("meta[name=theme-color][data-device]")) meta.content = colour ?? meta.dataset.device;
+        const colours = { light: "#fafaf9", dark: "#0c0a09" };
+        for (const meta of document.querySelectorAll("meta[name=theme-color]"))
+            meta.content = colours[theme] ?? colours[meta.media.includes("dark") ? "dark" : "light"];
     }
 };
 
