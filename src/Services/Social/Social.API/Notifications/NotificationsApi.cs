@@ -48,7 +48,9 @@ public record UpdateShowPreferenceRequest(bool Muted);
 /// <param name="Token">FCM/APNs token for Android/iOS, or the push subscription endpoint for web.</param>
 /// <param name="Replaces">The device this token takes the place of, when the push service gave the phone a new one:
 /// that device carries on under the new token. Left out, the token is a device of its own.</param>
-public record RegisterDeviceRequest(DevicePlatform Platform, string Token, string? P256dh, string? Auth, Guid? Replaces = null);
+/// <param name="TurnOn">The member has just asked for alerts here, so the way they go to this kind of device is turned
+/// on with it. Not set when a device only registers again: the member may have turned that way off since.</param>
+public record RegisterDeviceRequest(DevicePlatform Platform, string Token, string? P256dh, string? Auth, Guid? Replaces = null, bool TurnOn = false);
 
 public record DeviceDto(Guid Id, DevicePlatform Platform, DateTime CreatedAtUtc);
 
@@ -187,8 +189,7 @@ public static class NotificationsApi
             if (device is not null)
             {
                 // The new token was registered some other way first: that row gives way, as a token is one device's.
-                await push.UnregisterAsync(device, ct);
-                db.Devices.Remove(device);
+                Remove(device, db);
                 await db.SaveChangesAsync(ct);
             }
             device = replaced;
@@ -206,6 +207,14 @@ public static class NotificationsApi
         device.Auth = request.Auth;
         device.LastSeenAtUtc = now;
 
+        if (request.TurnOn)
+        {
+            var prefs = await FindOrAddAsync(user, db, time, ct);
+            prefs.WebPushEnabled |= device.Platform == DevicePlatform.Web;
+            prefs.PushEnabled |= device.Platform != DevicePlatform.Web;
+            prefs.UpdatedAtUtc = now;
+        }
+
         await db.SaveChangesAsync(ct);
         await push.RegisterAsync(device, ct);
 
@@ -213,7 +222,7 @@ public static class NotificationsApi
     }
 
     private static async Task<Results<NoContent, NotFound>> RemoveDeviceAsync(
-        Guid id, ClaimsPrincipal user, SocialContext db, NotificationHubPush push, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, SocialContext db, CancellationToken ct)
     {
         var device = await db.Devices.SingleOrDefaultAsync(d => d.Id == id && d.UserId == user.GetUserId(), ct);
         if (device is null)
@@ -221,10 +230,19 @@ public static class NotificationsApi
             return TypedResults.NotFound();
         }
 
-        await push.UnregisterAsync(device, ct);
-        db.Devices.Remove(device);
+        Remove(device, db);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
+    }
+
+    // A phone is taken off the push service by the HubRemovalWorker, so this doesn't wait on that service or fail with it.
+    private static void Remove(Device device, SocialContext db)
+    {
+        db.Devices.Remove(device);
+        if (device.Platform != DevicePlatform.Web)
+        {
+            db.HubRemovals.Add(new HubRemoval { DeviceId = device.Id, DueAtUtc = DateTime.UnixEpoch });
+        }
     }
 
     private static async Task<Ok<TestResultDto[]>> SendTestAsync(ClaimsPrincipal user, SocialContext db, TestNotifier tests, TimeProvider time, CancellationToken ct)
@@ -306,13 +324,22 @@ public static class NotificationsApi
 
     private static async Task<NotificationPreferences> GetOrCreateAsync(ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
     {
+        var prefs = await FindOrAddAsync(user, db, time, ct);
+        await db.SaveChangesAsync(ct);
+        return prefs;
+    }
+
+    /// <summary>
+    /// The member's choices, or the first ones, which are the caller's to save.
+    /// </summary>
+    private static async Task<NotificationPreferences> FindOrAddAsync(ClaimsPrincipal user, SocialContext db, TimeProvider time, CancellationToken ct)
+    {
         var userId = user.GetUserId();
         var prefs = await db.NotificationPreferences.FindAsync([userId], ct);
         if (prefs is null)
         {
             prefs = new NotificationPreferences { UserId = userId, Email = user.GetEmail(), UpdatedAtUtc = time.GetUtcNow().UtcDateTime };
             db.NotificationPreferences.Add(prefs);
-            await db.SaveChangesAsync(ct);
         }
         return prefs;
     }
@@ -334,8 +361,7 @@ public static class NotificationsApi
             return TypedResults.Ok(new DigestDto(digest.Subject, digest.Sections));
         }
         // The week ahead comes from the catalog; a preview without it would show a digest that isn't the one sent.
-        // Once it has been down a while the client stops asking and refuses instead (an open circuit, a timeout).
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or Polly.ExecutionRejectedException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             return TypedResults.Problem("The catalog can't be reached right now; try again in a moment.", statusCode: StatusCodes.Status503ServiceUnavailable);
         }

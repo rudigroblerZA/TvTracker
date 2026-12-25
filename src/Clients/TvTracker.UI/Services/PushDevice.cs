@@ -112,7 +112,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
             {
                 return false;
             }
-            return await RegisterAsync(token, replaces: null, ct);
+            return await RegisterAsync(token, replaces: null, turnOn: true, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -186,7 +186,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
                 return;
             }
             // One call: the device it had carries on under the new token, or was taken off and stays off.
-            await RegisterAsync(token, replaces: DeviceId, ct);
+            await RegisterAsync(token, replaces: DeviceId, turnOn: false, ct);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
         {
@@ -267,12 +267,12 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         memory.Forget(RegisteringKey);
     }
 
-    private async Task<bool> RegisterAsync(string token, Guid? replaces, CancellationToken ct)
+    private async Task<bool> RegisterAsync(string token, Guid? replaces, bool turnOn, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         memory.Keep(RegisteringKey, "yes");
         var device = await scope.ServiceProvider.GetRequiredService<NotificationsClient>()
-            .RegisterDeviceAsync(new RegisterDevice(platform, token, null, null, replaces), ct);
+            .RegisterDeviceAsync(new RegisterDevice(platform, token, null, null, replaces, turnOn), ct);
         memory.Forget(RegisteringKey);
         if (device is null)
         {

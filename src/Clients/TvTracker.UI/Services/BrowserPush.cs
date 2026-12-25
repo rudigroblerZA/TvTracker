@@ -65,7 +65,7 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
 
         var before = await DeviceAsync();
         var device = await notifications.RegisterDeviceAsync(
-            new RegisterDevice(DevicePlatform.Web, subscription.Endpoint, subscription.P256dh, subscription.Auth));
+            new RegisterDevice(DevicePlatform.Web, subscription.Endpoint, subscription.P256dh, subscription.Auth, TurnOn: true));
         if (device is null)
         {
             return false;
@@ -105,7 +105,7 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
         }
         catch (Exception ex)
         {
-            // Whatever it was, the resilience handler's own exceptions among them: nothing here may keep a member signed in.
+            // Whatever it was: nothing here may keep a member signed in.
             StepFailed(logger, ex);
         }
     }

@@ -13,9 +13,13 @@ using WebPush;
 
 namespace Social.API.Notifications;
 
-public record SendResult(bool Success, string? Error = null)
+/// <param name="Skipped">Not sent, and trying again won't help.</param>
+public record SendResult(bool Success, string? Error = null, bool Skipped = false)
 {
     public static readonly SendResult Ok = new(true);
+
+    /// <summary>There is nothing to send this channel with.</summary>
+    public static readonly SendResult NotSetUp = new(false, "This channel isn't set up.", Skipped: true);
 }
 
 /// <summary>
@@ -26,7 +30,7 @@ public interface IChannelSender
     DeliveryChannel Channel { get; }
 
     /// <summary>
-    /// Whether there is anything to send with. Without it a sender logs what it would have sent and calls that sent.
+    /// Whether there is anything to send with. Without it a push sender logs what it would have sent and says it is <see cref="SendResult.NotSetUp"/>.
     /// </summary>
     bool IsConfigured { get; }
 
@@ -76,9 +80,6 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
         await client.CreateOrUpdateInstallationAsync(installation, ct);
     }
 
-    public Task UnregisterAsync(Device device, CancellationToken ct) =>
-        device.Platform == DevicePlatform.Web ? Task.CompletedTask : UnregisterAsync(device.Id, ct);
-
     /// <summary>
     /// Takes a phone off the hub by the device's id. One that isn't there is no error; without a hub there is nothing to do.
     /// </summary>
@@ -96,7 +97,7 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
         if (_client.Value is not { } client)
         {
             PushNotConfigured(logger, delivery.UserId, item.Title, item.Body);
-            return SendResult.Ok;
+            return SendResult.NotSetUp;
         }
 
         var platforms = await db.Devices.Where(d => d.UserId == delivery.UserId).Select(d => d.Platform).Distinct().ToListAsync(ct);
@@ -210,7 +211,7 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
         if (!_options.IsConfigured)
         {
             WebPushNotConfigured(logger, delivery.UserId, item.Title, item.Body);
-            return SendResult.Ok;
+            return SendResult.NotSetUp;
         }
 
         var devices = await db.Devices.Where(d => d.UserId == delivery.UserId && d.Platform == DevicePlatform.Web).AsNoTracking().ToListAsync(ct);

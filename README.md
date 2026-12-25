@@ -2325,18 +2325,20 @@ Keycloak users are kept, since Keycloak has its own volume.
 | Google sign-in | Google Cloud OAuth client credentials | [Set up Google sign-in](docs/setup-google.md) |
 
 Until configured, each notification channel logs what it would have sent (visible in the Aspire dashboard logs); the in-app inbox always works.
+A phone or browser alert that had nothing to be sent with is kept as skipped, not sent (`notification_deliveries`). Email deployed without its settings never has its text logged, and is kept as failed.
 
 **Push on a phone is the member's, not the phone's:** signing out of the app takes the device off their account and
 gives up its push token, so the next member to sign in there isn't shown the last one's alerts and turns push on for
 themselves. Signed out without a connection, the phone gives the token up once it has one; the device then stays listed
-on the account until it is removed there. A device removed under Settings → Notifications stays removed when the push service changes its token.
+on the account until it is removed there. A removed device leaves the account at once, and the push service within
+seconds, or once that service answers again. A device removed under Settings → Notifications stays removed when the push service changes its token.
 When the token changes, the phone registers the new one as the device it had, in one call (`replaces` on
 `POST /notifications/api/v1/devices`); the answer is 410 when that device was removed.
 
 **Push in a browser** needs nothing set up: Settings → Notifications → "Turn on notifications on this device". The key
 alerts are signed with is made up by the AppHost on its first local run (kept with its other secrets, `Parameters:webpush-private-key`)
 and by `scripts/deploy.sh` in a deployment. Push needs https (or localhost).
-- **Turning it on** also ticks "Browser notifications" under "Send them by", or nothing would be sent.
+- **Turning it on** also ticks "Browser notifications" under "Send them by", or nothing would be sent: Social.API saves the two together (`turnOn` on `POST /api/v1/devices`).
 - **Signing out** ends the browser's push and takes it off the member's devices. A session that merely runs out doesn't.
 - **iPhone and iPad** (iOS 16.4 or later) only have it for a site added to the Home Screen and opened from there;
   Settings says so in the browser.

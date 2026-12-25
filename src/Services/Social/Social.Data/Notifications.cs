@@ -230,7 +230,7 @@ public class PendingAlert
 }
 
 /// <summary>
-/// A deleted member's phone, still to be taken off the push service (<c>notification_hub_removals</c>): the service has
+/// A phone that was removed, or whose member was deleted, still to be taken off the push service (<c>notification_hub_removals</c>): the service has
 /// it under the device's id, which is all that is kept here. Nothing says whose it was.
 /// </summary>
 public class HubRemoval
