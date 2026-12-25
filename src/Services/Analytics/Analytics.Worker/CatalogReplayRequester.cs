@@ -1,6 +1,5 @@
 ﻿using Analytics.Data;
 using Microsoft.EntityFrameworkCore;
-using Polly;
 
 namespace Analytics.Worker;
 
@@ -55,7 +54,7 @@ public sealed partial class CatalogReplayRequester(
             // passes too (Keycloak not knowing the service client until Identity has started).
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
-                if (ex is HttpRequestException or ExecutionRejectedException or OperationCanceledException)
+                if (ex is HttpRequestException or OperationCanceledException)
                 {
                     SyncWorkerNotReachableYet(logger, ex, attempt);
                 }

@@ -163,28 +163,12 @@
         await ReadDevicesAsync();
         if (ok && devices?.FirstOrDefault(d => d.Id == push.DeviceId) is { } here)
         {
-            await SendToAsync(here.Platform);
+            // The service ticked it with the device; the form's other changes stay as they are.
+            prefs!.WebPushEnabled |= here.Platform == DevicePlatform.Web;
+            prefs.PushEnabled |= here.Platform != DevicePlatform.Web;
         }
         Status.Say(ok ? "Notifications are on for this device." : "Notifications weren't turned on. Check your browser or phone settings.");
     });
-
-    // Turned on here, but unticked under "Send them by", nothing would come: it is ticked too. Only that is saved, over
-    // the choices as the service has them, not what else is changed on the form.
-    private async Task SendToAsync(DevicePlatform platform)
-    {
-        if (await Notifications.GetPreferencesAsync() is not { } saved)
-        {
-            return;
-        }
-        var web = platform == DevicePlatform.Web;
-        var wanted = web ? saved with { WebPushEnabled = true } : saved with { PushEnabled = true };
-        if (wanted != saved)
-        {
-            await SaveAsync(Editable(wanted));
-        }
-        prefs!.WebPushEnabled |= web;
-        prefs.PushEnabled |= !web;
-    }
 
     private Task RemoveDeviceAsync(Guid id) => Status.RunAsync(async () =>
     {

@@ -98,6 +98,11 @@ public sealed partial class DeliveryWorker(IServiceScopeFactory scopeFactory, Ti
             delivery.SentAtUtc = now;
             delivery.LastError = null;
         }
+        else if (result.Skipped)
+        {
+            delivery.Status = DeliveryStatus.Skipped;
+            delivery.LastError = Truncate(result.Error);
+        }
         else if (delivery.Attempts >= MaxAttempts)
         {
             delivery.Status = DeliveryStatus.Failed;

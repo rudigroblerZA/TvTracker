@@ -466,6 +466,63 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_phone_is_removed_with_the_hub_out_of_reach_and_set_down_to_be_taken_off_it()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        var (phone, other) = (await RegisteredAsync(client, $"token-{Guid.NewGuid():N}"), await RegisteredAsync(client, $"token-{Guid.NewGuid():N}"));
+        var browser = new Device { Id = Guid.CreateVersion7(), UserId = member, Platform = DevicePlatform.Web, Token = $"https://push.example.test/{Guid.NewGuid():N}" };
+        await using var db = app.Context();
+        db.Devices.Add(browser);
+        await db.SaveChangesAsync(Ct);
+        // Any use of the hub throws.
+        app.Configuration["NotificationHubs:ConnectionString"] = "not a connection string";
+        try
+        {
+            foreach (var id in new[] { phone.Id, browser.Id })
+            {
+                using var removed = await client.DeleteAsync($"/api/v1/devices/{id}", Ct);
+                Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+            }
+        }
+        finally
+        {
+            app.Configuration["NotificationHubs:ConnectionString"] = null;
+        }
+
+        Guid[] all = [phone.Id, other.Id, browser.Id];
+        Assert.Equal([phone.Id], await db.HubRemovals.Where(r => all.Contains(r.DeviceId)).Select(r => r.DeviceId).ToListAsync(Ct));
+        Assert.Equal([other.Id], await db.Devices.Where(d => d.UserId == member).Select(d => d.Id).ToListAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData(DevicePlatform.Android)]
+    [InlineData(DevicePlatform.Web)]
+    public async Task Turning_alerts_on_for_a_device_turns_on_the_way_they_go_to_it_and_registering_again_does_not(DevicePlatform platform)
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        await using (var db = app.Context())
+        {
+            db.NotificationPreferences.Add(new NotificationPreferences { UserId = member, PushEnabled = false, WebPushEnabled = false, NewSeasons = false });
+            await db.SaveChangesAsync(Ct);
+        }
+        var request = new RegisterDeviceRequest(platform, $"https://push.example.test/{Guid.NewGuid():N}", "p", "a");
+        async Task<PreferencesDto> AfterAsync(bool turnOn)
+        {
+            using var response = await client.PostAsJsonAsync("/api/v1/devices", request with { TurnOn = turnOn }, Ct);
+            response.EnsureSuccessStatusCode();
+            return await NotificationsApp.GetAsync<PreferencesDto>(client, "/api/v1/preferences");
+        }
+
+        var again = await AfterAsync(turnOn: false);
+        var on = await AfterAsync(turnOn: true);
+
+        Assert.Equal((false, false), (again.PushEnabled, again.WebPushEnabled));
+        Assert.Equal((platform == DevicePlatform.Android, platform == DevicePlatform.Web, false), (on.PushEnabled, on.WebPushEnabled, on.NewSeasons));
+    }
+
+    [Fact]
     public async Task Another_members_device_cannot_be_removed()
     {
         var token = $"token-{Guid.NewGuid():N}";
@@ -858,29 +915,6 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Contains("The catalog can't be reached right now", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task With_the_catalog_down_so_long_that_the_client_has_stopped_asking_the_digest_preview_still_says_so()
-    {
-        var member = Member();
-        await using (var db = app.Context())
-        {
-            db.UserShows.Add(new UserShow { Followed = true, UserId = member, ShowId = Guid.NewGuid(), FollowedAtUtc = app.Time.GetUtcNow().UtcDateTime });
-            await db.SaveChangesAsync(Ct);
-        }
-        using var client = app.ClientFor(member);
-        app.Schedule = _ => throw new Polly.CircuitBreaker.BrokenCircuitException();
-        try
-        {
-            using var response = await client.GetAsync("/api/v1/digest/preview", Ct);
-
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        }
-        finally
-        {
-            app.Schedule = null;
-        }
     }
 
     private async Task<Guid> AddItemAsync(string userId, string title, DateTime createdAtUtc, NotificationKind kind = NotificationKind.NewEpisode,

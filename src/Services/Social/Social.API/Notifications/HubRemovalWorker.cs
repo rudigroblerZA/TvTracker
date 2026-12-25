@@ -4,13 +4,14 @@ using Social.Data;
 namespace Social.API.Notifications;
 
 /// <summary>
-/// Takes the phones of deleted members off Notification Hubs (<see cref="HubRemoval"/>), where each is kept with the
-/// member's id and the phone's push token. Apart from the erasing, which mustn't wait on another company's service, and
+/// Takes phones that were removed, and those of deleted members, off Notification Hubs (<see cref="HubRemoval"/>), where
+/// each is kept with the member's id and the phone's push token. Apart from the removing, which mustn't wait on another company's service, and
 /// for as long as it takes: a hub that doesn't answer is asked again after a wait that grows to a day.
 /// </summary>
 public sealed partial class HubRemovalWorker(IServiceScopeFactory scopes, TimeProvider time, ILogger<HubRemovalWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+    // Short: until it is off, a phone just removed still gets its last member's alerts.
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

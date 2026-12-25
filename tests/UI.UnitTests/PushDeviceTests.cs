@@ -48,8 +48,8 @@ public sealed class PushDeviceTests : IDisposable
     private static HttpResponseMessage Registered() =>
         StandInHttp.Json(JsonSerializer.Serialize(new RegisteredDevice(Device, DevicePlatform.Android, DateTime.UnixEpoch), ApiClientBase.JsonOptions));
 
-    private static string Registration(string token, Guid? replaces = null) =>
-        $"POST /api/v1/devices {JsonSerializer.Serialize(new RegisterDevice(DevicePlatform.Android, token, null, null, replaces), ApiClientBase.JsonOptions)}";
+    private static string Registration(string token, Guid? replaces = null, bool turnOn = false) =>
+        $"POST /api/v1/devices {JsonSerializer.Serialize(new RegisterDevice(DevicePlatform.Android, token, null, null, replaces, turnOn), ApiClientBase.JsonOptions)}";
 
     private async Task TurnedOnAsync(string token = "first")
     {
@@ -65,7 +65,7 @@ public sealed class PushDeviceTests : IDisposable
 
         Assert.True(await push.EnableAsync());
 
-        Assert.Equal([Registration("first")], asked);
+        Assert.Equal([Registration("first", turnOn: true)], asked);
         Assert.Equal(("first", Device.ToString()), (memory.Read(PushDevice.RegisteredKey), memory.Read(PushDevice.DeviceKey)));
     }
 
@@ -235,7 +235,7 @@ public sealed class PushDeviceTests : IDisposable
         (tokens.Offline, tokens.Token) = (false, "theirs");
         Assert.True(await push.EnableAsync());
         Assert.Equal(1, tokens.Forgotten);
-        Assert.Equal([Registration("theirs")], asked);
+        Assert.Equal([Registration("theirs", turnOn: true)], asked);
         Assert.Null(memory.Read(PushDevice.GiveUpKey));
     }
 

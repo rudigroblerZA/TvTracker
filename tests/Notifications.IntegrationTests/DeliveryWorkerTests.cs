@@ -95,6 +95,20 @@ public sealed class DeliveryWorkerTests(PostgresServer server) : NotificationsDa
     }
 
     [Fact]
+    public async Task One_whose_channel_is_not_set_up_is_skipped_and_not_tried_again()
+    {
+        var delivery = await QueueAsync("Nowhere to go");
+        var push = new Sender(DeliveryChannel.Push, _ => SendResult.NotSetUp);
+
+        await RunAsync(push);
+        Time.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(0, await RunAsync(push));
+
+        var skipped = await ReadAsync(delivery);
+        Assert.Equal((DeliveryStatus.Skipped, null, "This channel isn't set up."), (skipped.Status, skipped.SentAtUtc, skipped.LastError));
+    }
+
+    [Fact]
     public async Task A_failure_is_tried_again_after_1_then_4_then_9_minutes_and_then_given_up_on()
     {
         var delivery = await QueueAsync("Stubborn");

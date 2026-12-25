@@ -53,6 +53,8 @@ public static class Extensions
 
         builder.Services.ConfigureHttpClientDefaults(http =>
         {
+            // First, so it is outside the resilience handler.
+            http.AddHttpMessageHandler(() => new RefusedCallHandler());
             http.AddStandardResilienceHandler();
             http.AddServiceDiscovery();
         });

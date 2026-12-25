@@ -491,7 +491,7 @@ public class NotificationSettingsTests : PageTests
     }
 
     [Fact]
-    public void Turned_on_here_the_way_it_is_sent_is_ticked_and_saved_without_the_forms_other_changes()
+    public void Turned_on_here_the_way_it_is_sent_is_ticked_and_the_forms_other_changes_stay_unsaved()
     {
         Service.Get(DevicesPath, new[] { Browser });
         Device.Push = new PushStatus(PushAccess.Available);
@@ -506,9 +506,7 @@ public class NotificationSettingsTests : PageTests
         Button(cut, "Turn on notifications on this device").Click();
 
         cut.WaitForAssertion(() => Assert.Equal("Notifications are on for this device.", status.Saved));
-        var sent = Assert.Single(Service.Sent(HttpMethod.Put, PreferencesPath));
-        Assert.Contains("\"webPushEnabled\":true", sent, StringComparison.Ordinal);
-        Assert.Contains("\"newSeasons\":false", sent, StringComparison.Ordinal);
+        Assert.Empty(Service.Sent(HttpMethod.Put, PreferencesPath));
         Assert.True(Ticked(cut, "Browser notifications"));
         Assert.True(Ticked(cut, "New seasons"));
         Assert.False(Ticked(cut, "Phone notifications"));
