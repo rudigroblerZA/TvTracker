@@ -64,7 +64,7 @@ const inline = (bytes, type) => `data:image/${type};base64,${bytes.toString('bas
             const on = tab.locator(page.focus).first();
             await on.focus();
             // Clear of the pinned header; the show's own picture is above its controls.
-            await on.evaluate((e, room) => scrollBy(0, e.getBoundingClientRect().top - room), page.url.startsWith('show:') ? 480 : 150);
+            await on.evaluate((e, room) => scrollBy(0, e.getBoundingClientRect().top - room), page.url.startsWith('show:') ? 440 : 125);
             await tab.waitForTimeout(600);
         } else if (page.from && d.css < 600) {
             await tab.locator(page.from).first().evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 90));

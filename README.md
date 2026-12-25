@@ -1616,6 +1616,7 @@ The Android app installs on Android TV and Google TV as it is: the same package,
   reading, and leaves the arrows to a text field's caret or a slider until its end. A link that wraps is placed by
   its lines, and something the nearest-thing rule would never land on (a button alone at the end of a row) is
   stopped at on the way past, so everything on a page can be reached. OK presses what has the focus.
+  What the focus goes to is scrolled clear of the header, however tall that is (one row, or two under a long app name).
   Back goes back a page, and leaves the app from the first one (on a phone too).
   The script's rules are tested in `tests/TvRemote` (`node --test tests/TvRemote/tv.test.mjs`, also a step in CI).
 - **How it looks on a TV:** the header's links instead of the phone's bottom bar, everything a size larger, a margin
