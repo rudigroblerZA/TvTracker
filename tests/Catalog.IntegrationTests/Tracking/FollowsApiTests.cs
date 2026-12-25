@@ -2,7 +2,9 @@
 using System.Net.Http.Json;
 using Catalog.API.Apis;
 using Catalog.Data;
+using Microsoft.EntityFrameworkCore;
 using TvTracker.IntegrationEvents;
+using TvTracker.Persistence;
 using static Catalog.IntegrationTests.TrackedShows;
 
 namespace Catalog.IntegrationTests;
@@ -44,6 +46,24 @@ public sealed class FollowsApiTests(TrackingApp app) : IClassFixture<TrackingApp
         using var watch = await app.Visitor.PostAsJsonAsync("/api/v1/watched", new { showId = Harbour }, Ct);
         Assert.Equal(HttpStatusCode.Unauthorized, follow.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, watch.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_member_whose_deletion_is_recorded_is_turned_away_and_nobody_else()
+    {
+        using var stays = app.ClientFor($"stays-{Guid.NewGuid():N}");
+        await using (var db = app.Context())
+        {
+            await db.MarkErasedAsync(userId, Ct);
+        }
+
+        using var follow = await member.PostAsync($"/api/v1/follows/{Harbour}", null, Ct);
+        using var others = await stays.PostAsync($"/api/v1/follows/{Harbour}", null, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, follow.StatusCode);
+        Assert.True(others.IsSuccessStatusCode);
+        await using var after = app.Context();
+        Assert.False(await after.Follows.AnyAsync(f => f.UserId == userId, Ct));
     }
 
     [Fact]

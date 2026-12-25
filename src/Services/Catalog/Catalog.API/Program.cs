@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TvTracker;
 using TvTracker.IntegrationEvents;
+using TvTracker.Persistence;
 using TvTracker.UserPlans;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -115,6 +116,7 @@ var app = builder.Build();
 app.MapDefaultEndpoints();
 
 app.UseDefaultAuthentication();
+app.UseErasedMemberCheck<CatalogContext>();
 
 if (app.Environment.IsDevelopment())
 {

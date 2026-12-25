@@ -82,6 +82,7 @@ public sealed class TrackingApp(PostgresServer server) : IAsyncLifetime
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
+        app.UseErasedMemberCheck<CatalogContext>();
         app.MapFollowsApi();
         app.MapMyScheduleApi();
         app.MapListsApi();

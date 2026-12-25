@@ -110,6 +110,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseDefaultAuthentication();
+app.UseErasedMemberCheck<SocialContext>();
 
 app.MapGet("/api/v1/status", () => new { Service = "social-api", Status = "ok" });
 app.MapSocialApi();

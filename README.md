@@ -2621,6 +2621,10 @@ Deploying works (above). This is what still stands between that and charging the
 - **Email that isn't configured isn't faked:** outside Development an alert's delivery shows as failed and weekly
   digests are off, and no address or message is written to a log.
 - **Deleting an account** removes its data before its login, so a failure part-way leaves a login that can ask again.
+  From then on every service refuses the member's other browsers and phones (401), though their access tokens are valid
+  for up to 15 minutes more (`UseErasedMemberCheck`): a page opened with one would otherwise make their profile again.
+- **A service that stops answering** holds a page for 10 seconds at most, on the web and the phone, before the page
+  says it can't connect (the phone shows what it saved). Changes and the data export are waited for longer.
 - **Rate limits count each visitor.** Signed-in people are limited by who they are. Anonymous ones are limited by
   address, which behind Caddy has to be the visitor's and not Caddy's: Caddy sends the visitor's address alone
   (`header_up X-Forwarded-For {client_ip}`, right behind a proxy of your own too), and the web app believes it only on

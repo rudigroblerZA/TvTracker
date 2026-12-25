@@ -51,6 +51,7 @@ if (app.Environment.IsDevelopment())
 app.MapOpsApi();
 
 app.UseDefaultAuthentication();
+app.UseErasedMemberCheck<AnalyticsContext>();
 
 app.MapGet("/api/v1/status", () => new { Service = "analytics-api", Status = "ok" });
 app.MapInsightsApi();

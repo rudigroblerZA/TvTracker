@@ -1,5 +1,7 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -96,6 +98,24 @@ public static class InboxExtensions
         return await db.Set<ErasedMember>().AnyAsync(m => m.Key == key, ct)
             || await db.ProcessedIntegrationEvents.AnyAsync(p => p.EventId == key && p.Handler == LegacyErasedMember, ct);
     }
+
+    /// <summary>
+    /// Refuses (401) a request from a member whose deletion this service has recorded. Their access token stays valid
+    /// until it runs out, on every browser and phone they were signed in on, and a page loaded with it would otherwise
+    /// put rows of theirs back. After authentication; a visitor's request isn't looked up.
+    /// </summary>
+    public static IApplicationBuilder UseErasedMemberCheck<TContext>(this IApplicationBuilder app) where TContext : DbContext, IIntegrationEventLogDbContext =>
+        app.Use(async (http, next) =>
+        {
+            // A look-up by key and no lock: this turns away whoever comes after the deletion, not one going on beside it.
+            if (http.User.FindFirst("sub")?.Value is { } userId && HashKey(userId) is var key
+                && await http.RequestServices.GetRequiredService<TContext>().Set<ErasedMember>().AnyAsync(m => m.Key == key, http.RequestAborted))
+            {
+                http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+            await next(http);
+        });
 
     /// <summary>
     /// Whether an event about a member is to be skipped: this handler has applied it already, or the member's deletion
