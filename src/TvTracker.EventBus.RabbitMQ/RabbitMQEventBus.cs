@@ -221,7 +221,7 @@ public sealed partial class RabbitMQEventBus(
                 var eventName = string.IsNullOrEmpty(message.BasicProperties.Type) ? message.RoutingKey : message.BasicProperties.Type;
                 if (subscriptionInfo.Value.EventTypes.ContainsKey(eventName))
                 {
-                    await ForwardAsync(QueueName(), CopyProperties(message.BasicProperties, eventName, _ => { }), message.Body);
+                    await ForwardAsync(QueueName(), CopyProperties(message.BasicProperties, eventName, _ => { }), message.Body, cancellationToken);
                     moved++;
                 }
                 await channel.BasicAckAsync(message.DeliveryTag, multiple: false, cancellationToken);

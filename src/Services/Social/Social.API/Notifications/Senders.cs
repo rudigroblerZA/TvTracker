@@ -37,6 +37,11 @@ public sealed class NotificationHubOptions
 {
     public string? ConnectionString { get; set; }
     public string HubName { get; set; } = "tvtracker";
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ConnectionString);
+
+    public static NotificationHubOptions From(IConfiguration configuration) =>
+        configuration.GetSection("NotificationHubs").Get<NotificationHubOptions>() ?? new NotificationHubOptions();
 }
 
 /// <summary>
@@ -46,12 +51,12 @@ public sealed class NotificationHubOptions
 public sealed partial class NotificationHubPush(SocialContext db, IConfiguration configuration, ILogger<NotificationHubPush> logger) : IChannelSender
 {
     // Made when first used: a connection string that can't be read fails the push that needs it, not whoever is given
-    // this (the handler that erases members among them).
-    private readonly Lazy<NotificationHubClient?> _client = new(() => CreateClient(configuration));
+    // this (the delivery worker is given every sender).
+    private readonly Lazy<NotificationHubClient?> _client = new(() => CreateClient(NotificationHubOptions.From(configuration)));
 
     public DeliveryChannel Channel => DeliveryChannel.Push;
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["NotificationHubs:ConnectionString"]);
+    public bool IsConfigured => NotificationHubOptions.From(configuration).IsConfigured;
 
     public async Task RegisterAsync(Device device, CancellationToken ct)
     {
@@ -123,13 +128,8 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
         return SendResult.Ok;
     }
 
-    private static NotificationHubClient? CreateClient(IConfiguration configuration)
-    {
-        var options = configuration.GetSection("NotificationHubs").Get<NotificationHubOptions>() ?? new NotificationHubOptions();
-        return string.IsNullOrWhiteSpace(options.ConnectionString)
-            ? null
-            : NotificationHubClient.CreateClientFromConnectionString(options.ConnectionString, options.HubName);
-    }
+    private static NotificationHubClient? CreateClient(NotificationHubOptions options) =>
+        options.IsConfigured ? NotificationHubClient.CreateClientFromConnectionString(options.ConnectionString, options.HubName) : null;
 
     private static string UserTag(string userId) => $"user:{userId}";
 

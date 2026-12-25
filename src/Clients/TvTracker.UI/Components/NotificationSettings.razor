@@ -177,9 +177,10 @@
             return;
         }
         var web = platform == DevicePlatform.Web;
-        if (!(web ? saved.WebPushEnabled : saved.PushEnabled))
+        var wanted = web ? saved with { WebPushEnabled = true } : saved with { PushEnabled = true };
+        if (wanted != saved)
         {
-            await SaveAsync(Editable(web ? saved with { WebPushEnabled = true } : saved with { PushEnabled = true }));
+            await SaveAsync(Editable(wanted));
         }
         prefs!.WebPushEnabled |= web;
         prefs.PushEnabled |= !web;
@@ -304,7 +305,8 @@
 
     private async Task ReadDevicesAsync()
     {
-        push = await Platform.GetPushStatusAsync();
-        devices = await Notifications.GetDevicesAsync();
+        var (status, registered) = (Platform.GetPushStatusAsync(), Notifications.GetDevicesAsync());
+        push = await status;
+        devices = await registered;
     }
 }

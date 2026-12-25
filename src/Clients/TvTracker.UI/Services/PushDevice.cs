@@ -88,7 +88,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     /// <summary>
     /// The device this phone was last registered as; null while it isn't.
     /// </summary>
-    public Guid? DeviceId => DeviceOf();
+    public Guid? DeviceId => Guid.TryParse(memory.Read(DeviceKey), out var id) ? id : null;
 
     /// <summary>
     /// How long signing out waits for the network, all told. What isn't done by then is left for later.
@@ -140,7 +140,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
             {
                 return;
             }
-            var device = DeviceOf();
+            var device = DeviceId;
             // Set down before anything is asked: were the app closed half way, the next start gives the token up.
             memory.Keep(GiveUpKey, "yes");
             Forget();
@@ -186,7 +186,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
                 return;
             }
             // One call: the device it had carries on under the new token, or was taken off and stays off.
-            await RegisterAsync(token, replaces: DeviceOf(), ct);
+            await RegisterAsync(token, replaces: DeviceId, ct);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
         {
@@ -259,8 +259,6 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
 
     /// <summary>Offline, or no longer signed in: the server couldn't be asked.</summary>
     private static bool Unreachable(Exception ex) => ex is HttpRequestException or SignInRequiredException or OperationCanceledException;
-
-    private Guid? DeviceOf() => Guid.TryParse(memory.Read(DeviceKey), out var id) ? id : null;
 
     private void Forget()
     {
