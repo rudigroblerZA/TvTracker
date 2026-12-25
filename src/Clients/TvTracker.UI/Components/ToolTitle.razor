@@ -1,9 +1,14 @@
-@* A tool's name on its card (ToolLink, FeatureCard), with the plan that unlocks it when the user isn't on it. *@
+@* A tool's name on its card (ToolLink, FeatureCard), with the plan that unlocks it when the user isn't on it. Where the
+   two don't fit on a line, the name's last word goes down with the plan, so the plan is never on a line by itself. *@
 <span>
-    <strong>@Title</strong>
     @if (Lock is { } locked)
     {
-        @(" ")<span class="tag plan-tag">@Plans.Name(locked.Plan)</span>
+        var last = Title.LastIndexOf(' ') + 1;
+        <strong>@Title[..last]</strong><span class="nowrap"><strong>@Title[last..]</strong> <span class="tag plan-tag">@Plans.Name(locked.Plan)</span></span>
+    }
+    else
+    {
+        <strong>@Title</strong>
     }
 </span>
 
