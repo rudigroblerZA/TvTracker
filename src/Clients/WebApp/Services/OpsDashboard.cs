@@ -41,7 +41,7 @@ public static class OpsDashboard
     private static async Task<IResult> ForwardAsync(HttpContext http, IHttpClientFactory clients, ServerTokenStore tokens, HttpMethod method, string path,
         IResult? withoutToken = null)
     {
-        if (http.User.FindFirst("sub")?.Value is not { } userId || await tokens.GetValidAccessTokenAsync(userId, http.RequestAborted) is not { } token)
+        if (await tokens.GetValidAccessTokenAsync(http.User, http.RequestAborted) is not { } token)
         {
             return withoutToken ?? Results.NotFound();
         }

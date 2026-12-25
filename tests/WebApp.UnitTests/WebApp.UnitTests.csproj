@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests of the web app's own services (src/Clients/WebApp/Services): the pages are UI.UnitTests'. No browser,
+       network or Redis. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="..\Shared\Http\*.cs" LinkBase="Shared" />
+    <ProjectReference Include="..\..\src\Clients\WebApp\WebApp.csproj" />
+  </ItemGroup>
+
+</Project>

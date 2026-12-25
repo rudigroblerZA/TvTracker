@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Distributed;
@@ -8,8 +9,9 @@ namespace WebApp.Services;
 public record StoredTokens(string AccessToken, string? RefreshToken, string? IdToken, DateTimeOffset ExpiresAtUtc);
 
 /// <summary>
-/// Keeps each signed-in user's Keycloak tokens on the server (in Redis), keyed by user id,
-/// and refreshes the access token when it is about to expire. Tokens never reach the browser.
+/// Keeps the Keycloak tokens of each sign-in on the server (in Redis), and refreshes the access token when it is about
+/// to expire. Tokens never reach the browser. Someone signed in on two browsers has two sets: signing out of one, or a
+/// refresh Keycloak refuses there, leaves the other signed in.
 /// </summary>
 public sealed partial class ServerTokenStore(
     IDistributedCache cache,
@@ -20,29 +22,70 @@ public sealed partial class ServerTokenStore(
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromSeconds(60);
 
-    public async Task SaveAsync(string userId, StoredTokens tokens, CancellationToken ct = default)
+    /// <summary>
+    /// Says which sign-in a cookie is for; made up here, and kept in the cookie with the person's other claims.
+    /// </summary>
+    internal const string SignInClaim = "tvtracker:sign-in";
+
+    /// <summary>
+    /// Keeps the tokens of someone who has just signed in, and marks <paramref name="user"/>, before the cookie is made
+    /// of it, as this sign-in's. Nothing is kept for a principal that doesn't say who it is.
+    /// </summary>
+    public async Task BeginAsync(ClaimsPrincipal user, StoredTokens tokens, CancellationToken ct = default)
     {
-        await cache.SetStringAsync(Key(userId), JsonSerializer.Serialize(tokens), new DistributedCacheEntryOptions
+        if (user.FindFirst("sub") is { Subject: { } identity })
+        {
+            identity.AddClaim(new Claim(SignInClaim, Guid.NewGuid().ToString("N")));
+            await SaveAsync(Key(user)!, tokens, ct);
+        }
+    }
+
+    /// <summary>
+    /// Signing out: takes this sign-in's tokens off, and returns what they were.
+    /// </summary>
+    public async Task<StoredTokens?> EndAsync(ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        if (Key(user) is not { } key)
+        {
+            return null;
+        }
+        var tokens = await GetAsync(key, ct);
+        await RemoveAsync(key, ct);
+        return tokens;
+    }
+
+    private async Task SaveAsync(string key, StoredTokens tokens, CancellationToken ct)
+    {
+        await cache.SetStringAsync(key, JsonSerializer.Serialize(tokens), new DistributedCacheEntryOptions
         {
             // Matches the Keycloak SSO session; after that the user signs in again.
             SlidingExpiration = TimeSpan.FromDays(7)
         }, ct);
     }
 
-    public async Task<StoredTokens?> GetAsync(string userId, CancellationToken ct = default)
+    private async Task<StoredTokens?> GetAsync(string key, CancellationToken ct)
     {
-        var json = await cache.GetStringAsync(Key(userId), ct);
+        var json = await cache.GetStringAsync(key, ct);
         return json is null ? null : JsonSerializer.Deserialize<StoredTokens>(json);
     }
 
-    public Task RemoveAsync(string userId, CancellationToken ct = default) => cache.RemoveAsync(Key(userId), ct);
+    private async Task RemoveAsync(string key, CancellationToken ct)
+    {
+        await cache.RemoveAsync(key, ct);
+        Locks.TryRemove(key, out _);
+    }
 
     /// <summary>
-    /// Returns a non-expired access token, refreshing it if needed; null if the session can't be renewed.
+    /// Returns a non-expired access token, refreshing it if needed; null when nobody is signed in or the session can't be
+    /// renewed.
     /// </summary>
-    public async Task<string?> GetValidAccessTokenAsync(string userId, CancellationToken ct = default)
+    public async Task<string?> GetValidAccessTokenAsync(ClaimsPrincipal user, CancellationToken ct = default)
     {
-        var tokens = await GetAsync(userId, ct);
+        if (Key(user) is not { } key)
+        {
+            return null;
+        }
+        var tokens = await GetAsync(key, ct);
         if (tokens is null)
         {
             return null;
@@ -52,12 +95,12 @@ public sealed partial class ServerTokenStore(
             return tokens.AccessToken;
         }
 
-        var gate = Locks.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+        var gate = Locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try
         {
             // Another request may have refreshed while we waited.
-            tokens = await GetAsync(userId, ct);
+            tokens = await GetAsync(key, ct);
             if (tokens is null)
             {
                 return null;
@@ -70,11 +113,11 @@ public sealed partial class ServerTokenStore(
             var refreshed = await RefreshAsync(tokens, ct);
             if (refreshed is null)
             {
-                await RemoveAsync(userId, ct);
+                await RemoveAsync(key, ct);
                 return null;
             }
 
-            await SaveAsync(userId, refreshed, ct);
+            await SaveAsync(key, refreshed, ct);
             return refreshed.AccessToken;
         }
         finally
@@ -121,7 +164,10 @@ public sealed partial class ServerTokenStore(
             DateTimeOffset.UtcNow.AddSeconds(body.ExpiresIn));
     }
 
-    private static string Key(string userId) => $"webapp:tokens:{userId}";
+    // A cookie from before each sign-in had tokens of its own goes on with the member's one set, until they sign in again.
+    private static string? Key(ClaimsPrincipal user) => user.FindFirst("sub")?.Value is not { } userId ? null
+        : user.FindFirst(SignInClaim)?.Value is { } signIn ? $"webapp:tokens:{userId}:{signIn}"
+        : $"webapp:tokens:{userId}";
 
     private sealed record TokenResponse(
         [property: JsonPropertyName("access_token")] string? AccessToken,

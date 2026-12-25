@@ -69,29 +69,23 @@ builder.Services
 
         options.Events.OnTokenValidated = async context =>
         {
-            var userId = context.Principal?.FindFirst("sub")?.Value;
             var response = context.TokenEndpointResponse;
-            if (userId is null || response?.AccessToken is null)
+            if (context.Principal is not { } user || response?.AccessToken is null)
             {
                 return;
             }
 
             var store = context.HttpContext.RequestServices.GetRequiredService<ServerTokenStore>();
             var expiresIn = int.TryParse(response.ExpiresIn, out var seconds) ? seconds : 300;
-            await store.SaveAsync(userId, new StoredTokens(
+            await store.BeginAsync(user, new StoredTokens(
                 response.AccessToken, response.RefreshToken, response.IdToken, DateTimeOffset.UtcNow.AddSeconds(expiresIn)));
         };
 
         options.Events.OnRedirectToIdentityProviderForSignOut = async context =>
         {
             // Keycloak skips its logout confirmation page when it gets the id token.
-            var userId = context.HttpContext.User.FindFirst("sub")?.Value;
-            if (userId is not null)
-            {
-                var store = context.HttpContext.RequestServices.GetRequiredService<ServerTokenStore>();
-                context.ProtocolMessage.IdTokenHint = (await store.GetAsync(userId))?.IdToken;
-                await store.RemoveAsync(userId);
-            }
+            var store = context.HttpContext.RequestServices.GetRequiredService<ServerTokenStore>();
+            context.ProtocolMessage.IdTokenHint = (await store.EndAsync(context.HttpContext.User))?.IdToken;
         };
 
         if (publicUrl is not null)
@@ -205,7 +199,7 @@ app.MapGet("/go/{showId:guid}", async (Guid showId, string provider, int type, s
         Content = JsonContent.Create(new { showId, provider, type, region, surface })
     };
     // Signed in, the click carries the user's plan (nothing else of theirs); the browser's address is only for the rate limit.
-    if (http.User.FindFirst("sub")?.Value is { } userId && await tokens.GetValidAccessTokenAsync(userId, http.RequestAborted) is { } token)
+    if (await tokens.GetValidAccessTokenAsync(http.User, http.RequestAborted) is { } token)
     {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
