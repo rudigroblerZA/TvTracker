@@ -308,7 +308,7 @@ public class PeoplePageTests : PageTests
 
         var cut = Render<PeoplePage>();
 
-        Assert.StartsWith("Can't connect right now. Check your connection.", Words(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
+        Assert.StartsWith("Can't connect right now. Check your connection, or try again in a moment.", Words(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -355,7 +355,7 @@ public class RevenuePageTests : PageTests
         Service.Unreachable = true;
         var cut = Render<RevenuePage>();
 
-        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection."], Alerts(cut)));
+        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection, or try again in a moment."], Alerts(cut)));
         Assert.DoesNotContain("Loading…", cut.Markup);
     }
 

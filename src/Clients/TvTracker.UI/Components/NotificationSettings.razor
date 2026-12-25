@@ -103,7 +103,7 @@
         else if (push.Access == PushAccess.Available && !OnHere)
         {
             <div class="actions">
-                <button class="btn btn-quiet" @onclick="EnablePushAsync">Turn on notifications on this device</button>
+                <button class="btn btn-quiet" disabled="@enabling" @onclick="EnablePushAsync">@(enabling ? "Turning on notifications…" : "Turn on notifications on this device")</button>
             </div>
         }
 
@@ -157,7 +157,23 @@
 
     private Task PreviewDigestAsync() => Status.RunAsync(async () => digest = await Notifications.GetDigestPreviewAsync());
 
-    private Task EnablePushAsync() => Status.RunAsync(async () =>
+    // The first time, a browser can take half a minute to sign up with its push service.
+    private bool enabling;
+
+    private async Task EnablePushAsync()
+    {
+        enabling = true;
+        try
+        {
+            await Status.RunAsync(EnableAsync);
+        }
+        finally
+        {
+            enabling = false;
+        }
+    }
+
+    private async Task EnableAsync()
     {
         var ok = await Platform.EnablePushAsync();
         await ReadDevicesAsync();
@@ -168,7 +184,7 @@
             prefs.PushEnabled |= here.Platform != DevicePlatform.Web;
         }
         Status.Say(ok ? "Notifications are on for this device." : "Notifications weren't turned on. Check your browser or phone settings.");
-    });
+    }
 
     private Task RemoveDeviceAsync(Guid id) => Status.RunAsync(async () =>
     {

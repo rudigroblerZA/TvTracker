@@ -1,4 +1,4 @@
-@if (!string.IsNullOrEmpty(Message))
+﻿@if (!string.IsNullOrEmpty(Message))
 {
     <div class="error-notice" role="alert">
         <span>@Message</span>
@@ -19,7 +19,7 @@
     public static string Describe(Exception ex) => ex switch
     {
         SignInRequiredException => "Your session has ended. Please sign in again.",
-        HttpRequestException { StatusCode: null } => "Can't connect right now. Check your connection.",
+        HttpRequestException { StatusCode: null } => "Can't connect right now. Check your connection, or try again in a moment.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } e when ProblemText(e) is { } detail => detail,
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } => "That's a lot of requests at once. Please wait a moment and try again.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.ServiceUnavailable

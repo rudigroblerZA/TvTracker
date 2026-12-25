@@ -1,4 +1,4 @@
-@page "/search"
+﻿@page "/search"
 @implements IDisposable
 @inject CatalogClient Catalog
 @inject NavigationManager Navigation
@@ -206,13 +206,21 @@ else if (results is not null)
         await Session.EnsureLoadedAsync();
         // The tag filter is for signed-in users (the API refuses it otherwise); a shared ?tag= link just searches without it.
         tag = Session.IsSignedIn ? InitialTag : null;
-        // Genre filter is optional.
-        await ApiCall.OptionalAsync(async () =>
-        {
-            genres = await Catalog.GetGenresAsync() ?? [];
-            nanogenres = await Catalog.GetNanogenresAsync() ?? [];
-        });
-        await SearchAsync();
+        // Beside the search, which doesn't wait for them.
+        await Task.WhenAll(SearchAsync(), ReadGenresAsync(), ReadNanogenresAsync());
+    }
+
+    // What there is to filter by is optional: a search without it is still a search.
+    private async Task ReadGenresAsync()
+    {
+        genres = await ApiCall.OptionalAsync(() => Catalog.GetGenresAsync()) ?? [];
+        StateHasChanged();
+    }
+
+    private async Task ReadNanogenresAsync()
+    {
+        nanogenres = await ApiCall.OptionalAsync(() => Catalog.GetNanogenresAsync()) ?? [];
+        StateHasChanged();
     }
 
     private async Task SearchAsync()

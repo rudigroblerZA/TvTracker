@@ -132,7 +132,7 @@ public class ListDetailPageTests : PageTests
 
         var cut = Render<ListDetailPage>(p => p.Add(x => x.Id, Id));
 
-        Assert.StartsWith("Can't connect right now. Check your connection.", Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
+        Assert.StartsWith("Can't connect right now. Check your connection, or try again in a moment.", Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
 
     [Fact]
