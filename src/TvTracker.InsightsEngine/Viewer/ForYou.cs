@@ -15,10 +15,29 @@ public sealed record ShowSignal(Guid ShowId, bool Followed, int EpisodesWatched,
 /// makes the reason ("Because you watch X").</item>
 /// <item><b>Co-follows:</b> how many people who follow one of their shows follow the candidate.</item>
 /// <item><b>Popularity</b>, a little. With nothing known about the member, it is all there is.</item>
+/// <item><b>Standing</b> scales the lot (<see cref="Standing"/>): of two shows as much to their taste, the well-rated
+/// and well-known one comes first.</item>
 /// </list>
 /// </summary>
 public static class ForYou
 {
+    /// <summary>
+    /// How much of the score a show's standing decides: one with none keeps the rest of it. Enough to put a show
+    /// nobody has rated behind the well-liked ones like it, and too little to bring up one the member has no taste for.
+    /// </summary>
+    private const double StandingShare = 0.2;
+
+    /// <summary>
+    /// The provider's rating (0-10) that counts for nothing, and the one that counts in full.
+    /// </summary>
+    private const double PoorRating = 5, GreatRating = 8.5;
+
+    /// <summary>
+    /// What a show without a rating is taken to have: TVmaze gives none until enough people have voted, so it is
+    /// little known (or not out yet), which is short of being disliked.
+    /// </summary>
+    private const double UnknownRating = 5.5;
+
     /// <param name="signals">The member's shows.</param>
     /// <param name="shows">Every show in the catalog.</param>
     /// <param name="coFollows">For a show, how many other followers of the member's shows follow it.</param>
@@ -35,9 +54,9 @@ public static class ForYou
         {
             // Cold start: what's popular.
             return candidates
-                .OrderByDescending(s => s.Popularity)
+                .Select(s => new ScoredShow(s.ShowId, Math.Round(Scaled(s.Popularity / 100, s), 4), "Popular right now"))
+                .OrderByDescending(s => s.Score)
                 .Take(limit)
-                .Select(s => new ScoredShow(s.ShowId, s.Popularity / 100, "Popular right now"))
                 .ToList();
         }
 
@@ -77,7 +96,9 @@ public static class ForYou
         var scored = new List<ScoredShow>();
         foreach (var candidate in candidates)
         {
-            var genreScore = candidate.Genres.Count == 0 ? 0 : candidate.Genres.Sum(g => genreWeights.GetValueOrDefault(g)) / (maxGenre * candidate.Genres.Count);
+            // Over one more than its genres, so a show said to be "Drama" and nothing else, which says little, doesn't
+            // beat one with that and two more the member likes nearly as much.
+            var genreScore = candidate.Genres.Sum(g => genreWeights.GetValueOrDefault(g)) / (maxGenre * (candidate.Genres.Count + 1));
             var keywordScore = candidate.Keywords.Count == 0 ? 0 : candidate.Keywords.Sum(k => keywordWeights.GetValueOrDefault(k)) / (maxKeyword * candidate.Keywords.Count);
             var coFollowScore = maxCoFollow == 0 ? 0 : (double)coFollows.GetValueOrDefault(candidate.ShowId) / maxCoFollow;
 
@@ -88,8 +109,8 @@ public static class ForYou
                 .OrderByDescending(a => a.Score)
                 .FirstOrDefault();
 
-            var score = 0.3 * genreScore + 0.15 * keywordScore + 0.2 * coFollowScore
-                + 0.3 * Math.Min(1, best.Score) + 0.05 * candidate.Popularity / 100;
+            var score = Scaled(0.3 * genreScore + 0.15 * keywordScore + 0.2 * coFollowScore
+                + 0.3 * Math.Min(1, best.Score) + 0.05 * candidate.Popularity / 100, candidate);
 
             if (score <= 0)
             {
@@ -112,6 +133,15 @@ public static class ForYou
 
         return scored.OrderByDescending(s => s.Score).Take(limit).ToList();
     }
+
+    /// <summary>
+    /// How a show is thought of, whoever is asking (0-1): mostly the provider's rating, and how popular it is.
+    /// </summary>
+    public static double Standing(ShowCopy show) =>
+        0.7 * Math.Clamp(((show.ExternalRating ?? UnknownRating) - PoorRating) / (GreatRating - PoorRating), 0, 1)
+        + 0.3 * Math.Clamp(show.Popularity / 100, 0, 1);
+
+    private static double Scaled(double score, ShowCopy show) => score * (1 - StandingShare + StandingShare * Standing(show));
 
     /// <summary>
     /// The shows the member already has: followed, or with an episode watched. They are never picked, and they are

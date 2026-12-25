@@ -2123,6 +2123,8 @@ How events flow:
       - Similar shows and For you blend DNA into their ranking. DNA reorders shows about similar things, and never makes
         a show about something else similar.
       - A different kind of show (reality against scripted) or language counts for much less.
+      - In For you, a show's standing (TVmaze's rating, and how popular it is) decides up to a fifth of its score, so of
+        two shows as much to your taste the well-liked one comes first. A show nobody has rated counts as little known.
       - The reason names the shared distinctive traits: "Same DNA: short episodes, long seasons", or "Same DNA as Severance:
         long waits between seasons, big finales".
     - **DNA twins** (show pages, public): "Made like this, about something else". Shows of the same kind whose DNA is
