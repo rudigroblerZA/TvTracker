@@ -95,11 +95,15 @@ function worker(windows = []) {
         registration: { showNotification: async (title, options) => did.push({ title, ...options }) },
         clients: {
             claim: async () => did.push("claim"),
-            matchAll: async () => windows.map(allowed => ({
+            // As a browser has it: windows this worker doesn't control are only listed when asked for.
+            matchAll: async ({ includeUncontrolled = false } = {}) => windows.filter(w => w.controlled || includeUncontrolled).map(w => ({
+                focus: async () => {
+                    if (w.late) throw new TypeError("not allowed to focus a window");
+                    did.push("focus");
+                },
                 navigate: async url => {
-                    if (!allowed) throw new TypeError("not controlled");
+                    if (!w.controlled) throw new TypeError("not controlled");
                     did.push(`navigate ${url}`);
-                    return { focus: async () => did.push("focus") };
                 }
             })),
             openWindow: async url => did.push(`open ${url}`)
@@ -129,13 +133,18 @@ test("a push shows its title and body, and something even when it can't be read"
 });
 
 test("a click takes the open page to the link", async () => {
-    const { did, fire } = worker([true]);
+    // In front first: a slow page would use up the moment in which the click allows it.
+    const { did, fire } = worker([{ controlled: true }]);
     await fire("notificationclick", click("/shows/1"));
-    assert.deepEqual(did, ["navigate https://tv.test/shows/1", "focus"]);
+    assert.deepEqual(did, ["focus", "navigate https://tv.test/shows/1"]);
+
+    const late = worker([{ controlled: true, late: true }]);
+    await late.fire("notificationclick", click("/shows/1"));
+    assert.deepEqual(late.did, ["navigate https://tv.test/shows/1"]);
 });
 
 test("a click opens a window when none is open, or the one that is can't be sent there", async () => {
-    for (const windows of [[], [false]]) {
+    for (const windows of [[], [{ controlled: false }]]) {
         const { did, fire } = worker(windows);
         await fire("notificationclick", click("/shows/1"));
         assert.deepEqual(did, ["open https://tv.test/shows/1"]);

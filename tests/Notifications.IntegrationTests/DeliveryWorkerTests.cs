@@ -39,7 +39,9 @@ public sealed class DeliveryWorkerTests(PostgresServer server) : NotificationsDa
         return delivery;
     }
 
-    private async Task<int> RunAsync(params IChannelSender[] senders)
+    private Task<int> RunAsync(params IChannelSender[] senders) => RunAsync(Ct, senders);
+
+    private async Task<int> RunAsync(CancellationToken ct, params IChannelSender[] senders)
     {
         var services = new ServiceCollection();
         services.AddDbContext<SocialContext>(options => options.UseNpgsql(ConnectionString));
@@ -49,7 +51,7 @@ public sealed class DeliveryWorkerTests(PostgresServer server) : NotificationsDa
         }
         await using var provider = services.BuildServiceProvider();
         using var worker = new DeliveryWorker(provider.GetRequiredService<IServiceScopeFactory>(), Time, NullLogger<DeliveryWorker>.Instance);
-        return await worker.ProcessBatchAsync(Ct);
+        return await worker.ProcessBatchAsync(ct);
     }
 
     private async Task<Delivery> ReadAsync(Delivery delivery)
@@ -132,6 +134,59 @@ public sealed class DeliveryWorkerTests(PostgresServer server) : NotificationsDa
 
         var sent = await ReadAsync(delivery);
         Assert.Equal((DeliveryStatus.Sent, 2, null, Time.GetUtcNow().UtcDateTime), (sent.Status, sent.Attempts, sent.LastError, sent.SentAtUtc));
+    }
+
+    [Fact]
+    public async Task What_was_sent_is_kept_as_sent_when_the_batch_does_not_finish()
+    {
+        var sent = await QueueAsync("Sent", dueIn: TimeSpan.FromMinutes(-2));
+        var stopped = await QueueAsync("Stopped");
+        using var stopping = new CancellationTokenSource();
+        var push = new Sender(DeliveryChannel.Push, d =>
+        {
+            if (d.Id == stopped.Id)
+            {
+                stopping.Cancel();
+                stopping.Token.ThrowIfCancellationRequested();
+            }
+            return SendResult.Ok;
+        });
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => RunAsync(stopping.Token, push));
+
+        Assert.Equal(DeliveryStatus.Sent, (await ReadAsync(sent)).Status);
+        Assert.Equal(DeliveryStatus.Pending, (await ReadAsync(stopped)).Status);
+    }
+
+    [Fact]
+    public async Task A_member_deleted_while_their_alert_is_sent_does_not_cost_the_rest_of_the_batch()
+    {
+        var deleted = await QueueAsync("Deleted", dueIn: TimeSpan.FromMinutes(-2));
+        var fine = await QueueAsync("Fine");
+        var push = new Sender(DeliveryChannel.Push, d =>
+        {
+            if (d.Id == deleted.Id)
+            {
+                using var db = Context();
+                db.Deliveries.Where(x => x.Id == deleted.Id).ExecuteDelete();
+            }
+            return SendResult.Ok;
+        });
+
+        Assert.Equal(2, await RunAsync(push));
+
+        Assert.Equal(DeliveryStatus.Sent, (await ReadAsync(fine)).Status);
+    }
+
+    [Fact]
+    public async Task A_sender_that_times_out_counts_as_a_failure()
+    {
+        var slow = await QueueAsync("Slow");
+
+        await RunAsync(new Sender(DeliveryChannel.Push, _ => throw new TaskCanceledException("The hub took too long.")));
+
+        var waiting = await ReadAsync(slow);
+        Assert.Equal((DeliveryStatus.Pending, "The hub took too long."), (waiting.Status, waiting.LastError));
     }
 
     [Fact]

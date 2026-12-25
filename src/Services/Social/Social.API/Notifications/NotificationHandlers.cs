@@ -110,6 +110,7 @@ public sealed class AnalyticsNotificationHandlers(NotificationFanOut fanOut)
 /// Fanning out per show with that one identity skips anyone already told through another of the shows.</item>
 /// <item><b>When, not a date:</b> the text says how many days away it starts, since one text goes to followers in
 /// every time zone and a US evening is the next day in UTC.</item>
+/// <item><b>Too late:</b> made once it has started (tried again late, or replayed from the dead letters), nobody is told.</item>
 /// <item><b>Preference:</b> "new episodes", since it's about episodes airing.</item>
 /// <item><b>Flag:</b> per follower, as for verdicts. While it held anyone back the crossover isn't marked processed,
 /// so an hourly re-send after the flag turns on reaches them; those already told are skipped by the fan-out.</item>
@@ -120,11 +121,12 @@ public sealed class CrossoverNotificationHandler(NotificationFanOut fanOut, Time
 {
     public Task HandleAsync(CrossoverScheduledIntegrationEvent e, CancellationToken ct)
     {
-        if (e.Parts.Count == 0)
+        var now = time.GetUtcNow();
+        if (e.Parts.Count == 0 || e.Parts[0].AirsAtUtc <= now)
         {
             return Task.CompletedTask;
         }
-        var body = CrossoverText(e, time.GetUtcNow());
+        var body = CrossoverText(e, now);
         return fanOut.NotifyOnceAsync(e with { Id = e.CrossoverId }, nameof(CrossoverNotificationHandler),
             e.Parts.Select(p => p.ShowId).Distinct().Select(show => new NotificationContent(
                 NotificationKind.Crossover, show, null, $"Crossover ahead: {e.Name}", body, $"/universes/{e.UniverseId}", FeatureFlags.CrossoverAlerts)), ct);

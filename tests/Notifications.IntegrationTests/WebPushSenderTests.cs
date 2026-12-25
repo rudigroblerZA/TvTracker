@@ -17,6 +17,7 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
 {
     private readonly string privateKey = Encode(RandomNumberGenerator.GetBytes(32));
     private readonly List<HttpRequestMessage> asked = [];
+    private Action? onAsked;
 
     private static string Encode(byte[] bytes) => System.Buffers.Text.Base64Url.EncodeToString(bytes);
 
@@ -39,14 +40,34 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
         };
     }
 
-    private async Task<SendResult> SendAsync(CancellationToken? limit = null)
+    private async Task<SendResult> SendAsync(CancellationToken? limit = null, SocialContext? db = null)
     {
         var item = new InboxItem { Id = Guid.CreateVersion7(), UserId = "ann", Kind = NotificationKind.NewEpisode, Title = "Harbor", Body = "S1E2 is out", Link = "/shows/1", SourceEventId = Guid.NewGuid(), CreatedAtUtc = Now.UtcDateTime };
         var delivery = NotificationFanOut.NewDelivery(item, DeliveryChannel.WebPush, Now.UtcDateTime);
         delivery.InboxItem = item;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection([new("WebPush:PrivateKey", privateKey)]).Build();
+        await using var own = Context();
+        return await new WebPushSender(db ?? own, configuration, new PushServices(asked, () => onAsked?.Invoke()), NullLogger<WebPushSender>.Instance).SendAsync(delivery, limit ?? Ct);
+    }
+
+    [Fact]
+    public async Task A_browser_that_is_gone_and_was_taken_off_meanwhile_costs_the_worker_nothing()
+    {
+        var browser = Browser("https://push.test/a-gone");
+        await SaveAsync(browser);
+        onAsked = () =>
+        {
+            // The member signs out while the alert is on its way: the subscription and the row go together.
+            using var other = Context();
+            other.Devices.Where(d => d.Id == browser.Id).ExecuteDelete();
+        };
         await using var db = Context();
-        return await new WebPushSender(db, configuration, new PushServices(asked), NullLogger<WebPushSender>.Instance).SendAsync(delivery, limit ?? Ct);
+
+        Assert.False((await SendAsync(db: db)).Success);
+
+        Assert.Empty(await LeftAsync());
+        // The context is the delivery worker's, which saves what it sent with it.
+        Assert.Empty(db.ChangeTracker.Entries());
     }
 
     private async Task<List<string>> LeftAsync()
@@ -114,7 +135,7 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
     /// <summary>
     /// The browsers' push services, answering by the address asked.
     /// </summary>
-    private sealed class PushServices(List<HttpRequestMessage> asked) : HttpMessageHandler, IHttpClientFactory
+    private sealed class PushServices(List<HttpRequestMessage> asked, Action onAsked) : HttpMessageHandler, IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
@@ -124,6 +145,7 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
             {
                 asked.Add(request);
             }
+            onAsked();
             return request.RequestUri!.AbsolutePath switch
             {
                 "/a-gone" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Gone)),

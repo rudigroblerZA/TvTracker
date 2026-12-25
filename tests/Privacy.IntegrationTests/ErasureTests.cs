@@ -29,21 +29,7 @@ public sealed class ErasureTests(PostgresServer server)
 
     [Fact]
     public Task Social_forgets_a_deleted_member() => ErasedAsync<Social.Data.SocialContext>(
-        db => new Social.API.IntegrationEvents.ProfileEventHandlers(db, new FakeTimeProvider(),
-            // No notification hub is configured, so devices are only forgotten here.
-            new Social.API.Notifications.NotificationHubPush(db, new ConfigurationBuilder().Build(),
-                NullLogger<Social.API.Notifications.NotificationHubPush>.Instance)));
-
-    /// <summary>
-    /// The push service is another company's: a connection string it wouldn't take (or a hub that doesn't answer)
-    /// leaves the member's phone registered there, and nothing of them here.
-    /// </summary>
-    [Fact]
-    public Task Social_forgets_a_deleted_member_though_the_push_service_fails() => ErasedAsync<Social.Data.SocialContext>(
-        db => new Social.API.IntegrationEvents.ProfileEventHandlers(db, new FakeTimeProvider(),
-            new Social.API.Notifications.NotificationHubPush(db,
-                new ConfigurationBuilder().AddInMemoryCollection([new("NotificationHubs:ConnectionString", "not a connection string")]).Build(),
-                NullLogger<Social.API.Notifications.NotificationHubPush>.Instance)));
+        db => new Social.API.IntegrationEvents.ProfileEventHandlers(db, new FakeTimeProvider()));
 
     [Fact]
     public Task Analytics_forgets_a_deleted_member() => ErasedAsync<Analytics.Data.AnalyticsContext>(db => new Analytics.Worker.IntegrationEvents.UserDeletedHandler(db));

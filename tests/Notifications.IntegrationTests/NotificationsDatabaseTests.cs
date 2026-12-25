@@ -47,7 +47,8 @@ public abstract class NotificationsDatabaseTests(PostgresServer server) : IAsync
         var provider = new InMemoryProvider(new Dictionary<string, Flag>
         {
             [Flag] = new Flag<bool>(new Dictionary<string, bool> { ["on"] = true, ["off"] = false }, "on",
-                context => offFor.Contains(context.TargetingKey) ? "off" : "on")
+                context => offFor.Contains(context.TargetingKey) ? "off" : "on"),
+            [FeatureFlags.CrossoverAlerts] = new Flag<bool>(new Dictionary<string, bool> { ["on"] = true }, "on")
         });
         var domain = Guid.NewGuid().ToString();
         await Api.Instance.SetProviderAsync(domain, provider);

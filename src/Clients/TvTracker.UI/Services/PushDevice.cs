@@ -248,8 +248,9 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
             await using var scope = scopes.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<NotificationsClient>().RemoveDeviceAsync(device.Value, limit);
         }
-        catch (Exception ex) when (Unreachable(ex))
+        catch (Exception ex)
         {
+            // Whatever it was: signing out goes on.
             NotTakenOff(logger, ex);
         }
     }

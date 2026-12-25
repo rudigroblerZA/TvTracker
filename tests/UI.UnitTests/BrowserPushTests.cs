@@ -143,6 +143,19 @@ public sealed class BrowserPushTests
     }
 
     [Fact]
+    public async Task Signing_out_goes_on_whatever_the_client_throws()
+    {
+        page.Kept = Device.ToString();
+        // The web app's resilience handler has exceptions of its own, which are none of those HttpClient throws.
+        service = _ => throw new TimeoutException("The circuit is open.");
+
+        await push.ForgetAsync();
+
+        Assert.Contains("tvtracker.unsubscribePush", page.Called);
+        Assert.Equal(PushAccess.Unavailable, (await push.GetStatusAsync()).Access);
+    }
+
+    [Fact]
     public async Task Signing_out_takes_the_device_off_and_goes_on_when_the_browser_does_not_answer()
     {
         page.Kept = Device.ToString();

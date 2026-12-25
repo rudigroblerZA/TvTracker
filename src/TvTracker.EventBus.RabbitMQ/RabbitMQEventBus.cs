@@ -32,7 +32,7 @@ public sealed partial class RabbitMQEventBus(
     IServiceProvider serviceProvider,
     IConfiguration configuration,
     IOptions<RabbitMQEventBusOptions> options,
-    IOptions<EventBusSubscriptionInfo> subscriptionInfo) : IEventBus, IHostedService, IAsyncDisposable
+    IOptions<EventBusSubscriptionInfo> subscriptionInfo) : IEventBus, IDeadLetters, IHostedService, IAsyncDisposable
 {
     public const string ExchangeName = "tvtracker_event_bus";
 
@@ -381,12 +381,15 @@ public sealed partial class RabbitMQEventBus(
     /// Republishes a received message to the shared dead letters, with the attempts, the queue it came from and the error.
     /// </summary>
     private Task DeadLetterAsync(BasicDeliverEventArgs args, string eventName, int attempt, string error) =>
-        ForwardAsync(DeadLetterQueue, CopyProperties(args.BasicProperties, eventName, headers =>
+        ForwardAsync(DeadLetterQueue, DeadLetterProperties(args.BasicProperties, eventName, attempt, error), args.Body);
+
+    private BasicProperties DeadLetterProperties(IReadOnlyBasicProperties source, string eventName, int attempt, string error) =>
+        CopyProperties(source, eventName, headers =>
         {
             headers[AttemptHeader] = attempt;
             headers[QueueHeader] = QueueName();
             headers[ErrorHeader] = error.Length > MaxErrorLength ? error[..MaxErrorLength] : error;
-        }), args.Body);
+        });
 
     [LoggerMessage(Level = LogLevel.Information, Message = "No event subscriptions registered; not consuming")]
     private static partial void NoSubscriptions(ILogger logger);

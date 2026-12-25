@@ -230,15 +230,37 @@ public class PendingAlert
 }
 
 /// <summary>
+/// A deleted member's phone, still to be taken off the push service (<c>notification_hub_removals</c>): the service has
+/// it under the device's id, which is all that is kept here. Nothing says whose it was.
+/// </summary>
+public class HubRemoval
+{
+    public Guid DeviceId { get; set; }
+
+    /// <summary>When it is next to be tried: long past for a new one.</summary>
+    public DateTime DueAtUtc { get; set; }
+
+    public int Attempts { get; set; }
+}
+
+/// <summary>
 /// Everything kept about members' alerts, for when a member is deleted.
 /// </summary>
 public static class NotificationRows
 {
     /// <summary>
-    /// Deletes what these members were told and how they asked to be: devices, deliveries, inbox and preferences.
+    /// Deletes what these members were told and how they asked to be: devices, deliveries, inbox and preferences. Their
+    /// phones are set down to be taken off the push service (<see cref="HubRemoval"/>) in the same transaction, which is the caller's.
     /// </summary>
     public static async Task DeleteAsync(SocialContext db, IReadOnlyCollection<string> userIds, CancellationToken ct)
     {
+        var phones = await db.Devices.Where(d => userIds.Contains(d.UserId) && d.Platform != DevicePlatform.Web).Select(d => d.Id).ToListAsync(ct);
+        foreach (var phone in phones)
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO notification_hub_removals ("DeviceId", "DueAtUtc", "Attempts") VALUES ({phone}, {DateTime.UnixEpoch}, 0) ON CONFLICT DO NOTHING
+                """, ct);
+        }
         await db.Devices.Where(d => userIds.Contains(d.UserId)).ExecuteDeleteAsync(ct);
         await db.Deliveries.Where(d => userIds.Contains(d.UserId)).ExecuteDeleteAsync(ct);
         await db.Inbox.Where(i => userIds.Contains(i.UserId)).ExecuteDeleteAsync(ct);

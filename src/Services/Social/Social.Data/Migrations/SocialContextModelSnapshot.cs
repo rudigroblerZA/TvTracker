@@ -238,6 +238,23 @@ namespace Social.Data.Migrations
                     b.ToTable("group_invites", (string)null);
                 });
 
+            modelBuilder.Entity("Social.Data.HubRemoval", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("DueAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeviceId");
+
+                    b.ToTable("notification_hub_removals", (string)null);
+                });
+
             modelBuilder.Entity("Social.Data.InboxItem", b =>
                 {
                     b.Property<Guid>("Id")

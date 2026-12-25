@@ -118,11 +118,12 @@ public static class AlertQueue
 /// <item><b>One at a time, even with several of this service running:</b> a row is claimed before its alert is made
 /// (its due time moved on in one statement, which only one can win), and deleted when it is done.</item>
 /// <item><b>A failure:</b> the row stays and comes due again after a wait that grows with each attempt. Followers told
-/// before the failure aren't told again. After <see cref="MaxAttempts"/> the row is given up on, and the log says so.</item>
+/// before the failure aren't told again. After <see cref="MaxAttempts"/> the event goes to the dead letters, as one a
+/// handler fails at does, and a replay sets it down afresh. The row goes only once the event is there.</item>
 /// <item><b>Stopped half way:</b> the claim runs out after <see cref="ClaimedFor"/> and the row is taken up again.</item>
 /// </list>
 /// </summary>
-public sealed partial class AlertFanOutWorker(IServiceScopeFactory scopes, AlertSignal signal, TimeProvider time, ILogger<AlertFanOutWorker> logger) : BackgroundService
+public sealed partial class AlertFanOutWorker(IServiceScopeFactory scopes, AlertSignal signal, IDeadLetters deadLetters, TimeProvider time, ILogger<AlertFanOutWorker> logger) : BackgroundService
 {
     internal const int MaxAttempts = 8;
     internal static readonly TimeSpan ClaimedFor = TimeSpan.FromMinutes(10);
@@ -182,7 +183,7 @@ public sealed partial class AlertFanOutWorker(IServiceScopeFactory scopes, Alert
         {
             db.ChangeTracker.Clear();
             var attempts = alert.Attempts + 1;
-            if (attempts >= MaxAttempts)
+            if (attempts >= MaxAttempts && await TryDeadLetterAsync(alert, attempts, ex, ct))
             {
                 GivenUp(logger, ex, alert.EventType, alert.EventId, attempts);
                 await db.PendingAlerts.Where(a => a.EventId == alert.EventId).ExecuteDeleteAsync(ct);
@@ -200,6 +201,20 @@ public sealed partial class AlertFanOutWorker(IServiceScopeFactory scopes, Alert
         return true;
     }
 
+    private async Task<bool> TryDeadLetterAsync(PendingAlert alert, int attempts, Exception failure, CancellationToken ct)
+    {
+        try
+        {
+            await deadLetters.AddAsync(alert.EventType, alert.EventId, alert.Content, attempts, failure.ToString(), ct);
+            return true;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            NotDeadLettered(logger, ex, alert.EventType, alert.EventId);
+            return false;
+        }
+    }
+
     /// <summary>
     /// Ten seconds, then twice as long each time, to an hour at most.
     /// </summary>
@@ -212,6 +227,9 @@ public sealed partial class AlertFanOutWorker(IServiceScopeFactory scopes, Alert
     [LoggerMessage(Level = LogLevel.Warning, Message = "Making the alert for {EventType} {EventId} failed (attempt {Attempts}); it is tried again in {Wait}")]
     private static partial void MakingFailed(ILogger logger, Exception ex, string eventType, Guid eventId, int attempts, TimeSpan wait);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The alert for {EventType} {EventId} was given up on after {Attempts} attempts; its followers aren't told")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "{EventType} {EventId} couldn't be put in the dead letters; its alert stays to be tried again")]
+    private static partial void NotDeadLettered(ILogger logger, Exception ex, string eventType, Guid eventId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The alert for {EventType} {EventId} was given up on after {Attempts} attempts and is in the dead letters; its followers are told once it is replayed")]
     private static partial void GivenUp(ILogger logger, Exception ex, string eventType, Guid eventId, int attempts);
 }

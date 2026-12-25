@@ -186,6 +186,18 @@ public sealed class PushDeviceTests : IDisposable
     }
 
     [Fact]
+    public async Task Signing_out_goes_on_whatever_the_client_throws()
+    {
+        await TurnedOnAsync();
+        service = _ => throw new TimeoutException("The circuit is open.");
+
+        await push.ForgetAsync();
+
+        Assert.Equal(1, tokens.Forgotten);
+        Assert.Empty(memory.Kept);
+    }
+
+    [Fact]
     public async Task Signed_out_without_a_connection_the_token_is_given_up_when_there_is_one()
     {
         await TurnedOnAsync();
