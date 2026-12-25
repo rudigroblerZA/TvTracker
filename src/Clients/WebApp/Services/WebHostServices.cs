@@ -13,8 +13,7 @@ public sealed class WebAccessTokenProvider(AuthenticationStateProvider authState
     public async Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default)
     {
         var state = await authState.GetAuthenticationStateAsync();
-        var userId = state.User.FindFirst("sub")?.Value;
-        return userId is null ? null : await tokens.GetValidAccessTokenAsync(userId, cancellationToken);
+        return await tokens.GetValidAccessTokenAsync(state.User, cancellationToken);
     }
 }
 

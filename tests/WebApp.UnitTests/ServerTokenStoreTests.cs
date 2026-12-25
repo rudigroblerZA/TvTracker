@@ -1,0 +1,104 @@
+﻿using System.Net;
+using System.Security.Claims;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using TvTracker.Tests;
+using WebApp.Services;
+
+namespace WebApp.UnitTests;
+
+/// <summary>
+/// The tokens the web app keeps for whoever is signed in: a set for each sign-in, not one for the member.
+/// </summary>
+public sealed class ServerTokenStoreTests
+{
+    private readonly MemoryDistributedCache cache = new(Options.Create(new MemoryDistributedCacheOptions()));
+    private readonly StandInHttp keycloak;
+    private readonly ServerTokenStore store;
+
+    private Func<StandInHttp.Asked, HttpResponseMessage> refresh = _ => new HttpResponseMessage(HttpStatusCode.BadRequest);
+
+    public ServerTokenStoreTests()
+    {
+        keycloak = new StandInHttp(asked => refresh(asked));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection([new("Identity:Url", "https://keycloak.test")]).Build();
+        store = new ServerTokenStore(cache, keycloak, configuration, NullLogger<ServerTokenStore>.Instance);
+    }
+
+    private static ClaimsPrincipal Person(string id) => new(new ClaimsIdentity([new Claim("sub", id)], "test"));
+
+    private static StoredTokens Tokens(string name, int minutes = 5) => new(name, $"{name}-refresh", $"{name}-id", DateTimeOffset.UtcNow.AddMinutes(minutes));
+
+    private async Task<ClaimsPrincipal> SignedInAsync(string id, StoredTokens tokens)
+    {
+        var user = Person(id);
+        await store.BeginAsync(user, tokens, Ct);
+        return user;
+    }
+
+    [Fact]
+    public async Task Signing_out_of_one_browser_leaves_the_members_others_signed_in()
+    {
+        var laptop = await SignedInAsync("ann", Tokens("laptop"));
+        var desktop = await SignedInAsync("ann", Tokens("desktop"));
+        Assert.Equal("laptop", await store.GetValidAccessTokenAsync(laptop, Ct));
+
+        var ended = await store.EndAsync(laptop, Ct);
+
+        // Keycloak is told of the sign-in that ended, not the latest one.
+        Assert.Equal("laptop-id", ended?.IdToken);
+        Assert.Null(await store.GetValidAccessTokenAsync(laptop, Ct));
+        Assert.Equal("desktop", await store.GetValidAccessTokenAsync(desktop, Ct));
+    }
+
+    [Fact]
+    public async Task A_refresh_that_is_refused_ends_that_sign_in_alone()
+    {
+        var laptop = await SignedInAsync("ann", Tokens("laptop", minutes: 0));
+        var desktop = await SignedInAsync("ann", Tokens("desktop"));
+
+        Assert.Null(await store.GetValidAccessTokenAsync(laptop, Ct));
+
+        Assert.Contains("refresh_token=laptop-refresh", Assert.Single(keycloak.Requests).Body, StringComparison.Ordinal);
+        Assert.Equal("desktop", await store.GetValidAccessTokenAsync(desktop, Ct));
+    }
+
+    [Fact]
+    public async Task Tokens_about_to_expire_are_refreshed_once_and_kept()
+    {
+        refresh = _ => StandInHttp.Json("""{"access_token":"renewed","refresh_token":"next","expires_in":300}""");
+        var laptop = await SignedInAsync("ann", Tokens("laptop", minutes: 0));
+
+        Assert.Equal(["renewed", "renewed"], await Task.WhenAll(store.GetValidAccessTokenAsync(laptop, Ct), store.GetValidAccessTokenAsync(laptop, Ct)));
+
+        Assert.Single(keycloak.Requests);
+        // The id token, which signing out needs, is kept when the answer has none.
+        Assert.Equal(("renewed", "next", "laptop-id"), await store.EndAsync(laptop, Ct) is { } t ? (t.AccessToken, t.RefreshToken, t.IdToken) : default);
+    }
+
+    [Fact]
+    public async Task A_cookie_from_before_each_sign_in_had_its_own_tokens_still_finds_the_members()
+    {
+        await cache.SetStringAsync("webapp:tokens:ann", System.Text.Json.JsonSerializer.Serialize(Tokens("old")), Ct);
+        var before = Person("ann");
+        Assert.Equal("old", await store.GetValidAccessTokenAsync(before, Ct));
+
+        var after = await SignedInAsync("ann", Tokens("new"));
+
+        Assert.Equal("old", await store.GetValidAccessTokenAsync(before, Ct));
+        Assert.Equal("new", await store.GetValidAccessTokenAsync(after, Ct));
+    }
+
+    [Fact]
+    public async Task Nobody_signed_in_has_no_tokens()
+    {
+        var nobody = new ClaimsPrincipal(new ClaimsIdentity());
+        await store.BeginAsync(nobody, Tokens("x"), Ct);
+
+        Assert.Null(await store.GetValidAccessTokenAsync(nobody, Ct));
+        Assert.Null(await store.EndAsync(nobody, Ct));
+    }
+}
