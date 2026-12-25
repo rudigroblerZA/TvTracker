@@ -14,7 +14,12 @@ public class ApiClientTests
 
     private sealed class Client(IHttpClientFactory f, IAccessTokenProvider t, IOfflineStore o, ConnectionState c, ClientInfo i) : ApiClientBase(f, t, o, c, i)
     {
-        public Task<Show?> GetShowAsync(bool cacheForOffline = false) => GetAsync<Show>("catalog", "api/v1/shows/1", Ct, cacheForOffline);
+        public TimeSpan Wait { get; init; } = TimeSpan.FromSeconds(10);
+
+        protected override TimeSpan ReadWait => Wait;
+
+        public Task<Show?> GetShowAsync(bool cacheForOffline = false, bool slow = false, CancellationToken? ct = null) =>
+            GetAsync<Show>("catalog", "api/v1/shows/1", ct ?? Ct, cacheForOffline, slow: slow);
 
         public Task<Show?> RenameAsync(string title, bool queueIfOffline = false) =>
             SendAsync<Show>("catalog", HttpMethod.Put, "api/v1/shows/1", new Show(title), Ct, queueIfOffline);
@@ -29,6 +34,57 @@ public class ApiClientTests
     {
         var http = new StandInHttp(answer);
         return (new Client(http, tokens, onThePhone ? phone : new OnlineOnly(), connection, info), http);
+    }
+
+    /// <summary>
+    /// A service that takes <paramref name="delay"/> to answer, and a client that waits a moment for a read.
+    /// </summary>
+    private Client WithSlowService(TimeSpan delay, bool onThePhone = false) =>
+        new(new SlowHttp(delay), tokens, onThePhone ? phone : new OnlineOnly(), connection, info) { Wait = TimeSpan.FromMilliseconds(50) };
+
+    private sealed class SlowHttp(TimeSpan delay) : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false) { BaseAddress = new Uri("https://slow.test/") };
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return Friends;
+        }
+    }
+
+    [Fact]
+    public async Task A_read_a_service_never_answers_fails_as_one_that_cant_connect()
+    {
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => WithSlowService(Timeout.InfiniteTimeSpan).GetShowAsync());
+
+        Assert.Null(ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task On_the_phone_a_read_a_service_never_answers_shows_what_was_saved()
+    {
+        await With(_ => Friends, onThePhone: true).Client.GetShowAsync(cacheForOffline: true);
+
+        Assert.Equal(new Show("Friends"), await WithSlowService(Timeout.InfiniteTimeSpan, onThePhone: true).GetShowAsync(cacheForOffline: true));
+        Assert.True(connection.IsOffline);
+    }
+
+    [Fact]
+    public async Task A_change_and_a_read_known_to_be_slow_are_waited_for()
+    {
+        var client = WithSlowService(TimeSpan.FromMilliseconds(300));
+
+        Assert.Equal(new Show("Friends"), await client.RenameAsync("Friends"));
+        Assert.Equal(new Show("Friends"), await client.GetShowAsync(slow: true));
+    }
+
+    [Fact]
+    public async Task A_page_that_is_left_while_waiting_isnt_told_the_service_is_down()
+    {
+        using var left = new CancellationTokenSource(TimeSpan.FromMilliseconds(10));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WithSlowService(Timeout.InfiniteTimeSpan).GetShowAsync(slow: true, ct: left.Token));
     }
 
     private static HttpResponseMessage Friends => StandInHttp.Json("""{"title":"Friends"}""");

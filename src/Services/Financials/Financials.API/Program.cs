@@ -107,6 +107,7 @@ if (app.Environment.IsDevelopment())
 app.MapOpsApi();
 
 app.UseDefaultAuthentication();
+app.UseErasedMemberCheck<FinancialsContext>();
 
 app.MapGet("/api/v1/status", () => new { Service = "financials-api", Status = "ok" });
 app.MapFinancialsApi();

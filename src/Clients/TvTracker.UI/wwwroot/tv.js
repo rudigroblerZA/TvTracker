@@ -98,10 +98,35 @@ function keepsArrow(el, direction) {
     return el.tagName === "INPUT" && el.type === "range" && sideways;
 }
 
+// Room for the ring round what has the focus, and a little of what is above and below it.
+const MARGIN = 20;
+
+// How much of the top and the foot of the screen what is pinned there covers, as tall as it is now: a long app name
+// can put the header on two rows. Nothing covers an open dialog.
+function covered(el) {
+    let top = 0, foot = 0;
+    if (!el.closest("dialog")) {
+        for (const pinned of document.querySelectorAll(PINNED)) {
+            const r = seen(pinned);
+            if (!r) continue;
+            if (r.top <= 0) top = Math.max(top, r.bottom);
+            else if (r.bottom >= innerHeight - MARGIN) foot = Math.max(foot, innerHeight - r.top);
+        }
+    }
+    return { top, foot };
+}
+
 function show(el, r) {
     el.focus({ preventScroll: true });
-    const comfortable = r.top >= 90 && r.bottom <= innerHeight - 40 && r.left >= 0 && r.right <= innerWidth;
-    el.scrollIntoView({ block: comfortable ? "nearest" : "center", inline: comfortable ? "nearest" : "center" });
+    const { top, foot } = el.closest(PINNED) ? { top: 0, foot: 0 } : covered(el);
+    const room = innerHeight - top - foot - 2 * MARGIN;
+    const comfortable = r.top >= top + MARGIN && r.bottom <= innerHeight - foot - MARGIN && r.left >= 0 && r.right <= innerWidth;
+    // The margin keeps it clear of what is pinned while it scrolls. Taller than the room there is, its top is shown.
+    const { scrollMarginTop, scrollMarginBottom } = el.style;
+    el.style.scrollMarginTop = `${top + MARGIN}px`;
+    el.style.scrollMarginBottom = `${foot + MARGIN}px`;
+    el.scrollIntoView({ block: comfortable ? "nearest" : r.bottom - r.top > room ? "start" : "center", inline: comfortable ? "nearest" : "center" });
+    Object.assign(el.style, { scrollMarginTop, scrollMarginBottom });
 }
 
 // Where to move to (the element and its place), or null to leave the key to the page (which scrolls).

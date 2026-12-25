@@ -151,6 +151,41 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     }
 
     [Fact]
+    public async Task A_deleted_members_other_devices_are_turned_away_and_dont_make_the_profile_again()
+    {
+        using var phone = app.ClientFor(userId, "Ines Castro", "ines@example.test");
+        using var someoneElse = app.ClientFor($"other-{Guid.NewGuid():N}");
+        await IdentityApp.GetAsync<ProfileDto>(phone, "/api/v1/profile");
+        using var deleted = await Member.DeleteAsync("/api/v1/account", Ct);
+
+        using var profile = await phone.GetAsync("/api/v1/profile", Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
+        await using var db = app.Context();
+        Assert.False(await db.Profiles.AnyAsync(p => p.UserId == userId, Ct));
+        await IdentityApp.GetAsync<ProfileDto>(someoneElse, "/api/v1/profile");
+    }
+
+    [Fact]
+    public async Task A_member_whose_login_couldnt_be_deleted_can_ask_again()
+    {
+        await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        app.Outside.KeycloakDown = true;
+        try
+        {
+            await Assert.ThrowsAnyAsync<HttpRequestException>(() => Member.DeleteAsync("/api/v1/account", Ct));
+        }
+        finally
+        {
+            app.Outside.KeycloakDown = false;
+        }
+
+        using var again = await Member.DeleteAsync("/api/v1/account", Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+    }
+
+    [Fact]
     public async Task The_export_gathers_the_profile_the_plan_and_what_each_service_holds()
     {
         var export = JsonNode.Parse(await Member.GetStringAsync("/api/v1/account/export", Ct))!;

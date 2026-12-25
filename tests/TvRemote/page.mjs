@@ -7,7 +7,8 @@ let pages = 0;
 /**
  * Makes a page and starts the remote on it. Each thing is { id, x, y, w, h } and, where it matters:
  *   tag ("a"), type, value, caret (where in the text), within (["main"]: the tags and .classes round it),
- *   fixed (stays put while the page scrolls, as what tv.js calls pinned does), inDialog (inside the open dialog),
+ *   fixed (stays put while the page scrolls, as what tv.js calls pinned does), is (".app-header": what is itself pinned,
+ *   covering the page where it is), inDialog (inside the open dialog),
  *   lines ([[x, y, w, h], ...]: a wrapped link's pieces), closed (inside a closed <details>), hidden (visibility),
  *   opacity, unrendered (display: none), disabled, label (the thing that is its label), press (false: not a control).
  */
@@ -32,22 +33,27 @@ export async function page(things, { height = 540 } = {}) {
             within: thing.within ?? ["main"],
             press: thing.press !== false && !thing.disabled,
             inDialog: !!thing.inDialog,
-            style: { visibility: thing.hidden ? "hidden" : "visible", opacity: thing.opacity ?? "1" },
+            is: thing.is,
+            style: { visibility: thing.hidden ? "hidden" : "visible", opacity: thing.opacity ?? "1", scrollMarginTop: "", scrollMarginBottom: "" },
             getBoundingClientRect: () => thing.unrendered ? rect([0, 0, 0, 0]) : rect(whole),
             getClientRects: () => thing.unrendered ? [] : (thing.lines ?? [whole]).map(rect),
             checkVisibility: () => !thing.closed && !thing.unrendered,
             closest(selector) {
                 if (selector === "label") return el.label ?? null;
+                if (selector === "dialog") return el.inDialog ? el : null;
                 return selector.split(",").map(s => s.trim()).some(s => el.within.includes(s)) ? el : null;
             },
             focus() { document.activeElement = el; },
             click() { el.clicks++; },
             scrollIntoView({ block }) {
-                const [, y, , h] = whole;
                 if (pinned) return;
-                if (block === "center") scrollY = Math.max(0, y + h / 2 - height / 2);
-                else if (y - scrollY < 0) scrollY = y;
-                else if (y + h - scrollY > height) scrollY = y + h - height;
+                // As a browser does, the margins count as part of the thing.
+                const top = whole[1] - (parseFloat(el.style.scrollMarginTop) || 0);
+                const bottom = whole[1] + whole[3] + (parseFloat(el.style.scrollMarginBottom) || 0);
+                if (block === "center") scrollY = (top + bottom - height) / 2;
+                else if (block === "start" || top < scrollY) scrollY = top;
+                else if (bottom - scrollY > height) scrollY = bottom - height;
+                scrollY = Math.max(0, scrollY);
             },
         };
         if (thing.caret != null) el.selectionStart = el.selectionEnd = thing.caret;
@@ -65,7 +71,7 @@ export async function page(things, { height = 540 } = {}) {
         documentElement: { classList: { add: c => classes.add(c) } },
         addEventListener: (name, handler) => { if (name === "keydown") handlers.push(handler); },
         querySelector: selector => selector === "dialog[open]" && elements.some(el => el.inDialog) ? { querySelectorAll: () => pressable(true) } : null,
-        querySelectorAll: () => pressable(false),
+        querySelectorAll: selector => selector.startsWith(".") ? elements.filter(el => selector.split(",").some(s => s.trim() === el.is)) : pressable(false),
     };
     Object.assign(globalThis, { document, innerHeight: height, innerWidth: 960, getComputedStyle: el => el.style });
 

@@ -244,7 +244,9 @@ var catalogProvider = builder.Configuration["Catalog:Provider"] is { Length: > 0
 if (catalogProvider is not null)
 {
     catalogApi.WithEnvironment("Catalog__Provider", catalogProvider);
-    catalogSync.WithEnvironment("Catalog__Provider", catalogProvider);
+    catalogSync.WithEnvironment("Catalog__Provider", catalogProvider)
+        // Pictures for the mock's invented shows (scripts/store-screenshots); none unless set.
+        .WithEnvironment("Catalog__MockPictures", builder.Configuration["Catalog:MockPictures"] ?? "");
 }
 // GIFs in comments, from GIPHY: its API key (locally, user secrets: Parameters:giphy-api-key). It is a browser key,
 // handed to signed-in readers, since GIPHY's terms ask for its API to be called from the client. Without one there

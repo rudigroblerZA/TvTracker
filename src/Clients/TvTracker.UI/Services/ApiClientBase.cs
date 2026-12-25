@@ -30,13 +30,14 @@ public abstract class ApiClientBase(
     /// </summary>
     /// <param name="withPending">Brings a saved answer up to date with the changes still queued, so that what was
     /// done offline shows as done: given the saved answer (null when there is none) and what is waiting.</param>
+    /// <param name="slow">A read known to take its time (the data export): it isn't given up on after <see cref="ReadWait"/>.</param>
     protected async Task<T?> GetAsync<T>(string client, string url, CancellationToken ct, bool cacheForOffline = false,
-        Func<T?, Waiting, Task<T?>>? withPending = null)
+        Func<T?, Waiting, Task<T?>>? withPending = null, bool slow = false)
     {
         var cacheKey = $"{client}:{url}";
         try
         {
-            using var response = await SendWaitingAsync(client, HttpMethod.Get, url, null, ct);
+            using var response = await SendWaitingAsync(client, HttpMethod.Get, url, null, ct, slow ? null : ReadWait);
 
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NoContent)
             {
@@ -182,12 +183,12 @@ public abstract class ApiClientBase(
     /// waiting half a minute is worse than an error, and its answer would arrive after newer ones. A wait longer than
     /// <see cref="MaxRateLimitWait"/> is left to the caller.
     /// </summary>
-    private async Task<HttpResponseMessage> SendWaitingAsync(string client, HttpMethod method, string url, string? json, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendWaitingAsync(string client, HttpMethod method, string url, string? json, CancellationToken ct, TimeSpan? limit = null)
     {
         for (var attempt = 0; ; attempt++)
         {
             using var request = await CreateRequestAsync(method, url, json, ct);
-            var response = await httpClientFactory.CreateClient(client).SendAsync(request, ct);
+            var response = await SendWithinAsync(client, request, limit, ct);
             if (response.StatusCode != HttpStatusCode.TooManyRequests || method == HttpMethod.Get || attempt == RateLimitRetries
                 || RetryAfter(response, DateTimeOffset.UtcNow) is not { } wait || wait > MaxRateLimitWait)
             {
@@ -195,6 +196,34 @@ public abstract class ApiClientBase(
             }
             response.Dispose();
             await Task.Delay(wait, ct);
+        }
+    }
+
+    /// <summary>
+    /// How long a page waits for a read before it says the service can't be reached (or, on the phone, shows what it
+    /// saved). A service that has stopped answering would otherwise hold the page for as long as the host's own limit:
+    /// 30 seconds on the web, 100 on the phone. A change isn't cut short: it may have been made.
+    /// </summary>
+    protected virtual TimeSpan ReadWait => TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Sends a request; one with no answer in time (<paramref name="limit"/>, or the client's own) fails as one that
+    /// never got through does. Getting the token is outside the limit: a refresh cut off half way could lose the session.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWithinAsync(string client, HttpRequestMessage request, TimeSpan? limit, CancellationToken ct)
+    {
+        using var timed = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (limit is { } wait)
+        {
+            timed.CancelAfter(wait);
+        }
+        try
+        {
+            return await httpClientFactory.CreateClient(client).SendAsync(request, timed.Token);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException($"{client} didn't answer in time.", ex);
         }
     }
 

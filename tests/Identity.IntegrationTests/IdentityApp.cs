@@ -103,6 +103,7 @@ public sealed class IdentityApp(PostgresServer server) : IAsyncLifetime
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
+        app.UseErasedMemberCheck<IdentityContext>();
         app.MapProfileApi();
         app.MapFlagsApi();
         app.MapPlansApi();
@@ -172,6 +173,11 @@ public sealed class OutsideWorld
     public HashSet<string> Down { get; } = [];
 
     /// <summary>
+    /// Whether Keycloak answers with an error.
+    /// </summary>
+    public bool KeycloakDown { get; set; }
+
+    /// <summary>
     /// Every request so far, in order.
     /// </summary>
     public IReadOnlyList<(HttpMethod Method, Uri Url)> Asked
@@ -194,6 +200,10 @@ public sealed class OutsideWorld
         }
         if (url.AbsoluteUri.StartsWith(Keycloak, StringComparison.Ordinal))
         {
+            if (KeycloakDown)
+            {
+                return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            }
             return url.AbsolutePath.EndsWith("/token", StringComparison.Ordinal)
                 ? Json("""{"access_token":"a-token"}""")
                 : new HttpResponseMessage(HttpStatusCode.NoContent);

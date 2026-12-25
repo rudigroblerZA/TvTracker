@@ -154,9 +154,14 @@ p { text-wrap: pretty; }
    the screen's edges, and what has the focus plain to see. */
 html.tv { font-size: 118%; }
 html.tv .app { padding-inline: 3vw; }
+/* The header on one row, as it stays over the page: the account is its picture alone (its menu has the name). */
+html.tv .nav a { padding-inline: 8px; }
+html.tv .account-name { display: none; }
 html.tv :is(a, button, input, select, textarea, summary):focus, html.tv .show-card:focus .poster { outline: 4px solid var(--accent); outline-offset: 3px; }
 html.tv :is(a, button, input, select, textarea, summary):focus { border-radius: 6px; box-shadow: none; }
 html.tv .show-card:focus { outline: none; }
+/* A row that scrolls sideways cuts off what is outside it: room inside it for the ring, and the poster's lift. */
+html.tv .card-row { padding: 14px 10px 12px; margin: -14px -10px 0; }
 /* A file picker's own field is hidden behind its label, so the label shows the focus. */
 html.tv label:has(input[type=file]:focus) { outline: 4px solid var(--accent); outline-offset: 3px; }
 /* The app's host page shows this when something went wrong that the page can't recover from: say so, over everything. */

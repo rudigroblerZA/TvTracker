@@ -50,6 +50,7 @@ if (app.Environment.IsDevelopment())
 app.MapOpsApi();
 
 app.UseDefaultAuthentication();
+app.UseErasedMemberCheck<IdentityContext>();
 
 app.MapGet("/api/v1/status", () => new { Service = "identity-api", Status = "ok" });
 app.MapProfileApi();

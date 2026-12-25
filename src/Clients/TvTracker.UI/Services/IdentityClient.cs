@@ -98,7 +98,7 @@ public sealed class IdentityClient(IHttpClientFactory f, IAccessTokenProvider t,
 
     public async Task<string> ExportAsync(CancellationToken ct = default)
     {
-        var json = await GetAsync<System.Text.Json.JsonElement>(ApiClients.Identity, "api/v1/account/export", ct);
+        var json = await GetAsync<System.Text.Json.JsonElement>(ApiClients.Identity, "api/v1/account/export", ct, slow: true);
         return System.Text.Json.JsonSerializer.Serialize(json, Indented);
     }
 }

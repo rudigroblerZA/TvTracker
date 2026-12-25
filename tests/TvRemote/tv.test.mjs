@@ -459,3 +459,74 @@ test("a key held with Ctrl, Alt or the like, or one something else has taken, is
 
     assert.equal(tv.focused, "a");
 });
+
+// A header over the top of the page, `h` tall, with a link in it.
+const header = h => [
+    { id: "header", is: ".app-header", press: false, fixed: true, within: [".app-header"], x: 0, y: 0, w: 960, h },
+    { id: "home", fixed: true, within: [".app-header"], x: 0, y: 10 },
+];
+const onScreen = (tv, id) => tv.find(id).getBoundingClientRect();
+
+for (const h of [60, 104, 160]) {
+    test(`going up and down, a poster is never left under a header ${h} tall`, async () => {
+        const posters = [0, 1, 2, 3, 4, 5].map(i => ({ id: `p${i}`, x: 0, y: 200 + i * 340, w: 160, h: 320 }));
+        const tv = await page([...header(h), ...posters]);
+        tv.focus("p0");
+
+        for (const key of [...Array(5).fill("ArrowDown"), ...Array(5).fill("ArrowUp")]) {
+            tv.press(key);
+            const { top, bottom } = onScreen(tv, tv.focused);
+            assert.ok(top > h && bottom < 540, `${tv.focused} is at ${top} to ${bottom}`);
+        }
+        assert.equal(tv.focused, "p0");
+    });
+}
+
+test("what is taller than the room under the header is shown from its top", async () => {
+    const tv = await page([...header(100), { id: "above", x: 0, y: 200 }, { id: "tall", x: 0, y: 500, h: 700 }]);
+    tv.focus("above");
+
+    tv.press("ArrowDown");
+
+    assert.equal(tv.focused, "tall");
+    assert.equal(onScreen(tv, "tall").top, 120);
+});
+
+test("what is pinned at the foot of the screen doesn't cover what has the focus either", async () => {
+    const tv = await page([
+        { id: "bar", is: ".match-answer", press: false, fixed: true, x: 0, y: 440, w: 960, h: 100 },
+        { id: "one", x: 0, y: 300 },
+        { id: "two", x: 0, y: 430 },
+    ]);
+    tv.focus("one");
+
+    tv.press("ArrowDown");
+
+    assert.equal(tv.focused, "two");
+    assert.ok(onScreen(tv, "two").bottom < 440);
+});
+
+test("what is in the clear isn't scrolled to, nor is what is in a dialog over the header", async () => {
+    const clear = await page([...header(60), { id: "a", x: 0, y: 200 }, { id: "b", x: 0, y: 300 }]);
+    clear.focus("a");
+    clear.press("ArrowDown");
+    assert.equal(clear.scrollY, 0);
+
+    const dialog = await page([...header(160), { id: "c", x: 0, y: 200, inDialog: true }, { id: "d", x: 0, y: 100, inDialog: true }]);
+    dialog.scrollTo(50);
+    dialog.focus("c");
+    dialog.press("ArrowUp");
+    assert.equal(dialog.focused, "d");
+    assert.equal(dialog.scrollY, 50);
+});
+
+test("scrolling to a thing leaves its own style as it was", async () => {
+    const tv = await page([...header(60), { id: "a", x: 0, y: 200 }, { id: "b", x: 0, y: 900 }]);
+    tv.focus("a");
+    tv.scrollTo(400);
+
+    tv.press("ArrowDown");
+
+    assert.equal(tv.focused, "b");
+    assert.equal(tv.find("b").style.scrollMarginTop, "");
+});

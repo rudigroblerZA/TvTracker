@@ -214,6 +214,10 @@ public static partial class ProfileApi
         // The login goes last: were it to go first and the save then fail, the person's data would stay with no way
         // for them to sign in and ask again. This way round, a failure here leaves a login they can delete once more.
         await keycloak.DeleteUserAsync(userId, ct);
+        // Only now is the member turned away here (UseErasedMemberCheck), as until the login is gone they may need to
+        // ask again. A page they had open elsewhere may have made their profile anew meanwhile, so it goes once more.
+        await db.MarkErasedAsync(userId, ct);
+        await db.Profiles.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
         await outbox.PublishAddedAsync(ct);
     }
 

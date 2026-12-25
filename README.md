@@ -487,8 +487,9 @@ ForwardedHeaders in the web app so it sees browsers' addresses rather than the p
 answers from the catalog. Limits are under `SearchRateLimit` in Catalog.API's configuration (see `SearchRateLimitOptions`).
 
 The catalog has one source at a time, set by `Catalog:Provider`: `tvmaze` (the default), `wikidata`, `tvdb` or `mock`.
-To work offline, set `Catalog:Provider` to `mock` to use `MockCatalogProvider`: 12 invented shows whose air dates are relative
-to the current week, so there are always episodes that aired recently and episodes coming up. Shows are stored per provider,
+To work offline, set `Catalog:Provider` to `mock` to use `MockCatalogProvider`: 24 invented shows whose air dates are relative
+to the current week, so there are always episodes that aired recently and episodes coming up. They have no pictures unless
+`Catalog:MockPictures` is the address of a folder of them (`scripts/store-screenshots` draws a set). Shows are stored per provider,
 so switching leaves the other provider's shows in the database without refreshing them. Set it in the AppHost's
 configuration (`Catalog__Provider`), which passes it to the sync worker and Catalog.API alike.
 
@@ -1615,6 +1616,7 @@ The Android app installs on Android TV and Google TV as it is: the same package,
   reading, and leaves the arrows to a text field's caret or a slider until its end. A link that wraps is placed by
   its lines, and something the nearest-thing rule would never land on (a button alone at the end of a row) is
   stopped at on the way past, so everything on a page can be reached. OK presses what has the focus.
+  What the focus goes to is scrolled clear of the header, however tall that is (one row, or two under a long app name).
   Back goes back a page, and leaves the app from the first one (on a phone too).
   The script's rules are tested in `tests/TvRemote` (`node --test tests/TvRemote/tv.test.mjs`, also a step in CI).
 - **How it looks on a TV:** the header's links instead of the phone's bottom bar, everything a size larger, a margin
@@ -2621,6 +2623,10 @@ Deploying works (above). This is what still stands between that and charging the
 - **Email that isn't configured isn't faked:** outside Development an alert's delivery shows as failed and weekly
   digests are off, and no address or message is written to a log.
 - **Deleting an account** removes its data before its login, so a failure part-way leaves a login that can ask again.
+  From then on every service refuses the member's other browsers and phones (401), though their access tokens are valid
+  for up to 15 minutes more (`UseErasedMemberCheck`): a page opened with one would otherwise make their profile again.
+- **A service that stops answering** holds a page for 10 seconds at most, on the web and the phone, before the page
+  says it can't connect (the phone shows what it saved). Changes and the data export are waited for longer.
 - **Rate limits count each visitor.** Signed-in people are limited by who they are. Anonymous ones are limited by
   address, which behind Caddy has to be the visitor's and not Caddy's: Caddy sends the visitor's address alone
   (`header_up X-Forwarded-For {client_ip}`, right behind a proxy of your own too), and the web app believes it only on
