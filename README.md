@@ -487,8 +487,9 @@ ForwardedHeaders in the web app so it sees browsers' addresses rather than the p
 answers from the catalog. Limits are under `SearchRateLimit` in Catalog.API's configuration (see `SearchRateLimitOptions`).
 
 The catalog has one source at a time, set by `Catalog:Provider`: `tvmaze` (the default), `wikidata`, `tvdb` or `mock`.
-To work offline, set `Catalog:Provider` to `mock` to use `MockCatalogProvider`: 12 invented shows whose air dates are relative
-to the current week, so there are always episodes that aired recently and episodes coming up. Shows are stored per provider,
+To work offline, set `Catalog:Provider` to `mock` to use `MockCatalogProvider`: 24 invented shows whose air dates are relative
+to the current week, so there are always episodes that aired recently and episodes coming up. They have no pictures unless
+`Catalog:MockPictures` is the address of a folder of them (`scripts/store-screenshots` draws a set). Shows are stored per provider,
 so switching leaves the other provider's shows in the database without refreshing them. Set it in the AppHost's
 configuration (`Catalog__Provider`), which passes it to the sync worker and Catalog.API alike.
 
