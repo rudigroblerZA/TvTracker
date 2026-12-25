@@ -513,6 +513,22 @@ public class NotificationSettingsTests : PageTests
     }
 
     [Fact]
+    public void While_it_is_being_turned_on_the_button_says_so_and_can_not_be_pressed_again()
+    {
+        Device.Push = new PushStatus(PushAccess.Available);
+        var signingUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Device.SigningUp = signingUp.Task;
+        var cut = Open();
+
+        Button(cut, "Turn on notifications on this device").Click();
+        Assert.True(Button(cut, "Turning on notifications…").HasAttribute("disabled"));
+
+        // Refused in the end: it is there to try again.
+        signingUp.SetResult();
+        cut.WaitForAssertion(() => Assert.False(Button(cut, "Turn on notifications on this device").HasAttribute("disabled")));
+    }
+
+    [Fact]
     public void A_browser_that_blocks_notifications_says_where_to_allow_them_instead_of_a_button()
     {
         Device.Push = new PushStatus(PushAccess.Blocked);
@@ -568,7 +584,7 @@ public class NotificationSettingsTests : PageTests
 
         var cut = Show();
 
-        cut.WaitForAssertion(() => Assert.Equal("Can't connect right now. Check your connection.", status.Error));
+        cut.WaitForAssertion(() => Assert.Equal("Can't connect right now. Check your connection, or try again in a moment.", status.Error));
         cut.WaitForAssertion(() => Assert.Equal(Unread, Text(cut.Find("p.muted"))));
     }
 

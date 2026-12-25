@@ -183,3 +183,33 @@ public sealed class Service
         return answer?.Invoke(asked) ?? new HttpResponseMessage(asked.Method == HttpMethod.Get ? HttpStatusCode.NotFound : HttpStatusCode.NoContent);
     }
 }
+
+/// <summary>
+/// The services, with the requests whose path or query has <paramref name="held"/> answered only once
+/// <paramref name="release"/> is done, for a test to read a page while one is under way. <paramref name="answered"/>
+/// is set once one of them has been answered.
+/// </summary>
+internal sealed class Holding(StandInHttp services, string held, Task release, TaskCompletionSource? answered = null) : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name)
+    {
+        var to = services.CreateClient(name);
+        return new HttpClient(new Waiting(to, held, release, answered)) { BaseAddress = to.BaseAddress };
+    }
+
+    private sealed class Waiting(HttpClient to, string held, Task release, TaskCompletionSource? answered) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            // A request is sent once: the stand-in is handed a copy.
+            using var copy = new HttpRequestMessage(request.Method, request.RequestUri);
+            var response = await to.SendAsync(copy, cancellationToken);
+            if (request.RequestUri!.PathAndQuery.Contains(held, StringComparison.Ordinal))
+            {
+                await release.WaitAsync(cancellationToken);
+                answered?.TrySetResult();
+            }
+            return response;
+        }
+    }
+}

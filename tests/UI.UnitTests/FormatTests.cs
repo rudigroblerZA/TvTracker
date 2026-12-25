@@ -168,7 +168,7 @@ public class FormatTests
     public void An_error_is_described_for_people_with_the_services_own_reason_where_it_gave_one()
     {
         Assert.Equal("Your session has ended. Please sign in again.", ErrorNotice.Describe(new SignInRequiredException()));
-        Assert.Equal("Can't connect right now. Check your connection.", ErrorNotice.Describe(new HttpRequestException("No route to host.")));
+        Assert.Equal("Can't connect right now. Check your connection, or try again in a moment.", ErrorNotice.Describe(new HttpRequestException("No route to host.")));
         Assert.Equal("A list needs a name.",
             ErrorNotice.Describe(Refused(HttpStatusCode.BadRequest, """{"title":"Validation","errors":{"Name":["A list needs a name.","Too short."]},"detail":"Invalid."}""")));
         Assert.Equal("Your plan has 3 lists.", ErrorNotice.Describe(Refused(HttpStatusCode.Forbidden, """{"detail":"Your plan has 3 lists."}""")));

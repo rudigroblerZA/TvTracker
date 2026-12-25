@@ -611,7 +611,7 @@ public class ImportHistoryPageTests : PageTests
         Button(cut, "Import")!.Click();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".tool-links")));
 
-        Assert.Contains("Can't connect right now. Check your connection.", cut.Find("[role=alert]").TextContent);
+        Assert.Contains("Can't connect right now. Check your connection, or try again in a moment.", cut.Find("[role=alert]").TextContent);
     }
 
     [Fact]

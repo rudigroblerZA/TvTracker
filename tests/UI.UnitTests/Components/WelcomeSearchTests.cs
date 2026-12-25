@@ -177,29 +177,4 @@ public class WelcomeSearchTests : PageTests
         Services.AddSingleton<IHttpClientFactory>(new Holding(Service.Http, search, release.Task, Answered));
         return release;
     }
-
-    private sealed class Holding(StandInHttp services, string search, Task release, TaskCompletionSource answered) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name)
-        {
-            var to = services.CreateClient(name);
-            return new HttpClient(new Waiting(to, search, release, answered)) { BaseAddress = to.BaseAddress };
-        }
-
-        private sealed class Waiting(HttpClient to, string search, Task release, TaskCompletionSource answered) : HttpMessageHandler
-        {
-            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            {
-                // A request is sent once: the stand-in is handed a copy.
-                using var copy = new HttpRequestMessage(request.Method, request.RequestUri);
-                var response = await to.SendAsync(copy, cancellationToken);
-                if (request.RequestUri!.Query.Contains(search, StringComparison.Ordinal))
-                {
-                    await release.WaitAsync(cancellationToken);
-                    answered.TrySetResult();
-                }
-                return response;
-            }
-        }
-    }
 }

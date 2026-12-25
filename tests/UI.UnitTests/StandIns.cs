@@ -167,7 +167,17 @@ public sealed class Device : IPlatformServices
     /// </summary>
     public Func<bool> EnablesPush { get; set; } = () => false;
 
-    public Task<bool> EnablePushAsync() => Task.FromResult(EnablesPush());
+    /// <summary>
+    /// What turning push on waits for first, as a browser signing up with its push service does.
+    /// </summary>
+    public Task SigningUp { get; set; } = Task.CompletedTask;
+
+    public async Task<bool> EnablePushAsync()
+    {
+        await SigningUp;
+        return EnablesPush();
+    }
+
     public Task SaveTextFileAsync(string fileName, string content)
     {
         SavedFiles[fileName] = content;
