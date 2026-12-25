@@ -17,7 +17,7 @@ const devices = {
 const pages = [
     {name: 'home', url: '/', says: 'All your shows in one place', color: ['#3b1d5e', '#7a2f8f'], focus: '.show-card >> nth=1'},
     {name: 'up-next', url: '/up-next', says: 'Pick up where you left off', color: ['#8a2c0d', '#d9541e'], from: '.up-next:has(button)', focus: '.up-next button'},
-    {name: 'show', url: 'show:The Lighthouse Keepers', says: 'Every season, episode and score', color: ['#0d2b45', '#2f6485'], focus: 'main select'},
+    {name: 'show', url: 'show:' + (process.env.SHOW ?? 'The Lighthouse Keepers'), says: 'Every season, episode and score', color: ['#0d2b45', '#2f6485'], focus: 'main select', tvFrom: 'main .poster.large'},
     {name: 'calendar', url: '/shows?view=calendar', says: 'What’s on, day by day', color: ['#0f4c4a', '#1f8a80']},
     {name: 'tonight', url: '/tonight', says: 'Plan an evening that fits', color: ['#1e2a5e', '#4456b8'], focus: 'button:text-is("2 h")'},
     {name: 'for-you', url: '/for-you', says: 'Picks that match your taste', color: ['#6d1b3b', '#b83a63'], from: '.show-card', focus: '.show-card >> nth=1'},
@@ -27,8 +27,8 @@ const pages = [
 // from: on a phone, start the picture here rather than at the top. focus: what the remote is on, on a television.
 const tvPages = ['home', 'my-shows', 'show', 'up-next', 'for-you', 'tonight'];
 
-// The footer says the shows are invented; the apps have no scrollbar.
-const hide = '::-webkit-scrollbar{display:none} .app-footer{display:none!important}';
+// The apps have no scrollbar. The mock's footer says the shows are invented; with real ones it credits their source, and stays.
+const hide = '::-webkit-scrollbar{display:none}' + (process.env.SHOW ? '' : ' .app-footer{display:none!important}');
 const inline = (bytes, type) => `data:image/${type};base64,${bytes.toString('base64')}`;
 
 (async () => {
@@ -42,9 +42,10 @@ const inline = (bytes, type) => `data:image/${type};base64,${bytes.toString('bas
     await door.press('#password', 'Enter');
     await door.waitForURL(base + '/');
     const storageState = await first.storageState();
-    const shows = (await (await door.request.get(gateway + '/catalog/api/v1/shows?pageSize=50')).json()).items;
+    const shows = (await (await door.request.get(gateway + '/catalog/api/v1/shows?pageSize=100')).json()).items;
     await first.close();
-    const address = url => url.startsWith('show:') ? '/shows/' + shows.find(s => s.title === url.slice(5)).id : url;
+    const address = url => url.startsWith('show:') ? '/shows/' + found.id : url;
+    const [found] = (await (await fetch(`${gateway}/catalog/api/v1/shows?search=${encodeURIComponent(pages.find(p => p.name === 'show').url.slice(5))}`)).json()).items;
     const problems = [];
 
     async function shoot(name, d, page, number) {
@@ -57,14 +58,20 @@ const inline = (bytes, type) => `data:image/${type};base64,${bytes.toString('bas
         const tab = await context.newPage();
         await tab.goto(base + address(page.url));
         await tab.addStyleTag({content: hide});
-        await tab.waitForTimeout(3500);
+        await tab.waitForTimeout(1500);
+        const busy = () => /Loading…|Planning…|Adding up|Working/.test(document.querySelector('main').innerText)
+            || [...document.images].some(e => !e.complete && e.getBoundingClientRect().top < innerHeight * 1.5 && e.getBoundingClientRect().left < innerWidth);
+        for (let calm = 0, n = 0; calm < 3 && n < 60; n++) {
+            calm = await tab.evaluate(busy) ? 0 : calm + 1;
+            await tab.waitForTimeout(500);
+        }
         if (d.tv) {
             // As the app does on a television: the bigger layout, and arrows that move the focus.
             await tab.evaluate(async () => { (await import(new URL('_content/TvTracker.UI/tv.js', document.baseURI))).start?.(); });
             const on = tab.locator(page.focus).first();
             await on.focus();
             // Clear of the pinned header; the show's own picture is above its controls.
-            await on.evaluate((e, room) => scrollBy(0, e.getBoundingClientRect().top - room), page.url.startsWith('show:') ? 440 : 125);
+            await on.evaluate((e, [first, room]) => scrollBy(0, (first && document.querySelector(first) || e).getBoundingClientRect().top - room), [page.tvFrom, page.tvFrom ? 85 : 125]);
             await tab.waitForTimeout(600);
         } else if (page.from && d.css < 600) {
             await tab.locator(page.from).first().evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 90));
@@ -72,10 +79,12 @@ const inline = (bytes, type) => `data:image/${type};base64,${bytes.toString('bas
         }
         const wrong = await tab.evaluate(() => ({
             alerts: [...document.querySelectorAll('[role=alert]')].map(e => e.innerText.trim()).filter(Boolean),
+            loading: /Loading…/.test(document.querySelector('main').innerText),
+            affiliate: !!document.querySelector('.affiliate-note'),
             broken: [...document.images].filter(e => e.complete && !e.naturalWidth).length,
             sideways: document.documentElement.scrollWidth - innerWidth,
         }));
-        if (wrong.alerts.length || wrong.broken || wrong.sideways > 0) problems.push(`${name}/${page.name}: ${JSON.stringify(wrong)}`);
+        if (wrong.alerts.length || wrong.loading || wrong.affiliate || wrong.broken || wrong.sideways > 0) problems.push(`${name}/${page.name}: ${JSON.stringify(wrong)}`);
         const image = inline(await tab.screenshot(), 'png');
         await context.close();
 
