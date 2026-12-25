@@ -38,8 +38,30 @@ public sealed class AlertQueueTests(PostgresServer server) : NotificationsDataba
         return services.BuildServiceProvider();
     }
 
-    private static AlertFanOutWorker Worker(ServiceProvider services) =>
-        new(services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<AlertSignal>(), services.GetRequiredService<TimeProvider>(),
+    /// <summary>
+    /// The dead letters, which can be out of reach.
+    /// </summary>
+    private sealed class DeadLetters : IDeadLetters
+    {
+        public bool Unreachable { get; set; }
+
+        public List<(string EventName, Guid EventId, string Content, int Attempts, string Reason)> Kept { get; } = [];
+
+        public Task AddAsync(string eventName, Guid eventId, string content, int attempts, string reason, CancellationToken ct = default)
+        {
+            if (Unreachable)
+            {
+                throw new InvalidOperationException("The broker is down.");
+            }
+            Kept.Add((eventName, eventId, content, attempts, reason));
+            return Task.CompletedTask;
+        }
+    }
+
+    private readonly DeadLetters deadLetters = new();
+
+    private AlertFanOutWorker Worker(ServiceProvider services) =>
+        new(services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<AlertSignal>(), deadLetters, services.GetRequiredService<TimeProvider>(),
             NullLogger<AlertFanOutWorker>.Instance);
 
     private static async Task HearAsync(ServiceProvider services, EpisodeAiredIntegrationEvent e)
@@ -131,7 +153,28 @@ public sealed class AlertQueueTests(PostgresServer server) : NotificationsDataba
     }
 
     [Fact]
-    public async Task An_alert_that_cant_be_made_is_tried_again_after_a_growing_wait_and_then_given_up_on()
+    public async Task A_crossover_whose_alert_is_only_made_once_it_has_started_is_told_to_nobody()
+    {
+        await SaveAsync(Follows("ann"));
+        await using var services = await ServicesAsync();
+        CrossoverScheduledIntegrationEvent Starting(string name, TimeSpan ahead) =>
+            new(Guid.NewGuid(), name, Guid.NewGuid(), "One Chicago", [new CrossoverPartItem(show, "Friends", Guid.NewGuid(), 1, 2, Now + ahead)]);
+
+        // As a replay of the dead letters brings one back days later.
+        foreach (var crossover in new[] { Starting("Over", TimeSpan.FromDays(-2)), Starting("Ahead", TimeSpan.FromDays(2)) })
+        {
+            await using var scope = services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<AlertQueueHandler<CrossoverScheduledIntegrationEvent>>().HandleAsync(crossover, Ct);
+            Assert.True(await Worker(services).MakeNextAsync(Ct));
+        }
+
+        await using var db = Context();
+        Assert.Equal(["Crossover ahead: Ahead"], await db.Inbox.Select(i => i.Title).ToListAsync(Ct));
+        Assert.Empty(await PendingAsync());
+    }
+
+    [Fact]
+    public async Task An_alert_that_cant_be_made_is_tried_again_after_a_growing_wait_and_then_goes_to_the_dead_letters()
     {
         await using var services = await ServicesAsync();
         var id = Guid.NewGuid();
@@ -155,10 +198,18 @@ public sealed class AlertQueueTests(PostgresServer server) : NotificationsDataba
         Assert.Equal(TimeSpan.FromSeconds(640), AlertFanOutWorker.RetryAfter(AlertFanOutWorker.MaxAttempts - 1));
         Assert.Equal(TimeSpan.FromHours(1), AlertFanOutWorker.RetryAfter(20));
 
+        // The dead letters can't be reached: it stays, or it would be lost.
+        deadLetters.Unreachable = true;
         Time.Advance(AlertFanOutWorker.RetryAfter(AlertFanOutWorker.MaxAttempts - 1));
         Assert.True(await worker.MakeNextAsync(Ct));
+        Assert.Equal(AlertFanOutWorker.MaxAttempts, Assert.Single(await PendingAsync()).Attempts);
 
-        // Given up on, so it doesn't stand in the others' way for good.
+        deadLetters.Unreachable = false;
+        Time.Advance(AlertFanOutWorker.RetryAfter(AlertFanOutWorker.MaxAttempts));
+        Assert.True(await worker.MakeNextAsync(Ct));
+
         Assert.Empty(await PendingAsync());
+        var letter = Assert.Single(deadLetters.Kept);
+        Assert.Equal(("SomethingNewIntegrationEvent", id, "{}", AlertFanOutWorker.MaxAttempts + 1), (letter.EventName, letter.EventId, letter.Content, letter.Attempts));
     }
 }

@@ -29,6 +29,7 @@ public static class RabbitMQEventBusExtensions
 
         builder.Services.TryAddSingleton<RabbitMQEventBus>();
         builder.Services.TryAddSingleton<IEventBus>(sp => sp.GetRequiredService<RabbitMQEventBus>());
+        builder.Services.TryAddSingleton<IDeadLetters>(sp => sp.GetRequiredService<RabbitMQEventBus>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<RabbitMQEventBus>());
 
         builder.Services.AddHealthChecks()

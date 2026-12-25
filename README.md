@@ -1167,7 +1167,8 @@ figures are answered only to Catalog.API, which asks as the internal client. It 
 - **Data quality:** how much of TVmaze's data is missing (unrated episodes, runtimes, placeholder titles, numbering,
   genres), and whether Analytics' copy of the catalog is in step.
 - **Feature flags:** every flag, on or off, as flagd answers a signed-out caller.
-- **Dead letters:** events no service could handle after three retries (1 s, 10 s, 60 s apart), with a button that
+- **Dead letters:** events no service could handle after three retries (1 s, 10 s, 60 s apart), and show alerts Social
+  gave up on, with a button that
   sends them back to the service each came from. App admins can do the same anywhere with
   `POST /api/v1/ops/dead-letters/replay` on Catalog.API (`?max=`, up to 500).
 
@@ -2340,7 +2341,8 @@ and by `scripts/deploy.sh` in a deployment. Push needs https (or localhost).
 - **iPhone and iPad** (iOS 16.4 or later) only have it for a site added to the Home Screen and opened from there;
   Settings says so in the browser.
 - **Addresses:** Social.API posts to the address the browser gives, so only an https one, by name and on the usual port,
-  is taken.
+  is taken, and only a public address is connected to, whatever the name leads to. Behind an outgoing HTTP proxy
+  (`HTTPS_PROXY`) the proxy looks names up, so it should refuse the deployment's own network itself.
 
 **Installing the web app:** a phone or computer can install the site ("Add to Home Screen", "Install"), under the app's
 own name: the web app serves `/manifest.webmanifest` with the name as Settings has it, and the icons in its `wwwroot`
@@ -2354,8 +2356,8 @@ Five an hour each (`RateLimits:TestNotificationsPerHour`); `POST /api/v1/test` o
 **Alerts for a show's followers are made off the event queue:** hearing a new episode, an announced season, a status
 change, a season verdict or a crossover only sets the event down (`notification_pending_alerts`); a worker in
 Social.API then writes each follower's inbox item and deliveries. A well-followed show's alert so doesn't hold up the
-follows, watches and group news Social hears next. One that fails is tried again after a growing wait, and given up
-on (with an error in the log) after eight attempts.
+follows, watches and group news Social hears next. One that fails is tried again after a growing wait, and goes to
+the dead letters after eight attempts (about 20 minutes): replaying them (Ops dashboard) makes the alert once the cause is fixed.
 
 **How long the inbox keeps things:** an item goes 90 days after you read it, and an unread one after a year. The log of
 what was sent by phone, browser or email (each delivery) is kept for 30 days. A daily pass trims both.

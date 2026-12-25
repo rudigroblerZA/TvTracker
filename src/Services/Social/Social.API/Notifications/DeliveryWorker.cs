@@ -5,7 +5,8 @@ namespace Social.API.Notifications;
 
 /// <summary>
 /// Sends queued deliveries whose time has come. Failed sends are retried with backoff, up to
-/// <see cref="MaxAttempts"/> times.
+/// <see cref="MaxAttempts"/> times. What became of each is saved before the next is sent, so nothing that goes wrong
+/// later in a batch has those already sent go out again.
 /// </summary>
 public sealed partial class DeliveryWorker(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<DeliveryWorker> logger) : BackgroundService
 {
@@ -54,47 +55,61 @@ public sealed partial class DeliveryWorker(IServiceScopeFactory scopeFactory, Ti
 
         foreach (var delivery in due)
         {
-            delivery.Attempts++;
-
-            if (!senders.TryGetValue(delivery.Channel, out var sender))
-            {
-                delivery.Status = DeliveryStatus.Skipped;
-                delivery.LastError = "No sender for this channel.";
-                continue;
-            }
-
-            SendResult result;
+            await TrySendAsync(delivery, senders, now, ct);
             try
             {
-                result = await sender.SendAsync(delivery, ct);
+                // It has been sent by now, also when the service is stopping.
+                await db.SaveChangesAsync(CancellationToken.None);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (DbUpdateConcurrencyException)
             {
-                result = new SendResult(false, ex.Message);
-            }
-
-            if (result.Success)
-            {
-                delivery.Status = DeliveryStatus.Sent;
-                delivery.SentAtUtc = now;
-                delivery.LastError = null;
-            }
-            else if (delivery.Attempts >= MaxAttempts)
-            {
-                delivery.Status = DeliveryStatus.Failed;
-                delivery.LastError = Truncate(result.Error);
-                DeliveryFailedPermanently(logger, delivery.Id, delivery.Channel, result.Error);
-            }
-            else
-            {
-                // Retry after 1, 4, 9 minutes.
-                delivery.ScheduledForUtc = now.AddMinutes(delivery.Attempts * delivery.Attempts);
-                delivery.LastError = Truncate(result.Error);
+                // The member was deleted meanwhile, and the delivery with them.
+                db.Entry(delivery).State = EntityState.Detached;
             }
         }
-
-        await db.SaveChangesAsync(ct);
         return due.Count;
+    }
+
+    private async Task TrySendAsync(Delivery delivery, Dictionary<DeliveryChannel, IChannelSender> senders, DateTime now, CancellationToken ct)
+    {
+        delivery.Attempts++;
+
+        if (!senders.TryGetValue(delivery.Channel, out var sender))
+        {
+            delivery.Status = DeliveryStatus.Skipped;
+            delivery.LastError = "No sender for this channel.";
+            return;
+        }
+
+        SendResult result;
+        try
+        {
+            result = await sender.SendAsync(delivery, ct);
+        }
+        // A timeout of the sender's own is a cancellation too, and a failure like any other.
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            result = new SendResult(false, ex.Message);
+        }
+
+        if (result.Success)
+        {
+            delivery.Status = DeliveryStatus.Sent;
+            delivery.SentAtUtc = now;
+            delivery.LastError = null;
+        }
+        else if (delivery.Attempts >= MaxAttempts)
+        {
+            delivery.Status = DeliveryStatus.Failed;
+            delivery.LastError = Truncate(result.Error);
+            DeliveryFailedPermanently(logger, delivery.Id, delivery.Channel, result.Error);
+        }
+        else
+        {
+            // Retry after 1, 4, 9 minutes.
+            delivery.ScheduledForUtc = now.AddMinutes(delivery.Attempts * delivery.Attempts);
+            delivery.LastError = Truncate(result.Error);
+        }
     }
 
     private static string? Truncate(string? s) => s is { Length: > 1000 } ? s[..1000] : s;

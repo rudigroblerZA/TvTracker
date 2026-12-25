@@ -43,9 +43,9 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
                 _ => new PushStatus(PushAccess.Unavailable)
             };
         }
-        catch (Exception ex) when (Failed(ex))
+        catch (Exception ex)
         {
-            // The rest of the settings page is still of use.
+            // Whatever it was: the rest of the settings page is still of use.
             StatusUnknown(logger, ex);
             return new PushStatus(PushAccess.Unavailable);
         }
@@ -103,15 +103,12 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
         {
             await step(ct);
         }
-        catch (Exception ex) when (Failed(ex))
+        catch (Exception ex)
         {
+            // Whatever it was, the resilience handler's own exceptions among them: nothing here may keep a member signed in.
             StepFailed(logger, ex);
         }
     }
-
-    // The server or the browser couldn't be reached, didn't answer in time or answered with an error.
-    private static bool Failed(Exception ex) =>
-        ex is HttpRequestException or SignInRequiredException or JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Whether this browser can have push couldn't be told")]
     private static partial void StatusUnknown(ILogger logger, Exception exception);

@@ -245,6 +245,24 @@ public sealed class EventBusTests(RabbitMqServer server) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_event_a_service_gave_up_on_later_is_replayed_to_it_as_it_was()
+    {
+        await using var tracking = await ServiceAsync("tracking", ToAired);
+        await using var social = await ServiceAsync("social", ToAired);
+        var aired = new ShowAired("Friends");
+
+        await tracking.Bus.AddAsync(nameof(ShowAired), aired.Id, JsonSerializer.Serialize(aired, EventJson.Options), attempts: 8, "The table is gone.", Ct);
+
+        await DeadLettersAsync(tracking, 1);
+        Assert.Empty(tracking.Heard.Events);
+        Assert.Equal(new Dictionary<string, int> { ["tracking"] = 1 }, await social.Bus.ReplayDeadLettersAsync(max: 10, Ct));
+        await Wait.UntilAsync(() => tracking.Heard.Events.Count == 1, "the replayed event");
+        await Wait.ForStragglersAsync();
+        Assert.Equal(aired, Assert.Single(tracking.Heard.Events));
+        Assert.Empty(social.Heard.Events);
+    }
+
+    [Fact]
     public async Task A_replayed_event_that_fails_again_gets_its_retries_afresh()
     {
         await using var tracking = await ServiceAsync("tracking", ToAired);

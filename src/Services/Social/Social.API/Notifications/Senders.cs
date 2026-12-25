@@ -71,28 +71,17 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
         await client.CreateOrUpdateInstallationAsync(installation, ct);
     }
 
-    public async Task UnregisterAsync(Device device, CancellationToken ct)
-    {
-        if (device.Platform == DevicePlatform.Web || _client.Value is not { } client)
-        {
-            return;
-        }
-        await client.DeleteInstallationAsync(device.Id.ToString(), ct);
-    }
+    public Task UnregisterAsync(Device device, CancellationToken ct) =>
+        device.Platform == DevicePlatform.Web ? Task.CompletedTask : UnregisterAsync(device.Id, ct);
 
     /// <summary>
-    /// Takes a device off the hub if the hub will have it; a failure is logged and goes no further. For erasing a
-    /// member, which mustn't wait on another company's service: nothing is sent to their tag once their rows are gone.
+    /// Takes a phone off the hub by the device's id. One that isn't there is no error; without a hub there is nothing to do.
     /// </summary>
-    public async Task TryUnregisterAsync(Device device, CancellationToken ct)
+    public async Task UnregisterAsync(Guid deviceId, CancellationToken ct)
     {
-        try
+        if (_client.Value is { } client)
         {
-            await UnregisterAsync(device, ct);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            NotUnregistered(logger, ex, device.Id);
+            await client.DeleteInstallationAsync(deviceId.ToString(), ct);
         }
     }
 
@@ -143,9 +132,6 @@ public sealed partial class NotificationHubPush(SocialContext db, IConfiguration
     }
 
     private static string UserTag(string userId) => $"user:{userId}";
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Device {DeviceId} couldn't be taken off Notification Hubs; its installation of that id is left there")]
-    private static partial void NotUnregistered(ILogger logger, Exception ex, Guid deviceId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Notification Hubs not configured; device {DeviceId} stored only")]
     private static partial void DeviceStoredOnly(ILogger logger, Guid deviceId);
@@ -227,12 +213,12 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
             return SendResult.Ok;
         }
 
-        var devices = await db.Devices.Where(d => d.UserId == delivery.UserId && d.Platform == DevicePlatform.Web).ToListAsync(ct);
+        var devices = await db.Devices.Where(d => d.UserId == delivery.UserId && d.Platform == DevicePlatform.Web).AsNoTracking().ToListAsync(ct);
         var payload = JsonSerializer.Serialize(new { title = item.Title, body = item.Body, link = item.Link });
         var vapid = new VapidDetails(_options.Subject, _options.PublicKey(), _options.PrivateKey!.Trim());
         using var http = clients.CreateClient(ClientName);
         using var client = new WebPushClient(http);
-        var gone = new ConcurrentBag<Device>();
+        var gone = new ConcurrentBag<Guid>();
         var sent = 0;
 
         // Side by side, so a browser whose push service is slow or refuses doesn't hold up or cost the member's others.
@@ -241,7 +227,7 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
             if (!WebPushOptions.IsPushService(device.Token))
             {
                 // Registered before addresses were checked.
-                gone.Add(device);
+                gone.Add(device.Id);
                 return;
             }
             try
@@ -251,7 +237,7 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
             }
             catch (WebPushException ex) when (ex.StatusCode is HttpStatusCode.Gone or HttpStatusCode.NotFound)
             {
-                gone.Add(device);
+                gone.Add(device.Id);
             }
             catch (Exception ex)
             {
@@ -259,13 +245,17 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
             }
         });
 
-        foreach (var device in gone)
+        if (!gone.IsEmpty)
         {
-            RemovingExpiredSubscription(logger, device.Id);
-            db.Devices.Remove(device);
+            foreach (var id in gone)
+            {
+                RemovingExpiredSubscription(logger, id);
+            }
+            // By id, not through the context, which is the worker's too: the member may have signed out meanwhile, and a
+            // row that is no longer there is what is wanted. Also when time ran out: what was found gone still holds.
+            var ids = gone.ToArray();
+            await db.Devices.Where(d => ids.Contains(d.Id)).ExecuteDeleteAsync(CancellationToken.None);
         }
-        // Kept when time ran out too: what was sent and what was found gone still hold.
-        await db.SaveChangesAsync(CancellationToken.None);
         if (sent == 0)
         {
             ct.ThrowIfCancellationRequested();

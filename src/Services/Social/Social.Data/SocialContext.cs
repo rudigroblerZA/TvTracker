@@ -38,6 +38,7 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
     public DbSet<InboxItem> Inbox => Set<InboxItem>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
     public DbSet<PendingAlert> PendingAlerts => Set<PendingAlert>();
+    public DbSet<HubRemoval> HubRemovals => Set<HubRemoval>();
 
     public DbSet<MovedDatabase> MovedDatabases => Set<MovedDatabase>();
 
@@ -313,6 +314,12 @@ public class SocialContext(DbContextOptions<SocialContext> options) : DbContext(
             entity.HasKey(a => a.EventId);
             entity.HasIndex(a => a.DueAtUtc);
             entity.Property(a => a.EventType).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<HubRemoval>(entity =>
+        {
+            entity.ToTable("notification_hub_removals");
+            entity.HasKey(r => r.DeviceId);
         });
 
         modelBuilder.UseIntegrationEventLogs().UseRemovals().UseMovedDatabases();

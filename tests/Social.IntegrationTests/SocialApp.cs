@@ -131,14 +131,11 @@ public sealed class SocialApp(PostgresServer server) : IAsyncLifetime
         app!.GetTestClient().SignedInAs($"service-{Guid.NewGuid():N}", username: ServiceAccountPrefix + client);
 
     /// <summary>
-    /// The handler that erases a member, on the app's clock. No notification hub is configured, so a device is only
-    /// forgotten.
+    /// The handler that erases a member, on the app's clock.
     /// </summary>
     public Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db) => ProfileHandlers(db, Time);
 
-    public static Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db, TimeProvider time) => new(db, time,
-        new Social.API.Notifications.NotificationHubPush(db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<Social.API.Notifications.NotificationHubPush>.Instance));
+    public static Social.API.IntegrationEvents.ProfileEventHandlers ProfileHandlers(SocialContext db, TimeProvider time) => new(db, time);
 
     public async Task<string> PersonAsync(string name, bool isPrivate = false, bool shares = true)
     {

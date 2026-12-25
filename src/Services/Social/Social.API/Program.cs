@@ -80,11 +80,16 @@ builder.Services.AddHostedService<Social.API.Predictions.LeagueSettler>();
 builder.Services.AddScoped<NotificationFanOut>();
 builder.Services.AddScoped<NotificationHubPush>();
 builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<NotificationHubPush>());
-builder.Services.AddHttpClient(WebPushSender.ClientName);
+// One try and no shared circuit breaker: DeliveryWorker tries again itself, a push service that took a message but
+// answered late would be sent it twice, and one push service's trouble isn't the others'.
+builder.Services.AddHttpClient(WebPushSender.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(PushServiceConnections.CreateHandler)
+    .WithoutResilience();
 builder.Services.AddScoped<IChannelSender, WebPushSender>();
 builder.Services.AddScoped<IChannelSender, EmailSender>();
 builder.Services.AddSingleton<TestNotifier>();
 builder.Services.AddHostedService<DeliveryWorker>();
+builder.Services.AddHostedService<HubRemovalWorker>();
 
 // The weekly digest reads the coming week from Catalog.API's schedule.
 builder.Services.AddHttpClient<CatalogSchedule>(http => http.BaseAddress = new Uri("https+http://catalog-api/"));

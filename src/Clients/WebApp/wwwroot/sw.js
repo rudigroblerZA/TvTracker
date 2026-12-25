@@ -29,16 +29,18 @@ self.addEventListener("notificationclick", event => {
     event.waitUntil(open(event.notification.data?.link));
 });
 
-// Takes a window that is open to the link, or opens one. Only the site's own pages.
+// Takes a window that is open to the link, or opens one. Only the site's own pages. A browser lets a click bring one
+// window to the front, and only in the moment after it, so that comes first and the page loads in view; and only a
+// window this worker controls is taken, as it couldn't send another one anywhere.
 async function open(link) {
     const url = new URL(link || "/", self.location.origin);
     const target = url.origin === self.location.origin ? url.href : self.location.origin + "/";
-    const [page] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const [page] = await self.clients.matchAll({ type: "window" });
+    if (!page) return await self.clients.openWindow(target);
     try {
-        const there = await page?.navigate(target);
-        if (there) return await there.focus();
+        await page.focus();
     } catch {
-        // Not a page this worker controls.
+        // Not allowed any more; it is still sent there.
     }
-    return await self.clients.openWindow(target);
+    return await page.navigate(target);
 }

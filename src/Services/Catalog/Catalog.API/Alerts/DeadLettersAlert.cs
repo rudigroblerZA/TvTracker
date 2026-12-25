@@ -5,9 +5,10 @@ namespace Catalog.API.Alerts;
 
 /// <summary>
 /// Fires while <c>tvtracker_dead_letters</c> holds anything: each letter is an event some service's handler failed four
-/// times over a minute (or couldn't read at all), so a change that service never applied. Nothing heals one but a fix
-/// and a replay (<c>/ops</c>), so a single letter is enough. Checked here because Catalog.API already counts the queue
-/// for <c>/ops</c>; one service watching one shared queue fires once, not once per service.
+/// times over a minute (or couldn't read at all), so a change that service never applied, or a show alert Social gave
+/// up on after eight attempts, so one nobody was sent. Nothing heals one but a fix and a replay (<c>/ops</c>), so a
+/// single letter is enough. Checked here because Catalog.API already counts the queue for <c>/ops</c>; one service
+/// watching one shared queue fires once, not once per service.
 /// </summary>
 public sealed class DeadLettersAlert(RabbitMQEventBus bus) : IAlertCheck
 {
