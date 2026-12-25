@@ -38,6 +38,7 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
             {
                 "on" => new PushStatus(PushAccess.Available, await DeviceAsync()),
                 "off" => new PushStatus(PushAccess.Available),
+                "install" => new PushStatus(PushAccess.NeedsInstall),
                 "blocked" => new PushStatus(PushAccess.Blocked),
                 _ => new PushStatus(PushAccess.Unavailable)
             };

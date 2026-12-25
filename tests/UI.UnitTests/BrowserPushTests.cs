@@ -43,6 +43,7 @@ public sealed class BrowserPushTests
 
     [Theory]
     [InlineData("off", PushAccess.Available)]
+    [InlineData("install", PushAccess.NeedsInstall)]
     [InlineData("blocked", PushAccess.Blocked)]
     [InlineData("unavailable", PushAccess.Unavailable)]
     public async Task Push_is_as_the_browser_says_and_names_no_device_while_it_is_off(string browser, PushAccess access)

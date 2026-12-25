@@ -83,6 +83,7 @@ builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<Notificat
 builder.Services.AddHttpClient(WebPushSender.ClientName);
 builder.Services.AddScoped<IChannelSender, WebPushSender>();
 builder.Services.AddScoped<IChannelSender, EmailSender>();
+builder.Services.AddSingleton<TestNotifier>();
 builder.Services.AddHostedService<DeliveryWorker>();
 
 // The weekly digest reads the coming week from Catalog.API's schedule.

@@ -77,6 +77,7 @@ public static class NotificationsApi
         api.MapGet("/devices", GetDevicesAsync);
         api.MapPost("/devices", RegisterDeviceAsync);
         api.MapDelete("/devices/{id:guid}", RemoveDeviceAsync);
+        api.MapPost("/test", SendTestAsync).RequireRateLimiting(ClientRateLimiting.TestNotification);
 
         api.MapGet("/inbox", GetInboxAsync);
         api.MapPost("/inbox/{id:guid}/read", MarkReadAsync);
@@ -224,6 +225,13 @@ public static class NotificationsApi
         db.Devices.Remove(device);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<TestResultDto[]>> SendTestAsync(ClaimsPrincipal user, SocialContext db, TestNotifier tests, TimeProvider time, CancellationToken ct)
+    {
+        var prefs = await GetOrCreateAsync(user, db, time, ct);
+        var devices = await db.Devices.Where(d => d.UserId == prefs.UserId).Select(d => d.Platform).Distinct().ToListAsync(ct);
+        return TypedResults.Ok(await tests.SendAsync(prefs, devices, ct));
     }
 
     private static async Task<Ok<InboxPageDto>> GetInboxAsync(

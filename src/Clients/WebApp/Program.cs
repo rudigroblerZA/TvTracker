@@ -295,6 +295,7 @@ app.MapGet("/avatars/{userId}", async (string userId, HttpContext http, IHttpCli
     }
 });
 
+WebManifest.Map(app);
 TestAffiliateNetwork.Map(app);
 TestPaymentProvider.Map(app);
 

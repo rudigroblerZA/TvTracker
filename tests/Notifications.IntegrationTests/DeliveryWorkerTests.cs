@@ -21,6 +21,8 @@ public sealed class DeliveryWorkerTests(PostgresServer server) : NotificationsDa
 
         public DeliveryChannel Channel => channel;
 
+        public bool IsConfigured => true;
+
         public Task<SendResult> SendAsync(Delivery delivery, CancellationToken ct)
         {
             // The worker loads the item with the delivery: a sender reads its title and body from there.

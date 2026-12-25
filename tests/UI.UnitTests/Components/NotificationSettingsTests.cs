@@ -18,6 +18,7 @@ public class NotificationSettingsTests : PageTests
 {
     private const string PreferencesPath = "notifications/api/v1/preferences";
     private const string DevicesPath = "notifications/api/v1/devices";
+    private const string TestPath = "notifications/api/v1/test";
     private const string PreviewPath = "notifications/api/v1/digest/preview";
     private const string Failed = "Something went wrong on our side. Please try again.";
     private const string Unread = "Your notification settings couldn't be read just now. Try again";
@@ -393,6 +394,100 @@ public class NotificationSettingsTests : PageTests
         cut.FindAll("ul.devices button")[1].Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Turn on notifications on this device", Texts(cut, "button")));
+    }
+
+    [Fact]
+    public void An_iPhone_is_told_to_put_the_site_on_its_home_screen_first()
+    {
+        Device.Push = new PushStatus(PushAccess.NeedsInstall);
+
+        var cut = Open();
+
+        Assert.Contains("On an iPhone or iPad, notifications need Couch Club on your Home Screen: tap Share, then \"Add to Home Screen\", and open it from there.",
+            Texts(cut, "p.muted"));
+        Assert.DoesNotContain("Turn on notifications on this device", Texts(cut, "button"));
+    }
+
+    [Fact]
+    public void A_test_says_what_became_of_it_each_way_and_reads_the_devices_again()
+    {
+        Service.Get(DevicesPath, new[] { Browser });
+        Service.On(HttpMethod.Post, TestPath, _ => Pages.Service.Json(new[]
+        {
+            new TestNotification(NotificationChannel.Phone, TestOutcome.NoDevice),
+            new TestNotification(NotificationChannel.Browser, TestOutcome.Failed),
+            new TestNotification(NotificationChannel.Email, TestOutcome.Sent)
+        }));
+        var cut = Open();
+        // Social.API found the browser gone when it sent to it.
+        Service.Get(DevicesPath, Array.Empty<RegisteredDevice>());
+
+        Button(cut, "Send me a test notification").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Test sent. It should arrive within a minute.", status.Saved));
+        Assert.Equal([
+            "Phone: no phone has notifications on. Turn them on in the app, on the phone.",
+            "Browser: your browser no longer takes them, so it's off the list. Turn notifications on in it again.",
+            "Email: sent to ann@example.com."
+        ], Texts(cut, "ul.tested li"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("ul.devices li")));
+        Assert.False(Button(cut, "Send me a test notification").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_test_that_went_nowhere_does_not_say_it_was_sent()
+    {
+        Service.On(HttpMethod.Post, TestPath, _ => Pages.Service.Json(new[]
+        {
+            new TestNotification(NotificationChannel.Phone, TestOutcome.NotSetUp),
+            new TestNotification(NotificationChannel.Browser, TestOutcome.Off),
+            new TestNotification(NotificationChannel.Email, TestOutcome.NoAddress)
+        }));
+        var cut = Open();
+
+        Button(cut, "Send me a test notification").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("No test was sent. See why under Notifications.", status.Saved));
+        Assert.Equal(["Phone: Couch Club isn't set up to send these yet.", "Browser: off. Tick it under \"Send them by\" and save.", "Email: your account has no email address."],
+            Texts(cut, "ul.tested li"));
+    }
+
+    [Fact]
+    public void A_browser_that_is_still_listed_but_could_not_be_sent_to_can_be_tried_again()
+    {
+        Service.Get(DevicesPath, new[] { Browser });
+        Service.On(HttpMethod.Post, TestPath, _ => Pages.Service.Json(new[] { new TestNotification(NotificationChannel.Browser, TestOutcome.Failed) }));
+        var cut = Open();
+
+        Button(cut, "Send me a test notification").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            ["Browser: couldn't be sent. Try again; if it keeps failing, remove the browser above and turn notifications on in it again."], Texts(cut, "ul.tested li")));
+    }
+
+    [Fact]
+    public void Past_the_hours_tests_it_says_to_wait_minutes()
+    {
+        Service.Fails(HttpMethod.Post, TestPath, HttpStatusCode.TooManyRequests);
+        var cut = Open();
+
+        Button(cut, "Send me a test notification").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("You've sent a lot of tests in the last hour. Try again in a few minutes.", status.Error));
+        Assert.Null(status.Saved);
+    }
+
+    [Fact]
+    public void A_test_that_could_not_be_asked_for_says_so_and_can_be_asked_for_again()
+    {
+        Service.Fails(HttpMethod.Post, TestPath);
+        var cut = Open();
+
+        Button(cut, "Send me a test notification").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(Failed, status.Error));
+        Assert.Empty(cut.FindAll("ul.tested"));
+        cut.WaitForAssertion(() => Assert.False(Button(cut, "Send me a test notification").HasAttribute("disabled")));
     }
 
     [Fact]

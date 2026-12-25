@@ -35,6 +35,12 @@ public sealed class ClientRateLimitOptions
     public int ExportsPerHour { get; set; } = 3;
 
     /// <summary>
+    /// Test notifications (<see cref="ClientRateLimiting.TestNotification"/>) a user may have sent an hour: each is an
+    /// email and a push message, and without a mail account for Keycloak nobody has confirmed the address is theirs.
+    /// </summary>
+    public int TestNotificationsPerHour { get; set; } = 5;
+
+    /// <summary>
     /// Payment webhooks (<see cref="ClientRateLimiting.Webhook"/>) one caller address may send: anonymous, so the cap
     /// is generous for a provider's burst of retries but stops a flood.
     /// </summary>
@@ -62,6 +68,7 @@ public static class ClientRateLimiting
 {
     public const string PeopleSearch = "people-search";
     public const string Export = "export";
+    public const string TestNotification = "test-notification";
     public const string Webhook = "webhook";
     public const string LinkedList = "linked-list";
 
@@ -103,6 +110,19 @@ public static class ClientRateLimiting
             TokenLimit = burst,
             TokensPerPeriod = Math.Max(1, perMinute / 6),
             ReplenishmentPeriod = TimeSpan.FromSeconds(10),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+
+    /// <summary>
+    /// So many at once, and then one more each time that share of an hour has gone by.
+    /// </summary>
+    private static RateLimitPartition<string> Hourly(string key, int perHour) =>
+        RateLimitPartition.GetTokenBucketLimiter(key, _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = Math.Max(1, perHour),
+            TokensPerPeriod = 1,
+            ReplenishmentPeriod = TimeSpan.FromHours(1) / Math.Max(1, perHour),
             QueueLimit = 0,
             AutoReplenishment = true
         });
@@ -160,18 +180,9 @@ public static class ClientRateLimiting
 
             limiter.AddPolicy(LinkedList, context => Bucket($"linked-list:{PartitionKey(context).Key}", options.LinkedListsBurst, options.LinkedListsPerMinute));
 
-            limiter.AddPolicy(Export, context =>
-            {
-                var (key, _) = PartitionKey(context);
-                return RateLimitPartition.GetTokenBucketLimiter(key, _ => new TokenBucketRateLimiterOptions
-                {
-                    TokenLimit = Math.Max(1, options.ExportsPerHour),
-                    TokensPerPeriod = 1,
-                    ReplenishmentPeriod = TimeSpan.FromHours(1) / Math.Max(1, options.ExportsPerHour),
-                    QueueLimit = 0,
-                    AutoReplenishment = true
-                });
-            });
+            limiter.AddPolicy(Export, context => Hourly(PartitionKey(context).Key, options.ExportsPerHour));
+
+            limiter.AddPolicy(TestNotification, context => Hourly($"test-notification:{PartitionKey(context).Key}", options.TestNotificationsPerHour));
         });
         return services;
     }

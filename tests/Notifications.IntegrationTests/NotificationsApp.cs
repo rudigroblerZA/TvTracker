@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Social.API.Notifications;
@@ -31,6 +32,9 @@ namespace Notifications.IntegrationTests;
 public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
 {
     public static readonly DateTimeOffset Now = new(2031, 5, 7, 20, 0, 0, TimeSpan.Zero);
+
+    /// <summary>How many test notifications a member may have sent before they are told to wait.</summary>
+    public const int TestsPerHour = 3;
 
     private string connectionString = "";
     private WebApplication? app;
@@ -75,14 +79,20 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
 
         builder.Services.AddSingleton(new Branding());
         builder.Services.AddScoped<NotificationHubPush>();
+        builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<NotificationHubPush>());
+        builder.Services.AddHttpClient(WebPushSender.ClientName);
+        builder.Services.AddScoped<IChannelSender, WebPushSender>();
+        builder.Services.AddScoped<IChannelSender, EmailSender>();
+        builder.Services.AddSingleton<TestNotifier>();
+        builder.Configuration["RateLimits:TestNotificationsPerHour"] = $"{TestsPerHour}";
+        builder.Services.AddClientRateLimiting(builder.Configuration);
         builder.Services.AddHttpClient<CatalogSchedule>(http => http.BaseAddress = new Uri("http://catalog-api.invalid/"))
             .ConfigurePrimaryHttpMessageHandler(() => new CatalogStandIn(this));
         builder.Services.AddScoped<WeeklyDigest>();
         builder.Services.AddProblemDetails();
 
         app = builder.Build();
-        app.UseAuthentication();
-        app.UseAuthorization();
+        app.UseDefaultAuthentication();
         app.MapNotificationsApi();
         // A member's alerts are a part of Social's export, which is asked for here as the service maps it.
         Social.API.Apis.SocialApi.MapExportApi(app);

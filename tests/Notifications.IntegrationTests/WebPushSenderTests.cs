@@ -39,14 +39,14 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
         };
     }
 
-    private async Task<SendResult> SendAsync()
+    private async Task<SendResult> SendAsync(CancellationToken? limit = null)
     {
         var item = new InboxItem { Id = Guid.CreateVersion7(), UserId = "ann", Kind = NotificationKind.NewEpisode, Title = "Harbor", Body = "S1E2 is out", Link = "/shows/1", SourceEventId = Guid.NewGuid(), CreatedAtUtc = Now.UtcDateTime };
         var delivery = NotificationFanOut.NewDelivery(item, DeliveryChannel.WebPush, Now.UtcDateTime);
         delivery.InboxItem = item;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection([new("WebPush:PrivateKey", privateKey)]).Build();
         await using var db = Context();
-        return await new WebPushSender(db, configuration, new PushServices(asked), NullLogger<WebPushSender>.Instance).SendAsync(delivery, Ct);
+        return await new WebPushSender(db, configuration, new PushServices(asked), NullLogger<WebPushSender>.Instance).SendAsync(delivery, limit ?? Ct);
     }
 
     private async Task<List<string>> LeftAsync()
@@ -83,6 +83,17 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
     }
 
     [Fact]
+    public async Task When_time_runs_out_on_a_browser_that_hangs_what_the_others_did_still_counts()
+    {
+        await SaveAsync(Browser("https://push.test/hangs"), Browser("https://push.test/a-gone"), Browser("https://push.test/ok"));
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal(SendResult.Ok, await SendAsync(limit.Token));
+
+        Assert.Equal(["https://push.test/hangs", "https://push.test/ok"], await LeftAsync());
+    }
+
+    [Fact]
     public async Task An_alert_no_browser_took_is_to_be_tried_again()
     {
         await SaveAsync(Browser("https://push.test/b-unreachable"));
@@ -109,14 +120,24 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            asked.Add(request);
+            lock (asked)
+            {
+                asked.Add(request);
+            }
             return request.RequestUri!.AbsolutePath switch
             {
                 "/a-gone" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Gone)),
                 "/b-unreachable" => throw new HttpRequestException("No route to host."),
+                "/hangs" => HangAsync(cancellationToken),
                 "/c-refuses" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)),
                 _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created))
             };
+        }
+
+        private static async Task<HttpResponseMessage> HangAsync(CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("Not reached.");
         }
     }
 }
