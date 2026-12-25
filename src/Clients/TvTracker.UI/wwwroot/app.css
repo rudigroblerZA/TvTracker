@@ -943,7 +943,7 @@ a.chip { text-decoration: none; }
 /* On a phone, three short rows: the name and a line about it, the drawing small at the side, no arrow. */
 @media (max-width: 520px) {
     .feature-cards { grid-template-columns: 1fr; gap: 8px; margin-bottom: 18px; }
-    .feature-card { min-height: 0; padding: 14px 92px 14px 16px; border-radius: 16px; }
+    .feature-card { min-height: 0; padding: 14px 84px 14px 16px; border-radius: 16px; }
     .feature-card::after { display: none; }
     .feature-card-art { top: 50%; right: 10px; bottom: auto; width: 72px; translate: 0 -50%; }
     .feature-card-text { max-width: none; gap: 3px; }
@@ -963,9 +963,14 @@ a.chip { text-decoration: none; }
    screen readers, not keyboard users, so they get no focus ring. */
 h1:focus, h2:focus { outline: none; }
 
-/* Calendar: Earlier and Later stay together on one row on a phone, with the range between them. */
+/* Calendar: Earlier and Later stay together on one row on a phone, with the range between them; and an episode goes
+   under its show's name, clear of the time. */
 @media (max-width: 520px) {
-    .calendar-nav { display: grid; grid-template-columns: auto 1fr auto; text-align: center; gap: 8px; }
+    .calendar-day li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; }
+    .calendar-day li > :not(.time) { grid-column: 2; justify-self: start; }
+    .calendar-nav .btn { padding-inline: 12px; font-size: 0.9rem; }
+    .calendar-nav > span:not(.muted) { font-size: 0.9rem; }
+    .calendar-nav { display: grid; grid-template-columns: auto 1fr auto; text-align: center; gap: 6px; }
     .calendar-nav > .muted { grid-column: 1 / -1; text-align: left; }
 }
 
@@ -1098,6 +1103,16 @@ h1:focus, h2:focus { outline: none; }
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 12px; }
 .segmented .count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent-fill); color: var(--accent-text); font-size: 0.8em; font-variant-numeric: tabular-nums; }
 .segmented .btn:not(.btn-quiet) .count { background: var(--accent-text); color: var(--accent-fill); }
+/* My shows' five views, on one row of a phone. */
+@media (max-width: 520px) {
+    .segmented-row { display: flex; }
+    .segmented-row .btn { flex: 1 1 auto; justify-content: center; padding-inline: 6px; font-size: 0.9rem; white-space: nowrap; }
+    .segmented-row .count { margin-left: 4px; }
+}
+@media (max-width: 380px) {
+    .segmented-row { gap: 3px; }
+    .segmented-row .btn { padding-inline: 3px; font-size: 0.85rem; }
+}
 .atlas-switches { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .standins { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
 .world-map { width: 100%; height: auto; display: block; margin: 8px 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }

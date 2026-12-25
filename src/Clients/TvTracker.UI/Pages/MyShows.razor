@@ -11,7 +11,7 @@
         @* Five views of the shows you follow: the shows themselves, when their episodes air, what the people you
            follow did with theirs, how your taste in them matches a friend's, and what you've been told about them. The address holds which, so each can be
            linked to and bookmarked. Each view loads its own data when it is shown. *@
-        <div class="segmented" role="group" aria-label="View">
+        <div class="segmented segmented-row" role="group" aria-label="View">
             <a class="btn @Quiet(Shows)" href="shows" aria-current="@Page(Shows)">Shows</a>
             <a class="btn @Quiet(Calendar)" href="@CalendarHref" aria-current="@Page(Calendar)">Calendar</a>
             <Feature Flag="@FeatureFlags.Social">
