@@ -22,6 +22,13 @@ public sealed record ShowSignal(Guid ShowId, bool Followed, int EpisodesWatched,
 public static class ForYou
 {
     /// <summary>
+    /// Goes up by one with a change to these rules, or to <see cref="ShowMatching"/>'s, that members should see at once:
+    /// every list worked out by an older version is then worked out again. Without that, a list stays as it is until
+    /// something it goes by changes.
+    /// </summary>
+    public const int RulesVersion = 1;
+
+    /// <summary>
     /// How much of the score a show's standing decides: one with none keeps the rest of it. Enough to put a show
     /// nobody has rated behind the well-liked ones like it, and too little to bring up one the member has no taste for.
     /// </summary>

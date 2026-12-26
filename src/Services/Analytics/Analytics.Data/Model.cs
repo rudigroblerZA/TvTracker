@@ -313,6 +313,11 @@ public class UserRecommendation
     public double Score { get; set; }
     public required string Reason { get; set; }
     public DateTime ComputedAtUtc { get; set; }
+
+    /// <summary>
+    /// The <see cref="ForYou.RulesVersion"/> that picked it; 0 for one stored before that was kept.
+    /// </summary>
+    public int RulesVersion { get; set; }
 }
 
 /// <summary>

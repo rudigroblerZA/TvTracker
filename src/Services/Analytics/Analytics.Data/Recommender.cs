@@ -269,7 +269,8 @@ public sealed class RecommendationStore(AnalyticsContext db, Recommender recomme
                 Rank = i,
                 Score = p.Score,
                 Reason = p.Reason,
-                ComputedAtUtc = now
+                ComputedAtUtc = now,
+                RulesVersion = ForYou.RulesVersion
             }).ToList();
 
             db.UserRecommendations.AddRange(rows);
@@ -304,6 +305,16 @@ public static class RecommendationsDueExtensions
             INSERT INTO recommendations_due ("UserId", "MarkedAtUtc", "Version")
             SELECT "UserId", {at.UtcDateTime}, 0 FROM user_recommendations
             UNION SELECT "UserId", {at.UtcDateTime}, 0 FROM recommendations_due
+            ON CONFLICT ("UserId") DO UPDATE SET "Version" = recommendations_due."Version" + 1;
+            """, ct);
+
+    /// <summary>
+    /// Marks the stored lists that older rules made (<see cref="ForYou.RulesVersion"/>). Returns how many.
+    /// </summary>
+    public static Task<int> MarkOutdatedRecommendationsDueAsync(this AnalyticsContext db, DateTimeOffset at, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            INSERT INTO recommendations_due ("UserId", "MarkedAtUtc", "Version")
+            SELECT DISTINCT "UserId", {at.UtcDateTime}, 0 FROM user_recommendations WHERE "RulesVersion" < {ForYou.RulesVersion}
             ON CONFLICT ("UserId") DO UPDATE SET "Version" = recommendations_due."Version" + 1;
             """, ct);
 }

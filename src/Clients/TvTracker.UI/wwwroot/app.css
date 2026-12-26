@@ -1419,6 +1419,14 @@ h1:focus, h2:focus { outline: none; }
         radial-gradient(520px 320px at 100% 100%, color-mix(in srgb, var(--lp-neon) 16%, transparent), transparent 70%); }
 .show-page .show-hero h1 { font-size: clamp(1.9rem, 1.2rem + 3vw, 3.1rem); line-height: 1.04; letter-spacing: -0.035em; font-weight: 820; }
 .show-page .show-hero .poster { box-shadow: var(--shadow-lg); border-radius: 14px; }
+/* On a phone the title, year and tags sit beside a smaller poster, and the rest runs the full width below them, so the
+   rating and follow buttons are on the first screen. */
+@media (max-width: 640px) {
+    .show-page .show-hero { display: flow-root; }
+    .show-page .show-hero > .poster { float: left; width: 104px; margin: 0 14px 12px 0; }
+    .show-page .show-hero h1 { font-size: 1.7rem; overflow-wrap: break-word; }
+    .show-page .show-hero-body > :not(h1, h1 + .muted, .tags) { clear: left; }
+}
 .show-page .show-hero .tag { border-color: var(--lp-line); background: color-mix(in srgb, var(--lp-a) 12%, transparent); color: var(--text); }
 .show-page .show-hero .tag.nanogenre { border-color: color-mix(in srgb, var(--lp-b) 50%, transparent); background: color-mix(in srgb, var(--lp-b) 14%, transparent); }
 .show-page .btn:not(.btn-quiet):not(.btn-danger) { color: var(--accent-text); border: none; background: linear-gradient(120deg, var(--accent-fill), var(--accent-2));
