@@ -1,0 +1,24 @@
+﻿@* A paragraph that a phone shows the first lines of, with a button for the rest, so what follows it stays in reach. Wider
+   screens, a TV among them, show all of it and no button (.long-text in app.css). *@
+@if (Text.Length <= Short)
+{
+    <p>@Text</p>
+}
+else
+{
+    <div class="long-text @(open ? "open" : null)">
+        <p>@Text</p>
+        <button type="button" class="link small" aria-expanded="@(open ? "true" : "false")" @onclick="() => open = !open">@(open ? "Less" : "More")</button>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Text up to this many characters is shown whole: cutting it would hide a line or two, or on a wide phone nothing.
+    /// </summary>
+    private const int Short = 300;
+
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+
+    private bool open;
+}

@@ -50,7 +50,7 @@ else
             }
             @if (!string.IsNullOrEmpty(show.Overview))
             {
-                <p>@show.Overview</p>
+                <LongText @key="show.Id" Text="@show.Overview" />
             }
             <Feature Flag="@FeatureFlags.Blend">
                 <p class="small"><a href="blend?a=@show.Id">Blend @show.Title with another show</a></p>

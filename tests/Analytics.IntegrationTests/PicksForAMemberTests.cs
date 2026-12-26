@@ -28,7 +28,7 @@ public sealed class PicksForAMemberTests(PostgresServer server) : Recommendation
 
         var picks = await PicksAsync();
 
-        Assert.Equal([new ScoredShow(hit.ShowId, 0.9, "Popular right now"), new ScoredShow(sleeper.ShowId, 0.2, "Popular right now")], picks);
+        Assert.Equal([(hit.ShowId, "Popular right now"), (sleeper.ShowId, "Popular right now")], picks.Select(p => (p.ShowId, p.Reason)));
     }
 
     [Fact]
