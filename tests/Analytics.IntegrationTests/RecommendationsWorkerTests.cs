@@ -60,7 +60,9 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
     /// </summary>
     private Task<int> RefreshAsync() => RoundAsync(Ct);
 
-    private async Task<int> RoundAsync(CancellationToken ct)
+    private Task<int> RoundAsync(CancellationToken ct) => WithRefresherAsync(refresher => refresher.RefreshAsync(ct));
+
+    private async Task<int> WithRefresherAsync(Func<RecommendationRefresher, Task<int>> run)
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => Context());
@@ -68,8 +70,8 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         services.AddScoped<RecommendationStore>();
         services.AddSingleton<TimeProvider>(time);
         await using var provider = services.BuildServiceProvider();
-        using var refresher = new RecommendationRefresher(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<RecommendationRefresher>.Instance);
-        return await refresher.RefreshAsync(ct);
+        using var refresher = new RecommendationRefresher(provider.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<RecommendationRefresher>.Instance);
+        return await run(refresher);
     }
 
     /// <summary>
@@ -189,6 +191,33 @@ public sealed class RecommendationsWorkerTests(PostgresServer server) : Recommen
         var pick = await db.UserRecommendations.AsNoTracking().SingleAsync(r => r.UserId == Me, Ct);
         Assert.Equal((alike.ShowId, "Because you watch Friends", Start.UtcDateTime), (pick.ShowId, pick.Reason, pick.ComputedAtUtc));
         Assert.Equal(0, await RefreshAsync());
+    }
+
+    [Fact]
+    public async Task A_list_older_rules_made_is_worked_out_again_once()
+    {
+        var hit = Show("Friends", ["Comedy"], popularity: 90);
+        // As the build before the version was kept stored it: two rows, one member.
+        await SaveAsync(hit,
+            new UserRecommendation { UserId = Me, ShowId = hit.ShowId, Reason = "Old" },
+            new UserRecommendation { UserId = Me, ShowId = Guid.NewGuid(), Rank = 1, Reason = "Old" });
+        await using (var db = Context())
+        {
+            await Store(db, time).RebuildAsync("up-to-date", Ct);
+        }
+
+        Assert.Equal(1, await WithRefresherAsync(r => r.MarkOutdatedAsync(Ct)));
+        Assert.Equal([Me], await DueAsync());
+        Assert.Equal(1, await RefreshAsync());
+
+        await using (var db = Context())
+        {
+            var pick = await db.UserRecommendations.AsNoTracking().SingleAsync(r => r.UserId == Me, Ct);
+            Assert.Equal((hit.ShowId, "Popular right now", ForYou.RulesVersion), (pick.ShowId, pick.Reason, pick.RulesVersion));
+        }
+        // The next start finds nothing to do.
+        Assert.Equal(0, await WithRefresherAsync(r => r.MarkOutdatedAsync(Ct)));
+        Assert.Empty(await DueAsync());
     }
 
     [Fact]

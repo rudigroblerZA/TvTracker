@@ -7,9 +7,11 @@ namespace Analytics.Worker;
 /// Works out again the "for you" lists that are due (<see cref="RecommendationsDue"/>), so that a request only reads
 /// stored rows. A member's row is taken away only once their list is stored, and only if nothing marked them again
 /// meanwhile: a change that came while it was worked out, a list that failed and a worker stopped halfway all leave
-/// the row for the next round.
+/// the row for the next round. As it starts, it marks the lists that older rules made
+/// (<see cref="ForYou.RulesVersion"/>). That is done here and not in a migration, which runs while the worker before
+/// this one can still be making lists by the old rules.
 /// </summary>
-public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFactory, ILogger<RecommendationRefresher> logger) : BackgroundService
+public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<RecommendationRefresher> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
     private const int MembersPerRound = 50;
@@ -17,11 +19,21 @@ public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFa
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Interval);
+        var marked = false;
 
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             try
             {
+                if (!marked)
+                {
+                    var outdated = await MarkOutdatedAsync(stoppingToken);
+                    marked = true;
+                    if (outdated > 0)
+                    {
+                        RulesChanged(logger, outdated);
+                    }
+                }
                 var rebuilt = await RefreshAsync(stoppingToken);
                 if (rebuilt > 0)
                 {
@@ -33,6 +45,15 @@ public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFa
                 RefreshFailed(logger, ex);
             }
         }
+    }
+
+    /// <summary>
+    /// Marks the lists that older rules made. Returns how many.
+    /// </summary>
+    internal async Task<int> MarkOutdatedAsync(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AnalyticsContext>().MarkOutdatedRecommendationsDueAsync(time.GetUtcNow(), ct);
     }
 
     /// <summary>
@@ -64,6 +85,9 @@ public sealed partial class RecommendationRefresher(IServiceScopeFactory scopeFa
         }
         return rebuilt;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The rules for picks have changed; {Count} members' lists are due")]
+    private static partial void RulesChanged(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Rebuilt recommendations for {Count} members")]
     private static partial void RecommendationsRebuilt(ILogger logger, int count);
