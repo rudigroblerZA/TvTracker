@@ -6,6 +6,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using TvTracker.Tests;
+using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 
@@ -611,7 +612,7 @@ public class ImportHistoryPageTests : PageTests
         Button(cut, "Import")!.Click();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".tool-links")));
 
-        Assert.Contains("Can't connect right now. Check your connection, or try again in a moment.", cut.Find("[role=alert]").TextContent);
+        Assert.Contains(ErrorNotice.CantConnect, cut.Find("[role=alert]").TextContent);
     }
 
     [Fact]
@@ -635,7 +636,7 @@ public class ImportHistoryPageTests : PageTests
         Assert.Empty(Service.Sent(HttpMethod.Post, Watched));
         // Stopped by the member: nothing went wrong.
         Assert.Empty(cut.FindAll("[role=alert]"));
-        held.Release.TrySetResult();
+        held.TrySetResult();
     }
 
     [Fact]
@@ -652,7 +653,7 @@ public class ImportHistoryPageTests : PageTests
         // Two shows found of two shows and three watches.
         Assert.Equal("width: 40%", cut.Find(".gap-fill").GetAttribute("style"));
 
-        held.Release.SetResult();
+        held.SetResult();
 
         cut.WaitForAssertion(() => Assert.Equal("Done", cut.Find("h2").TextContent));
         Assert.Equal(["3 episodes marked watched, with their dates", "2 shows matched"], Lines(cut));
@@ -661,43 +662,10 @@ public class ImportHistoryPageTests : PageTests
     /// <summary>
     /// Makes calls to <paramref name="path"/> wait until released, so the page can be read while one is under way.
     /// </summary>
-    private Holding Hold(string path)
+    private TaskCompletionSource Hold(string path)
     {
-        var holding = new Holding(Service.Http, path[(path.IndexOf('/', StringComparison.Ordinal) + 1)..]);
-        Services.AddSingleton<IHttpClientFactory>(holding);
-        return holding;
-    }
-
-    /// <summary>
-    /// The stand-in services, with the calls to one route kept waiting until <see cref="Release"/> is set or the call
-    /// is given up.
-    /// </summary>
-    private sealed class Holding(StandInHttp services, string route) : IHttpClientFactory
-    {
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public HttpClient CreateClient(string name)
-        {
-            var to = services.CreateClient(name);
-            return new HttpClient(new Waiting(to, route, Release.Task)) { BaseAddress = to.BaseAddress };
-        }
-
-        private sealed class Waiting(HttpClient to, string route, Task release) : HttpMessageHandler
-        {
-            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            {
-                if (request.RequestUri!.AbsolutePath.TrimStart('/') == route)
-                {
-                    await release.WaitAsync(cancellationToken);
-                }
-                // A request is sent once: the stand-in is handed a copy.
-                using var copy = new HttpRequestMessage(request.Method, request.RequestUri);
-                if (request.Content is not null)
-                {
-                    copy.Content = new StringContent(await request.Content.ReadAsStringAsync(cancellationToken), Encoding.UTF8, "application/json");
-                }
-                return await to.SendAsync(copy, cancellationToken);
-            }
-        }
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<IHttpClientFactory>(new Holding(Service.Http, path[(path.IndexOf('/', StringComparison.Ordinal) + 1)..], release.Task));
+        return release;
     }
 }

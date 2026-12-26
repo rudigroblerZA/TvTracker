@@ -170,14 +170,14 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     public async Task A_member_whose_login_couldnt_be_deleted_can_ask_again()
     {
         await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
-        app.Outside.KeycloakDown = true;
+        app.Outside.Down.Add("keycloak");
         try
         {
             await Assert.ThrowsAnyAsync<HttpRequestException>(() => Member.DeleteAsync("/api/v1/account", Ct));
         }
         finally
         {
-            app.Outside.KeycloakDown = false;
+            app.Outside.Down.Remove("keycloak");
         }
 
         using var again = await Member.DeleteAsync("/api/v1/account", Ct);

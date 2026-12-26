@@ -4,19 +4,24 @@ using Social.Data;
 namespace Social.API.Notifications;
 
 /// <summary>
-/// Takes phones that were removed, and those of deleted members, off Notification Hubs (<see cref="HubRemoval"/>), where
-/// each is kept with the member's id and the phone's push token. Apart from the removing, which mustn't wait on another company's service, and
-/// for as long as it takes: a hub that doesn't answer is asked again after a wait that grows to a day.
+/// Wakes <see cref="HubRemovalWorker"/> when a phone is removed.
 /// </summary>
-public sealed partial class HubRemovalWorker(IServiceScopeFactory scopes, TimeProvider time, ILogger<HubRemovalWorker> logger) : BackgroundService
+public sealed class HubRemovalSignal : WorkSignal;
+
+/// <summary>
+/// Takes phones that were removed, and those of deleted members, off Notification Hubs (<see cref="HubRemoval"/>), where
+/// each is kept with the member's id and the phone's push token. Apart from the removing, which mustn't wait on another
+/// company's service, and for as long as it takes: a hub that doesn't answer is asked again after a wait that grows to a day.
+/// </summary>
+public sealed partial class HubRemovalWorker(IServiceScopeFactory scopes, HubRemovalSignal signal, TimeProvider time, ILogger<HubRemovalWorker> logger) : BackgroundService
 {
-    // Short: until it is off, a phone just removed still gets its last member's alerts.
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+    // For those tried again, and deleted members' phones. One just removed raises the signal: until it is off, it still
+    // gets its last member's alerts.
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
@@ -28,6 +33,7 @@ public sealed partial class HubRemovalWorker(IServiceScopeFactory scopes, TimePr
             {
                 LookFailed(logger, ex);
             }
+            await signal.WaitAsync(Interval, stoppingToken);
         }
     }
 
@@ -70,6 +76,6 @@ public sealed partial class HubRemovalWorker(IServiceScopeFactory scopes, TimePr
     [LoggerMessage(Level = LogLevel.Error, Message = "Looking for phones to take off Notification Hubs failed")]
     private static partial void LookFailed(ILogger logger, Exception ex);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The phone {DeviceId} of a deleted member couldn't be taken off Notification Hubs (attempt {Attempts}); it is tried again in {Wait}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The phone {DeviceId} couldn't be taken off Notification Hubs (attempt {Attempts}); it is tried again in {Wait}")]
     private static partial void NotRemoved(ILogger logger, Exception ex, Guid deviceId, int attempts, TimeSpan wait);
 }

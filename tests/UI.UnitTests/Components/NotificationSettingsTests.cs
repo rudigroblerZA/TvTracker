@@ -584,7 +584,7 @@ public class NotificationSettingsTests : PageTests
 
         var cut = Show();
 
-        cut.WaitForAssertion(() => Assert.Equal("Can't connect right now. Check your connection, or try again in a moment.", status.Error));
+        cut.WaitForAssertion(() => Assert.Equal(ErrorNotice.CantConnect, status.Error));
         cut.WaitForAssertion(() => Assert.Equal(Unread, Text(cut.Find("p.muted"))));
     }
 

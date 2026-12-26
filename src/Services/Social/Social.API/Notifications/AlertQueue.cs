@@ -53,9 +53,14 @@ public sealed record AlertShows<TEvent>(Func<TEvent, IEnumerable<Guid>> Of);
 public sealed record AlertMaker(Func<IServiceProvider, PendingAlert, CancellationToken, Task> MakeAsync);
 
 /// <summary>
-/// Wakes <see cref="AlertFanOutWorker"/> when an alert is set down, so it needn't wait for its next look.
+/// Wakes <see cref="AlertFanOutWorker"/> when an alert is set down.
 /// </summary>
-public sealed class AlertSignal : IDisposable
+public sealed class AlertSignal : WorkSignal;
+
+/// <summary>
+/// Wakes a worker when there is something for it, so it needn't wait for its next look. Each worker has one of its own.
+/// </summary>
+public abstract class WorkSignal : IDisposable
 {
     private readonly SemaphoreSlim raised = new(0);
 
@@ -75,7 +80,11 @@ public sealed class AlertSignal : IDisposable
     /// </summary>
     public Task WaitAsync(TimeSpan atMost, CancellationToken ct) => raised.WaitAsync(atMost, ct);
 
-    public void Dispose() => raised.Dispose();
+    public void Dispose()
+    {
+        raised.Dispose();
+        GC.SuppressFinalize(this);
+    }
 }
 
 public static class AlertQueue

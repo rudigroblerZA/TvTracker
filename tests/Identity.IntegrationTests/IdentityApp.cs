@@ -168,14 +168,9 @@ public sealed class OutsideWorld
     private readonly List<(HttpMethod Method, Uri Url)> asked = [];
 
     /// <summary>
-    /// Services (by the export's name for them: "catalog", "social", …) that answer with an error.
+    /// What answers with an error: "keycloak", or a service by the export's name for it ("catalog", "social", …).
     /// </summary>
     public HashSet<string> Down { get; } = [];
-
-    /// <summary>
-    /// Whether Keycloak answers with an error.
-    /// </summary>
-    public bool KeycloakDown { get; set; }
 
     /// <summary>
     /// Every request so far, in order.
@@ -200,7 +195,7 @@ public sealed class OutsideWorld
         }
         if (url.AbsoluteUri.StartsWith(Keycloak, StringComparison.Ordinal))
         {
-            if (KeycloakDown)
+            if (Down.Contains("keycloak"))
             {
                 return new HttpResponseMessage(HttpStatusCode.BadRequest);
             }

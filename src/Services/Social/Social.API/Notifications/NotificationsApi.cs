@@ -160,7 +160,7 @@ public static class NotificationsApi
     /// 410 and nothing is registered: removed stays removed, and the phone forgets it.</para>
     /// </summary>
     private static async Task<Results<Ok<DeviceDto>, ValidationProblem, ProblemHttpResult>> RegisterDeviceAsync(
-        RegisterDeviceRequest request, ClaimsPrincipal user, SocialContext db, NotificationHubPush push, TimeProvider time, CancellationToken ct)
+        RegisterDeviceRequest request, ClaimsPrincipal user, SocialContext db, NotificationHubPush push, HubRemovalSignal removed, TimeProvider time, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Token) || request.Token.Length > 1024)
         {
@@ -189,8 +189,7 @@ public static class NotificationsApi
             if (device is not null)
             {
                 // The new token was registered some other way first: that row gives way, as a token is one device's.
-                Remove(device, db);
-                await db.SaveChangesAsync(ct);
+                await RemoveAsync(device, db, removed, ct);
             }
             device = replaced;
             device.Token = request.Token;
@@ -222,7 +221,7 @@ public static class NotificationsApi
     }
 
     private static async Task<Results<NoContent, NotFound>> RemoveDeviceAsync(
-        Guid id, ClaimsPrincipal user, SocialContext db, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, SocialContext db, HubRemovalSignal removed, CancellationToken ct)
     {
         var device = await db.Devices.SingleOrDefaultAsync(d => d.Id == id && d.UserId == user.GetUserId(), ct);
         if (device is null)
@@ -230,19 +229,20 @@ public static class NotificationsApi
             return TypedResults.NotFound();
         }
 
-        Remove(device, db);
-        await db.SaveChangesAsync(ct);
+        await RemoveAsync(device, db, removed, ct);
         return TypedResults.NoContent();
     }
 
     // A phone is taken off the push service by the HubRemovalWorker, so this doesn't wait on that service or fail with it.
-    private static void Remove(Device device, SocialContext db)
+    private static async Task RemoveAsync(Device device, SocialContext db, HubRemovalSignal removed, CancellationToken ct)
     {
         db.Devices.Remove(device);
         if (device.Platform != DevicePlatform.Web)
         {
             db.HubRemovals.Add(new HubRemoval { DeviceId = device.Id, DueAtUtc = DateTime.UnixEpoch });
         }
+        await db.SaveChangesAsync(ct);
+        removed.Raise();
     }
 
     private static async Task<Ok<TestResultDto[]>> SendTestAsync(ClaimsPrincipal user, SocialContext db, TestNotifier tests, TimeProvider time, CancellationToken ct)

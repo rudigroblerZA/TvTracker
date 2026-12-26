@@ -2,6 +2,7 @@
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using TvTracker.UI.Components;
 using TvTracker;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
@@ -132,7 +133,7 @@ public class ListDetailPageTests : PageTests
 
         var cut = Render<ListDetailPage>(p => p.Add(x => x.Id, Id));
 
-        Assert.StartsWith("Can't connect right now. Check your connection, or try again in a moment.", Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
+        Assert.StartsWith(ErrorNotice.CantConnect, Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
 
     [Fact]

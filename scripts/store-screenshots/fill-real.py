@@ -65,9 +65,10 @@ def aired(show):
     episodes = []
     for number in sorted(s["number"] for s in seasons if s["number"] > 0):
         for e in call("GET", f"{GATEWAY}/catalog/api/v1/shows/{show}/seasons/{number}")["episodes"]:
-            at = e.get("airsAtUtc")
-            if at and datetime.datetime.fromisoformat(at.replace("Z", "+00:00")) < now:
-                episodes.append((e["id"], datetime.datetime.fromisoformat(at.replace("Z", "+00:00"))))
+            if e.get("airsAtUtc"):
+                at = datetime.datetime.fromisoformat(e["airsAtUtc"].replace("Z", "+00:00"))
+                if at < now:
+                    episodes.append((e["id"], at))
     return episodes
 
 

@@ -1,5 +1,6 @@
 ﻿using AngleSharp.Dom;
 using Bunit;
+using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 
@@ -308,7 +309,7 @@ public class PeoplePageTests : PageTests
 
         var cut = Render<PeoplePage>();
 
-        Assert.StartsWith("Can't connect right now. Check your connection, or try again in a moment.", Words(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
+        Assert.StartsWith(ErrorNotice.CantConnect, Words(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -14,10 +14,11 @@ const devices = {
     'android-tablet': {width: 1440, height: 2560, css: 900},
     'android-tv': {width: 1920, height: 1080, css: 960, tv: true},
 };
+const title = process.env.SHOW ?? 'The Lighthouse Keepers';
 const pages = [
     {name: 'home', url: '/', says: 'All your shows in one place', color: ['#3b1d5e', '#7a2f8f'], focus: '.show-card >> nth=1'},
     {name: 'up-next', url: '/up-next', says: 'Pick up where you left off', color: ['#8a2c0d', '#d9541e'], from: '.up-next:has(button)', focus: '.up-next button'},
-    {name: 'show', url: 'show:' + (process.env.SHOW ?? 'The Lighthouse Keepers'), says: 'Every season, episode and score', color: ['#0d2b45', '#2f6485'], focus: 'main select', tvFrom: 'main .poster.large'},
+    {name: 'show', says: 'Every season, episode and score', color: ['#0d2b45', '#2f6485'], focus: 'main select', tvFrom: 'main .poster.large'},
     {name: 'calendar', url: '/shows?view=calendar', says: 'What’s on, day by day', color: ['#0f4c4a', '#1f8a80']},
     {name: 'tonight', url: '/tonight', says: 'Plan an evening that fits', color: ['#1e2a5e', '#4456b8'], focus: 'button:text-is("2 h")'},
     {name: 'for-you', url: '/for-you', says: 'Picks that match your taste', color: ['#6d1b3b', '#b83a63'], from: '.show-card', focus: '.show-card >> nth=1'},
@@ -44,8 +45,8 @@ const inline = (bytes, type) => `data:image/${type};base64,${bytes.toString('bas
     const storageState = await first.storageState();
     const shows = (await (await door.request.get(gateway + '/catalog/api/v1/shows?pageSize=100')).json()).items;
     await first.close();
-    const address = url => url.startsWith('show:') ? '/shows/' + found.id : url;
-    const [found] = (await (await fetch(`${gateway}/catalog/api/v1/shows?search=${encodeURIComponent(pages.find(p => p.name === 'show').url.slice(5))}`)).json()).items;
+    const [found] = (await (await fetch(`${gateway}/catalog/api/v1/shows?search=${encodeURIComponent(title)}`)).json()).items;
+    pages.find(p => p.name === 'show').url = '/shows/' + found.id;
     const problems = [];
 
     async function shoot(name, d, page, number) {
@@ -56,7 +57,7 @@ const inline = (bytes, type) => `data:image/${type};base64,${bytes.toString('bas
             hasTouch: !d.tv, isMobile: !d.tv, colorScheme: page.dark || d.tv ? 'dark' : 'light',
         });
         const tab = await context.newPage();
-        await tab.goto(base + address(page.url));
+        await tab.goto(base + page.url);
         await tab.addStyleTag({content: hide});
         await tab.waitForTimeout(1500);
         const busy = () => /Loading…|Planning…|Adding up|Working/.test(document.querySelector('main').innerText)

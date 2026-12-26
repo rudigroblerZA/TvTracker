@@ -8,6 +8,7 @@ using OpenFeature;
 using OpenFeature.Model;
 using TvTracker;
 using TvTracker.Tests;
+using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 using TvTracker.UI.Services;
@@ -694,7 +695,7 @@ public class PlanPageTests : PageTests
         Service.Unreachable = true;
         var cut = Render<PlanPage>();
 
-        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection, or try again in a moment."], Alerts(cut)));
+        cut.WaitForAssertion(() => Assert.Equal([ErrorNotice.CantConnect], Alerts(cut)));
         Assert.DoesNotContain("Loading…", cut.Markup);
     }
 

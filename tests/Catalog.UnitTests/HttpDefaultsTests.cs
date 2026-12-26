@@ -11,8 +11,6 @@ namespace Catalog.UnitTests;
 /// </summary>
 public sealed class HttpDefaultsTests
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private sealed class Other(Func<CancellationToken, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(cancellationToken);

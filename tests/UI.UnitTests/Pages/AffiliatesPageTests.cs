@@ -3,6 +3,7 @@ using System.Text.Json;
 using AngleSharp.Dom;
 using Bunit;
 using TvTracker.Tests;
+using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 using TvTracker.UI.Services;
@@ -290,7 +291,7 @@ public class AffiliatesPageTests : PageTests
         Service.Unreachable = true;
         var cut = Render<AffiliatesPage>();
 
-        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection, or try again in a moment."], Alerts(cut)));
+        cut.WaitForAssertion(() => Assert.Equal([ErrorNotice.CantConnect], Alerts(cut)));
         Assert.DoesNotContain("Loading…", cut.Markup);
     }
 
