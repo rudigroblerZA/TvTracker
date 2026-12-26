@@ -466,6 +466,22 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
     }
 
     [Fact]
+    public async Task Removing_a_phone_wakes_the_worker_that_takes_it_off_the_hub()
+    {
+        using var client = app.ClientFor(Member());
+        var phone = await RegisteredAsync(client, $"token-{Guid.NewGuid():N}");
+        // One raised by another test, if any.
+        await app.PhoneRemoved.WaitAsync(TimeSpan.Zero, Ct);
+        var woken = app.PhoneRemoved.WaitAsync(Timeout.InfiniteTimeSpan, Ct);
+        Assert.False(woken.IsCompleted);
+
+        using var removed = await client.DeleteAsync($"/api/v1/devices/{phone.Id}", Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        await woken.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+    }
+
+    [Fact]
     public async Task A_phone_is_removed_with_the_hub_out_of_reach_and_set_down_to_be_taken_off_it()
     {
         var member = Member();

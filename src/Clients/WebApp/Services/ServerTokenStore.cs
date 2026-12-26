@@ -1,5 +1,4 @@
-﻿using System.Collections.Concurrent;
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Distributed;
@@ -19,7 +18,11 @@ public sealed partial class ServerTokenStore(
     IConfiguration configuration,
     ILogger<ServerTokenStore> logger)
 {
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+    /// <summary>
+    /// One refresh at a time for a sign-in: its key picks a gate. A fixed number of them, as there is no telling when a
+    /// sign-in is over; two that share one now and then wait for each other.
+    /// </summary>
+    private static readonly SemaphoreSlim[] Gates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromSeconds(60);
 
     /// <summary>
@@ -50,7 +53,7 @@ public sealed partial class ServerTokenStore(
             return null;
         }
         var tokens = await GetAsync(key, ct);
-        await RemoveAsync(key, ct);
+        await cache.RemoveAsync(key, ct);
         return tokens;
     }
 
@@ -67,12 +70,6 @@ public sealed partial class ServerTokenStore(
     {
         var json = await cache.GetStringAsync(key, ct);
         return json is null ? null : JsonSerializer.Deserialize<StoredTokens>(json);
-    }
-
-    private async Task RemoveAsync(string key, CancellationToken ct)
-    {
-        await cache.RemoveAsync(key, ct);
-        Locks.TryRemove(key, out _);
     }
 
     /// <summary>
@@ -95,7 +92,7 @@ public sealed partial class ServerTokenStore(
             return tokens.AccessToken;
         }
 
-        var gate = Locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        var gate = Gates[(uint)key.GetHashCode() % Gates.Length];
         await gate.WaitAsync(ct);
         try
         {
@@ -113,7 +110,7 @@ public sealed partial class ServerTokenStore(
             var refreshed = await RefreshAsync(tokens, ct);
             if (refreshed is null)
             {
-                await RemoveAsync(key, ct);
+                await cache.RemoveAsync(key, ct);
                 return null;
             }
 

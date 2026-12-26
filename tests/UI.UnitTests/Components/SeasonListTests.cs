@@ -341,7 +341,7 @@ public class SeasonListTests : PageTests
 
         var cut = Show(TwoSeasons, open: 1);
 
-        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection, or try again in a moment."], said));
+        cut.WaitForAssertion(() => Assert.Equal([ErrorNotice.CantConnect], said));
     }
 
     [Fact]

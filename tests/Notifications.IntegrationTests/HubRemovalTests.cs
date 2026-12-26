@@ -26,7 +26,8 @@ public sealed class HubRemovalTests(PostgresServer server) : NotificationsDataba
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection([new("NotificationHubs:ConnectionString", hub)]).Build());
         services.AddScoped<NotificationHubPush>();
         await using var provider = services.BuildServiceProvider();
-        using var worker = new HubRemovalWorker(provider.GetRequiredService<IServiceScopeFactory>(), Time, NullLogger<HubRemovalWorker>.Instance);
+        using var signal = new HubRemovalSignal();
+        using var worker = new HubRemovalWorker(provider.GetRequiredService<IServiceScopeFactory>(), signal, Time, NullLogger<HubRemovalWorker>.Instance);
         return await worker.RemoveNextAsync(Ct);
     }
 

@@ -1,4 +1,5 @@
 ﻿using Bunit;
+using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 
@@ -157,7 +158,7 @@ public class SpoilerWatchPageTests : PageTests
 
         var cut = Open();
 
-        Assert.StartsWith("Can't connect right now. Check your connection, or try again in a moment.", Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
+        Assert.StartsWith(ErrorNotice.CantConnect, Text(cut.WaitForElement("[role=alert]")), StringComparison.Ordinal);
         Assert.DoesNotContain("You're safe", cut.Markup);
     }
 

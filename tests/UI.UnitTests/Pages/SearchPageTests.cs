@@ -1,6 +1,7 @@
 ﻿using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 
@@ -43,7 +44,7 @@ public class SearchPageTests : PageTests
     {
         Service.Unreachable = true;
         var cut = Open();
-        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection, or try again in a moment."], Alerts(cut)));
+        cut.WaitForAssertion(() => Assert.Equal([ErrorNotice.CantConnect], Alerts(cut)));
 
         Service.Unreachable = false;
         Service.Get(Shows, new PagedResult<ShowSummary>([], 1, 24, 0));

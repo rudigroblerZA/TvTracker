@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using AngleSharp.Dom;
 using Bunit;
+using TvTracker.UI.Components;
 using TvTracker;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
@@ -355,7 +356,7 @@ public class RevenuePageTests : PageTests
         Service.Unreachable = true;
         var cut = Render<RevenuePage>();
 
-        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection, or try again in a moment."], Alerts(cut)));
+        cut.WaitForAssertion(() => Assert.Equal([ErrorNotice.CantConnect], Alerts(cut)));
         Assert.DoesNotContain("Loading…", cut.Markup);
     }
 

@@ -152,57 +152,19 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
-    /// <summary>
-    /// Optional, like the refreshers.
-    /// </summary>
-    private async Task<List<CatchUpPlan>?> LoadCatchUpsAsync()
+    private async Task LoadAsync() => error = await ApiCall.TryAsync(async () =>
     {
-        try
-        {
-            return await Analytics.GetCatchUpsAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Optional: Up Next works without it (flag off, or Analytics unavailable).
-    /// </summary>
-    private async Task<List<Refresher>?> LoadRefreshersAsync()
-    {
-        try
-        {
-            return await Analytics.GetRefreshersAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            return null;
-        }
-    }
-
-    private async Task LoadAsync()
-    {
-        error = null;
-        try
-        {
-            // All three start together, since none needs another's answer. The two panels answer with nothing
-            // when Analytics fails or times out, so they don't take the list down.
-            var itemsTask = Tracking.GetUpNextAsync();
-            var refreshersTask = Flags.IfEnabledAsync(FeatureFlags.Refresher, LoadRefreshersAsync);
-            var catchUpsTask = Flags.IfEnabledAsync(FeatureFlags.CatchUp, LoadCatchUpsAsync);
-            // The list first: it is the page, and shows even if a panel's answer then fails some unexpected way.
-            items = await itemsTask ?? [];
-            await Task.WhenAll(refreshersTask, catchUpsTask);
-            refreshers = refreshersTask.Result;
-            catchUps = catchUpsTask.Result;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or SignInRequiredException)
-        {
-            error = ErrorNotice.Describe(ex);
-        }
-    }
+        // All three start together, since none needs another's answer. The two panels are optional: they answer with
+        // nothing when Analytics fails, so they don't take the list down.
+        var itemsTask = Tracking.GetUpNextAsync();
+        var refreshersTask = Flags.IfEnabledAsync(FeatureFlags.Refresher, () => ApiCall.OptionalAsync(() => Analytics.GetRefreshersAsync()));
+        var catchUpsTask = Flags.IfEnabledAsync(FeatureFlags.CatchUp, () => ApiCall.OptionalAsync(() => Analytics.GetCatchUpsAsync()));
+        // The list first: it is the page, and shows even if a panel's answer then fails some unexpected way.
+        items = await itemsTask ?? [];
+        await Task.WhenAll(refreshersTask, catchUpsTask);
+        refreshers = refreshersTask.Result;
+        catchUps = catchUpsTask.Result;
+    });
 
     private async Task MarkWatchedAsync(UpNextItem item)
     {

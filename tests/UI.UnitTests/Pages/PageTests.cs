@@ -6,6 +6,7 @@ using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using System.Text;
 using TvTracker.Tests;
 using TvTracker.UI.Services;
 
@@ -203,6 +204,10 @@ internal sealed class Holding(StandInHttp services, string held, Task release, T
         {
             // A request is sent once: the stand-in is handed a copy.
             using var copy = new HttpRequestMessage(request.Method, request.RequestUri);
+            if (request.Content is not null)
+            {
+                copy.Content = new StringContent(await request.Content.ReadAsStringAsync(cancellationToken), Encoding.UTF8, "application/json");
+            }
             var response = await to.SendAsync(copy, cancellationToken);
             if (request.RequestUri!.PathAndQuery.Contains(held, StringComparison.Ordinal))
             {

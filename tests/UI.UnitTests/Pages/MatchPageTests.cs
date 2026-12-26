@@ -115,7 +115,7 @@ public class MatchPageTests : PageTests
 
         var cut = Visit();
 
-        Assert.Contains("Can't connect right now. Check your connection, or try again in a moment.", cut.Find("[role=alert]").TextContent);
+        Assert.Contains(ErrorNotice.CantConnect, cut.Find("[role=alert]").TextContent);
     }
 
     // ---- The result.

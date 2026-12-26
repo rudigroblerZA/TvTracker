@@ -89,7 +89,7 @@ builder.Services.AddScoped<IChannelSender, WebPushSender>();
 builder.Services.AddScoped<IChannelSender, EmailSender>();
 builder.Services.AddSingleton<TestNotifier>();
 builder.Services.AddHostedService<DeliveryWorker>();
-builder.Services.AddHostedService<HubRemovalWorker>();
+builder.Services.AddSingleton<HubRemovalSignal>().AddHostedService<HubRemovalWorker>();
 
 // The weekly digest reads the coming week from Catalog.API's schedule.
 builder.Services.AddHttpClient<CatalogSchedule>(http => http.BaseAddress = new Uri("https+http://catalog-api/"));

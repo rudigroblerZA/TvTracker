@@ -316,7 +316,7 @@ public class FeedViewTests : PageTests
 
         var cut = Show();
 
-        cut.WaitForAssertion(() => Assert.Equal(["Can't connect right now. Check your connection, or try again in a moment."], Alerts(cut)));
+        cut.WaitForAssertion(() => Assert.Equal([ErrorNotice.CantConnect], Alerts(cut)));
         Assert.DoesNotContain("Loading…", Texts(cut, "p"));
     }
 

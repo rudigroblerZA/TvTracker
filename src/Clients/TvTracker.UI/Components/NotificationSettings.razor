@@ -147,13 +147,12 @@
 
     private Task SavePreferencesAsync() => Status.RunAsync(async () =>
     {
-        await SaveAsync(prefs!);
+        var choices = prefs!;
+        await Notifications.UpdatePreferencesAsync(new UpdateNotificationPreferences(
+            choices.NewEpisodes, choices.NewSeasons, choices.StatusChanges, choices.PushEnabled, choices.WebPushEnabled,
+            choices.EmailEnabled, choices.QuietHoursStart, choices.QuietHoursEnd, choices.WeeklyDigest, choices.DigestDay, choices.DigestHour, choices.SeasonVerdicts));
         Status.Say("Notification settings saved.");
     });
-
-    private Task SaveAsync(EditablePreferences choices) => Notifications.UpdatePreferencesAsync(new UpdateNotificationPreferences(
-        choices.NewEpisodes, choices.NewSeasons, choices.StatusChanges, choices.PushEnabled, choices.WebPushEnabled,
-        choices.EmailEnabled, choices.QuietHoursStart, choices.QuietHoursEnd, choices.WeeklyDigest, choices.DigestDay, choices.DigestHour, choices.SeasonVerdicts));
 
     private Task PreviewDigestAsync() => Status.RunAsync(async () => digest = await Notifications.GetDigestPreviewAsync());
 

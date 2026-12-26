@@ -212,7 +212,7 @@ public class FlagButtonTests : PageTests
 
         Button(cut, "Flag").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Can't connect right now. Check your connection, or try again in a moment.", Text(cut.Find(".danger"))));
+        cut.WaitForAssertion(() => Assert.Equal(ErrorNotice.CantConnect, Text(cut.Find(".danger"))));
     }
 
     [Fact]

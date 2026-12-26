@@ -66,16 +66,16 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
         "Weather Permitting", "The Wrong Door", "Old Money", "Half Past Never", "Small Print", "The Good Chair", "Nobody's Fault", "Lost Property", "A Borrowed Coat", "Loose Change", "The Quiet Car",
         "Two Left Shoes", "Before the Thaw", "Safe Hands", "The Last Bus", "Open Water", "House Rules", "The Second Letter", "Paper Trail", "Keep the Lights On", "Plain Sight", "Fair Warning", "Dead Reckoning"];
 
-    private IReadOnlyList<ProviderShow> BuildCatalog()
+    private ProviderShow[] BuildCatalog()
     {
         var pictures = configuration["Catalog:MockPictures"] is { Length: > 0 } address ? address.TrimEnd('/') : null;
         var now = timeProvider.GetUtcNow();
         var daysSinceMonday = ((int)now.DayOfWeek + 6) % 7;
         var anchor = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero).AddDays(-daysSinceMonday);
 
-        return
+        ProviderShow[] shows =
         [
-            Build(anchor, now, pictures, "mock-lighthouse", "The Lighthouse Keepers",
+            Build(anchor, now, "mock-lighthouse", "The Lighthouse Keepers",
                 "Three siblings inherit a remote lighthouse and the secrets buried beneath it.",
                 ShowStatus.Airing, "Northlight", 2025, 92.5,
                 genres: ["Drama", "Mystery"], keywords: ["family", "island", "secrets", "coastal"],
@@ -84,7 +84,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-hollow", "mock-harbour", "mock-tides"],
                 watch: [("US", "Northlight+", WatchProviderType.Stream), ("GB", "Northlight+", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-orbit", "Orbit Street",
+            Build(anchor, now, "mock-orbit", "Orbit Street",
                 "Life, love and lease disputes in the only apartment block on a lunar colony.",
                 ShowStatus.Airing, "Halyard", 2026, 81.2,
                 genres: ["Comedy", "Science-Fiction"], keywords: ["space", "neighbours", "workplace", "sitcom"],
@@ -93,7 +93,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-byte", "mock-precinct"],
                 watch: [("US", "Halyard+", WatchProviderType.Stream), ("GB", "Viewhall", WatchProviderType.Buy), ("ZA", "Viewhall", WatchProviderType.Buy)]),
 
-            Build(anchor, now, pictures, "mock-harbour", "Cold Harbour",
+            Build(anchor, now, "mock-harbour", "Cold Harbour",
                 "A disgraced detective returns to the fishing town where her career collapsed.",
                 ShowStatus.Ended, "Northlight", 2023, 64.0,
                 genres: ["Crime", "Thriller"], keywords: ["detective", "coastal", "small town", "murder"],
@@ -102,7 +102,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-lighthouse", "mock-precinct", "mock-hollow"],
                 watch: [("US", "Northlight+", WatchProviderType.Stream), ("GB", "Commonhouse", WatchProviderType.Free), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-frontiers", "Wild Frontiers",
+            Build(anchor, now, "mock-frontiers", "Wild Frontiers",
                 "Filmmakers spend a year in the planet's least explored places.",
                 ShowStatus.Airing, "Fernway", 2024, 58.3,
                 genres: ["Documentary"], keywords: ["nature", "wildlife", "travel", "planet"],
@@ -111,7 +111,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-deepfield"],
                 watch: [("US", "Fernway", WatchProviderType.Stream), ("GB", "Fernway", WatchProviderType.Stream), ("ZA", "Fernway", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-signal", "Signal Lost",
+            Build(anchor, now, "mock-signal", "Signal Lost",
                 "When a deep-space probe starts answering back, a small team must decide who to tell.",
                 ShowStatus.Renewed, "Halyard", 2026, 88.9,
                 genres: ["Science-Fiction", "Thriller"], keywords: ["space", "conspiracy", "first contact", "science"],
@@ -120,7 +120,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-deepfield", "mock-orbit", "mock-crown"],
                 watch: [("US", "Halyard+", WatchProviderType.Stream), ("GB", "Lanternbox", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-kitchen", "Midnight Kitchen",
+            Build(anchor, now, "mock-kitchen", "Midnight Kitchen",
                 "Home cooks compete overnight in a pop-up restaurant that opens at midnight.",
                 ShowStatus.Airing, "Saltbox", 2022, 47.1,
                 genres: ["Reality", "Food"], keywords: ["cooking", "competition", "restaurant"],
@@ -129,7 +129,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-frontiers"],
                 watch: [("US", "Commonhouse", WatchProviderType.Free), ("ZA", "Saltbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-crown", "The Ashen Crown",
+            Build(anchor, now, "mock-crown", "The Ashen Crown",
                 "Rival heirs fight for a throne that burns whoever sits on it.",
                 ShowStatus.Upcoming, "Lanternbox", 2026, 95.4,
                 genres: ["Fantasy", "Drama"], keywords: ["kingdom", "magic", "war", "succession"],
@@ -138,7 +138,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-signal", "mock-lighthouse"],
                 watch: [("US", "Lanternbox", WatchProviderType.Stream), ("GB", "Lanternbox", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-precinct", "Precinct 9",
+            Build(anchor, now, "mock-precinct", "Precinct 9",
                 "The least ambitious police precinct in the city keeps accidentally solving big cases.",
                 ShowStatus.Cancelled, "Halyard", 2024, 52.7,
                 genres: ["Comedy", "Crime"], keywords: ["police", "workplace", "sitcom"],
@@ -147,7 +147,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-orbit", "mock-byte", "mock-harbour"],
                 watch: [("US", "Halyard+", WatchProviderType.Stream), ("GB", "Viewhall", WatchProviderType.Rent)]),
 
-            Build(anchor, now, pictures, "mock-tides", "Between Tides",
+            Build(anchor, now, "mock-tides", "Between Tides",
                 "Two marine biologists, one research station, and a decade of almosts.",
                 ShowStatus.Airing, "Northlight", 2026, 61.8,
                 genres: ["Drama", "Romance"], keywords: ["ocean", "science", "love", "coastal"],
@@ -156,7 +156,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-lighthouse"],
                 watch: [("US", "Northlight+", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-byte", "Byte Club",
+            Build(anchor, now, "mock-byte", "Byte Club",
                 "A failing start-up's staff will do anything to avoid shipping their product.",
                 ShowStatus.Ended, "Lanternbox", 2022, 70.4,
                 genres: ["Comedy"], keywords: ["start-up", "technology", "workplace", "sitcom"],
@@ -165,7 +165,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-orbit", "mock-precinct"],
                 watch: [("US", "Lanternbox", WatchProviderType.Stream), ("GB", "Lanternbox", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-deepfield", "Deep Field",
+            Build(anchor, now, "mock-deepfield", "Deep Field",
                 "Astronomers explain what the newest telescopes are seeing, week by week.",
                 ShowStatus.Airing, "Fernway", 2026, 39.6,
                 genres: ["Documentary", "Science-Fiction"], keywords: ["space", "science", "astronomy"],
@@ -174,7 +174,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-frontiers", "mock-signal"],
                 watch: [("US", "Fernway", WatchProviderType.Stream), ("ZA", "Fernway", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-hollow", "Hollow Pines",
+            Build(anchor, now, "mock-hollow", "Hollow Pines",
                 "A summer camp reopens thirty years after the night that closed it.",
                 ShowStatus.Airing, "Lanternbox", 2026, 77.0,
                 genres: ["Horror", "Mystery"], keywords: ["small town", "secrets", "teen", "forest"],
@@ -183,7 +183,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-lighthouse", "mock-harbour"],
                 watch: [("US", "Lanternbox", WatchProviderType.Stream), ("GB", "Lanternbox", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-cartographer", "The Cartographer's Daughter",
+            Build(anchor, now, "mock-cartographer", "The Cartographer's Daughter",
                 "In 1890s Lisbon, a mapmaker's daughter finds an island on no other chart, and people who want it kept that way.",
                 ShowStatus.Airing, "Northlight", 2025, 90.1,
                 genres: ["Drama", "History"], keywords: ["maps", "family", "voyage", "secrets"],
@@ -192,7 +192,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-winterbourne", "mock-lighthouse"],
                 watch: [("US", "Northlight+", WatchProviderType.Stream), ("GB", "Northlight+", WatchProviderType.Stream), ("ZA", "Northlight+", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-hours", "Small Hours",
+            Build(anchor, now, "mock-hours", "Small Hours",
                 "Two strangers host a phone-in show for people who can't sleep, and slowly stop being strangers.",
                 ShowStatus.Airing, "Lanternbox", 2025, 86.4,
                 genres: ["Drama", "Romance"], keywords: ["radio", "night", "city", "love"],
@@ -201,7 +201,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-tides", "mock-lanterns"],
                 watch: [("US", "Lanternbox", WatchProviderType.Stream), ("GB", "Lanternbox", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-fallow", "Fallow Ground",
+            Build(anchor, now, "mock-fallow", "Fallow Ground",
                 "A farm accountant notices that three failed harvests were paid for in advance.",
                 ShowStatus.Ended, "Halyard", 2025, 79.5,
                 genres: ["Crime", "Thriller"], keywords: ["farm", "money", "small town", "detective"],
@@ -210,7 +210,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-harbour", "mock-ferry"],
                 watch: [("US", "Halyard+", WatchProviderType.Stream), ("GB", "Halyard+", WatchProviderType.Stream), ("ZA", "Halyard+", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-understudies", "The Understudies",
+            Build(anchor, now, "mock-understudies", "The Understudies",
                 "The second cast of a hit musical has waited four years for somebody to be ill.",
                 ShowStatus.Airing, "Commonhouse", 2025, 74.2,
                 genres: ["Comedy", "Music"], keywords: ["theatre", "friends", "workplace", "ambition"],
@@ -219,7 +219,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-byte", "mock-helpings"],
                 watch: [("US", "Commonhouse", WatchProviderType.Stream), ("GB", "Commonhouse", WatchProviderType.Stream), ("ZA", "Commonhouse", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-lanterns", "Paper Lanterns",
+            Build(anchor, now, "mock-lanterns", "Paper Lanterns",
                 "Four friends promise to meet at the same festival every summer, whatever happens in between.",
                 ShowStatus.Ended, "Viewhall", 2025, 83.0,
                 genres: ["Drama", "Romance"], keywords: ["friends", "summer", "festival", "love"],
@@ -228,7 +228,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-hours", "mock-tides"],
                 watch: [("US", "Viewhall", WatchProviderType.Stream), ("GB", "Viewhall", WatchProviderType.Stream), ("ZA", "Viewhall", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-republic", "Glass Republic",
+            Build(anchor, now, "mock-republic", "Glass Republic",
                 "In a city where every wall is transparent, a clerk is asked to hide one person.",
                 ShowStatus.Airing, "Halyard", 2025, 91.3,
                 genres: ["Science-Fiction", "Thriller"], keywords: ["future", "city", "surveillance", "conspiracy"],
@@ -237,7 +237,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-signal", "mock-borrowed"],
                 watch: [("US", "Halyard+", WatchProviderType.Stream), ("GB", "Halyard+", WatchProviderType.Stream), ("ZA", "Halyard+", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-kin", "Saltwater Kin",
+            Build(anchor, now, "mock-kin", "Saltwater Kin",
                 "Three generations, one leaking boat and a summer of taking tourists out to see the whales.",
                 ShowStatus.Renewed, "Commonhouse", 2025, 71.8,
                 genres: ["Drama", "Family"], keywords: ["family", "ocean", "boat", "coastal"],
@@ -246,7 +246,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-tides", "mock-lighthouse"],
                 watch: [("US", "Commonhouse", WatchProviderType.Stream), ("GB", "Commonhouse", WatchProviderType.Stream), ("ZA", "Commonhouse", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-ferry", "The Night Ferry",
+            Build(anchor, now, "mock-ferry", "The Night Ferry",
                 "Every passenger on the last crossing gave a false name. One of them doesn't get off.",
                 ShowStatus.Ended, "Northlight", 2025, 87.6,
                 genres: ["Mystery", "Crime"], keywords: ["murder", "ship", "night", "secrets"],
@@ -255,7 +255,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-harbour", "mock-lighthouse"],
                 watch: [("US", "Northlight+", WatchProviderType.Stream), ("GB", "Northlight+", WatchProviderType.Stream), ("ZA", "Northlight+", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-borrowed", "Borrowed Time",
+            Build(anchor, now, "mock-borrowed", "Borrowed Time",
                 "A watchmaker can give people one more hour. She has never asked where it comes from.",
                 ShowStatus.Airing, "Lanternbox", 2025, 84.9,
                 genres: ["Science-Fiction", "Drama"], keywords: ["time", "magic", "city", "grief"],
@@ -264,7 +264,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-republic", "mock-crown"],
                 watch: [("US", "Lanternbox", WatchProviderType.Stream), ("GB", "Lanternbox", WatchProviderType.Stream), ("ZA", "Lanternbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-helpings", "Second Helpings",
+            Build(anchor, now, "mock-helpings", "Second Helpings",
                 "A retired school cook opens a restaurant with a menu written by nine-year-olds.",
                 ShowStatus.Airing, "Saltbox", 2025, 68.7,
                 genres: ["Comedy", "Food"], keywords: ["cooking", "restaurant", "school", "family"],
@@ -273,7 +273,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-kitchen", "mock-understudies"],
                 watch: [("US", "Saltbox", WatchProviderType.Stream), ("GB", "Saltbox", WatchProviderType.Stream), ("ZA", "Saltbox", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-winterbourne", "Winterbourne",
+            Build(anchor, now, "mock-winterbourne", "Winterbourne",
                 "Snowed in for a season, the staff of a great house decide that they own it.",
                 ShowStatus.Ended, "Northlight", 2025, 88.2,
                 genres: ["Drama", "History"], keywords: ["house", "servants", "winter", "class"],
@@ -282,7 +282,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-cartographer"],
                 watch: [("US", "Northlight+", WatchProviderType.Stream), ("GB", "Northlight+", WatchProviderType.Stream), ("ZA", "Northlight+", WatchProviderType.Stream)]),
 
-            Build(anchor, now, pictures, "mock-kestrel", "Kestrel",
+            Build(anchor, now, "mock-kestrel", "Kestrel",
                 "A courier pilot who never asks about the cargo opens the box.",
                 ShowStatus.Airing, "Viewhall", 2025, 76.9,
                 genres: ["Action", "Thriller"], keywords: ["pilot", "chase", "smuggling", "conspiracy"],
@@ -291,24 +291,35 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                 similar: ["mock-fallow", "mock-republic"],
                 watch: [("US", "Viewhall", WatchProviderType.Stream), ("GB", "Viewhall", WatchProviderType.Stream), ("ZA", "Viewhall", WatchProviderType.Stream)])
         ];
+
+        return pictures is null ? shows
+            : [.. shows.Select(s => s with { PosterUrl = $"{pictures}/{s.ExternalId}-poster.jpg", BackdropUrl = $"{pictures}/{s.ExternalId}-backdrop.jpg" })];
     }
 
     /// <summary>
-    /// A made-up rating that's the same on every run (string.GetHashCode isn't), so refreshes don't
-    /// report changes: the show's base rating plus or minus up to 0.7 per episode.
+    /// The same on every run (string.GetHashCode isn't), so refreshes don't report changes.
     /// </summary>
-    private static double MockRating(double baseRating, string key)
+    private static int Hash(int seed, string key) => key.Aggregate(seed, (h, c) => unchecked(h * 31 + c));
+
+    /// <summary>
+    /// A made-up rating: the show's base rating plus or minus up to 0.7 per episode.
+    /// </summary>
+    private static double MockRating(double baseRating, string key) =>
+        Math.Round(Math.Clamp(baseRating + (Math.Abs(Hash(17, key) % 15) - 7) / 10.0, 1, 10), 1);
+
+    private static string EpisodeTitle(string showId, int season, int number) => (season, number) switch
     {
-        var hash = key.Aggregate(17, (h, c) => unchecked(h * 31 + c));
-        return Math.Round(Math.Clamp(baseRating + (Math.Abs(hash % 15) - 7) / 10.0, 1, 10), 1);
-    }
+        (1, 1) => "Pilot",
+        (_, 1) => "Return",
+        _ => Titles[Math.Abs(Hash(7, $"{showId}{season}") % 1000 + number * 7) % Titles.Length]
+    };
 
     /// <param name="EpisodeCount">0 for a season that has been announced but has no episodes scheduled yet.</param>
     /// <param name="FirstAirsDay">Days from the anchor to the first episode (or premiere); episodes are weekly.</param>
     private record SeasonSpec(int Number, int EpisodeCount, int FirstAirsDay, int HourUtc, int RuntimeMinutes);
 
     private static ProviderShow Build(
-        DateTimeOffset anchor, DateTimeOffset now, string? pictures, string id, string title, string overview, ShowStatus status, string network,
+        DateTimeOffset anchor, DateTimeOffset now, string id, string title, string overview, ShowStatus status, string network,
         int startYear, double popularity, string[] genres, string[] keywords, SeasonSpec[] seasons,
         (string Name, string Character)[] cast, string[] similar, (string Region, string Provider, WatchProviderType Type)[] watch)
     {
@@ -329,7 +340,7 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
                     ExternalId: $"{id}-s{season.Number:00}e{n:00}",
                     SeasonNumber: season.Number,
                     EpisodeNumber: n,
-                    Title: n == 1 ? (season.Number == 1 ? "Pilot" : "Return") : Titles[Math.Abs($"{id}{season.Number}".Aggregate(7, (h, c) => unchecked(h * 31 + c)) % 1000 + n * 7) % Titles.Length],
+                    Title: EpisodeTitle(id, season.Number, n),
                     Overview: null,
                     AirsAtUtc: premiere.AddDays(7 * (n - 1)),
                     RuntimeMinutes: season.RuntimeMinutes,
@@ -342,8 +353,8 @@ public sealed class MockCatalogProvider(TimeProvider timeProvider, IConfiguratio
             ExternalId: id,
             Title: title,
             Overview: overview,
-            PosterUrl: pictures is null ? null : $"{pictures}/{id}-poster.jpg",
-            BackdropUrl: pictures is null ? null : $"{pictures}/{id}-backdrop.jpg",
+            PosterUrl: null,
+            BackdropUrl: null,
             // startYear is informational; the first air date follows the generated schedule.
             FirstAirDate: providerSeasons.Count > 0
                 ? DateOnly.FromDateTime(providerSeasons.Min(s => s.PremieresAtUtc!.Value).UtcDateTime)

@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using TvTracker.UI.Components;
 using TvTracker.UI.Services;
 
 namespace UI.UnitTests;
@@ -25,7 +26,7 @@ public class ApiCallTests
     [Fact]
     public async Task No_connection_a_refusal_and_a_session_that_has_ended_are_each_said_in_words()
     {
-        Assert.Equal("Can't connect right now. Check your connection, or try again in a moment.", await ApiCall.TryAsync(() => throw new HttpRequestException("No route to host.")));
+        Assert.Equal(ErrorNotice.CantConnect, await ApiCall.TryAsync(() => throw new HttpRequestException("No route to host.")));
         Assert.Equal("Something went wrong on our side. Please try again.",
             await ApiCall.TryAsync(() => throw new HttpRequestException("500", null, HttpStatusCode.InternalServerError)));
         Assert.Equal("Your session has ended. Please sign in again.", await ApiCall.TryAsync(() => throw new SignInRequiredException()));
@@ -99,7 +100,7 @@ public class ApiCallTests
         var (value, error) = await ApiCall.LoadAsync<string>(() => throw new HttpRequestException("No route to host."), "Not available.");
 
         Assert.Null(value);
-        Assert.Equal("Can't connect right now. Check your connection, or try again in a moment.", error);
+        Assert.Equal(ErrorNotice.CantConnect, error);
     }
 
     [Fact]

@@ -56,6 +56,11 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     public HttpClient Visitor { get; private set; } = null!;
 
+    /// <summary>
+    /// Raised when a phone is removed; the worker it wakes doesn't run here.
+    /// </summary>
+    public HubRemovalSignal PhoneRemoved { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
         connectionString = await server.CreateDatabaseAsync();
@@ -78,6 +83,7 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddTestSignIn();
 
         builder.Services.AddSingleton(new Branding());
+        builder.Services.AddSingleton(PhoneRemoved);
         builder.Services.AddScoped<NotificationHubPush>();
         builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<NotificationHubPush>());
         builder.Services.AddHttpClient(WebPushSender.ClientName);

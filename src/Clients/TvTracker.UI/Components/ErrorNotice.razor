@@ -13,13 +13,15 @@
     [Parameter] public string? Message { get; set; }
     [Parameter] public EventCallback OnRetry { get; set; }
 
+    internal const string CantConnect = "Can't connect right now. Check your connection, or try again in a moment.";
+
     /// <summary>
     /// Turns an exception from an API call into a message for people.
     /// </summary>
     public static string Describe(Exception ex) => ex switch
     {
         SignInRequiredException => "Your session has ended. Please sign in again.",
-        HttpRequestException { StatusCode: null } => "Can't connect right now. Check your connection, or try again in a moment.",
+        HttpRequestException { StatusCode: null } => CantConnect,
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } e when ProblemText(e) is { } detail => detail,
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } => "That's a lot of requests at once. Please wait a moment and try again.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.ServiceUnavailable

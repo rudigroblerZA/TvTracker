@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using AngleSharp.Dom;
 using Bunit;
+using TvTracker.UI.Components;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
 
@@ -245,7 +246,7 @@ public class DuelsPageTests : PageTests
         Service.Unreachable = true;
         var cut = Open();
 
-        Assert.Contains("Can't connect right now. Check your connection, or try again in a moment.", cut.WaitForElement("[role=alert]").TextContent);
+        Assert.Contains(ErrorNotice.CantConnect, cut.WaitForElement("[role=alert]").TextContent);
         Assert.DoesNotContain("Loading…", cut.Markup);
     }
 
