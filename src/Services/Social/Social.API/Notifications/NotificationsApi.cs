@@ -158,6 +158,7 @@ public static class NotificationsApi
     /// <para>A phone whose token changed names the device it had (<see cref="RegisterDeviceRequest.Replaces"/>), and
     /// that device takes the new token in this one call. When the member has since taken that device off, the answer is
     /// 410 and nothing is registered: removed stays removed, and the phone forgets it.</para>
+    /// <para>A member has <see cref="MaxDevices"/> at most: one more takes the place of the one longest unseen.</para>
     /// </summary>
     private static async Task<Results<Ok<DeviceDto>, ValidationProblem, ProblemHttpResult>> RegisterDeviceAsync(
         RegisterDeviceRequest request, ClaimsPrincipal user, SocialContext db, NotificationHubPush push, HubRemovalSignal removed, TimeProvider time, CancellationToken ct)
@@ -178,13 +179,47 @@ public static class NotificationsApi
         var userId = user.GetUserId();
         var now = time.GetUtcNow().UtcDateTime;
 
+        // One registration of a member's at a time, so two at once can't both count a free place (MaxDevices).
+        var device = await Apis.GroupsApi.InTransactionAsync(db, async () =>
+        {
+            await Apis.GroupsApi.LockAsync(db, $"devices-of:{userId}", ct);
+            return await StoreDeviceAsync(request, user, userId, now, db, removed, time, ct);
+        }, ct);
+        if (device is null)
+        {
+            return TypedResults.Problem("The device this token replaces is no longer registered.", statusCode: StatusCodes.Status410Gone);
+        }
+        if (db.ChangeTracker.Entries<HubRemoval>().Any())
+        {
+            // Now that it is saved: a phone that made way is only then the worker's to find.
+            removed.Raise();
+        }
+        await push.RegisterAsync(device, ct);
+
+        return TypedResults.Ok(new DeviceDto(device.Id, device.Platform, device.CreatedAtUtc));
+    }
+
+    /// <summary>
+    /// How many phones and browsers a member has alerts sent to. An alert is sent to each, so without an end to them one
+    /// member's alerts would hold up everyone's, and a browser's address is anywhere its member says. Far more than
+    /// anyone has: the one longest unseen makes way for the next.
+    /// </summary>
+    public const int MaxDevices = 20;
+
+    /// <summary>
+    /// The saving of <see cref="RegisterDeviceAsync"/>, inside its transaction. Null when the device the token replaces
+    /// is no longer the member's.
+    /// </summary>
+    private static async Task<Device?> StoreDeviceAsync(
+        RegisterDeviceRequest request, ClaimsPrincipal user, string userId, DateTime now, SocialContext db, HubRemovalSignal removed, TimeProvider time, CancellationToken ct)
+    {
         var device = await db.Devices.SingleOrDefaultAsync(d => d.Token == request.Token, ct);
         if (request.Replaces is { } replaces && device?.Id != replaces)
         {
             var replaced = await db.Devices.SingleOrDefaultAsync(d => d.Id == replaces && d.UserId == userId, ct);
             if (replaced is null)
             {
-                return TypedResults.Problem("The device this token replaces is no longer registered.", statusCode: StatusCodes.Status410Gone);
+                return null;
             }
             if (device is not null)
             {
@@ -206,6 +241,22 @@ public static class NotificationsApi
         device.Auth = request.Auth;
         device.LastSeenAtUtc = now;
 
+        // The member's others, down to one fewer than they may have: those longest unseen go, as a removed device does.
+        var deviceId = device.Id;
+        var others = db.Devices.Where(d => d.UserId == userId && d.Id != deviceId);
+        var tooMany = await others.CountAsync(ct) - (MaxDevices - 1);
+        if (tooMany > 0)
+        {
+            foreach (var oldest in await others.OrderBy(d => d.LastSeenAtUtc).ThenBy(d => d.Id).Take(tooMany).ToListAsync(ct))
+            {
+                db.Devices.Remove(oldest);
+                if (oldest.Platform != DevicePlatform.Web)
+                {
+                    db.HubRemovals.Add(new HubRemoval { DeviceId = oldest.Id, DueAtUtc = DateTime.UnixEpoch });
+                }
+            }
+        }
+
         if (request.TurnOn)
         {
             var prefs = await FindOrAddAsync(user, db, time, ct);
@@ -215,9 +266,7 @@ public static class NotificationsApi
         }
 
         await db.SaveChangesAsync(ct);
-        await push.RegisterAsync(device, ct);
-
-        return TypedResults.Ok(new DeviceDto(device.Id, device.Platform, device.CreatedAtUtc));
+        return device;
     }
 
     private static async Task<Results<NoContent, NotFound>> RemoveDeviceAsync(

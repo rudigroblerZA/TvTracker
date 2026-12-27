@@ -57,7 +57,7 @@ public sealed partial class ProfileSnapshotPublisher(IServiceScopeFactory scopes
 #pragma warning restore CA1309
                 .OrderBy(p => p.UserId)
                 .Take(ProfilesPerBatch)
-                .Select(p => new { p.UserId, p.DisplayName, Plan = p.EffectivePlan, PlanChangedAtUtc = p.EffectivePlanChangedAtUtc, p.AvatarVersion, p.AvatarUrl })
+                .Select(p => new { p.UserId, p.DisplayName, Plan = p.EffectivePlan, PlanChangedAtUtc = p.EffectivePlanChangedAtUtc, p.AvatarVersion })
                 .ToListAsync(ct);
             if (batch.Count == 0)
             {
@@ -68,7 +68,7 @@ public sealed partial class ProfileSnapshotPublisher(IServiceScopeFactory scopes
             {
                 outbox.Add(new UserProfileSnapshotIntegrationEvent(profile.UserId, profile.DisplayName, profile.Plan,
                     profile.PlanChangedAtUtc is { } changed ? new DateTimeOffset(changed, TimeSpan.Zero) : null,
-                    UserProfile.AvatarOf(profile.UserId, profile.AvatarVersion, profile.AvatarUrl)));
+                    UserProfile.AvatarOf(profile.UserId, profile.AvatarVersion)));
             }
             await db.SaveChangesAsync(ct);
             await outbox.PublishAddedAsync(ct);

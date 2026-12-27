@@ -43,7 +43,7 @@
             <label>
                 Or a picture's address
                 <input @bind="avatarUrl" type="url" placeholder="https://…" maxlength="1024" />
-                <span class="muted small">Used when you haven't uploaded one. It's loaded from that site by everyone who sees it.</span>
+                <span class="muted small">Fetched once when you save, and kept here: nobody who sees it is sent to that site.</span>
             </label>
             <label>
                 Timezone
@@ -147,6 +147,8 @@
         if (updated is not null)
         {
             profile = updated;
+            // The address goes with the picture: an upload or a removal leaves none, and a save keeps the one fetched.
+            avatarUrl = updated.AvatarUrl;
             Session.SetProfile(updated);
         }
     }
@@ -155,7 +157,7 @@
     {
         Use(await Identity.UpdateProfileAsync(new UpdateProfile(displayName, avatarUrl, timeZone, region, language)));
         Status.Say("Profile saved.");
-    }, "Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https://.");
+    }, "Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https:// and is a JPEG, PNG or WebP anyone can open.");
 
     // The profile couldn't be read, or Identity has none for the member: said here, where it would be, with a way
     // to ask again, and not left as loading.

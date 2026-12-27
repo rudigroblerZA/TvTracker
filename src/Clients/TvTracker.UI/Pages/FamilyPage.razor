@@ -123,7 +123,12 @@
         copied = false;
     });
 
-    private Task RemoveAsync(string userId) => RunAsync(() => Identity.RemoveFamilyMemberAsync(userId));
+    // Removing someone replaces the invite link, so the one they joined by stops working: "Copied" was the old one.
+    private Task RemoveAsync(string userId) => RunAsync(async () =>
+    {
+        await Identity.RemoveFamilyMemberAsync(userId);
+        copied = false;
+    });
 
     private Task LeaveAsync() => RunAsync(() => Identity.LeaveFamilyAsync());
 

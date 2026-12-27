@@ -29,6 +29,42 @@ public sealed record ParsedHistory(string Source, Dictionary<string, ParsedShow>
     List<string> Files, int Skipped, DateTimeOffset? Earliest, DateTimeOffset? Latest, int Undated, List<ParsedRating> Ratings);
 
 /// <summary>
+/// How much of an export the parser will read before it gives up. An archive is small on the way in and may be anything
+/// unpacked, so these are counted as the bytes and rows are read, never taken from what the archive says of itself.
+/// </summary>
+/// <param name="MaxEntries">Files in an archive, read or not.</param>
+/// <param name="MaxEntryBytes">One file, unpacked.</param>
+/// <param name="MaxTotalBytes">Every file read, unpacked, together.</param>
+/// <param name="MaxRows">CSV rows and JSON items, over every file.</param>
+/// <param name="MaxRowChars">One CSV row, separators and all.</param>
+/// <param name="MaxFieldChars">One CSV field.</param>
+/// <param name="MaxJsonEntryBytes">
+/// One JSON file, unpacked. Less than <paramref name="MaxEntryBytes"/>: a CSV is read a row at a time, a JSON file is
+/// parsed whole before any item is counted, and that takes several times its size in memory.
+/// </param>
+public sealed record HistoryImportLimits(int MaxEntries, long MaxEntryBytes, long MaxTotalBytes, int MaxRows, int MaxRowChars, int MaxFieldChars, long MaxJsonEntryBytes)
+{
+    /// <summary>
+    /// Far above any real export (a heavy TV Time archive is a few hundred files and tens of megabytes unpacked), far below
+    /// what would hurt the process that reads it.
+    /// </summary>
+    public static HistoryImportLimits Default { get; } = new(
+        MaxEntries: 5_000,
+        MaxEntryBytes: 64L * 1024 * 1024,
+        MaxTotalBytes: 256L * 1024 * 1024,
+        MaxRows: 2_000_000,
+        MaxRowChars: 1_000_000,
+        MaxFieldChars: 100_000,
+        MaxJsonEntryBytes: 16L * 1024 * 1024);
+}
+
+/// <summary>
+/// An export that is over one of <see cref="HistoryImportLimits"/>; its message is for the member. It is an
+/// <see cref="IOException"/>, so code that already treats an unreadable file as one treats this as one too.
+/// </summary>
+public sealed class HistoryImportTooLargeException(string message) : IOException(message);
+
+/// <summary>
 /// Reads a viewing-history export into shows, watches and follows, for Bring your history. It takes the official TV Time
 /// GDPR archive (<c>tracking-prod-records-v2.csv</c>, <c>followed_tv_show.csv</c>, the older <c>seen_episode.csv</c>), the
 /// TV Time Out and TV Time Liberator CSVs (<c>series_tvdb_id</c>/<c>tvdb_id</c>, <c>season</c>, <c>episode</c>,
@@ -54,8 +90,11 @@ public static partial class HistoryImportParser
     private static readonly string[] DateColumns = ["watched_at", "watch_date", "last_watched_at", "created_at", "ts", "date", "timestamp"];
     private static readonly string[] YearColumns = ["year", "show_year", "first_aired", "premiered", "release_date"];
 
-    public static ParsedHistory Parse(Stream file, string fileName, TimeZoneInfo zone)
+    /// <exception cref="HistoryImportTooLargeException">The export is over one of <paramref name="limits"/>.</exception>
+    public static ParsedHistory Parse(Stream file, string fileName, TimeZoneInfo zone, HistoryImportLimits? limits = null)
     {
+        limits ??= HistoryImportLimits.Default;
+        var budget = new ReadBudget(limits);
         var shows = new Dictionary<string, ParsedShow>();
         // Each episode once: a first watch replaces a rewatch row, a rewatch row never replaces a first watch, and within a
         // kind the earliest time wins.
@@ -66,10 +105,14 @@ public static partial class HistoryImportParser
         var skipped = 0;
         var source = "a CSV file";
 
-        void ReadEntry(string name, Stream content)
+        void ReadEntry(string name, Stream raw)
         {
             var lower = name.ToLowerInvariant();
-            var (w, f, n, kind) = lower.EndsWith(".json", StringComparison.Ordinal) ? ReadJson(content) : lower.EndsWith(".csv", StringComparison.Ordinal) ? ReadCsv(content) : (0, 0, 0, null);
+            // A JSON file is held whole while it is parsed, so it is stopped sooner than a CSV, which is read a row at a time.
+            var isJson = lower.EndsWith(".json", StringComparison.Ordinal);
+            // Every byte the readers take is counted: an entry's declared length is the archive's word, not a fact.
+            using var content = new CountedStream(raw, budget, isJson);
+            var (w, f, n, kind) = isJson ? ReadJson(content) : lower.EndsWith(".csv", StringComparison.Ordinal) ? ReadCsv(content) : (0, 0, 0, null);
             if (w > 0 || f > 0)
             {
                 files.Add(kind == "IMDb" ? $"{Path.GetFileName(name)}: {f} series" : $"{Path.GetFileName(name)}: {Format.Count(w, "watch", "watches")}, {Format.Count(f, "follow")}");
@@ -84,6 +127,7 @@ public static partial class HistoryImportParser
             int w = 0, f = 0, n = 0;
             foreach (var item in Items(doc.RootElement))
             {
+                budget.CountRow();
                 // Trakt: {watched_at, type: "episode", episode: {season, number}, show: {title, year, ids: {tvdb}}}
                 if (item.TryGetProperty("show", out var show) && show.ValueKind == JsonValueKind.Object)
                 {
@@ -106,6 +150,7 @@ public static partial class HistoryImportParser
                             if (!season.TryGetProperty("episodes", out var eps)) continue;
                             foreach (var e in eps.EnumerateArray())
                             {
+                                budget.CountRow();
                                 var at = e.TryGetProperty("last_watched_at", out var lw) ? ParseDate(lw.GetString(), zone) : null;
                                 if (AddWatch(key, sn, Int(e, "number"), at, first: true)) w++; else n++;
                             }
@@ -124,7 +169,7 @@ public static partial class HistoryImportParser
         (int, int, int, string?) ReadCsv(Stream content)
         {
             using var reader = new StreamReader(content, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            var rows = Csv(reader).GetEnumerator();
+            using var rows = Csv(reader, budget).GetEnumerator();
             if (!rows.MoveNext()) return (0, 0, 0, null);
             var header = rows.Current.Select(h => h.Trim().Trim('﻿').ToLowerInvariant()).ToList();
             int Col(params string[] names) => names.Select(n => header.IndexOf(n)).FirstOrDefault(i => i >= 0, -1);
@@ -255,6 +300,10 @@ public static partial class HistoryImportParser
         if (lowerName.EndsWith(".zip", StringComparison.Ordinal))
         {
             using var zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
+            if (zip.Entries.Count > limits.MaxEntries)
+            {
+                throw new HistoryImportTooLargeException($"That archive holds more than {limits.MaxEntries:N0} files.");
+            }
             foreach (var entry in zip.Entries.Where(e => e.Length > 0 && !IsPrivate(e.Name)).OrderBy(e => e.FullName, StringComparer.Ordinal))
             {
                 using var content = entry.Open();
@@ -358,15 +407,22 @@ public static partial class HistoryImportParser
     /// <summary>
     /// A small RFC 4180 reader: quoted fields, doubled quotes, newlines inside quotes.
     /// </summary>
-    private static IEnumerable<List<string>> Csv(TextReader reader)
+    private static IEnumerable<List<string>> Csv(TextReader reader, ReadBudget budget)
     {
+        var limits = budget.Limits;
         var row = new List<string>();
         var field = new StringBuilder();
         var quoted = false;
+        var rowChars = 0;
         int c;
         while ((c = reader.Read()) >= 0)
         {
             var ch = (char)c;
+            // A quote never closed makes the rest of the file one field, and a file of commas one row.
+            if (++rowChars > limits.MaxRowChars || field.Length > limits.MaxFieldChars)
+            {
+                throw new HistoryImportTooLargeException("That file has a row too long to be a viewing history.");
+            }
             if (quoted)
             {
                 if (ch == '"')
@@ -382,6 +438,8 @@ public static partial class HistoryImportParser
             else if (ch == '\n')
             {
                 row.Add(field.ToString()); field.Clear();
+                rowChars = 0;
+                budget.CountRow();
                 if (row.Count > 1 || row[0].Length > 0) yield return row;
                 row = [];
             }
@@ -391,6 +449,74 @@ public static partial class HistoryImportParser
         {
             row.Add(field.ToString());
             if (row.Count > 1 || row[0].Length > 0) yield return row;
+        }
+    }
+
+    /// <summary>
+    /// What one <see cref="Parse"/> has read so far, over every file of the export.
+    /// </summary>
+    private sealed class ReadBudget(HistoryImportLimits limits)
+    {
+        private long bytes;
+        private int rows;
+
+        public HistoryImportLimits Limits => limits;
+
+        public void CountBytes(int read)
+        {
+            bytes += read;
+            if (bytes > limits.MaxTotalBytes)
+            {
+                throw new HistoryImportTooLargeException($"That archive unpacks to more than {limits.MaxTotalBytes / (1024 * 1024):N0} MB.");
+            }
+        }
+
+        public void CountRow()
+        {
+            if (++rows > limits.MaxRows)
+            {
+                throw new HistoryImportTooLargeException($"That export has more than {limits.MaxRows:N0} rows.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A file of the export, counted as it is read: over <see cref="HistoryImportLimits.MaxEntryBytes"/> for this one
+    /// (<see cref="HistoryImportLimits.MaxJsonEntryBytes"/> too when it is JSON), or the budget for all of them, the read
+    /// fails. It doesn't own the stream it reads.
+    /// </summary>
+    private sealed class CountedStream(Stream inner, ReadBudget budget, bool json = false) : Stream
+    {
+        private long read;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => read; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Counted(inner.Read(buffer, offset, count));
+
+        public override int Read(Span<byte> buffer) => Counted(inner.Read(buffer));
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        private int Counted(int count)
+        {
+            read += count;
+            if (json && read > budget.Limits.MaxJsonEntryBytes)
+            {
+                throw new HistoryImportTooLargeException($"A JSON file in that export is over {budget.Limits.MaxJsonEntryBytes / (1024 * 1024):N0} MB.");
+            }
+            if (read > budget.Limits.MaxEntryBytes)
+            {
+                throw new HistoryImportTooLargeException($"A file in that export is over {budget.Limits.MaxEntryBytes / (1024 * 1024):N0} MB unpacked.");
+            }
+            budget.CountBytes(count);
+            return count;
         }
     }
 

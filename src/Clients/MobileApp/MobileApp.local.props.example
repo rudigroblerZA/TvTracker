@@ -1,7 +1,8 @@
 <Project>
   <!-- Copy to MobileApp.local.props (ignored by git) to build the app from the IDE against a deployment of your own,
-       without passing -p:TvTrackerPublicHost each time. A property on the command line still wins. -->
+       without passing -p:TvTrackerPublicHost each time. A property on the command line still wins.
+       Put your deployment's host in place of tv.example.com: the app sends its sign-ins and tokens there. -->
   <PropertyGroup>
-    <TvTrackerPublicHost Condition="'$(TvTrackerPublicHost)' == ''">dev-tvtracker-za.southafricanorth.cloudapp.azure.com</TvTrackerPublicHost>
+    <TvTrackerPublicHost Condition="'$(TvTrackerPublicHost)' == ''">tv.example.com</TvTrackerPublicHost>
   </PropertyGroup>
 </Project>

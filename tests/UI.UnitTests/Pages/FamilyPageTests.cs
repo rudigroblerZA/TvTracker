@@ -88,6 +88,20 @@ public class FamilyPageTests : PageTests
     }
 
     [Fact]
+    public void Removing_a_member_shows_the_invite_link_that_replaced_the_one_they_joined_by()
+    {
+        Service.Get(Family, Owned("old111", true, "Cleo", "Dev"));
+        var cut = Open();
+        Assert.Equal($"{Device.PublicWebAddress}family/join/old111", cut.Find(".list-link-url").GetAttribute("value"));
+
+        Service.Get(Family, Owned("new222", true, "Dev"));
+        cut.FindAll(".plan-users button")[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal($"{Device.PublicWebAddress}family/join/new222", cut.Find(".list-link-url").GetAttribute("value")));
+        Assert.Equal("Share link", cut.Find(".list-link .btn").TextContent);
+    }
+
+    [Fact]
     public void A_change_that_is_refused_says_so_and_leaves_the_family_as_it_was()
     {
         Service.Get(Family, Owned(null, true, "Cleo"));

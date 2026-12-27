@@ -193,6 +193,11 @@
             buffer.Position = 0;
             parsed = HistoryImportParser.Parse(buffer, e.File.Name, Session.TimeZone);
         }
+        catch (HistoryImportTooLargeException ex)
+        {
+            // An archive that unpacks to far more than any history: the parser stopped reading it, and says where.
+            error = ex.Message;
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException)
         {
             error = "That file couldn't be read as a zip, CSV or JSON export.";

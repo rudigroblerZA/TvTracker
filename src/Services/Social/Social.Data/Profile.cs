@@ -14,8 +14,8 @@ public class Profile
     public DateTime AsOfUtc { get; set; }
 
     /// <summary>
-    /// Their picture, as Identity's profile events carry it: an https address, or a path under Identity.API's
-    /// <c>api/v1/</c> for one they uploaded; null for none.
+    /// Their picture, as Identity's profile events carry it: a path under Identity.API's <c>api/v1/</c>; null for
+    /// none. A row from before pictures were kept there may still hold an https address, which no client loads.
     /// </summary>
     public string? Avatar { get; set; }
 

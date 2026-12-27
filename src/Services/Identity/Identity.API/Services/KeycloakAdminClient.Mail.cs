@@ -16,16 +16,25 @@ public sealed partial class KeycloakAdminClient
         {
             return;
         }
-        if (MailAccount.FromConfiguration(configuration, MailAccount.AppName(configuration, nameInSettings)) is not { } mail)
+        // Both read the realm's attributes and write them back, as the admin account's record does.
+        await RealmAttributes.WaitAsync(cancellationToken);
+        try
         {
-            if (await ClearMailAccountAsync(token, cancellationToken))
+            if (MailAccount.FromConfiguration(configuration, MailAccount.AppName(configuration, nameInSettings)) is not { } mail)
             {
-                MailAccountRemoved(logger);
+                if (await ClearMailAccountAsync(token, cancellationToken))
+                {
+                    MailAccountRemoved(logger);
+                }
+            }
+            else if (await SetMailAccountAsync(token, mail, MailAccount.VerifiesAddresses(configuration), cancellationToken))
+            {
+                MailAccountSet(logger, mail.Host, mail.Port, mail.FromName, mail.From);
             }
         }
-        else if (await SetMailAccountAsync(token, mail, MailAccount.VerifiesAddresses(configuration), cancellationToken))
+        finally
         {
-            MailAccountSet(logger, mail.Host, mail.Port, mail.FromName, mail.From);
+            RealmAttributes.Release();
         }
     }
 

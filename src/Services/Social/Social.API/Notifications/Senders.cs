@@ -199,6 +199,22 @@ public sealed partial class WebPushSender(SocialContext db, IConfiguration confi
 {
     public const string ClientName = "webpush";
 
+    /// <summary>
+    /// The most of a push service's answer that is read. The address is a member's word, so the answer is anyone's: a
+    /// push service says little (a status, and a line of why when it refuses), and more than this fails the send.
+    /// </summary>
+    public const int MaxAnswerBytes = 16 * 1024;
+
+    /// <summary>
+    /// How the client of <see cref="ClientName"/> is set up: an answer is waited for only so long, body and all, and
+    /// only <see cref="MaxAnswerBytes"/> of it are taken in.
+    /// </summary>
+    public static void Configure(HttpClient client)
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+        client.MaxResponseContentBufferSize = MaxAnswerBytes;
+    }
+
     private readonly WebPushOptions _options = WebPushOptions.From(configuration);
 
     public DeliveryChannel Channel => DeliveryChannel.WebPush;

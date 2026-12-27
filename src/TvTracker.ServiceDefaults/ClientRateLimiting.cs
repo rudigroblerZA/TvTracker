@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Microsoft.Extensions.Hosting;
 
@@ -73,15 +74,18 @@ public static class ClientRateLimiting
     public const string LinkedList = "linked-list";
 
     /// <summary>
-    /// Who a request counts against, and whether that's a shared bucket for other services rather than a person. A
-    /// Keycloak service account's token (client credentials, such as <c>tvtracker-internal</c>) has a
-    /// <c>sub</c> too, but speaks for many people at once, so it counts as a service.
+    /// Who a request counts against, and whether that's a shared bucket for other services rather than a person. The
+    /// token of an internal client's service account (client credentials, such as <c>tvtracker-internal</c>) has a
+    /// <c>sub</c> too, but speaks for many people at once, so it counts as a service. Only those do
+    /// (<see cref="AuthenticationExtensions.IsInternalCaller"/>): a name that looks like a service account's is one a
+    /// member can register, and any other token is counted as the person it names.
     /// </summary>
     public static (string Key, bool Shared) PartitionKey(HttpContext context)
     {
-        if (IsServiceAccount(context.User))
+        var internalClients = context.RequestServices?.GetService<InternalClients>() ?? InternalClients.Default;
+        if (AuthenticationExtensions.IsInternalCaller(context.User, internalClients.Names))
         {
-            return ($"service:{context.User.FindFirst("azp")?.Value ?? context.User.FindFirst("client_id")?.Value}", true);
+            return ($"service:{AuthenticationExtensions.ClientOf(context.User)}", true);
         }
         if (context.User.FindFirst("sub")?.Value is { } userId)
         {
@@ -128,14 +132,6 @@ public static class ClientRateLimiting
         });
 
     /// <summary>
-    /// Keycloak names a client's service account <c>service-account-&lt;client&gt;</c> and puts the client in
-    /// <c>client_id</c> on client-credentials tokens; a person's token has neither.
-    /// </summary>
-    public static bool IsServiceAccount(System.Security.Claims.ClaimsPrincipal user) =>
-        user.FindFirst("preferred_username")?.Value?.StartsWith("service-account-", StringComparison.Ordinal) == true
-        || user.FindFirst("client_id") is not null;
-
-    /// <summary>
     /// What the write budget counts: a change (not a GET, HEAD or OPTIONS) to an endpoint without a policy of its own.
     /// Search, mood scoring, mixtapes and the history import's mapping are reads sent as POSTs, and their own policy
     /// (Catalog's search) already limits them; counting them as changes too would let a user's searches use up their
@@ -148,6 +144,7 @@ public static class ClientRateLimiting
     public static IServiceCollection AddClientRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         var options = configuration.GetSection("RateLimits").Get<ClientRateLimitOptions>() ?? new ClientRateLimitOptions();
+        services.TryAddSingleton(InternalClients.From(configuration));
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

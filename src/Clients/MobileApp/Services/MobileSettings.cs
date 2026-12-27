@@ -23,10 +23,11 @@ public static class MobileSettings
         .ToDictionary(a => a.Key, a => a.Value!.Trim());
 
     /// <summary>
-    /// The deployment's host, or null in a development build.
+    /// The deployment's host, or null in a development build. Only ever what the build named
+    /// (<c>TvTrackerPublicHost</c>, MobileApp.csproj): a host written here would get every build's sign-ins and tokens,
+    /// whichever deployment it was built for.
     /// </summary>
-    //private static string? PublicHost => Built.GetValueOrDefault("TvTracker.PublicHost");
-    private static string? PublicHost => "dev-tvtracker-za.southafricanorth.cloudapp.azure.com";
+    private static string? PublicHost => Built.GetValueOrDefault("TvTracker.PublicHost");
 
     /// <summary>
     /// This machine, as the device reaches it: the address built in for a physical phone, or the emulator's.

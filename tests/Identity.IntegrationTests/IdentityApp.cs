@@ -92,6 +92,8 @@ public sealed class IdentityApp(PostgresServer server) : IAsyncLifetime
         builder.Services.AddClientRateLimiting(builder.Configuration);
 
         builder.Services.AddHttpClient<KeycloakAdminClient>().ConfigurePrimaryHttpMessageHandler(() => new OutsideWorld.Handler(Outside));
+        // The fetcher as the service has it, but for the network: its own checks of an address still run.
+        builder.Services.AddAvatarFetcher().ConfigurePrimaryHttpMessageHandler(() => new OutsideWorld.Handler(Outside));
         foreach (var source in ProfileApi.ExportSources)
         {
             builder.Services.AddHttpClient(source, client => client.BaseAddress = new Uri($"http://{source}.test/"))
@@ -157,9 +159,9 @@ public sealed class IdentityApp(PostgresServer server) : IAsyncLifetime
 }
 
 /// <summary>
-/// Everything Identity calls over HTTP: Keycloak's admin API and the other services' exports. Each request is kept;
-/// Keycloak gives a token and does as asked, and a service answers an export with its own name unless it is in
-/// <see cref="Down"/>.
+/// Everything Identity calls over HTTP: Keycloak's admin API, the other services' exports and the sites members'
+/// pictures are fetched from. Each request is kept; Keycloak gives a token and does as asked, a service answers an
+/// export with its own name unless it is in <see cref="Down"/>, and an address in <see cref="Pictures"/> answers as set.
 /// </summary>
 public sealed class OutsideWorld
 {
@@ -171,6 +173,20 @@ public sealed class OutsideWorld
     /// What answers with an error: "keycloak", or a service by the export's name for it ("catalog", "social", …).
     /// </summary>
     public HashSet<string> Down { get; } = [];
+
+    /// <summary>
+    /// What the web answers at an address (as <c>Uri.AbsoluteUri</c> gives it), for the fetching of a member's picture.
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, Func<HttpResponseMessage>> Pictures { get; } = new();
+
+    /// <summary>
+    /// Puts a picture on the web at an address, called the kind given.
+    /// </summary>
+    public void Serve(string address, byte[] bytes, string contentType = "image/png") =>
+        Pictures[address] = () => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(bytes) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType) } }
+        };
 
     /// <summary>
     /// Every request so far, in order.
@@ -192,6 +208,10 @@ public sealed class OutsideWorld
         lock (asked)
         {
             asked.Add((request.Method, url));
+        }
+        if (Pictures.TryGetValue(url.AbsoluteUri, out var picture))
+        {
+            return picture();
         }
         if (url.AbsoluteUri.StartsWith(Keycloak, StringComparison.Ordinal))
         {

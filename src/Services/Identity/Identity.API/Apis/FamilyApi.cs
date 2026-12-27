@@ -40,6 +40,8 @@ public record FamilyInviteLinkDto(string Token);
 /// <item>Leaving, being removed, or the owner stopping the plan or deleting their account takes the family plan away
 /// at once; anything they made on it stays, as with any downgrade.</item>
 /// <item>The invite link is 128 random bits, like a list's link; turning invites off clears it.</item>
+/// <item>Removing a member changes the link, so the one they joined by doesn't let them back in. A member leaving
+/// of their own accord doesn't: they weren't put out, and it would let any member break the owner's link.</item>
 /// </list>
 /// </summary>
 public static class FamilyApi
@@ -83,7 +85,7 @@ public static class FamilyApi
             family = new Family { OwnerUserId = userId, CreatedAtUtc = time.GetUtcNow().UtcDateTime };
             db.Families.Add(family);
         }
-        family.InviteToken ??= Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
+        family.InviteToken ??= NewInviteToken();
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(new FamilyInviteLinkDto(family.InviteToken));
     }
@@ -110,6 +112,12 @@ public static class FamilyApi
             return TypedResults.NotFound();
         }
         db.FamilyMembers.Remove(member);
+        // The removed member knows the link they joined by, so it is replaced in the same save: the old one stops
+        // working and the owner's page shows the new one. While invites are off there is no link to replace.
+        if (await db.Families.FindAsync([ownerId], ct) is { InviteToken: not null } family)
+        {
+            family.InviteToken = NewInviteToken();
+        }
         await PlanState.RecomputeAsync(db, outbox, time.GetUtcNow(), [userId], ct);
         await db.SaveChangesAsync(ct);
         await outbox.PublishAddedAsync(ct);
@@ -165,6 +173,12 @@ public static class FamilyApi
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM families WHERE \"OwnerUserId\" = {ownerId} FOR UPDATE", ct);
 
+            // The link is read again now the row is held: it may have been turned off or replaced (a member was
+            // removed) since it was found above.
+            if (!await db.Families.AsNoTracking().AnyAsync(f => f.OwnerUserId == ownerId && f.InviteToken == request.Token, ct))
+            {
+                return NoSuchInvite;
+            }
             if (await db.FamilyMembers.FindAsync([userId], ct) is { } existing)
             {
                 return existing.OwnerUserId == ownerId ? null : "You're already in another family. Leave it first, from your plan page.";
@@ -202,6 +216,10 @@ public static class FamilyApi
             await transaction.CommitAsync(ct);
             return (string?)null;
         });
+        if (refusal == NoSuchInvite)
+        {
+            return TypedResults.NotFound();
+        }
         if (refusal is not null)
         {
             return Conflict(refusal);
@@ -209,6 +227,13 @@ public static class FamilyApi
         await outbox.PublishAddedAsync(ct);
         return TypedResults.Ok(await FamilyOfAsync(db, userId, ct));
     }
+
+    /// <summary>
+    /// What a join answers inside its transaction when the link stopped working after it was found; never shown.
+    /// </summary>
+    private const string NoSuchInvite = "";
+
+    private static string NewInviteToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
 
     private static async Task<(Family Family, UserProfile Owner)?> FindByTokenAsync(IdentityContext db, string token, CancellationToken ct)
     {

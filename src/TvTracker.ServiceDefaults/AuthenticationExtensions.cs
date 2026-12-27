@@ -50,6 +50,20 @@ public static class IdentitySettings
         configuration.GetValue<bool?>("Identity:RequireHttpsMetadata") ?? !environment.IsDevelopment();
 }
 
+/// <summary>
+/// The Keycloak clients whose service accounts are other services of this app: <c>Internal:Clients</c>, or
+/// <see cref="IdentitySettings.InternalClient"/> alone. They may call the internal APIs
+/// (<see cref="AuthenticationExtensions.InternalPolicy"/>) and aren't rate limited as people are
+/// (<see cref="ClientRateLimiting.PartitionKey"/>).
+/// </summary>
+public sealed record InternalClients(IReadOnlyCollection<string> Names)
+{
+    public static InternalClients Default { get; } = new([IdentitySettings.InternalClient]);
+
+    public static InternalClients From(IConfiguration configuration) =>
+        configuration.GetSection("Internal:Clients").Get<string[]>() is { Length: > 0 } configured ? new(configured) : Default;
+}
+
 public static class AuthenticationExtensions
 {
     /// <summary>
@@ -85,9 +99,7 @@ public static class AuthenticationExtensions
                 options.TokenValidationParameters.NameClaimType = "name";
             });
 
-        var internalClients = builder.Configuration.GetSection("Internal:Clients").Get<string[]>() is { Length: > 0 } configured
-            ? configured
-            : [IdentitySettings.InternalClient];
+        var internalClients = InternalClients.From(builder.Configuration).Names;
         builder.Services.AddAuthorization(options => options.AddPolicy(InternalPolicy, policy => policy
             .RequireAuthenticatedUser()
             .RequireAssertion(context => IsInternalCaller(context.User, internalClients))));
@@ -97,13 +109,27 @@ public static class AuthenticationExtensions
     }
 
     /// <summary>
-    /// A service signed in as one of the internal clients: a client-credentials token (a service account, so never a
-    /// person's) whose client is listed.
+    /// A service signed in as one of the internal clients: a token Keycloak issued to a listed client, for that
+    /// client's own service account (client credentials, so never a person's). Both halves are Keycloak's word, not
+    /// the caller's: the client is the one that authenticated with its secret (<c>azp</c>), and the account is told by
+    /// <c>client_id</c>, which only a client-credentials token carries, or by the sign-in name being exactly
+    /// <c>service-account-&lt;client&gt;</c>, which Keycloak gave that client's account and so can give nobody else.
+    /// A sign-in name that merely starts with <c>service-account-</c> proves nothing: a member can register one.
     /// </summary>
     public static bool IsInternalCaller(ClaimsPrincipal user, IReadOnlyCollection<string> internalClients) =>
-        ClientRateLimiting.IsServiceAccount(user)
-        && (user.FindFirstValue("azp") ?? user.FindFirstValue("client_id")) is { } client
-        && internalClients.Contains(client, StringComparer.Ordinal);
+        ClientOf(user) is { } client
+        && internalClients.Contains(client, StringComparer.Ordinal)
+        && (user.FindFirstValue("client_id") == client || user.FindFirstValue("preferred_username") == ServiceAccountPrefix + client);
+
+    /// <summary>
+    /// The sign-in name Keycloak gives a client's service account: this and the client's id.
+    /// </summary>
+    private const string ServiceAccountPrefix = "service-account-";
+
+    /// <summary>
+    /// The Keycloak client a token was issued to, or null.
+    /// </summary>
+    public static string? ClientOf(ClaimsPrincipal user) => user.FindFirstValue("azp") ?? user.FindFirstValue("client_id");
 
     /// <summary>
     /// The Keycloak user id ("sub" claim). Throws if the user isn't signed in.

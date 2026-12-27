@@ -96,6 +96,8 @@ public sealed class CatalogApp(PostgresServer server) : IAsyncLifetime
             .RequireAuthenticatedUser()
             .RequireAssertion(context => AuthenticationExtensions.IsInternalCaller(context.User, [IdentitySettings.InternalClient]))));
         builder.Services.AddSearchRateLimiting(builder.Configuration);
+        // As the service's defaults have it (AddClientRateLimiting): over a limit is 429, not the limiter's own 503.
+        builder.Services.AddRateLimiter(limiter => limiter.RejectionStatusCode = 429);
 
         builder.Services.AddHttpClient<CatalogImportClient>(http => http.BaseAddress = new Uri("http://catalog-sync.invalid/"))
             .ConfigurePrimaryHttpMessageHandler(() => new SyncWorkerStandIn(this));

@@ -45,26 +45,30 @@ public class UserProfile
     public string? Email { get; set; }
 
     /// <summary>
-    /// A picture elsewhere on the web, by its https address. Used when no picture has been uploaded.
+    /// The https address elsewhere on the web that their picture was fetched from, when they gave one. The picture is
+    /// fetched once and kept (<see cref="ProfileAvatar"/>); the address is shown to nobody but them, and nothing
+    /// is loaded from it by anyone else. One with no <see cref="AvatarVersion"/> was given before pictures were
+    /// fetched, and shows nothing until the profile is saved again.
     /// </summary>
     public string? AvatarUrl { get; set; }
 
     /// <summary>
-    /// Set while the user has an uploaded picture (<see cref="ProfileAvatar"/>), and different after each upload: it
+    /// Set while the user has a picture kept here (<see cref="ProfileAvatar"/>: uploaded, or fetched from
+    /// <see cref="AvatarUrl"/>), and different after each upload: it
     /// goes into the picture's address, so browsers keep a picture for good and still see a new one at once.
     /// </summary>
     public long? AvatarVersion { get; set; }
 
     /// <summary>
-    /// The picture to show for this user, as the profile events carry it: the uploaded one's path under
-    /// <c>api/v1/</c>, else <see cref="AvatarUrl"/>, else null.
+    /// The picture to show for this user, as the profile events carry it: the kept one's path under <c>api/v1/</c>,
+    /// else null. Never <see cref="AvatarUrl"/>: whoever hosts that would see everyone who looked.
     /// </summary>
-    public string? Avatar => AvatarOf(UserId, AvatarVersion, AvatarUrl);
+    public string? Avatar => AvatarOf(UserId, AvatarVersion);
 
     /// <summary>
     /// <see cref="Avatar"/> from its parts, for a query that reads only those.
     /// </summary>
-    public static string? AvatarOf(string userId, long? version, string? url) => version is not null ? $"avatars/{userId}?v={version}" : url;
+    public static string? AvatarOf(string userId, long? version) => version is not null ? $"avatars/{userId}?v={version}" : null;
 
     /// <summary>
     /// IANA timezone id, e.g. "Africa/Johannesburg". Clients convert UTC air times with it.

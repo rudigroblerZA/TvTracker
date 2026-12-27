@@ -1,0 +1,243 @@
+﻿using System.Net;
+using System.Text.Json.Nodes;
+
+namespace Identity.API.Services;
+
+/// <summary>
+/// What <see cref="KeycloakAdminClient.EnsureAdminAccountAsync"/> found and did.
+/// </summary>
+public enum AdminAccountOutcome
+{
+    /// <summary>There was no such account: it was created.</summary>
+    Created,
+
+    /// <summary>The account is the one the app made: it has the configured password again.</summary>
+    PasswordSet,
+
+    /// <summary>An account nobody had recorded as the app's was taken over: nothing its earlier holder could sign in
+    /// with is left.</summary>
+    Reclaimed,
+
+    /// <summary>The app's own account is on record and this isn't it: somebody else holds the name. It was switched
+    /// off, and is not the admin.</summary>
+    Foreign
+}
+
+public sealed partial class KeycloakAdminClient
+{
+    /// <summary>
+    /// The realm attribute naming the id of the account the app made its admin. Only Keycloak's own admin can write
+    /// it, so nobody who registers can claim to be that account.
+    /// </summary>
+    private const string AdminMark = "tvtracker.adminAccount";
+
+    /// <summary>
+    /// The realm attribute a deployment's realm file carries ("true") beside <c>registrationAllowed: false</c>
+    /// (<c>scripts/deploy.sh</c>): nobody can register until the admin account is the app's, and then registration is
+    /// opened and the attribute taken away, once. A realm without it (development's, or one where an operator closed
+    /// registration later) keeps registration as it is.
+    /// </summary>
+    private const string RegistrationHeld = "tvtracker.registrationHeld";
+
+    /// <summary>
+    /// One at a time for whoever reads the realm's attributes and writes them back (Keycloak drops the ones a save
+    /// leaves out), so the seeders, which run side by side, can't undo each other's.
+    /// </summary>
+    private static readonly SemaphoreSlim RealmAttributes = new(1, 1);
+
+    /// <summary>
+    /// Makes sure the app's admin account exists with this password, and that it is the app's own: usernames are what
+    /// make an admin (<c>Admin:Users</c>), and on a realm that lets people register, anyone can take a name that is
+    /// free.
+    /// <list type="bullet">
+    /// <item><b>Whose it is</b> goes by the id in the realm's <see cref="AdminMark"/> attribute, written here when
+    /// the account is created or taken over, never by its username, address or name, which a registrant chooses.</item>
+    /// <item><b>No such account:</b> created, and recorded.</item>
+    /// <item><b>The recorded account:</b> its password is reset to the configured one.</item>
+    /// <item><b>Another account under the name</b> while the app's is on record: it is never given the password. It
+    /// is switched off and signed out, so the name makes nobody an admin, and left for a person to look at.</item>
+    /// <item><b>An account from before there was a record</b> (the realm file's in development, or a deployment made
+    /// before this): there is no telling who made it, so it is taken over rather than trusted: it gets the password,
+    /// every other way to sign in is removed, its address goes back to <paramref name="email"/> (a password-reset
+    /// link would go to whoever set another), and last it is signed out everywhere; then it is recorded.</item>
+    /// <item><b>Registration</b> is opened only after that, on a realm that was holding it
+    /// (<see cref="RegistrationHeld"/>).</item>
+    /// <item><b>Without Keycloak's admin</b> (<c>Keycloak:AdminUsername</c>) nothing can be recorded or read, and
+    /// this does what <see cref="EnsureUserAsync"/> does, with a warning. The AppHost always gives it.</item>
+    /// </list>
+    /// </summary>
+    public async Task<AdminAccountOutcome> EnsureAdminAccountAsync(string username, string password, string email, string firstName, string lastName,
+        CancellationToken cancellationToken)
+    {
+        if (await GetMasterAdminTokenAsync(cancellationToken) is not { } master)
+        {
+            AdminAccountUnchecked(logger, username);
+            return await EnsureUserAsync(username, password, email, firstName, lastName, cancellationToken)
+                ? AdminAccountOutcome.Created
+                : AdminAccountOutcome.PasswordSet;
+        }
+
+        var realm = await GetRealmAsync(master, cancellationToken);
+        var recorded = realm?["attributes"]?[AdminMark]?.GetValue<string>();
+        var token = await GetAdminTokenAsync(cancellationToken);
+        AdminAccountOutcome outcome;
+        string id;
+        if (await FindUserAsync(token, username, cancellationToken) is not { } user)
+        {
+            var (status, _) = await SendAsync<JsonNode>(HttpMethod.Post, Users, token, new JsonObject
+            {
+                ["username"] = username,
+                ["email"] = email,
+                ["firstName"] = firstName,
+                ["lastName"] = lastName,
+                ["enabled"] = true,
+                ["emailVerified"] = true,
+                ["credentials"] = new JsonArray(new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false })
+            }, cancellationToken, HttpStatusCode.Conflict);
+            if (status == HttpStatusCode.Conflict)
+            {
+                // Somebody else's, made since the lookup or holding the address: not this one's to call its own. The
+                // next attempt finds what is there and deals with it as found.
+                throw new InvalidOperationException($"Keycloak has an account with the username {username} or the address {email} already.");
+            }
+            id = (await FindUserAsync(token, username, cancellationToken))?["id"]?.GetValue<string>()
+                ?? throw new InvalidOperationException($"Keycloak doesn't have the account {username} it just created.");
+            outcome = AdminAccountOutcome.Created;
+        }
+        else
+        {
+            id = user["id"]?.GetValue<string>() ?? throw new InvalidOperationException($"Keycloak gave the account {username} without an id.");
+            if (recorded is { Length: > 0 } && recorded != id)
+            {
+                await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, With(user, ("enabled", false)), cancellationToken);
+                await SendAsync<JsonNode>(HttpMethod.Post, $"{Users}/{id}/logout", token, null, cancellationToken);
+                return AdminAccountOutcome.Foreign;
+            }
+            if (recorded == id)
+            {
+                await ResetPasswordAsync(token, id, password, cancellationToken);
+                outcome = AdminAccountOutcome.PasswordSet;
+            }
+            else
+            {
+                await ReclaimAsync(token, user, id, password, email, cancellationToken);
+                outcome = AdminAccountOutcome.Reclaimed;
+            }
+        }
+
+        if (await RecordAdminAccountAsync(master, id, cancellationToken))
+        {
+            RegistrationOpened(logger);
+        }
+        return outcome;
+    }
+
+    /// <summary>
+    /// Leaves an account with nothing its holder so far could get in with: the password, one-time codes, passkeys,
+    /// linked outside accounts, the address a reset link would go to, a step still asked of them at sign-in, and the
+    /// sessions and tokens they have now.
+    /// <para>In that order: the ways in go first and the sessions last, so nobody signs in again with what is about to
+    /// go and keeps that session. They are ended whatever became of the address, and an address another account
+    /// holds (Keycloak answers 409) doesn't stop the rest: the account gets one nobody holds.</para>
+    /// </summary>
+    private async Task ReclaimAsync(string token, JsonObject user, string id, string password, string email, CancellationToken cancellationToken)
+    {
+        await ResetPasswordAsync(token, id, password, cancellationToken);
+
+        var (_, credentials) = await SendAsync<JsonArray>(HttpMethod.Get, $"{Users}/{id}/credentials", token, null, cancellationToken);
+        foreach (var credential in (credentials ?? []).OfType<JsonObject>())
+        {
+            if (credential["type"]?.GetValue<string>() != "password" && credential["id"]?.GetValue<string>() is { } credentialId)
+            {
+                await SendAsync<JsonNode>(HttpMethod.Delete, $"{Users}/{id}/credentials/{Uri.EscapeDataString(credentialId)}", token, null,
+                    cancellationToken, HttpStatusCode.NotFound);
+            }
+        }
+
+        var (_, links) = await SendAsync<JsonArray>(HttpMethod.Get, $"{Users}/{id}/federated-identity", token, null, cancellationToken);
+        foreach (var provider in (links ?? []).Select(l => l?["identityProvider"]?.GetValue<string>()).OfType<string>())
+        {
+            await SendAsync<JsonNode>(HttpMethod.Delete, $"{Users}/{id}/federated-identity/{Uri.EscapeDataString(provider)}", token, null,
+                cancellationToken, HttpStatusCode.NotFound);
+        }
+
+        try
+        {
+            var (status, _) = await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, Reclaimed(user, email), cancellationToken,
+                HttpStatusCode.Conflict);
+            if (status == HttpStatusCode.Conflict)
+            {
+                // Another account has the address, which whoever held this one may have seen to. One made up here
+                // can't be taken already, or guessed and taken first; example.com receives no mail.
+                await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, Reclaimed(user, $"reclaimed-{Guid.NewGuid():N}@example.com"),
+                    cancellationToken);
+            }
+        }
+        finally
+        {
+            await SendAsync<JsonNode>(HttpMethod.Post, $"{Users}/{id}/logout", token, null, cancellationToken);
+        }
+    }
+
+    private static JsonObject Reclaimed(JsonObject user, string email) =>
+        With(user, ("email", email), ("emailVerified", true), ("enabled", true), ("requiredActions", new JsonArray()));
+
+    /// <summary>
+    /// Records <paramref name="id"/> as the app's admin account on the realm, and opens registration when the realm
+    /// was holding it for this (true). Nothing is sent when both are so already.
+    /// </summary>
+    private async Task<bool> RecordAdminAccountAsync(string master, string id, CancellationToken cancellationToken)
+    {
+        await RealmAttributes.WaitAsync(cancellationToken);
+        try
+        {
+            var realm = await GetRealmAsync(master, cancellationToken);
+            var attributes = realm?["attributes"] is JsonObject existing ? (JsonObject)existing.DeepClone() : new JsonObject();
+            var held = attributes[RegistrationHeld]?.GetValue<string>() == "true";
+            if (!held && attributes[AdminMark]?.GetValue<string>() == id)
+            {
+                return false;
+            }
+            // All of them go back: Keycloak drops the ones a save leaves out.
+            attributes[AdminMark] = id;
+            attributes.Remove(RegistrationHeld);
+            var wanted = new JsonObject { ["attributes"] = attributes };
+            if (held)
+            {
+                wanted["registrationAllowed"] = true;
+            }
+            await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, master, wanted, cancellationToken);
+            return held;
+        }
+        finally
+        {
+            RealmAttributes.Release();
+        }
+    }
+
+    /// <summary>
+    /// A copy of what Keycloak gave for a user with these properties set, to send back whole as its console does.
+    /// </summary>
+    private static JsonObject With(JsonObject user, params (string Name, JsonNode? Value)[] changes)
+    {
+        var changed = (JsonObject)user.DeepClone();
+        foreach (var (name, value) in changes)
+        {
+            changed[name] = value;
+        }
+        return changed;
+    }
+
+    private async Task<JsonObject?> FindUserAsync(string token, string username, CancellationToken cancellationToken)
+    {
+        var (_, found) = await SendAsync<JsonArray>(HttpMethod.Get, $"{Users}?username={Uri.EscapeDataString(username)}&exact=true", token, null,
+            cancellationToken);
+        return found?.FirstOrDefault() as JsonObject;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "This service has no Keycloak admin (Keycloak:AdminUsername), so it can't tell whether the account {Username} is the one it made: an account under that name is given the admin's password as it is")]
+    private static partial void AdminAccountUnchecked(ILogger logger, string username);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Opened registration in Keycloak: the admin account is the app's")]
+    private static partial void RegistrationOpened(ILogger logger);
+}

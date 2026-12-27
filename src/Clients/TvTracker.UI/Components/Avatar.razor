@@ -1,6 +1,7 @@
 ﻿@* A person's picture in a circle, or their initial when they have none or it won't load.
-   - Src is the avatar as the services send it: an https address, or for an uploaded picture a path the host knows
-     where to find (IPlatformServices.AvatarBase).
+   - Src is the avatar as the services send it: the path of a picture Identity keeps, which the host knows where to
+     find (IPlatformServices.AvatarBase). Nothing is loaded from anywhere else: a site a member chose would see who
+     looked at them, and when.
    - Decorative: the name is always beside it, so it is hidden from screen readers and skipped by the keyboard. *@
 @inject IPlatformServices Platform
 
@@ -29,8 +30,7 @@ else
         @Initial(Name)
         @if (Address(Src, Platform.AvatarBase) is { } address)
         {
-            @* Over the initial, which shows through until the picture arrives and stays if it never does. No referrer:
-               a picture kept elsewhere shouldn't tell that site which page it was shown on. *@
+            @* Over the initial, which shows through until the picture arrives and stays if it never does. *@
             <img src="@address" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />
         }
     </text>;
@@ -38,12 +38,10 @@ else
     public static string Initial(string name) => name.Length == 0 ? "?" : char.ToUpperInvariant(name[0]).ToString();
 
     /// <summary>
-    /// Where a browser finds <paramref name="avatar"/>: an https address as it is, an uploaded picture's path under
-    /// <paramref name="avatarBase"/>; null for none, or for anything else (an address that isn't https is never loaded).
+    /// Where a browser finds <paramref name="avatar"/>: a kept picture's path under <paramref name="avatarBase"/>;
+    /// null for none, or for anything else. An address elsewhere is never loaded, https or not: its host would learn
+    /// the network address of everyone shown it.
     /// </summary>
     public static string? Address(string? avatar, string avatarBase) =>
-        string.IsNullOrWhiteSpace(avatar) ? null
-        : avatar.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? avatar
-        : avatar.StartsWith("avatars/", StringComparison.Ordinal) ? avatarBase + avatar
-        : null;
+        !string.IsNullOrWhiteSpace(avatar) && avatar.StartsWith("avatars/", StringComparison.Ordinal) ? avatarBase + avatar : null;
 }

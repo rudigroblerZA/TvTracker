@@ -8,9 +8,6 @@ public class AvatarTests
     // An uploaded picture's path, under wherever the host serves them: the web app itself, or the phone's gateway.
     [InlineData("avatars/u1?v=7", "", "avatars/u1?v=7")]
     [InlineData("avatars/u1?v=7", "https://tv.example.com/api/identity/api/v1/", "https://tv.example.com/api/identity/api/v1/avatars/u1?v=7")]
-    // A picture elsewhere, as it is.
-    [InlineData("https://example.com/a.png", "", "https://example.com/a.png")]
-    [InlineData("HTTPS://example.com/a.png", "https://x/", "HTTPS://example.com/a.png")]
     public void A_picture_is_loaded_from_where_it_lives(string avatar, string avatarBase, string address) =>
         Assert.Equal(address, Avatar.Address(avatar, avatarBase));
 
@@ -18,7 +15,9 @@ public class AvatarTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    // Never over plain http, and never anything that isn't a picture's address at all.
+    // Never a picture elsewhere, https or not: whoever hosts it would see the address of everyone it was shown to.
+    [InlineData("https://example.com/a.png")]
+    [InlineData("HTTPS://example.com/a.png")]
     [InlineData("http://example.com/a.png")]
     [InlineData("javascript:alert(1)")]
     [InlineData("data:image/png;base64,AAAA")]

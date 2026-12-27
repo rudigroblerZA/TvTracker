@@ -7,8 +7,9 @@ namespace TvTracker.IntegrationEvents;
 public record UserRegisteredIntegrationEvent(string UserId, string DisplayName, string? Email) : IntegrationEvent, IAboutMember;
 
 /// <param name="Avatar">
-/// Their picture, or null for none: an https address elsewhere, or for one they uploaded a path under Identity.API's
-/// <c>api/v1/</c> ("avatars/{userId}?v=…", the v changing with each upload so the picture can be cached for good).
+/// Their picture, or null for none: a path under Identity.API's <c>api/v1/</c> ("avatars/{userId}?v=…", the v
+/// changing with each upload so the picture can be cached for good). Never an address elsewhere; senders before
+/// pictures were fetched and kept sent https addresses, which clients no longer load.
 /// </param>
 public record UserProfileUpdatedIntegrationEvent(
     string UserId,
