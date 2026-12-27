@@ -82,7 +82,7 @@ builder.Services.AddScoped<NotificationHubPush>();
 builder.Services.AddScoped<IChannelSender>(sp => sp.GetRequiredService<NotificationHubPush>());
 // One try and no shared circuit breaker: DeliveryWorker tries again itself, a push service that took a message but
 // answered late would be sent it twice, and one push service's trouble isn't the others'.
-builder.Services.AddHttpClient(WebPushSender.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+builder.Services.AddHttpClient(WebPushSender.ClientName, WebPushSender.Configure)
     .ConfigurePrimaryHttpMessageHandler(PushServiceConnections.CreateHandler)
     .WithoutResilience();
 builder.Services.AddScoped<IChannelSender, WebPushSender>();

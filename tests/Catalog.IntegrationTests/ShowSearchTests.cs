@@ -189,6 +189,7 @@ public sealed class ShowSearchTests(CatalogDatabase database) : IClassFixture<Ca
         Assert.Equal([Spaced, SpaceStation], (await ShowSearch.SuggestAsync(all, "space", Ct)).Select(s => s.Id));
         Assert.Equal([BreakingBad], (await ShowSearch.SuggestAsync(all, "breakng bad", Ct)).Select(s => s.Id));
         Assert.Empty(await ShowSearch.SuggestAsync(all, "s", Ct));
+        Assert.Empty(await ShowSearch.SuggestAsync(all, "space" + new string(' ', ShowSearch.MaxSuggestTermLength), Ct));
         Assert.Equal(0, model.Calls);
     }
 

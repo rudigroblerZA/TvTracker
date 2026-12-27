@@ -184,6 +184,43 @@ public sealed class CatalogApiTests(CatalogApp app) : IClassFixture<CatalogApp>,
     }
 
     [Fact]
+    public async Task A_term_longer_than_any_title_gets_no_suggestions()
+    {
+        var longest = "bake" + new string(' ', Catalog.Search.ShowSearch.MaxSuggestTermLength - 4);
+        var tooLong = longest + " ";
+
+        Assert.Equal([Bakery], (await app.GetAsync<List<ShowSummaryDto>>($"/api/v1/shows/suggest?q={Uri.EscapeDataString(longest)}")).Select(s => s.Id));
+        Assert.Empty(await app.GetAsync<List<ShowSummaryDto>>($"/api/v1/shows/suggest?q={Uri.EscapeDataString(tooLong)}"));
+    }
+
+    [Fact]
+    public async Task Suggestions_are_rate_limited_for_each_visitor_well_past_what_typing_asks_for()
+    {
+        // The allowance as deployed: a burst of 60 for one address, which typing (four requests a second at most) never uses up.
+        var allowed = new Catalog.API.Services.SearchRateLimitOptions().SuggestPerClientBurst;
+        async Task<HttpStatusCode> SuggestAsync(string address)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/shows/suggest?q=b");
+            request.Headers.Add("X-Forwarded-For", address);
+            using var response = await app.Client.SendAsync(request, Ct);
+            return response.StatusCode;
+        }
+
+        for (var asked = 0; asked < allowed; asked++)
+        {
+            Assert.Equal(HttpStatusCode.OK, await SuggestAsync("203.0.113.50"));
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, await SuggestAsync("203.0.113.50"));
+        // Another visitor has an allowance of their own, and search's is counted apart.
+        Assert.Equal(HttpStatusCode.OK, await SuggestAsync("203.0.113.51"));
+        using var search = new HttpRequestMessage(HttpMethod.Get, "/api/v1/shows?import=false");
+        search.Headers.Add("X-Forwarded-For", "203.0.113.50");
+        using var searched = await app.Client.SendAsync(search, Ct);
+        Assert.Equal(HttpStatusCode.OK, searched.StatusCode);
+    }
+
+    [Fact]
     public async Task A_show_comes_with_its_seasons_cast_makers_and_the_episodes_either_side_of_now()
     {
         var show = await app.GetAsync<ShowDetailDto>($"/api/v1/shows/{Harbour}");

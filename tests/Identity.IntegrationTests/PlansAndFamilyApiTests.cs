@@ -297,6 +297,50 @@ public sealed class PlansAndFamilyApiTests(IdentityApp app) : IClassFixture<Iden
     }
 
     [Fact]
+    public async Task Removing_a_member_changes_the_invite_link_so_the_one_they_joined_by_doesnt_let_them_back_in()
+    {
+        var (_, owner) = await OwnerAsync("Ada");
+        var (memberId, member) = await MemberAsync("Sam");
+        var (_, friend) = await MemberAsync("Kit");
+        var old = await InviteAsync(owner);
+        using var joined = await member.PostAsJsonAsync("/api/v1/family/join", new JoinFamilyRequest(old), Ct);
+
+        using var removed = await owner.DeleteAsync($"/api/v1/me/family/members/{memberId}", Ct);
+        using var read = await member.GetAsync($"/api/v1/family/invites/{old}", Ct);
+        using var back = await member.PostAsJsonAsync("/api/v1/family/join", new JoinFamilyRequest(old), Ct);
+        // The owner's page reads the family again after removing someone, and shows the new link.
+        var family = await IdentityApp.GetAsync<FamilyDto>(owner, "/api/v1/me/family");
+        var next = await InviteAsync(owner);
+        using var invited = await friend.PostAsJsonAsync("/api/v1/family/join", new JoinFamilyRequest(next), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, joined.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, back.StatusCode);
+        Assert.Equal(Plans.Free, (await IdentityApp.GetAsync<PlanDto>(member, "/api/v1/me/plan")).Plan);
+        Assert.NotNull(family.InviteToken);
+        Assert.NotEqual(old, family.InviteToken);
+        Assert.Equal(family.InviteToken, next);
+        Assert.Empty(family.Members);
+        Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
+        Assert.Equal("Kit", Assert.Single((await IdentityApp.GetAsync<FamilyDto>(owner, "/api/v1/me/family")).Members).DisplayName);
+    }
+
+    [Fact]
+    public async Task Removing_a_member_while_invites_are_off_leaves_them_off()
+    {
+        var (_, owner) = await OwnerAsync("Ada");
+        var (memberId, member) = await MemberAsync("Sam");
+        using var joined = await member.PostAsJsonAsync("/api/v1/family/join", new JoinFamilyRequest(await InviteAsync(owner)), Ct);
+        using var off = await owner.DeleteAsync("/api/v1/me/family/invite", Ct);
+
+        using var removed = await owner.DeleteAsync($"/api/v1/me/family/members/{memberId}", Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Null((await IdentityApp.GetAsync<FamilyDto>(owner, "/api/v1/me/family")).InviteToken);
+    }
+
+    [Fact]
     public async Task A_member_can_leave_and_is_then_free_to_join_another_family()
     {
         var (_, ada) = await OwnerAsync("Ada");

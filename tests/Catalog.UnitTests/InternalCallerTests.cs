@@ -25,6 +25,18 @@ public class InternalCallerTests
             ("preferred_username", "demo")), Internal));
 
     [Fact]
+    public void The_internal_clients_service_account_is_known_by_its_exact_name_where_the_token_has_no_client_id() =>
+        Assert.True(AuthenticationExtensions.IsInternalCaller(Token(("sub", "1"), ("azp", "tvtracker-internal"),
+            ("preferred_username", "service-account-tvtracker-internal")), Internal));
+
+    [Theory]
+    [InlineData("service-account-tvtracker-internal", "tvtracker-web")]
+    [InlineData("service-account-tvtracker-web", "tvtracker-web")]
+    [InlineData("service-account-tvtracker-internal-2", "tvtracker-internal")]
+    public void A_member_who_registered_a_name_like_a_service_accounts_is_not(string username, string client) =>
+        Assert.False(AuthenticationExtensions.IsInternalCaller(Token(("sub", "member-1"), ("azp", client), ("preferred_username", username)), Internal));
+
+    [Fact]
     public void Another_service_account_is_not() =>
         Assert.False(AuthenticationExtensions.IsInternalCaller(Token(("sub", "2"), ("azp", "tvtracker-reports"), ("client_id", "tvtracker-reports"),
             ("preferred_username", "service-account-tvtracker-reports")), Internal));

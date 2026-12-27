@@ -363,6 +363,72 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
         Assert.Equal([mine], await NotificationsApp.GetAsync<List<DeviceDto>>(buyer, "/api/v1/devices"));
     }
 
+    /// <summary>
+    /// A member with as many devices as a member may have, each seen a minute after the one before: a phone first, then browsers.
+    /// </summary>
+    private async Task<List<Device>> WithEveryPlaceTakenAsync(string member)
+    {
+        var devices = Enumerable.Range(0, NotificationsApi.MaxDevices).Select(i => new Device
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = member,
+            Platform = i == 0 ? DevicePlatform.Android : DevicePlatform.Web,
+            Token = i == 0 ? $"token-{Guid.NewGuid():N}" : $"https://push.example.test/{Guid.NewGuid():N}",
+            CreatedAtUtc = UtcNow.AddDays(-1),
+            LastSeenAtUtc = UtcNow.AddDays(-1).AddMinutes(i)
+        }).ToList();
+        await using var db = app.Context();
+        db.Devices.AddRange(devices);
+        await db.SaveChangesAsync(Ct);
+        return devices;
+    }
+
+    [Fact]
+    public async Task One_device_more_than_a_member_may_have_takes_the_place_of_the_one_longest_unseen()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        var had = await WithEveryPlaceTakenAsync(member);
+
+        var phone = await RegisteredAsync(client, $"token-{Guid.NewGuid():N}");
+        var another = await RegisteredAsync(client, $"token-{Guid.NewGuid():N}");
+
+        await using var db = app.Context();
+        var left = await db.Devices.Where(d => d.UserId == member).Select(d => d.Id).ToListAsync(Ct);
+        Assert.Equal(NotificationsApi.MaxDevices, left.Count);
+        Assert.Equal(had.Skip(2).Select(d => d.Id).Append(phone.Id).Append(another.Id).Order().ToList(), left.Order().ToList());
+        // The phone that made way is taken off the push service as a removed one is; a browser has nothing to be taken off.
+        Guid[] gone = [had[0].Id, had[1].Id];
+        Assert.Equal([had[0].Id], await db.HubRemovals.Where(r => gone.Contains(r.DeviceId)).Select(r => r.DeviceId).ToListAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_member_with_every_place_taken_registers_a_device_they_have_again_and_loses_none()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        var had = await WithEveryPlaceTakenAsync(member);
+
+        var again = await RegisteredAsync(client, had[0].Token);
+
+        Assert.Equal(had[0].Id, again.Id);
+        await using var db = app.Context();
+        Assert.Equal(had.Select(d => d.Id).Order().ToList(), (await db.Devices.Where(d => d.UserId == member).Select(d => d.Id).ToListAsync(Ct)).Order().ToList());
+    }
+
+    [Fact]
+    public async Task Devices_registered_all_at_once_are_no_more_than_a_member_may_have()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        await WithEveryPlaceTakenAsync(member);
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => RegisteredAsync(client, $"token-{Guid.NewGuid():N}")));
+
+        await using var db = app.Context();
+        Assert.Equal(NotificationsApi.MaxDevices, await db.Devices.CountAsync(d => d.UserId == member, Ct));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1025)]

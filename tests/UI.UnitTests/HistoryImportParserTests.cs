@@ -114,4 +114,142 @@ public class HistoryImportParserTests
         Assert.Single(history.Watches);
         Assert.Equal(1, history.Skipped);
     }
+
+    // ---- An export that is more than it looks: every limit is counted as the file is read.
+
+    private static readonly HistoryImportLimits Small = HistoryImportLimits.Default with { MaxEntryBytes = 4_000, MaxTotalBytes = 6_000 };
+
+    private static MemoryStream Zip(params (string Name, string Text)[] entries)
+    {
+        var zip = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in entries)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(name, System.IO.Compression.CompressionLevel.SmallestSize).Open());
+                writer.Write(text);
+            }
+        }
+        zip.Position = 0;
+        return zip;
+    }
+
+    private static string Episodes(int count) =>
+        "title,season,episode\n" + string.Concat(Enumerable.Range(1, count).Select(e => $"Silo,1,{e}\n"));
+
+    [Fact]
+    public void An_archive_within_the_limits_reads_as_before()
+    {
+        using var zip = Zip(("a.csv", Episodes(200)), ("b.csv", Episodes(300)));
+
+        Assert.Equal(300, HistoryImportParser.Parse(zip, "export.zip", NewYork, Small).Watches.Count);
+    }
+
+    [Fact]
+    public void A_file_that_unpacks_past_the_limit_for_one_file_is_refused()
+    {
+        // 90 KB of one row over and over, which zips to less than the limit it unpacks past.
+        using var zip = Zip(("history.csv", "title,season,episode\n" + string.Concat(Enumerable.Repeat("Silo,1,1\n", 10_000))));
+        Assert.True(zip.Length < 4_000);
+
+        var refused = Assert.Throws<HistoryImportTooLargeException>(() => HistoryImportParser.Parse(zip, "export.zip", NewYork, Small));
+
+        Assert.Contains("unpacked", refused.Message);
+    }
+
+    [Fact]
+    public void Files_that_together_unpack_past_the_limit_for_the_archive_are_refused()
+    {
+        // Each is under the limit for a file (4,000 bytes); the three are over the archive's (6,000).
+        using var zip = Zip(("a.csv", Episodes(250)), ("b.csv", Episodes(250)), ("c.csv", Episodes(250)));
+
+        var refused = Assert.Throws<HistoryImportTooLargeException>(() => HistoryImportParser.Parse(zip, "export.zip", NewYork, Small));
+
+        Assert.Contains("unpacks to more than", refused.Message);
+    }
+
+    [Fact]
+    public void A_json_file_in_an_archive_is_counted_as_it_is_unpacked_too()
+    {
+        using var zip = Zip(("history.json", "[" + string.Join(',', Enumerable.Repeat("{\"a\":1}", 5_000)) + "]"));
+
+        Assert.Throws<HistoryImportTooLargeException>(() => HistoryImportParser.Parse(zip, "export.zip", NewYork, Small));
+    }
+
+    [Fact]
+    public void A_json_file_is_refused_sooner_than_a_csv_as_it_is_parsed_whole()
+    {
+        // 5,000 bytes a file: within the limit for a file and for the archive, over the one for a JSON file.
+        var limits = HistoryImportLimits.Default with { MaxEntryBytes = 100_000, MaxTotalBytes = 200_000, MaxJsonEntryBytes = 4_000 };
+        var json = "[" + string.Join(',', Enumerable.Repeat("{\"listed_at\":\"2024-01-01T00:00:00Z\",\"show\":{\"title\":\"Silo\"}}", 85)) + "]";
+        Assert.InRange(json.Length, 4_001, 100_000);
+
+        // In an archive, whatever case its name is in.
+        using var zip = Zip(("History.JSON", json));
+        var refused = Assert.Throws<HistoryImportTooLargeException>(() => HistoryImportParser.Parse(zip, "export.zip", NewYork, limits));
+        Assert.Contains("JSON file", refused.Message);
+
+        // On its own.
+        refused = Assert.Throws<HistoryImportTooLargeException>(() =>
+            HistoryImportParser.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)), "history.json", NewYork, limits));
+        Assert.Contains("JSON file", refused.Message);
+
+        // A CSV of the same size is read, and so is a JSON file under the limit.
+        using var csv = Zip(("history.csv", Episodes(500)));
+        Assert.Equal(500, HistoryImportParser.Parse(csv, "export.zip", NewYork, limits).Watches.Count);
+        var small = "[" + string.Join(',', Enumerable.Repeat("{\"listed_at\":\"2024-01-01T00:00:00Z\",\"show\":{\"title\":\"Silo\"}}", 10)) + "]";
+        Assert.Single(HistoryImportParser.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(small)), "history.json", NewYork, limits).Follows);
+    }
+
+    [Fact]
+    public void An_archive_of_too_many_files_is_refused_before_any_is_read()
+    {
+        using var zip = Zip([.. Enumerable.Range(1, 6).Select(i => ($"notes-{i}.txt", "x"))]);
+
+        var refused = Assert.Throws<HistoryImportTooLargeException>(() =>
+            HistoryImportParser.Parse(zip, "export.zip", NewYork, HistoryImportLimits.Default with { MaxEntries = 5 }));
+
+        Assert.Contains("more than 5 files", refused.Message);
+    }
+
+    [Fact]
+    public void An_export_of_too_many_rows_is_refused()
+    {
+        var limits = HistoryImportLimits.Default with { MaxRows = 100 };
+
+        Assert.Equal(99, HistoryImportParser.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Episodes(99))), "history.csv", NewYork, limits).Watches.Count);
+        Assert.Throws<HistoryImportTooLargeException>(() =>
+            HistoryImportParser.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Episodes(500))), "history.csv", NewYork, limits));
+        var json = "[" + string.Join(',', Enumerable.Repeat("{\"listed_at\":\"2024-01-01T00:00:00Z\",\"show\":{\"title\":\"Silo\"}}", 500)) + "]";
+        Assert.Throws<HistoryImportTooLargeException>(() =>
+            HistoryImportParser.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)), "history.json", NewYork, limits));
+    }
+
+    [Fact]
+    public void A_field_or_a_row_too_long_to_be_history_is_refused()
+    {
+        var limits = HistoryImportLimits.Default with { MaxFieldChars = 200, MaxRowChars = 1_000 };
+        ParsedHistory Read(string csv) => HistoryImportParser.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(csv)), "history.csv", NewYork, limits);
+
+        // A field of the longest length allowed is read.
+        Assert.Single(Read($"title,season,episode,note\nSilo,1,1,{new string('x', 200)}\n").Watches);
+        // A quote never closed: the rest of the file is one field.
+        Assert.Throws<HistoryImportTooLargeException>(() => Read("title,season,episode,note\nSilo,1,1,\"" + new string('x', 5_000)));
+        // Short fields, and no end to the row.
+        Assert.Throws<HistoryImportTooLargeException>(() => Read("title,season,episode\nSilo,1,1" + string.Concat(Enumerable.Repeat(",x", 5_000))));
+    }
+
+    [Fact]
+    public void The_limits_a_member_meets_leave_room_for_any_real_export()
+    {
+        var limits = HistoryImportLimits.Default;
+
+        Assert.True(limits.MaxEntries >= 1_000);
+        Assert.True(limits.MaxEntryBytes >= 64L * 1024 * 1024);
+        Assert.True(limits.MaxTotalBytes >= limits.MaxEntryBytes && limits.MaxTotalBytes <= 1024L * 1024 * 1024);
+        // A JSON file is parsed whole: room for a long Trakt history (a few megabytes), and well under a CSV's.
+        Assert.True(limits.MaxJsonEntryBytes >= 8L * 1024 * 1024 && limits.MaxJsonEntryBytes <= limits.MaxEntryBytes / 2);
+        Assert.True(limits.MaxRows >= 1_000_000);
+        Assert.True(limits.MaxFieldChars >= 10_000 && limits.MaxRowChars >= limits.MaxFieldChars);
+    }
 }

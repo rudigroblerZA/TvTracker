@@ -32,6 +32,12 @@ public sealed class ShowSearch(SemanticSearch semantic)
     /// </summary>
     public const int MaxSuggestions = 8;
 
+    /// <summary>
+    /// The longest term <see cref="SuggestAsync"/> looks for. Well past any title someone types into a box, and it
+    /// keeps a caller from having every title compared with a text of any size.
+    /// </summary>
+    public const int MaxSuggestTermLength = 120;
+
     /// <param name="among">The shows to search: the catalog, or what the caller's filters leave of it.</param>
     /// <param name="page">From 1.</param>
     public async Task<ShowSearchPage> PageAsync(CatalogContext db, IQueryable<Show> among, string? term, int page, int pageSize, CancellationToken ct)
@@ -67,11 +73,11 @@ public sealed class ShowSearch(SemanticSearch semantic)
     /// <summary>
     /// Up to <see cref="MaxSuggestions"/> shows whose title contains the term, best match first, for suggesting as
     /// someone types; when hardly any do, titles spelled nearly like it. Never by meaning, so it's cheap enough for
-    /// every keystroke. Empty for a term under two characters.
+    /// every keystroke. Empty for a term under two characters or over <see cref="MaxSuggestTermLength"/>.
     /// </summary>
     public static async Task<List<Show>> SuggestAsync(IQueryable<Show> among, string? term, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(term) || term.Trim().Length < 2)
+        if (string.IsNullOrWhiteSpace(term) || term.Trim().Length < 2 || term.Length > MaxSuggestTermLength)
         {
             return [];
         }

@@ -385,6 +385,9 @@ episodes and lose the dates.
   the file again picks it up. Specials and numbering the catalog counts differently are reported, not guessed.
 - **Dates:** TV Time's times have no zone and are read in your profile's time zone; a bare date lands mid-day; a watch
   with no date is marked as of today. The earliest time for an episode wins; rewatches aren't kept.
+- **Limits:** a file of up to 64 MB. An archive is measured as it is unpacked, not by what it says of itself: up to
+  5,000 files, 64 MB a file and 256 MB in all, 2 million rows, and a row of up to a million characters (a field of
+  100,000). A JSON file, in an archive or on its own, is read up to 16 MB, as it is held whole while it is parsed. Past any of these the file is refused with the reason, and nothing is imported.
 - **Nothing is undone:** episodes already marked stay as they are, so running an import twice adds nothing. Shows the
   export says you'd planned or stopped get that status; shows with watches are followed from their first watch.
 - **API:** `POST /api/v1/history/resolve` (Catalog.API, signed in, up to 10 shows a call) and
@@ -484,7 +487,10 @@ Search is rate limited (429 with `Retry-After` when over), per signed-in user, o
 when the page loads). Calls with neither, from other services, share one larger limit. The web app doesn't retry 429s or
 count them toward its circuit breaker, so one visitor hitting the limit can't affect others. Behind a reverse proxy, configure
 ForwardedHeaders in the web app so it sees browsers' addresses rather than the proxy's. Separately, at most 30 new search terms a minute go to TVmaze across all callers; past that, search
-answers from the catalog. Limits are under `SearchRateLimit` in Catalog.API's configuration (see `SearchRateLimitOptions`).
+answers from the catalog. Title suggestions (`shows/suggest`) are counted apart, with a larger allowance for typing: 60
+in a burst and then five a second for each visitor (`SuggestPerClientBurst`, `SuggestPerClientPerMinute`; the boxes ask
+at most four times a second), and a term over 120 characters gets none. Limits are under `SearchRateLimit` in
+Catalog.API's configuration (see `SearchRateLimitOptions`).
 
 The catalog has one source at a time, set by `Catalog:Provider`: `tvmaze` (the default), `wikidata`, `tvdb` or `mock`.
 To work offline, set `Catalog:Provider` to `mock` to use `MockCatalogProvider`: 24 invented shows whose air dates are relative
@@ -1303,6 +1309,14 @@ the rest off (built and documented below, but hidden, with their endpoints answe
     (admin / admin) by default. For anyone else, demo included, the page and its API answer 404.
   - **The admin account** is in the realm file; Identity.API also creates it at startup when it's missing (a realm
     imported before it was added). To make someone else an admin, add their username to `Admin:Users`.
+  - **Whose the admin account is:** Identity.API records the id of the account it made (or first took over) on the
+    realm, and goes by that, not by the username. An account from before there was a record is taken over once:
+    it gets the configured password, its one-time codes, passkeys and linked accounts are removed, its address is
+    put back to `admin@example.com` (or, when another account holds that, to a made-up `reclaimed-…@example.com`),
+    and last it is signed out. An admin can't delete their own account in Settings (409): the username would be
+    free for whoever registers next. If a different account turns up under the admin's username later, it is switched off, never
+    given the admin's password, and Identity.API logs a critical error instead of "is ready in Keycloak": delete
+    that account in Keycloak's console and restart Identity.API.
   - **Where changes go:** `Flags/overrides.json`, which flagd reads after flagd.json, so an override wins. It isn't
     checked in, and flagd.json is never edited. An override applies to everyone, ignoring flagd.json's targeting;
     "flagd.json" removes it.
@@ -1351,7 +1365,8 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
   - **Members** get Pro's benefits while the owner pays for Family, with their own lists, ratings and watches; the
     owner sees only their names. A person is in one family at most; an owner with members can't join another.
   - **Leaving:** a member can leave, the owner can remove them, and a family ends when its owner stops paying for it or
-    deletes their account. Anything made on the plan stays, as with any downgrade.
+    deletes their account. Anything made on the plan stays, as with any downgrade. Removing a member replaces the
+    invite link, so the one they joined by doesn't let them back in; the owner's page shows the new one to share.
   - **API** (Identity): `GET /api/v1/me/family`, `POST`/`DELETE /api/v1/me/family/invite`,
     `DELETE /api/v1/me/family/members/{userId}`, `DELETE /api/v1/me/family/membership`,
     `GET /api/v1/family/invites/{token}` and `POST /api/v1/family/join` (`{"token":…}`; 409 with the reason when the
@@ -1430,14 +1445,21 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
 People set a picture in Settings → Profile; it shows beside their name on their profile, in people lists, in the feed,
 among friends on a show, and (their own) in the header. Without one, their initial shows.
 
-- **Two ways:** upload a picture, or give the https address of one elsewhere. An upload wins while there is one.
+- **Two ways:** upload a picture, or give the https address of one elsewhere. Whichever was done last is the picture.
 - **Uploads** are cropped to a square and shrunk to 256 pixels in the browser (`wwwroot/avatar.js`), then kept by
   Identity.API in its database (`profile_avatars`), so they are backed up and deleted with the account. Identity
   takes JPEG, PNG and WebP up to 256 KB, going by the file's first bytes; SVG is refused.
 - **Serving:** `GET /api/v1/avatars/{userId}` on Identity.API needs no sign-in. A profile's `avatar` is that path with
   a `v` that changes on each upload, so browsers keep a picture for good. The web app passes pictures on at
   `/avatars/{userId}`; the phone loads them through the gateway.
-- **A picture elsewhere** is loaded from that site by everyone who sees it, without a referrer. Only https is taken.
+- **A picture elsewhere** is fetched once by Identity.API when the profile is saved with a new address, and kept and
+  served like an upload: nobody else's browser or phone is sent to that site, which would learn who looked and when,
+  and the UI loads no avatar that isn't a kept picture's path. The fetch (`AvatarFetcher`) takes https only (up to 3
+  redirects, each checked), only public addresses (not this machine, private or link-local ones, checked as it
+  connects), JPEG, PNG or WebP up to 1 MB, within 10 seconds, without a proxy; anything else is refused with a reason
+  and the profile isn't saved. Clearing the address keeps the picture; Remove takes away both. An address saved
+  before this shows nothing until its owner saves their profile again; if it can't be fetched then, it is forgotten
+  and the rest of the profile is saved.
 - **How the rest know:** Identity's profile events carry the avatar, and Social keeps it with the name.
 - **API:** `PUT /api/v1/me/avatar` (`{ "image": "<base64>" }`) and `DELETE /api/v1/me/avatar`, signed in.
 - **Not there yet:** comments and community notes show names only, and the data export doesn't include the picture.
@@ -1593,6 +1615,9 @@ VS Code (C# Dev Kit + .NET MAUI extension) or Rider on an Android emulator, iOS 
   On a physical phone on the same network, build with this machine's LAN address: `-p:TvTrackerLocalHost=192.168.1.20`.
 - Sign-in opens Keycloak in the system browser and returns via `tvtracker://callback`. On Windows the sign-in page
   opens inside the app instead (MAUI's web authenticator doesn't work there). A sign-in that fails says why.
+- Signing out revokes the app's refresh token at Keycloak (the realm's `protocol/openid-connect/revoke`) before it
+  forgets it, so a copy of the token stops working too. Without a connection it waits five seconds at most and signs
+  out all the same; the token then lasts until the realm's offline session runs out or is ended in Keycloak.
 - Deep links: `tvtracker://shows/{id}` opens a show.
 - **Building on Linux** (Android only; iOS and Mac Catalyst need a Mac):
   ```bash
@@ -1634,14 +1659,17 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
   - It talks to `https://PUBLIC_HOST/` (the site), `https://PUBLIC_HOST/api/` (the gateway) and
     `https://PUBLIC_HOST/realms/tvtracker` (sign-in), from `-p:TvTrackerPublicHost=PUBLIC_HOST`. Without that property
     a Release build fails, so one that talks to `10.0.2.2` can't be shipped by mistake.
+    The host comes from that property alone: the app's source names none, so a build never sends sign-ins and
+    tokens to a deployment it wasn't built for.
   - Plain http is refused (`usesCleartextTraffic` is on in debug builds only) and sign-in requires https.
   - It is an app bundle, with R8 shrinking and obfuscating the Java side, as Google Play asks.
 - **Never backed up:** in any build, the app's data is left out of cloud backups and phone-to-phone transfers. The
   offline cache holds the signed-in person's data, and their tokens can't be restored, so a restore would leave a cache
   with no owner.
 - **Building against your own deployment from the IDE:** copy `src/Clients/MobileApp/MobileApp.local.props.example` to
-  `MobileApp.local.props` (ignored by git) and put the host there. The project file itself names no host, so a build
-  for another deployment, and CI's, are unaffected; a `-p:TvTrackerPublicHost=` on the command line still wins.
+  `MobileApp.local.props` (ignored by git) and put your host there in place of `tv.example.com`. The project file
+  itself names no host, so a build for another deployment, and CI's, are unaffected; a `-p:TvTrackerPublicHost=` on
+  the command line still wins.
 - **The signing key** (once; keep the file and its password somewhere safe, since Play ties the app to it):
   ```bash
   keytool -genkeypair -v -keystore upload.keystore -alias upload -keyalg RSA -keysize 2048 -validity 10000
@@ -2341,6 +2369,9 @@ seconds, or once that service answers again. A device removed under Settings →
 When the token changes, the phone registers the new one as the device it had, in one call (`replaces` on
 `POST /notifications/api/v1/devices`); the answer is 410 when that device was removed.
 
+A member has alerts sent to 20 phones and browsers at most: one more takes the place of the one longest unseen
+(`NotificationsApi.MaxDevices`). A browser's push service is given 15 seconds to answer, and an answer over 16 KB fails that send.
+
 **Push in a browser** needs nothing set up: Settings → Notifications → "Turn on notifications on this device". The key
 alerts are signed with is made up by the AppHost on its first local run (kept with its other secrets, `Parameters:webpush-private-key`)
 and by `scripts/deploy.sh` in a deployment. Push needs https (or localhost).
@@ -2503,6 +2534,10 @@ is a sensible minimum: there are 20 containers, and the embedding model is about
   - **Give a first start a minute.** Identity.API sets Keycloak up once Keycloak is running (the realm's secrets,
     then the admin account); `scripts/deploy.sh` waits for that before it says "Deployed". Until then the admin
     doesn't exist, and "Invalid username or password" is what Keycloak says.
+  - **Nobody can register until then either.** A new deployment's realm starts with registration off, so the
+    admin's username can't be taken before the admin account exists; Identity.API opens it once it has made the
+    account. If the sign-in page still has no "Register" link, Identity.API didn't get that far: read its log, and
+    restart it. Closing registration yourself later in Keycloak's console stays as you set it.
   - **With a mail account set** (`SMTP_HOST`), a new account can't be used until the link in its confirmation email
     is followed.
   - **The site answers only at `PUBLIC_HOST`.** By the machine's IP address or another name there's no certificate
@@ -2667,7 +2702,8 @@ Deploying works (above). This is what still stands between that and charging the
 - **Events at first start.** Services start in no order, and an event published before its queue exists is dropped
   by the broker. On a first start with nothing to publish yet that's harmless; after that the queues exist.
 - **Admins by username.** `Admin:Users` and `Moderation:Users` match usernames, and registration is open: create
-  those accounts before telling anyone the address.
+  those accounts before telling anyone the address. The built-in `admin` is looked after (registration opens only
+  once it exists, and Identity.API knows its own account from one somebody registered); names you add are not.
 - **Mobile.** Android: build a Release for the deployment's host (Mobile app, Releasing the Android app), which is
   https-only and names the gateway and sign-in. iOS still needs `NSAllowsLocalNetworking` removed by hand.
 - **Data terms.** TVmaze's data is CC BY-SA and its posters are hot-linked; where-to-watch is inferred from TVmaze's

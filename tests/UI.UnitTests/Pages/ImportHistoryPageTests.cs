@@ -282,6 +282,16 @@ public class ImportHistoryPageTests : PageTests
     }
 
     [Fact]
+    public void A_file_past_the_parsers_limits_is_turned_away_with_the_parsers_word_why()
+    {
+        // One quote, never closed: the rest of the file is a single field, longer than any history's.
+        var cut = Choose("title,season,episode,note\nSilo,1,1,\"" + new string('x', 150_000));
+
+        Assert.Contains("That file has a row too long to be a viewing history.", cut.Find("[role=alert]").TextContent);
+        Assert.NotNull(cut.Find("input[type=file]"));
+    }
+
+    [Fact]
     public void A_file_over_64_MB_is_turned_away_with_a_word_why()
     {
         var cut = Choose(InputFileContent.CreateFromBinary(new byte[64 * 1024 * 1024 + 1], "huge.csv"));

@@ -13,6 +13,9 @@
 
   <ItemGroup>
     <None Include="..\..\samples\history-import\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The phone app can't be built here, so what its build is held to is read from its source (RefreshTokenRevocationTests). -->
+    <None Include="..\..\src\Clients\MobileApp\Services\MobileSettings.cs" Link="MobileApp/MobileSettings.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Clients\MobileApp\MobileApp.csproj" Link="MobileApp/MobileApp.csproj" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

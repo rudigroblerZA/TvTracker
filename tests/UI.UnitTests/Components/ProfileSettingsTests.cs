@@ -131,7 +131,7 @@ public class ProfileSettingsTests : PageTests
 
         cut.Find("form").Submit();
 
-        cut.WaitForAssertion(() => Assert.Equal("Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https://.", status.Error));
+        cut.WaitForAssertion(() => Assert.Equal("Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https:// and is a JPEG, PNG or WebP anyone can open.", status.Error));
         Assert.Null(status.Saved);
         Assert.Equal("Joburg", Field(cut, "Timezone").GetAttribute("value"));
 
@@ -297,6 +297,18 @@ public class ProfileSettingsTests : PageTests
         cut.WaitForAssertion(() => Assert.Equal("Upload a picture", Text(PictureButton(cut))));
         Assert.DoesNotContain("Remove", Texts(cut, "button"));
         Assert.False(Services.GetRequiredService<UserSession>().Profile?.AvatarUploaded);
+    }
+
+    [Fact]
+    public void Removing_a_picture_fetched_from_an_address_forgets_the_address_so_a_later_save_doesnt_fetch_it_again()
+    {
+        Service.On(HttpMethod.Delete, AvatarPath, _ => Service.Json(Ann));
+        var cut = Open(WithPicture with { AvatarUrl = "https://pictures.example/ann.png" });
+
+        Button(cut, "Remove").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Picture removed.", status.Saved));
+        cut.WaitForAssertion(() => Assert.True(string.IsNullOrEmpty(Field(cut, "Or a picture's address").GetAttribute("value"))));
     }
 
     [Fact]

@@ -3,9 +3,11 @@
 /// <summary>
 /// Makes sure the app's admin account (<c>Admin:Account</c>: username and password, the AppHost's <c>app-admin-password</c>)
 /// exists in Keycloak with that password. The realm file has it too, but Keycloak imports the realm only on its first
-/// start, so a realm made before the account was added gets it here, and an existing account's password is reset to the
+/// start, so a realm made before the account was added gets it here, and the account's password is reset to the
 /// configured one each start (the realm file's is the development value). Its username is also in <c>Admin:Users</c>,
-/// which is what makes it an admin of the app. Retried as <see cref="KeycloakRetry"/> says.
+/// which is what makes it an admin of the app, so the account under that name has to be the app's own and not one
+/// somebody registered: <see cref="KeycloakAdminClient.EnsureAdminAccountAsync"/> says how that is told, and a
+/// deployment's realm lets nobody register until this is through. Retried as <see cref="KeycloakRetry"/> says.
 /// </summary>
 public sealed partial class AdminAccountSeeder(KeycloakAdminClient keycloak, IConfiguration config, ILogger<AdminAccountSeeder> logger)
     : BackgroundService
@@ -19,12 +21,33 @@ public sealed partial class AdminAccountSeeder(KeycloakAdminClient keycloak, ICo
 
         await KeycloakRetry.RunAsync(logger, "set up the admin account", async () =>
         {
-            var created = await keycloak.EnsureUserAsync(username, password, $"{username}@example.com", "App", "Admin", stoppingToken);
+            var outcome = await keycloak.EnsureAdminAccountAsync(username, password, $"{username}@example.com", "App", "Admin", stoppingToken);
+            if (outcome == AdminAccountOutcome.Foreign)
+            {
+                // Not "ready", and nothing to try again: a person has to look.
+                AdminNameTaken(logger, username);
+                return;
+            }
+            if (outcome == AdminAccountOutcome.Reclaimed)
+            {
+                AdminAccountReclaimed(logger, username);
+            }
             // Said every start, not only when it's new: scripts/deploy.sh waits for this line before saying sign-in works.
-            AdminAccountReady(logger, username, created ? "created" : "password set");
+            AdminAccountReady(logger, username, outcome switch
+            {
+                AdminAccountOutcome.Created => "created",
+                AdminAccountOutcome.Reclaimed => "taken over, password set",
+                _ => "password set"
+            });
         }, stoppingToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The admin account {Username} is ready in Keycloak ({What})")]
     private static partial void AdminAccountReady(ILogger logger, string username, string what);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The Keycloak account {Username} was there before the app kept a record of its admin account, so it was taken over: its address was put back, its one-time codes, passkeys and linked accounts were removed, and it was signed out everywhere")]
+    private static partial void AdminAccountReclaimed(ILogger logger, string username);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "The Keycloak account {Username} is NOT the admin account this app made: somebody else has taken the admin's username. It was switched off and signed out, and was not given the admin's password; there is no app admin until it is dealt with. Look at it in Keycloak's console, delete it (or give it another username), and restart Identity.API, which then creates the admin account")]
+    private static partial void AdminNameTaken(ILogger logger, string username);
 }

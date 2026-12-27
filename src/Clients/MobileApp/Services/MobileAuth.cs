@@ -128,7 +128,7 @@ public record MobileTokens(string AccessToken, string? RefreshToken, string? IdT
 /// Keycloak sign-in for the mobile app: authorization code + PKCE in the system browser,
 /// tokens in secure storage, refresh on demand.
 /// </summary>
-public sealed class MobileAuthService
+public sealed class MobileAuthService(IHttpClientFactory http)
 {
     private const string StorageKey = "tvtracker.tokens";
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromSeconds(60);
@@ -192,7 +192,16 @@ public sealed class MobileAuthService
         {
             await leaving();
         }
-        var idToken = (await LoadAsync())?.IdToken;
+        var tokens = await LoadAsync();
+        var idToken = tokens?.IdToken;
+        if (tokens?.RefreshToken is { } refreshToken)
+        {
+            // The refresh token is an offline one, which ending the browser's session below leaves valid: give it up
+            // at Keycloak first. Best effort and short, so signing out works without a connection.
+            using var client = http.CreateClient();
+            await RefreshTokenRevocation.RevokeAsync(client, MobileSettings.Authority, MobileSettings.ClientId, refreshToken,
+                RefreshTokenRevocation.SignOutLimit);
+        }
         await SaveAsync(null);
         SignedInChanged?.Invoke();
 

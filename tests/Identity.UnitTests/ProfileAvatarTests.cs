@@ -22,21 +22,21 @@ public class ProfileAvatarTests
         Assert.Null(ProfileAvatar.ContentTypeOf(System.Text.Encoding.ASCII.GetBytes(content)));
 
     [Fact]
-    public void An_uploaded_picture_is_shown_before_one_elsewhere_and_its_address_changes_with_each_upload()
+    public void Only_a_kept_picture_is_shown_never_an_address_elsewhere_and_its_address_changes_with_each_upload()
     {
         var profile = new UserProfile { UserId = "u1", DisplayName = "Ann" };
         Assert.Null(profile.Avatar);
 
+        // An address elsewhere is where a picture was fetched from, not something anyone is sent to.
         profile.AvatarUrl = "https://example.com/ann.png";
-        Assert.Equal("https://example.com/ann.png", profile.Avatar);
+        Assert.Null(profile.Avatar);
 
         profile.AvatarVersion = 100;
         Assert.Equal("avatars/u1?v=100", profile.Avatar);
         profile.AvatarVersion = 200;
         Assert.Equal("avatars/u1?v=200", profile.Avatar);
 
-        // Taking the upload away brings the address back.
         profile.AvatarVersion = null;
-        Assert.Equal("https://example.com/ann.png", profile.Avatar);
+        Assert.Null(profile.Avatar);
     }
 }

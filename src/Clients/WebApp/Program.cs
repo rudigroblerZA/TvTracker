@@ -179,7 +179,7 @@ if (publicUrl is not null)
 }
 
 app.MapGet("/account/login", (string? returnUrl) =>
-    TypedResults.Challenge(new AuthenticationProperties { RedirectUri = SafeReturnUrl(returnUrl) }));
+    TypedResults.Challenge(new AuthenticationProperties { RedirectUri = ReturnUrls.Safe(returnUrl) }));
 
 app.MapGet("/account/logout", () =>
     TypedResults.SignOut(new AuthenticationProperties { RedirectUri = "/" },
@@ -298,9 +298,3 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(TvTracker.UI.Routes).Assembly);
 
 app.Run();
-
-// Only allow local return URLs, so the login endpoint can't be used as an open redirect.
-static string SafeReturnUrl(string? returnUrl) =>
-    !string.IsNullOrEmpty(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//", StringComparison.Ordinal) && !returnUrl.StartsWith("/\\", StringComparison.Ordinal)
-        ? returnUrl
-        : "/";

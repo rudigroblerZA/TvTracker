@@ -26,6 +26,25 @@ public sealed class SearchRateLimitOptions
     public int SharedPerMinute { get; set; } = 300;
 
     /// <summary>
+    /// Title suggestions (<see cref="SearchRateLimiting.SuggestPolicy"/>) a signed-in user or client IP may ask for in
+    /// a burst. A box that suggests as you type asks after each pause in typing, four times a second at most, so the
+    /// allowance is several times search's: fast typing never reaches it.
+    /// </summary>
+    public int SuggestPerClientBurst { get; set; } = 60;
+
+    /// <summary>
+    /// Suggestions per minute a signed-in user or client IP gets back after a burst: five a second.
+    /// </summary>
+    public int SuggestPerClientPerMinute { get; set; } = 300;
+
+    /// <summary>
+    /// Suggestions callers with neither a token nor X-Forwarded-For share, as <see cref="SharedBurst"/>.
+    /// </summary>
+    public int SuggestSharedBurst { get; set; } = 600;
+
+    public int SuggestSharedPerMinute { get; set; } = 3000;
+
+    /// <summary>
     /// New search terms per minute, across all callers, that may be sent to the sync worker for import.
     /// </summary>
     public int ImportsPerMinute { get; set; } = 30;
@@ -34,10 +53,13 @@ public sealed class SearchRateLimitOptions
 /// <summary>
 /// Rate limiting for the search endpoint (and Catalog's other costly reads), with callers told apart as every limit is
 /// (<see cref="ClientRateLimiting.PartitionKey"/>): over the limit, 429 with Retry-After. Services share a larger bucket.
+/// Title suggestions have a policy of their own (<see cref="SuggestPolicy"/>), counted apart from searches and more
+/// generous, as they're asked for while someone types.
 /// </summary>
 public static class SearchRateLimiting
 {
     public const string Policy = "search";
+    public const string SuggestPolicy = "suggest";
 
     public static IServiceCollection AddSearchRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -49,6 +71,13 @@ public static class SearchRateLimiting
             return shared
                 ? ClientRateLimiting.Bucket(key, options.SharedBurst, options.SharedPerMinute)
                 : ClientRateLimiting.Bucket(key, options.PerClientBurst, options.PerClientPerMinute);
+        }));
+        services.AddRateLimiter(limiter => limiter.AddPolicy(SuggestPolicy, context =>
+        {
+            var (key, shared) = ClientRateLimiting.PartitionKey(context);
+            return shared
+                ? ClientRateLimiting.Bucket($"suggest:{key}", options.SuggestSharedBurst, options.SuggestSharedPerMinute)
+                : ClientRateLimiting.Bucket($"suggest:{key}", options.SuggestPerClientBurst, options.SuggestPerClientPerMinute);
         }));
         return services;
     }

@@ -22,6 +22,11 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
 
     private HttpClient Member => signedIn ??= app.ClientFor(userId, "Ines Castro", "ines@example.test");
 
+    // Where this test's member keeps a picture elsewhere on the web.
+    private string Elsewhere => $"https://img.test/{userId}.png";
+
+    private string Kept => $"avatars/{userId}?v={IdentityApp.Now.ToUnixTimeMilliseconds()}";
+
     public void Dispose() => signedIn?.Dispose();
 
     [Fact]
@@ -63,15 +68,86 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     [Fact]
     public async Task Saving_a_profile_tidies_it_and_tells_the_other_services()
     {
+        app.Outside.Serve(Elsewhere, Png);
+
         using var saved = await Member.PutAsJsonAsync("/api/v1/profile",
-            new UpdateProfileRequest("  Ines C.  ", " https://img.test/ines.jpg ", "Europe/Lisbon", "pt", "pt-PT"), Ct);
+            new UpdateProfileRequest("  Ines C.  ", $" {Elsewhere} ", "Europe/Lisbon", "pt", "pt-PT"), Ct);
         var profile = await saved.Content.ReadFromJsonAsync<ProfileDto>(Ct);
 
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        Assert.Equal(new ProfileDto(userId, "Ines C.", "ines@example.test", "https://img.test/ines.jpg", "Europe/Lisbon", "PT", "pt-PT", "https://img.test/ines.jpg"), profile);
+        Assert.Equal(new ProfileDto(userId, "Ines C.", "ines@example.test", Elsewhere, "Europe/Lisbon", "PT", "pt-PT", Kept, true), profile);
         Assert.Equal(profile, await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile"));
         var updated = Assert.Single(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId);
-        Assert.Equal(("Ines C.", "Europe/Lisbon", "PT", "pt-PT", "https://img.test/ines.jpg"), (updated.DisplayName, updated.TimeZone, updated.Region, updated.Language, updated.Avatar));
+        Assert.Equal(("Ines C.", "Europe/Lisbon", "PT", "pt-PT", Kept), (updated.DisplayName, updated.TimeZone, updated.Region, updated.Language, updated.Avatar));
+    }
+
+    [Fact]
+    public async Task A_picture_elsewhere_is_fetched_once_and_kept_and_nobody_else_is_sent_to_where_it_came_from()
+    {
+        app.Outside.Serve(Elsewhere, Png);
+
+        using var saved = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", Elsewhere, "UTC", "US", "en"), Ct);
+        using var again = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines C.", Elsewhere, "UTC", "US", "en"), Ct);
+        using var picture = await app.Visitor.GetAsync($"/api/v1/avatars/{userId}", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        // Asked for when the address was given, not on every save, and never by whoever looks at the member.
+        Assert.Single(app.Outside.Asked, r => r.Url.AbsoluteUri == Elsewhere);
+        Assert.Equal("image/png", picture.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(Png, await picture.Content.ReadAsByteArrayAsync(Ct));
+        // What the other services hear, and so what other members are sent, is the kept picture's path alone.
+        var told = app.Bus.Of<UserProfileUpdatedIntegrationEvent>().Where(e => e.UserId == userId).ToList();
+        Assert.Equal(2, told.Count);
+        Assert.All(told, e => Assert.Equal(Kept, e.Avatar));
+    }
+
+    [Theory]
+    [InlineData("https://127.0.0.1/a.png")]
+    [InlineData("https://[::1]/a.png")]
+    [InlineData("https://10.0.0.8/a.png")]
+    [InlineData("https://192.168.1.1/a.png")]
+    [InlineData("https://169.254.169.254/latest/meta-data/")]
+    [InlineData("https://someone:secret@img.test/a.png")]
+    public async Task A_picture_address_inside_the_network_is_refused_without_being_asked(string address)
+    {
+        using var refused = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", address, "UTC", "US", "en"), Ct);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonObject>(Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(["avatarUrl"], problem!["errors"]!.AsObject().Select(e => e.Key).Order());
+        Assert.DoesNotContain(app.Outside.Asked, r => r.Url.Host == new Uri(address).Host && r.Url.AbsolutePath == new Uri(address).AbsolutePath);
+        Assert.DoesNotContain(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId);
+        var profile = await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        Assert.Equal(((string?)null, (string?)null), (profile.AvatarUrl, profile.Avatar));
+    }
+
+    [Fact]
+    public async Task A_picture_address_that_sends_the_fetch_inside_or_isnt_a_small_picture_is_refused()
+    {
+        var inside = $"https://img.test/{userId}/inside";
+        var script = $"https://img.test/{userId}/script.png";
+        var page = $"https://img.test/{userId}/page";
+        var huge = $"https://img.test/{userId}/huge.png";
+        var gone = $"https://img.test/{userId}/gone.png";
+        app.Outside.Pictures[inside] = () => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://169.254.169.254/latest/meta-data/") } };
+        app.Outside.Serve(script, "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"/>"u8.ToArray());
+        app.Outside.Serve(page, Png, "text/html");
+        var tooBig = new byte[Identity.API.Services.AvatarFetcher.MaxBytes + 1];
+        Png.CopyTo(tooBig, 0);
+        app.Outside.Serve(huge, tooBig);
+        app.Outside.Pictures[gone] = () => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        foreach (var address in new[] { inside, script, page, huge, gone })
+        {
+            using var refused = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", address, "UTC", "US", "en"), Ct);
+            Assert.True(refused.StatusCode == HttpStatusCode.BadRequest, $"{address} answered {(int)refused.StatusCode}");
+        }
+
+        Assert.DoesNotContain(app.Outside.Asked, r => r.Url.Host == "169.254.169.254");
+        using var picture = await app.Visitor.GetAsync($"/api/v1/avatars/{userId}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, picture.StatusCode);
+        Assert.DoesNotContain(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId);
     }
 
     [Fact]
@@ -122,17 +198,73 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     }
 
     [Fact]
-    public async Task Removing_the_picture_goes_back_to_the_linked_one()
+    public async Task An_upload_takes_the_place_of_a_fetched_picture_and_removing_it_leaves_none()
     {
-        using var linked = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", "https://img.test/ines.jpg", "UTC", "US", "en"), Ct);
+        app.Outside.Serve(Elsewhere, Png);
+        using var linked = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", Elsewhere, "UTC", "US", "en"), Ct);
         using var uploaded = await Member.PutAsJsonAsync("/api/v1/me/avatar", new UploadAvatarRequest(Png), Ct);
+        var replaced = await uploaded.Content.ReadFromJsonAsync<ProfileDto>(Ct);
 
         using var removed = await Member.DeleteAsync("/api/v1/me/avatar", Ct);
         var profile = await removed.Content.ReadFromJsonAsync<ProfileDto>(Ct);
         using var picture = await app.Visitor.GetAsync($"/api/v1/avatars/{userId}", Ct);
 
-        Assert.Equal((false, "https://img.test/ines.jpg"), (profile!.AvatarUploaded, profile.Avatar));
+        // The address goes with the picture fetched from it, so nothing brings it back unasked.
+        Assert.Equal((true, (string?)null), (replaced!.AvatarUploaded, replaced.AvatarUrl));
+        Assert.Equal((false, (string?)null, (string?)null), (profile!.AvatarUploaded, profile.AvatarUrl, profile.Avatar));
         Assert.Equal(HttpStatusCode.NotFound, picture.StatusCode);
+    }
+
+    [Fact]
+    public async Task Taking_the_address_away_keeps_the_picture()
+    {
+        app.Outside.Serve(Elsewhere, Png);
+        using var linked = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", Elsewhere, "UTC", "US", "en"), Ct);
+
+        using var cleared = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", null, "UTC", "US", "en"), Ct);
+        var profile = await cleared.Content.ReadFromJsonAsync<ProfileDto>(Ct);
+
+        Assert.Equal((true, (string?)null, Kept), (profile!.AvatarUploaded, profile.AvatarUrl, profile.Avatar));
+    }
+
+    [Fact]
+    public async Task An_address_saved_before_pictures_were_fetched_shows_nothing_until_the_profile_is_saved_again()
+    {
+        await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        await using (var db = app.Context())
+        {
+            await db.Profiles.Where(p => p.UserId == userId).ExecuteUpdateAsync(p => p.SetProperty(x => x.AvatarUrl, Elsewhere), Ct);
+        }
+        app.Outside.Serve(Elsewhere, Png);
+
+        var before = await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        using var saved = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", Elsewhere, "UTC", "US", "en"), Ct);
+        var after = await saved.Content.ReadFromJsonAsync<ProfileDto>(Ct);
+
+        Assert.Equal((Elsewhere, (string?)null), (before.AvatarUrl, before.Avatar));
+        Assert.Equal((Elsewhere, Kept), (after!.AvatarUrl, after.Avatar));
+    }
+
+    [Fact]
+    public async Task An_address_saved_before_pictures_were_fetched_that_cant_be_fetched_is_forgotten_and_the_rest_is_saved()
+    {
+        await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        await using (var db = app.Context())
+        {
+            await db.Profiles.Where(p => p.UserId == userId).ExecuteUpdateAsync(p => p.SetProperty(x => x.AvatarUrl, Elsewhere), Ct);
+        }
+        app.Outside.Pictures[Elsewhere] = () => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        // As the settings page sends it: the address it was given, with what the member changed.
+        using var saved = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines C.", Elsewhere, "Europe/Lisbon", "PT", "pt-PT"), Ct);
+        var after = await saved.Content.ReadFromJsonAsync<ProfileDto>(Ct);
+        // Given anew, it is refused like any other that can't be fetched.
+        using var again = await Member.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines C.", Elsewhere, "Europe/Lisbon", "PT", "pt-PT"), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(("Ines C.", "Europe/Lisbon", "PT", "pt-PT"), (after!.DisplayName, after.TimeZone, after.Region, after.Language));
+        Assert.Equal(((string?)null, (string?)null, false), (after.AvatarUrl, after.Avatar, after.AvatarUploaded));
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
     }
 
     [Fact]
@@ -148,6 +280,26 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
         Assert.False(await db.Avatars.AnyAsync(a => a.UserId == userId, Ct));
         Assert.Single(app.Bus.Of<UserDeletedIntegrationEvent>(), e => e.UserId == userId);
         Assert.Contains(app.Outside.Asked, r => r.Method == HttpMethod.Delete && r.Url.AbsolutePath.EndsWith($"/users/{userId}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_admin_cant_delete_their_account_which_would_free_a_username_that_makes_whoever_takes_it_an_admin()
+    {
+        var adminId = $"admin-{Guid.NewGuid():N}";
+        using var admin = app.ClientFor(adminId, "The Admin");
+        // Whatever the case: Keycloak's usernames, and the admins' list, don't go by it.
+        admin.DefaultRequestHeaders.Add(TvTracker.Tests.TestSignIn.UsernameHeader, IdentityApp.AdminUsername.ToUpperInvariant());
+        await IdentityApp.GetAsync<ProfileDto>(admin, "/api/v1/profile");
+
+        using var refused = await admin.DeleteAsync("/api/v1/account", Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonObject>(Ct);
+        Assert.Contains("admin account can't be deleted from the app", problem!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        await using var db = app.Context();
+        Assert.True(await db.Profiles.AnyAsync(p => p.UserId == adminId, Ct));
+        Assert.DoesNotContain(app.Bus.Of<UserDeletedIntegrationEvent>(), e => e.UserId == adminId);
+        Assert.DoesNotContain(app.Outside.Asked, r => r.Method == HttpMethod.Delete && r.Url.AbsolutePath.EndsWith($"/users/{adminId}", StringComparison.Ordinal));
     }
 
     [Fact]

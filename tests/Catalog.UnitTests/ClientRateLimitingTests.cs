@@ -54,4 +54,32 @@ public class ClientRateLimitingTests
 
         Assert.Equal(("service:tvtracker-internal", true), ClientRateLimiting.PartitionKey(context));
     }
+
+    [Theory]
+    [InlineData("service-account-tvtracker-internal", "tvtracker-web")]
+    [InlineData("service-account-tvtracker-web", "tvtracker-web")]
+    [InlineData("service-account-me", "tvtracker-mobile")]
+    public void A_member_who_registered_a_service_accounts_name_is_still_counted_as_a_person(string username, string client)
+    {
+        // The sign-in name is the member's to choose; the client their token was issued to isn't, and it isn't an internal one.
+        var context = Request(forwarded: "203.0.113.9");
+        context.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("sub", "member-1"), new Claim("preferred_username", username), new Claim("azp", client)], "test"));
+
+        Assert.Equal(("user:member-1", false), ClientRateLimiting.PartitionKey(context));
+    }
+
+    [Fact]
+    public void Another_clients_service_account_is_counted_as_itself_not_as_one_of_the_apps_services()
+    {
+        var context = Request();
+        Claim[] claims =
+        [
+            new("sub", "reports"), new("preferred_username", "service-account-tvtracker-reports"),
+            new("azp", "tvtracker-reports"), new("client_id", "tvtracker-reports")
+        ];
+        context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test"));
+
+        Assert.Equal(("user:reports", false), ClientRateLimiting.PartitionKey(context));
+    }
 }

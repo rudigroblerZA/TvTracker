@@ -20,6 +20,7 @@ builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
 builder.Services.AddIntegrationEventOutbox<IdentityContext>();
 
 builder.Services.AddHttpClient<KeycloakAdminClient>();
+builder.Services.AddAvatarFetcher();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<ProfileSnapshotPublisher>();
 builder.Services.AddHostedService<RealmSecretsSeeder>();

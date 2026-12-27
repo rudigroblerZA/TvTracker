@@ -29,7 +29,7 @@ public static class CatalogApi
         api.MapGet("/shows/trending", GetTrendingAsync);
         api.MapGet("/numbers", GetNumbersAsync);
         api.MapGet("/shows/batch", GetShowsByIdsAsync);
-        api.MapGet("/shows/suggest", SuggestShowsAsync);
+        api.MapGet("/shows/suggest", SuggestShowsAsync).RequireRateLimiting(SearchRateLimiting.SuggestPolicy);
         api.MapBlendApi();
         api.MapMixtapeApi();
         api.MapUniverseApi();
@@ -110,7 +110,8 @@ public static class CatalogApi
     /// <summary>
     /// Up to 8 catalog shows whose title contains the term, best match first, for suggesting as you type; when hardly
     /// any do, titles spelled nearly like it. Unlike search it doesn't import from the provider or match by meaning, so
-    /// it's cheap enough for every keystroke.
+    /// it's cheap enough for every keystroke; it is rate limited all the same (<see cref="SearchRateLimiting.SuggestPolicy"/>),
+    /// and a term longer than any title (<see cref="ShowSearch.MaxSuggestTermLength"/>) gets no suggestions.
     /// </summary>
     private static async Task<List<ShowSummaryDto>> SuggestShowsAsync(CatalogContext db, string? q, CancellationToken ct) =>
         (await ShowSearch.SuggestAsync(db.Shows.AsNoTracking(), q, ct)).Select(s => s.ToSummary()).ToList();

@@ -115,6 +115,18 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
     }
 
     [Fact]
+    public async Task An_answer_without_end_is_not_read_through_and_does_not_cost_the_others_the_alert()
+    {
+        await SaveAsync(Browser("https://push.test/d-floods"), Browser("https://push.test/ok"));
+
+        Assert.Equal(SendResult.Ok, await SendAsync());
+
+        // Read as it comes, the push service's own buffering allowed for: a small part of what was there to read.
+        Assert.True(Flood.BytesRead < Flood.Size / 16, $"{Flood.BytesRead} bytes were read.");
+        Assert.Equal(["https://push.test/d-floods", "https://push.test/ok"], await LeftAsync());
+    }
+
+    [Fact]
     public async Task An_alert_no_browser_took_is_to_be_tried_again()
     {
         await SaveAsync(Browser("https://push.test/b-unreachable"));
@@ -137,7 +149,13 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
     /// </summary>
     private sealed class PushServices(List<HttpRequestMessage> asked, Action onAsked) : HttpMessageHandler, IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+        // Set up as the service's own is.
+        public HttpClient CreateClient(string name)
+        {
+            var client = new HttpClient(this, disposeHandler: false);
+            WebPushSender.Configure(client);
+            return client;
+        }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -152,6 +170,7 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
                 "/b-unreachable" => throw new HttpRequestException("No route to host."),
                 "/hangs" => HangAsync(cancellationToken),
                 "/c-refuses" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)),
+                "/d-floods" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StreamContent(new Flood()) }),
                 _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created))
             };
         }
@@ -161,5 +180,38 @@ public sealed class WebPushSenderTests(PostgresServer server) : NotificationsDat
             await Task.Delay(Timeout.Infinite, ct);
             throw new InvalidOperationException("Not reached.");
         }
+    }
+
+    /// <summary>
+    /// An answer far longer than a push service's, of a length it doesn't say beforehand; it counts how much was read.
+    /// </summary>
+    private sealed class Flood : Stream
+    {
+        public const int Size = 64 * 1024 * 1024;
+
+        private static long read;
+        private long position;
+
+        public static long BytesRead => Interlocked.Read(ref read);
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => position; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var taken = (int)Math.Min(count, Size - position);
+            Array.Clear(buffer, offset, taken);
+            position += taken;
+            Interlocked.Add(ref read, taken);
+            return taken;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

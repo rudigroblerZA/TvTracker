@@ -11,8 +11,9 @@ using TvTracker.Persistence;
 
 namespace Identity.API.Apis;
 
-/// <param name="Avatar">The picture to show: the uploaded one's path under api/v1/, else <paramref name="AvatarUrl"/>, else null.</param>
-/// <param name="AvatarUploaded">Whether <paramref name="Avatar"/> is one they uploaded.</param>
+/// <param name="AvatarUrl">The address their picture was fetched from, when they gave one; only they are told it.</param>
+/// <param name="Avatar">The picture to show: the kept one's path under api/v1/, else null. Never an address elsewhere.</param>
+/// <param name="AvatarUploaded">Whether they have a picture kept here (uploaded, or fetched from <paramref name="AvatarUrl"/>), which they can remove.</param>
 public record ProfileDto(
     string UserId,
     string DisplayName,
@@ -82,6 +83,17 @@ public static partial class ProfileApi
 
         var profile = await GetOrCreateProfileAsync(user, db, outbox, time, ct);
         var now = time.GetUtcNow();
+        await KeepPictureAsync(profile, db, contentType, bytes, now, ct);
+        // The picture is no longer the one from the address they gave.
+        profile.AvatarUrl = null;
+        return TypedResults.Ok(await SaveProfileAsync(profile, db, outbox, now, ct));
+    }
+
+    /// <summary>
+    /// Makes a picture the profile's, in place of any it had, at an address of its own. Saved with the profile.
+    /// </summary>
+    private static async Task KeepPictureAsync(UserProfile profile, IdentityContext db, string contentType, byte[] bytes, DateTimeOffset now, CancellationToken ct)
+    {
         if (await db.Avatars.FindAsync([profile.UserId], ct) is { } avatar)
         {
             (avatar.ContentType, avatar.Bytes, avatar.UpdatedAtUtc) = (contentType, bytes, now.UtcDateTime);
@@ -91,11 +103,10 @@ public static partial class ProfileApi
             db.Avatars.Add(new ProfileAvatar { UserId = profile.UserId, ContentType = contentType, Bytes = bytes, UpdatedAtUtc = now.UtcDateTime });
         }
         profile.AvatarVersion = now.ToUnixTimeMilliseconds();
-        return TypedResults.Ok(await SaveProfileAsync(profile, db, outbox, now, ct));
     }
 
     /// <summary>
-    /// Takes the caller's uploaded picture away; their picture is then the one at their avatar address, if they gave one.
+    /// Takes the caller's picture away, and forgets the address it was fetched from, if it was.
     /// </summary>
     private static async Task<Ok<ProfileDto>> RemoveAvatarAsync(
         ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, TimeProvider time, CancellationToken ct)
@@ -110,6 +121,7 @@ public static partial class ProfileApi
             db.Avatars.Remove(avatar);
         }
         profile.AvatarVersion = null;
+        profile.AvatarUrl = null;
         return TypedResults.Ok(await SaveProfileAsync(profile, db, outbox, time.GetUtcNow(), ct));
     }
 
@@ -155,8 +167,14 @@ public static partial class ProfileApi
         return TypedResults.Ok(ToDto(profile));
     }
 
+    /// <summary>
+    /// Saves the caller's profile. A picture's address that is new (or was never fetched) is fetched once, here, and
+    /// kept like an uploaded picture (<see cref="AvatarFetcher"/>): what others are sent is the kept picture's path,
+    /// never the address, so nobody else's browser or phone calls on a site a member chose.
+    /// </summary>
     private static async Task<Results<Ok<ProfileDto>, ValidationProblem>> UpdateProfileAsync(
-        UpdateProfileRequest request, ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, TimeProvider time, CancellationToken ct)
+        UpdateProfileRequest request, ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, TimeProvider time, AvatarFetcher pictures,
+        CancellationToken ct)
     {
         var errors = Validate(request);
         if (errors.Count > 0)
@@ -166,8 +184,29 @@ public static partial class ProfileApi
 
         var profile = await GetOrCreateProfileAsync(user, db, outbox, time, ct);
 
+        // Taking the address away only forgets it: the picture stays until it is removed or replaced.
+        var address = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim();
+        if (address is not null && (address != profile.AvatarUrl || profile.AvatarVersion is null))
+        {
+            var fetched = await pictures.FetchAsync(new Uri(address), ct);
+            if (fetched.Bytes is { } bytes && fetched.ContentType is { } contentType)
+            {
+                await KeepPictureAsync(profile, db, contentType, bytes, time.GetUtcNow(), ct);
+            }
+            else if (address != profile.AvatarUrl)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["avatarUrl"] = [fetched.Problem ?? "That picture couldn't be fetched."] });
+            }
+            else
+            {
+                // Not one they gave just now, but one saved before pictures were fetched, which never showed anything
+                // here. It is forgotten rather than held against the rest of what they are saving.
+                address = null;
+            }
+        }
+
         profile.DisplayName = request.DisplayName.Trim();
-        profile.AvatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim();
+        profile.AvatarUrl = address;
         profile.TimeZone = request.TimeZone;
         profile.Region = request.Region.ToUpperInvariant();
         profile.Language = request.Language;
@@ -180,11 +219,18 @@ public static partial class ProfileApi
     /// Deletes the profile and then the Keycloak user, and publishes UserDeleted so every service purges the user's data
     /// (Financials.API stops their subscription at the payment provider when it hears).
     /// An owner's family ends with them (its members go back to their own plans); a member just leaves theirs.
+    /// <para>Not for an app admin: the username is what makes one (<see cref="TvTracker.AppAdmins"/>), and deleting the account
+    /// would leave it free for whoever registers next.</para>
     /// </summary>
-    private static async Task<NoContent> DeleteAccountAsync(
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAccountAsync(
         ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, KeycloakAdminClient keycloak, TimeProvider time,
-        CancellationToken ct)
+        IConfiguration config, CancellationToken ct)
     {
+        if (TvTracker.AppAdmins.Is(user, config))
+        {
+            return TypedResults.Problem("An admin account can't be deleted from the app: whoever took its username next would be an admin.",
+                statusCode: StatusCodes.Status409Conflict, title: "Can't delete this account");
+        }
         await DeleteAccountByIdAsync(user.GetUserId(), db, outbox, keycloak, time, ct);
         return TypedResults.NoContent();
     }
@@ -322,7 +368,7 @@ public static partial class ProfileApi
         {
             errors["language"] = ["Language is required."];
         }
-        // https only: a page served over https won't show a picture fetched over http.
+        // https only. The picture is fetched from there once, by this service (AvatarFetcher), which checks the rest.
         if (request.AvatarUrl is { Length: > 0 } url
             && (url.Length > 1024 || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps))
         {
