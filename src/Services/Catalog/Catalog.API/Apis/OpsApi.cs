@@ -39,7 +39,7 @@ public static partial class OpsApi
     }
 
     /// <summary>
-    /// The page and its figures for app admins (<c>Admin:Users</c>); 404 for anyone else, as if they weren't there. The
+    /// The page and its figures for app admins (<see cref="AppAdmins"/>); 404 for anyone else, as if they weren't there. The
     /// replay button's call is <see cref="MapDeadLettersApi"/>.
     /// </summary>
     public static void MapAdminOpsApi(this IEndpointRouteBuilder app)
@@ -61,15 +61,15 @@ public static partial class OpsApi
 
     /// <summary>
     /// Sends dead letters back to the queue each came from (<see cref="RabbitMQEventBus.ReplayDeadLettersAsync"/>), for app
-    /// admins (<c>Admin:Users</c>) in any environment; 404 for anyone else, as the affiliate report.
+    /// admins (<see cref="AppAdmins"/>) in any environment; 404 for anyone else, as the affiliate report.
     /// </summary>
     public static void MapDeadLettersApi(this IEndpointRouteBuilder app) =>
         app.MapPost("/api/v1/ops/dead-letters/replay", ReplayDeadLettersAsync).RequireAuthorization();
 
     private static async Task<Results<Ok<IReadOnlyDictionary<string, int>>, NotFound, ProblemHttpResult>> ReplayDeadLettersAsync(
-        ClaimsPrincipal user, IConfiguration config, RabbitMQEventBus bus, ILogger<OpsStats> logger, int? max, CancellationToken ct)
+        ClaimsPrincipal user, RabbitMQEventBus bus, ILogger<OpsStats> logger, int? max, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user, config))
+        if (!AppAdmins.Is(user))
         {
             return TypedResults.NotFound();
         }

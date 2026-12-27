@@ -1,7 +1,7 @@
-﻿using System.Security.Claims;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Catalog.Data;
 using Microsoft.EntityFrameworkCore;
+using TvTracker;
 
 namespace Catalog.API.Services;
 
@@ -11,7 +11,7 @@ public enum TextVerdict { Ok, Held, Rejected }
 /// The light moderation layer: who moderates, what a post may contain, how often people may post and flag, and what
 /// flags do on their own before a moderator looks.
 /// <list type="bullet">
-/// <item><b>Moderators:</b> the usernames in <c>Admin:Users</c> and <c>Moderation:Users</c>.</item>
+/// <item><b>Moderators:</b> admins, and accounts with the moderator role (<see cref="AppAdmins"/>).</item>
 /// <item><b>Blocked terms</b> (<c>Moderation:BlockedTerms</c>, whole words) are refused when posting.</item>
 /// <item><b>Links</b> are held for review, the usual shape of spam; the author sees the post meanwhile.</item>
 /// <item>
@@ -45,11 +45,6 @@ public sealed partial class Moderation(IConfiguration config)
     /// Whether that many open spoiler flags mark a post a spoiler, whatever its author says.
     /// </summary>
     public static bool MarksSpoiler(int openSpoilerFlags) => openSpoilerFlags >= SpoilerAfterFlags;
-
-    public bool IsModerator(ClaimsPrincipal user) =>
-        user.FindFirstValue("preferred_username") is { } name
-        && (config.GetSection("Admin:Users").Get<string[]>() ?? []).Concat(config.GetSection("Moderation:Users").Get<string[]>() ?? [])
-            .Contains(name, StringComparer.OrdinalIgnoreCase);
 
     public TextVerdict Check(string text)
     {

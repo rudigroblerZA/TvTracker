@@ -27,7 +27,7 @@ public record AccountsDto(int Accounts, int OnPaidPlan, IReadOnlyList<DateTime> 
 /// <see cref="UserPlanChangedIntegrationEvent"/> through the outbox, and every plan rides the daily profile snapshot, so
 /// services enforcing a limit keep a copy that heals. People buy plans through Financials.API, which says when a subscription starts or ends
 /// (<see cref="IntegrationEvents.SubscriptionPlanHandlers"/>),
-/// and admins (<c>Admin:Users</c>) can still set one; both make the same change (<see cref="PlanState.SetPaidPlanAsync"/>).
+/// and admins (<see cref="AppAdmins"/>) can still set one; both make the same change (<see cref="PlanState.SetPaidPlanAsync"/>).
 /// Non-admins get 404 from the admin endpoints.
 /// </summary>
 public static partial class PlansApi
@@ -64,9 +64,9 @@ public static partial class PlansApi
     /// Users whose name or email contains <paramref name="q"/>, Plus users first; with no term, every Plus user.
     /// </summary>
     private static async Task<Results<Ok<List<PlanUserDto>>, NotFound>> SearchUsersAsync(
-        string? q, ClaimsPrincipal user, IConfiguration config, IdentityContext db, CancellationToken ct)
+        string? q, ClaimsPrincipal user, IdentityContext db, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user, config))
+        if (!AppAdmins.Is(user))
         {
             return TypedResults.NotFound();
         }
@@ -87,10 +87,10 @@ public static partial class PlansApi
     }
 
     private static async Task<Results<Ok<PlanUserDto>, NotFound, ValidationProblem>> SetPlanAsync(
-        string userId, SetPlanRequest request, ClaimsPrincipal user, IConfiguration config, IdentityContext db,
+        string userId, SetPlanRequest request, ClaimsPrincipal user, IdentityContext db,
         IIntegrationEventOutbox outbox, TimeProvider time, ILoggerFactory loggers, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user, config))
+        if (!AppAdmins.Is(user))
         {
             return TypedResults.NotFound();
         }

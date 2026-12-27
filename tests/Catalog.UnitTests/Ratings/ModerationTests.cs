@@ -1,12 +1,11 @@
-﻿using System.Security.Claims;
-using Catalog.API.Services;
+﻿using Catalog.API.Services;
 using Microsoft.Extensions.Configuration;
 
 namespace Catalog.UnitTests;
 
 /// <summary>
-/// The light moderation layer: blocked terms are refused as whole words, a link holds a post for
-/// review, and moderators are Admin:Users plus Moderation:Users.
+/// The light moderation layer: blocked terms are refused as whole words, and a link holds a
+/// post for review.
 /// </summary>
 public class ModerationTests
 {
@@ -40,17 +39,5 @@ public class ModerationTests
     {
         Assert.Equal(TextVerdict.Ok, With().Check("The finale stuck the landing. 10/10, www is a word here."));
         Assert.Equal(TextVerdict.Ok, Blocking.Check("A fair review of season 2."));
-    }
-
-    [Fact]
-    public void Moderators_are_admins_and_named_moderators_by_username()
-    {
-        var moderation = With(("Admin:Users:0", "admin"), ("Moderation:Users:0", "Rudi"));
-        static ClaimsPrincipal User(string name) => new(new ClaimsIdentity([new Claim("preferred_username", name)], "test"));
-
-        Assert.True(moderation.IsModerator(User("admin")));
-        Assert.True(moderation.IsModerator(User("rudi")));      // usernames compare without case
-        Assert.False(moderation.IsModerator(User("demo")));
-        Assert.False(moderation.IsModerator(new ClaimsPrincipal(new ClaimsIdentity())));
     }
 }

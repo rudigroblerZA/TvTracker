@@ -156,8 +156,8 @@ chmod -R a+rwX "$home/flags"
 
 # Keycloak's realm, from the development one: without its demo and admin users (Identity.API creates the admin, with
 # the password in .env) and without its client secrets (Identity.API sets them, from .env), and requiring HTTPS.
-# Nobody can register at first: admins go by username, and the admin's would be anyone's to take until Identity.API
-# has created the account. It opens registration when it has (the attribute tells it this realm is waiting for that).
+# Nobody can register at first: the admin's username would be anyone's to take until Identity.API has created the
+# account and given it the admin role. It opens registration when it has (the attribute tells it this realm is waiting for that).
 jq '.users |= map(select(.serviceAccountClientId)) | (.clients[] |= del(.secret)) | .sslRequired = "external" | .bruteForceProtected = true
     | .registrationAllowed = false | .attributes["tvtracker.registrationHeld"] = "true"' \
   "$apphost/Realms/tvtracker-realm.json" > "$home/keycloak/tvtracker-realm.json"

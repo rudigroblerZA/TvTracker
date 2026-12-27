@@ -1130,7 +1130,7 @@ dotnet run -- cleanup --prefix persona-                  # remove them and every
 | `persona-kenji` | Kenji Watanabe, Sydney: anime, on **Pro**, a day ahead of UTC | Pro features (Essential cut on long anime, Tonight's plan, the reunion radar, Mixtape), dates near midnight |
 | `persona-rosa` | Rosa Alvarez, Los Angeles: comedy, owns a **Family** plan | The plan page's family section (invite link, members), Tonight for two with Leo |
 | `persona-leo` | Leo Alvarez, Los Angeles: Rosa's family member | Pro through a family without paying, the member's plan page, Tonight for two with Rosa |
-| `persona-mira` | Mira Novak, Berlin: crime and legal drama, a **moderator** (Moderation:Users in the AppHost's development settings), many comments | The moderation page; her follow request to Sam stays pending |
+| `persona-mira` | Mira Novak, Berlin: crime and legal drama, a **moderator** (`personas` gives her the role), many comments | The moderation page; her follow request to Sam stays pending |
 | `persona-sam` | Sam Okafor, Toronto: legal and medical drama, a **private profile** | Follow requests (Marco's approved, Mira's waiting), what others see of a private profile |
 
 - **Their history** works as `seed`'s does (dated watches through the history import, ratings that agree, a few
@@ -1148,7 +1148,7 @@ dotnet run -- cleanup --prefix persona-                  # remove them and every
 
 ### Ops dashboard
 
-A one-page dashboard, refreshed every 10 seconds. An app admin (`Admin:Users`) opens it from Settings, Admin, "Ops
+A one-page dashboard, refreshed every 10 seconds. An app admin (the `tvtracker-admin` role) opens it from Settings, Admin, "Ops
 dashboard": the web app serves it at `/ops` with the admin's sign-in, in a deployment too, and anyone else gets a 404.
 In development it is also at http://localhost:5102/ops (Catalog.API) with no sign-in. Analytics'
 figures are answered only to Catalog.API, which asks as the internal client. It shows:
@@ -1305,16 +1305,29 @@ the rest off (built and documented below, but hidden, with their endpoints answe
   don't apply until it's back.
 - **From the app:** admins get Settings → Admin → Feature flags (`/settings/flags`). Each flag can follow
   flagd.json, or be turned on or off for everyone.
-  - **Admins:** the Keycloak usernames in `Admin:Users` in the AppHost's `appsettings.json`: the `admin` account
-    (admin / admin) by default. For anyone else, demo included, the page and its API answer 404.
+  - **Admins:** the accounts with the Keycloak realm role `tvtracker-admin`: the `admin` account (admin / admin) by
+    default. For anyone else, demo included, the page and its API answer 404. A username makes nobody an admin.
   - **The admin account** is in the realm file; Identity.API also creates it at startup when it's missing (a realm
-    imported before it was added). To make someone else an admin, add their username to `Admin:Users`.
+    imported before it was added), and gives it the role.
+  - **Making someone else an admin:** in Keycloak's console, realm `tvtracker`, Users, their account, Role mapping,
+    Assign role (filter by realm roles): `tvtracker-admin`, or `tvtracker-moderator` for a moderator. It counts from
+    their next token, within 15 minutes or at their next sign-in, and so does taking it away. A deployment's console
+    isn't reachable, so there it is done on the machine, with Keycloak's own tool (the first command asks for the
+    password, `KEYCLOAK_ADMIN_PASSWORD` in the deployment's `.env`; `remove-roles` takes a role away):
+    ```bash
+    docker compose -p tvtracker exec keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin
+    docker compose -p tvtracker exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r tvtracker --uusername THEIR-USERNAME --rolename tvtracker-moderator
+    ```
+  - **From before there were roles** admins and moderators were the usernames in `Admin:Users` and
+    `Moderation:Users` in the AppHost's `appsettings.json`. A deployment that has those lists keeps them for one start:
+    Identity.API gives the accounts they name the roles, logs a warning for each (check they are who you meant) and
+    for each name with no account, and never reads the lists again.
   - **Whose the admin account is:** Identity.API records the id of the account it made (or first took over) on the
     realm, and goes by that, not by the username. An account from before there was a record is taken over once:
     it gets the configured password, its one-time codes, passkeys and linked accounts are removed, its address is
     put back to `admin@example.com` (or, when another account holds that, to a made-up `reclaimed-…@example.com`),
-    and last it is signed out. An admin can't delete their own account in Settings (409): the username would be
-    free for whoever registers next. If a different account turns up under the admin's username later, it is switched off, never
+    and last it is signed out. An admin can't delete their own account in Settings (409): the app could be
+    left with none. If a different account turns up under the admin's username later, it is switched off, never
     given the admin's password, and Identity.API logs a critical error instead of "is ready in Keycloak": delete
     that account in Keycloak's console and restart Identity.API.
   - **Where changes go:** `Flags/overrides.json`, which flagd reads after flagd.json, so an override wins. It isn't
@@ -1431,7 +1444,7 @@ provider: Stripe or Polar in a deployment (and locally once either's test key is
   `MaxLists` and `ShareLists`, so a plan can get a limit back without new plumbing.
 - **Nothing is taken away:** lists made before the limits, or while on Pro, stay, shared ones stay shared, and a free
   user can still edit, unshare or delete them. Only a new list or a new share is refused.
-- **Setting a plan:** admins (`Admin:Users`) search people and pick a plan on `/settings/plans`. A change reaches
+- **Setting a plan:** admins search people and pick a plan on `/settings/plans`. A change reaches
   Catalog.API, which enforces the limits on lists, within seconds.
 - **API:**
   - `GET /api/v1/me/plan` (Identity) gives the caller's plan and its limits.
@@ -1458,8 +1471,8 @@ among friends on a show, and (their own) in the header. Without one, their initi
   redirects, each checked), only public addresses (not this machine, private or link-local ones, checked as it
   connects), JPEG, PNG or WebP up to 1 MB, within 10 seconds, without a proxy; anything else is refused with a reason
   and the profile isn't saved. Clearing the address keeps the picture; Remove takes away both. An address saved
-  before this shows nothing until its owner saves their profile again; if it can't be fetched then, it is forgotten
-  and the rest of the profile is saved.
+  before this is fetched in the background a minute after Identity.API starts (`AvatarBackfill`). One that can't be
+  is tried again at the next start, and forgotten when its owner saves their profile and it still can't.
 - **How the rest know:** Identity's profile events carry the avatar, and Social keeps it with the name.
 - **API:** `PUT /api/v1/me/avatar` (`{ "image": "<base64>" }`) and `DELETE /api/v1/me/avatar`, signed in.
 - **Not there yet:** comments and community notes show names only, and the data export doesn't include the picture.
@@ -1578,7 +1591,7 @@ configuration. Google Play billing is separate; see [Set up payments](docs/setup
   - **The accent colour** is six hex digits; it's used as given on a light background and lightened automatically on
     a dark one, and the gradients' second colour follows it. The header's TV mark becomes its outline in that colour.
   - **Stored** in Identity's database (`site_settings`, one row). `GET /api/v1/branding` needs no sign-in, since the
-    signed-out pages show it; `PUT /api/v1/admin/branding` is for `Admin:Users`.
+    signed-out pages show it; `PUT /api/v1/admin/branding` is for admins.
 - **App name:** `Branding:AppName` in the AppHost's `appsettings.json` (default "TV Tracker"), or the
   `Branding__AppName` environment variable when starting the AppHost. It names the header, page and browser titles,
   "… users" in insights and Discover, the ops page, and the title of a push notification without one. The AppHost
@@ -1904,7 +1917,7 @@ How events flow:
       at `/corrections`. Behind the `corrections` flag.
     - **Light moderation:** words in `Moderation:BlockedTerms` are refused; posts with a link are held for review (the
       author sees them meanwhile); each person may post 20 comments, tips and corrections and flag 30 times an hour.
-    - **Moderators** (admins and `Moderation:Users` in the AppHost's appsettings) get Settings → Admin → Moderation
+    - **Moderators** (admins, and accounts with the Keycloak role `tvtracker-moderator`) get Settings → Admin → Moderation
       (`/moderation`): flagged and held posts (restore or remove), suggested corrections (accept, with an edit if
       needed, or reject), recently accepted ones (revert), and a log.
     - **API** (Catalog.API): `POST /api/v1/comments/{id}/flag`, `POST /api/v1/community-insights/{id}/flag`,
@@ -2492,7 +2505,7 @@ is a sensible minimum: there are 20 containers, and the embedding model is about
   send their webhooks. One host name and one DNS record are enough. Set `API_HOST` in `.env` (and point its DNS at
   the machine) to give the gateway a host name of its own as well, such as `api.tv.example.com`; both then work.
 - **Sign-in through the site.** Keycloak runs in production mode on Postgres and has no address of its own: the web
-  app passes its login pages on under `https://PUBLIC_HOST/realms/…`, so its admin console isn't exposed. The realm is
+  app passes its login pages on under `https://PUBLIC_HOST/realms/…`, so its admin console isn't exposed (admins and moderators: Feature flags, Making someone else an admin). The realm is
   the development one without its demo and admin users and client secrets, requiring HTTPS and locking accounts
   after repeated wrong passwords.
 - **Secrets made once.** The deployment directory's `.env` holds every setting. Passwords and client secrets are
@@ -2701,9 +2714,6 @@ Deploying works (above). This is what still stands between that and charging the
   their work, so two copies would do it twice. One machine runs one of each, so this matters only when scaling out.
 - **Events at first start.** Services start in no order, and an event published before its queue exists is dropped
   by the broker. On a first start with nothing to publish yet that's harmless; after that the queues exist.
-- **Admins by username.** `Admin:Users` and `Moderation:Users` match usernames, and registration is open: create
-  those accounts before telling anyone the address. The built-in `admin` is looked after (registration opens only
-  once it exists, and Identity.API knows its own account from one somebody registered); names you add are not.
 - **Mobile.** Android: build a Release for the deployment's host (Mobile app, Releasing the Android app), which is
   https-only and names the gateway and sign-in. iOS still needs `NSAllowsLocalNetworking` removed by hand.
 - **Data terms.** TVmaze's data is CC BY-SA and its posters are hot-linked; where-to-watch is inferred from TVmaze's

@@ -23,6 +23,7 @@ builder.Services.AddHttpClient<KeycloakAdminClient>();
 builder.Services.AddAvatarFetcher();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<ProfileSnapshotPublisher>();
+builder.Services.AddHostedService<AvatarBackfill>();
 builder.Services.AddHostedService<RealmSecretsSeeder>();
 builder.Services.AddHostedService<AdminAccountSeeder>();
 if (!builder.Environment.IsDevelopment())

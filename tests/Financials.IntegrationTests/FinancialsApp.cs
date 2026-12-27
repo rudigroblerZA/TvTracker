@@ -34,7 +34,7 @@ namespace Financials.IntegrationTests;
 /// for the rest of the service's surroundings:
 /// <list type="bullet">
 /// <item><b>Sign-in:</b> <see cref="TestSignIn"/>: a request is the member's its headers name. The app's admin is
-/// whoever signs in as <see cref="AdminUsername"/>.</item>
+/// <see cref="Admin"/>, by their role.</item>
 /// <item><b>Flags:</b> every flag is on, but those in <see cref="Off"/>. An answer is kept a few seconds for each
 /// member, so a test that turns one off asks as a member of its own.</item>
 /// <item><b>Payments:</b> configuration sells through the test provider (<see cref="Settings"/>); Stripe and Polar are
@@ -80,7 +80,6 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
     /// </summary>
     protected virtual Dictionary<string, string?> Settings() => new()
     {
-        ["Admin:Users:0"] = AdminUsername,
         ["Payments:Provider"] = TestPaymentProvider.ProviderName,
         ["Payments:ReturnUrl"] = "/plans",
         ["Payments:Test:WebhookSecret"] = TestWebhookSecret,
@@ -200,7 +199,8 @@ public class FinancialsApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A client signed in as the app's admin: a new account each time, so a flag's answer isn't one kept for an earlier test.
     /// </summary>
-    public HttpClient Admin(string? userId = null) => app!.GetTestClient().SignedInAs(userId ?? $"admin-{Guid.NewGuid():N}", "The Admin", AdminUsername);
+    public HttpClient Admin(string? userId = null) =>
+        app!.GetTestClient().SignedInAs(userId ?? $"admin-{Guid.NewGuid():N}", "The Admin", AdminUsername, role: AppAdmins.AdminRole);
 
     /// <summary>
     /// Brings the payment settings in force in line with the database, as the service's refresher does every minute.

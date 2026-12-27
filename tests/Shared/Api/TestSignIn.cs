@@ -11,7 +11,8 @@ namespace TvTracker.Tests;
 /// <summary>
 /// Sign-in for a service's endpoints on an in-memory server: a request is the member's whose id its
 /// <see cref="UserHeader"/> header gives, and a visitor's without one. The other headers fill in the claims a token
-/// from Keycloak carries: the name shown, the sign-in name (what makes someone an app admin) and the email address.
+/// from Keycloak carries: the name shown, the sign-in name, the email address and a realm role (what makes someone an app
+/// admin or a moderator, <see cref="AppAdmins"/>).
 /// </summary>
 public sealed class TestSignIn(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
@@ -21,6 +22,7 @@ public sealed class TestSignIn(IOptionsMonitor<AuthenticationSchemeOptions> opti
     public const string NameHeader = "X-Test-Name";
     public const string UsernameHeader = "X-Test-Username";
     public const string EmailHeader = "X-Test-Email";
+    public const string RoleHeader = "X-Test-Role";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -41,6 +43,10 @@ public sealed class TestSignIn(IOptionsMonitor<AuthenticationSchemeOptions> opti
         {
             claims.Add(new Claim("email", email));
         }
+        if (Request.Headers[RoleHeader].FirstOrDefault() is { Length: > 0 } role)
+        {
+            claims.Add(new Claim(AppAdmins.RolesClaim, $$"""{"roles":["offline_access","{{role}}"]}"""));
+        }
         var identity = new ClaimsIdentity(claims, Name, "name", "role");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Name)));
     }
@@ -59,12 +65,16 @@ public static class TestApi
     }
 
     /// <summary>
-    /// Makes the client's requests a member's: their id, and whichever of the name, sign-in name and email are given.
+    /// Makes the client's requests a member's: their id, and whichever of the name, sign-in name, email and realm role are given.
     /// </summary>
-    public static HttpClient SignedInAs(this HttpClient client, string userId, string? name = null, string? username = null, string? email = null)
+    public static HttpClient SignedInAs(this HttpClient client, string userId, string? name = null, string? username = null, string? email = null,
+        string? role = null)
     {
         client.DefaultRequestHeaders.Add(TestSignIn.UserHeader, userId);
-        foreach (var (header, value) in new[] { (TestSignIn.NameHeader, name), (TestSignIn.UsernameHeader, username), (TestSignIn.EmailHeader, email) })
+        foreach (var (header, value) in new[]
+        {
+            (TestSignIn.NameHeader, name), (TestSignIn.UsernameHeader, username), (TestSignIn.EmailHeader, email), (TestSignIn.RoleHeader, role)
+        })
         {
             if (value is not null)
             {

@@ -23,8 +23,8 @@ namespace Catalog.IntegrationTests;
 /// routes as the service maps them, with their sign-in rules and flag gates, over a real database of the class's own. What stands in for the rest
 /// of the service's surroundings:
 /// <list type="bullet">
-/// <item><b>Sign-in:</b> <see cref="TestSignIn"/>: a request is the member's its header names. The member whose
-/// sign-in name is <see cref="ModeratorName"/> is a moderator.</item>
+/// <item><b>Sign-in:</b> <see cref="TestSignIn"/>: a request is the member's its header names. A moderator
+/// (<see cref="Moderator"/>) is one by their role.</item>
 /// <item><b>Flags:</b> every flag is on.</item>
 /// <item><b>The clock:</b> <see cref="Time"/>, which starts at <see cref="Now"/>.</item>
 /// <item><b>The event bus:</b> <see cref="Bus"/>, a list.</item>
@@ -39,7 +39,7 @@ public sealed class RatingsApp(PostgresServer server) : IAsyncLifetime
     public static readonly DateTimeOffset Now = new(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>
-    /// The sign-in name the service is configured to take for a moderator's.
+    /// A moderator's sign-in name, which the log of what they did gives.
     /// </summary>
     public const string ModeratorName = "the-moderator";
 
@@ -81,7 +81,6 @@ public sealed class RatingsApp(PostgresServer server) : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.Configuration["Moderation:Users:0"] = ModeratorName;
         builder.Configuration["Moderation:BlockedTerms:0"] = BlockedTerm;
 
         builder.Services.AddDbContext<CatalogContext>(options => options.UseNpgsql(connectionString, npgsql => npgsql.UseVector()));
@@ -138,7 +137,8 @@ public sealed class RatingsApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A moderator's client.
     /// </summary>
-    public HttpClient Moderator(string userId) => ClientFor(userId, "Mo Derator", ModeratorName);
+    public HttpClient Moderator(string userId) =>
+        app!.GetTestClient().SignedInAs(userId, "Mo Derator", ModeratorName, role: AppAdmins.ModeratorRole);
 
     /// <summary>
     /// Records that the member has watched the episodes of the show.

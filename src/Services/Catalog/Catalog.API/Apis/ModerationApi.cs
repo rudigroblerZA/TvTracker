@@ -3,6 +3,7 @@ using Catalog.API.Services;
 using Catalog.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using TvTracker;
 
 namespace Catalog.API.Apis;
 
@@ -23,7 +24,7 @@ public record ModerationQueueDto(IReadOnlyList<ModeratedPostDto> Posts, IReadOnl
 public record AcceptCorrectionRequest(string? Value);
 
 /// <summary>
-/// The moderation page's API, for moderators only (<see cref="Moderation.IsModerator"/>); 404 for anyone else.
+/// The moderation page's API, for moderators only (<see cref="AppAdmins.IsModerator"/>); 404 for anyone else.
 /// Posts wait here while they have flags nobody has dealt with, or are hidden by flags or held when posted. Restoring
 /// shows a post again and settles its flags; removing hides it for good. Corrections are accepted (applied to the catalog
 /// by the sync worker, except "other", which is only recorded), rejected, or reverted later. Every action is logged.
@@ -37,18 +38,18 @@ public static class ModerationApi
     {
         var api = app.MapGroup("/api/v1/moderation").RequireAuthorization();
         api.MapGet("", GetQueueAsync);
-        api.MapPost("/posts/{kind}/{id:guid}/restore", (string kind, Guid id, ClaimsPrincipal user, CatalogContext db, Moderation moderation, TimeProvider time, CancellationToken ct) =>
-            SettleAsync(kind, id, restore: true, user, db, moderation, time, ct));
-        api.MapPost("/posts/{kind}/{id:guid}/remove", (string kind, Guid id, ClaimsPrincipal user, CatalogContext db, Moderation moderation, TimeProvider time, CancellationToken ct) =>
-            SettleAsync(kind, id, restore: false, user, db, moderation, time, ct));
+        api.MapPost("/posts/{kind}/{id:guid}/restore", (string kind, Guid id, ClaimsPrincipal user, CatalogContext db, TimeProvider time, CancellationToken ct) =>
+            SettleAsync(kind, id, restore: true, user, db, time, ct));
+        api.MapPost("/posts/{kind}/{id:guid}/remove", (string kind, Guid id, ClaimsPrincipal user, CatalogContext db, TimeProvider time, CancellationToken ct) =>
+            SettleAsync(kind, id, restore: false, user, db, time, ct));
         api.MapPost("/corrections/{id:guid}/accept", AcceptAsync);
         api.MapPost("/corrections/{id:guid}/reject", RejectAsync);
         api.MapPost("/corrections/{id:guid}/revert", RevertAsync);
     }
 
-    private static async Task<Results<Ok<ModerationQueueDto>, NotFound>> GetQueueAsync(ClaimsPrincipal user, CatalogContext db, Moderation moderation, CancellationToken ct)
+    private static async Task<Results<Ok<ModerationQueueDto>, NotFound>> GetQueueAsync(ClaimsPrincipal user, CatalogContext db, CancellationToken ct)
     {
-        if (!moderation.IsModerator(user))
+        if (!AppAdmins.IsModerator(user))
         {
             return TypedResults.NotFound();
         }
@@ -87,9 +88,9 @@ public static class ModerationApi
     }
 
     private static async Task<Results<NoContent, NotFound>> SettleAsync(
-        string kind, Guid id, bool restore, ClaimsPrincipal user, CatalogContext db, Moderation moderation, TimeProvider time, CancellationToken ct)
+        string kind, Guid id, bool restore, ClaimsPrincipal user, CatalogContext db, TimeProvider time, CancellationToken ct)
     {
-        if (!moderation.IsModerator(user) || kind is not (CommunityApi.CommentKind or CommunityApi.InsightKind))
+        if (!AppAdmins.IsModerator(user) || kind is not (CommunityApi.CommentKind or CommunityApi.InsightKind))
         {
             return TypedResults.NotFound();
         }
@@ -109,10 +110,10 @@ public static class ModerationApi
     }
 
     private static async Task<Results<Ok<CorrectionDto>, NotFound, ValidationProblem, ProblemHttpResult>> AcceptAsync(
-        Guid id, AcceptCorrectionRequest? request, ClaimsPrincipal user, CatalogContext db, Moderation moderation, CatalogSyncClient sync,
+        Guid id, AcceptCorrectionRequest? request, ClaimsPrincipal user, CatalogContext db, CatalogSyncClient sync,
         TimeProvider time, CancellationToken ct)
     {
-        if (!moderation.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "pending" } correction)
+        if (!AppAdmins.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "pending" } correction)
         {
             return TypedResults.NotFound();
         }
@@ -145,9 +146,9 @@ public static class ModerationApi
         return TypedResults.Ok(CommunityApi.ToDto(correction));
     }
 
-    private static async Task<Results<Ok<CorrectionDto>, NotFound>> RejectAsync(Guid id, ClaimsPrincipal user, CatalogContext db, Moderation moderation, TimeProvider time, CancellationToken ct)
+    private static async Task<Results<Ok<CorrectionDto>, NotFound>> RejectAsync(Guid id, ClaimsPrincipal user, CatalogContext db, TimeProvider time, CancellationToken ct)
     {
-        if (!moderation.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "pending" } correction)
+        if (!AppAdmins.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "pending" } correction)
         {
             return TypedResults.NotFound();
         }
@@ -161,9 +162,9 @@ public static class ModerationApi
     /// Undoes an accepted correction: the provider's value comes back on the show's next refresh.
     /// </summary>
     private static async Task<Results<Ok<CorrectionDto>, NotFound, ProblemHttpResult>> RevertAsync(
-        Guid id, ClaimsPrincipal user, CatalogContext db, Moderation moderation, CatalogSyncClient sync, TimeProvider time, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, CatalogContext db, CatalogSyncClient sync, TimeProvider time, CancellationToken ct)
     {
-        if (!moderation.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "accepted" } correction)
+        if (!AppAdmins.IsModerator(user) || await db.Corrections.FindAsync([id], ct) is not { Status: "accepted" } correction)
         {
             return TypedResults.NotFound();
         }

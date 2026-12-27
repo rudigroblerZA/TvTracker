@@ -196,24 +196,23 @@ var financialsApi = Project("financials-api", "../Services/Financials/Financials
     .WithHttpHealthCheck("/health");
 
 // The data export collects each service's data for the user.
-// Catalog.API's admin pages are for Admin:Users. Its moderation page is for them and Moderation:Users;
 // Moderation:BlockedTerms are refused in posts.
-foreach (var section in new[] { "Admin:Users", "Moderation:Users", "Moderation:BlockedTerms" })
+foreach (var term in builder.Configuration.GetSection("Moderation:BlockedTerms").GetChildren())
 {
-    foreach (var item in builder.Configuration.GetSection(section).GetChildren())
-    {
-        catalogApi.WithEnvironment($"{section.Replace(":", "__")}__{item.Key}", item.Value);
-    }
+    catalogApi.WithEnvironment($"Moderation__BlockedTerms__{term.Key}", term.Value);
 }
 
-// Admin:Users (Keycloak usernames) may use the feature flags page. The app's own admin account (admin / admin in
-// development, separate from Keycloak's console admin in the master realm) is in the realm file, and Identity.API
-// creates it in a realm imported before it was added.
-foreach (var admin in builder.Configuration.GetSection("Admin:Users").GetChildren())
+// Admins and moderators are the accounts with the Keycloak roles for it (AppAdmins). The app's own admin account
+// (admin / admin in development, separate from Keycloak's console admin in the master realm) is in the realm file;
+// Identity.API creates it in a realm imported before it was added, and gives it the role. A deployment from when they
+// were usernames in Admin:Users and Moderation:Users still has those lists: Identity.API gives the accounts they name
+// the roles, once.
+foreach (var section in new[] { "Admin:Users", "Moderation:Users" })
 {
-    identityApi.WithEnvironment($"Admin__Users__{admin.Key}", admin.Value);
-    // ...and the financials: the books, revenue, payment settings and the affiliate programs and report.
-    financialsApi.WithEnvironment($"Admin__Users__{admin.Key}", admin.Value);
+    foreach (var name in builder.Configuration.GetSection(section).GetChildren())
+    {
+        identityApi.WithEnvironment($"{section.Replace(":", "__")}__{name.Key}", name.Value);
+    }
 }
 identityApi
     .WithEnvironment("Admin__Account__Username", "admin")
