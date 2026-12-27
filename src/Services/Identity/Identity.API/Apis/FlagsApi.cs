@@ -21,7 +21,7 @@ public record SetFlagRequest(bool? On, IReadOnlyList<string>? Plans = null);
 
 /// <summary>
 /// The feature flags page: lists the flags in flagd.json and turns them on or off for everyone, for admins only (the
-/// usernames in <c>Admin:Users</c>; anyone else gets 404, as if it weren't there).
+/// accounts with the admin role, <see cref="AppAdmins"/>; anyone else gets 404, as if it weren't there).
 /// <list type="bullet">
 /// <item>
 ///   <b>Overrides, not edits:</b> changes go to <c>overrides.json</c> next to flagd.json, which flagd reads as a second
@@ -64,7 +64,7 @@ public static partial class FlagsApi
 
     private static async Task<Results<Ok<List<FlagDto>>, NotFound>> GetAsync(ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user, config) || Directory(config) is not { } directory)
+        if (!AppAdmins.Is(user) || Directory(config) is not { } directory)
         {
             return TypedResults.NotFound();
         }
@@ -74,7 +74,7 @@ public static partial class FlagsApi
     private static async Task<Results<Ok<FlagDto>, NotFound, ValidationProblem>> SetAsync(
         string key, SetFlagRequest request, ClaimsPrincipal user, IConfiguration config, ILogger<SetFlagRequest> logger, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user, config) || Directory(config) is not { } directory)
+        if (!AppAdmins.Is(user) || Directory(config) is not { } directory)
         {
             return TypedResults.NotFound();
         }

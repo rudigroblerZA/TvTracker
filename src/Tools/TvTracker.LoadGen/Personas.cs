@@ -17,10 +17,11 @@ namespace TvTracker.LoadGen;
 /// <param name="FamilyOf">Joins this persona's family (who must own one).</param>
 /// <param name="Private">A private profile: follows are requests, approved only for <paramref name="Approves"/>.</param>
 /// <param name="Follows">The personas they follow.</param>
+/// <param name="Moderator">Given the app's moderator role in Keycloak.</param>
 internal sealed record TestPersona(string Key, string Name, string Zone, string Taste, string[] Genres, (int Min, int Max) Shows,
     int Months, Pace Pace = Pace.Evenings, Mix? Mix = null, bool Airing = false, int QuietDays = 0, double CommentChance = 0.15,
     int MaxComments = 4, string? Plan = null, string? FamilyOf = null, bool Private = false, string[]? Approves = null,
-    string[]? Follows = null)
+    string[]? Follows = null, bool Moderator = false)
 {
     public const string Prefix = "persona-";
 
@@ -61,9 +62,9 @@ internal sealed record TestPersona(string Key, string Name, string Zone, string 
         // Plus through Rosa's family.
         new("leo", "Leo Alvarez", "America/Los_Angeles", "comedy and science fiction", ["Comedy", "Science-Fiction", "Adventure", "Family"], (8, 12), 12,
             FamilyOf: "rosa", Follows: ["rosa", "kenji"]),
-        // A moderator (Moderation:Users in the AppHost's development settings), with plenty of comments to moderate.
+        // A moderator (given the role in Keycloak), with plenty of comments to moderate.
         new("mira", "Mira Novak", "Europe/Berlin", "crime and legal", ["Crime", "Mystery", "Legal", "Drama"], (10, 14), 12,
-            CommentChance: 0.5, MaxComments: 10, Follows: ["sam", "tess"]),
+            CommentChance: 0.5, MaxComments: 10, Moderator: true, Follows: ["sam", "tess"]),
         // A private profile: Marco's request approved, Mira's left waiting.
         new("sam", "Sam Okafor", "America/Toronto", "legal and medical drama", ["Drama", "Legal", "Medical", "Thriller"], (8, 12), 12,
             Private: true, Approves: ["marco"], Follows: ["marco"])
@@ -76,7 +77,7 @@ public sealed partial class Seeder
     /// Seeds the personas: each one's history once (the display name marks them done, as <c>seed</c> does), then, on every
     /// run, what makes them who they are: plans (as the app's admin), the family, privacy and follows, all idempotent.
     /// </summary>
-    /// <param name="appAdmin">The app's own admin (in Admin:Users, not Keycloak's console admin), who sets plans.</param>
+    /// <param name="appAdmin">The app's own admin (not Keycloak's console admin), who sets plans.</param>
     internal async Task<int> SeedPersonasAsync(IReadOnlyList<TestPersona> personas, (string Username, string Password) appAdmin,
         CancellationToken ct)
     {
@@ -99,6 +100,11 @@ public sealed partial class Seeder
         {
             var code = await SendAsync(user, method, path, body, ct, quiet);
             failures += Ok(code) || code == quiet ? 0 : 1;
+        }
+
+        foreach (var persona in personas.Where(p => p.Moderator))
+        {
+            await keycloak.GiveRoleAsync(await adminToken(ct), IdOf(persona.Key), Keycloak.ModeratorRole, ct);
         }
 
         // Plans before the family: a family needs its owner on the Family plan.

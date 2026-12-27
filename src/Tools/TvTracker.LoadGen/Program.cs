@@ -143,7 +143,7 @@ seed.SetAction(async (parse, ct) =>
     return await new Seeder(http, keycloak, options, i => Username(parse, i), ct => AdminTokenAsync(parse, keycloak, ct)).RunAsync(ct);
 });
 
-var appAdminOption = new Option<string>("--app-admin-password") { Description = "The app's admin (admin, in Admin:Users), who sets the personas' plans", DefaultValueFactory = _ => "admin" };
+var appAdminOption = new Option<string>("--app-admin-password") { Description = "The app's admin account (admin), who sets the personas' plans", DefaultValueFactory = _ => "admin" };
 
 var personas = new Command("personas", "Create the ten test personas (persona-tess … persona-sam, README: Test personas) with the history, plan, family, privacy and follows each stands for; safe to run again")
 {

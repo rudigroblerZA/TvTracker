@@ -8,7 +8,7 @@ namespace WebApp.Services;
 /// token. The browser can't reach Catalog.API itself, and the page asks for its figures by relative address, so this
 /// site answers at the three addresses it uses. The settings page's Admin section links here.
 /// <list type="bullet">
-/// <item><b>Who:</b> Catalog.API decides (<c>Admin:Users</c>) and answers 404 to anyone else; that is passed on as it
+/// <item><b>Who:</b> Catalog.API decides (the admin role in their token) and answers 404 to anyone else; that is passed on as it
 /// is. Someone not signed in, or whose sign-in here has outlived their tokens, is sent to sign in and back.</item>
 /// <item><b>The replay button</b> posts with the page's own header, which another site's page can't send, so a page
 /// open in another tab can't press it for the admin.</item>

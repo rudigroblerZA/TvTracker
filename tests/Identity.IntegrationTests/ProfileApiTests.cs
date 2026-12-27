@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using Identity.API.Apis;
 using Identity.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using TvTracker.IntegrationEvents;
 
 namespace Identity.IntegrationTests;
@@ -267,6 +269,69 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
     }
 
+    private Task BackfillAsync() => new Identity.API.Services.AvatarBackfill(app.Services.GetRequiredService<IServiceScopeFactory>(), app.Time,
+        NullLogger<Identity.API.Services.AvatarBackfill>.Instance).RunAsync(Ct);
+
+    private async Task GiveAddressAsync()
+    {
+        await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        await using var db = app.Context();
+        await db.Profiles.Where(p => p.UserId == userId).ExecuteUpdateAsync(p => p.SetProperty(x => x.AvatarUrl, Elsewhere), Ct);
+    }
+
+    [Fact]
+    public async Task A_picture_whose_address_was_given_before_pictures_were_fetched_is_fetched_once_and_the_other_services_told()
+    {
+        await GiveAddressAsync();
+        app.Outside.Serve(Elsewhere, Png);
+
+        await BackfillAsync();
+        await BackfillAsync();
+
+        var profile = await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        Assert.Equal((Elsewhere, Kept), (profile.AvatarUrl, profile.Avatar));
+        Assert.Equal(Png, await app.Visitor.GetByteArrayAsync($"/api/v1/avatars/{userId}", Ct));
+        Assert.Equal(Kept, Assert.Single(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId).Avatar);
+        Assert.Single(app.Outside.Asked, r => r.Url.AbsoluteUri == Elsewhere);
+    }
+
+    [Fact]
+    public async Task A_picture_that_cant_be_fetched_now_keeps_its_address_and_is_tried_again()
+    {
+        await GiveAddressAsync();
+        app.Outside.Pictures[Elsewhere] = () => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        await BackfillAsync();
+        var down = await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+
+        app.Outside.Serve(Elsewhere, Png);
+        await BackfillAsync();
+        var up = await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+
+        Assert.Equal((Elsewhere, (string?)null), (down.AvatarUrl, down.Avatar));
+        Assert.Equal((Elsewhere, Kept), (up.AvatarUrl, up.Avatar));
+    }
+
+    [Fact]
+    public async Task A_picture_uploaded_while_the_old_one_was_being_fetched_is_the_one_kept()
+    {
+        await GiveAddressAsync();
+        byte[] mine = [.. Png, 9];
+        app.Outside.Pictures[Elsewhere] = () =>
+        {
+            using var uploaded = Task.Run(() => Member.PutAsJsonAsync("/api/v1/me/avatar", new UploadAvatarRequest(mine), Ct)).GetAwaiter().GetResult();
+            Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(Png) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png") } }
+            };
+        };
+
+        await BackfillAsync();
+
+        Assert.Equal(mine, await app.Visitor.GetByteArrayAsync($"/api/v1/avatars/{userId}", Ct));
+        Assert.Null((await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile")).AvatarUrl);
+    }
+
     [Fact]
     public async Task Deleting_the_account_removes_the_profile_and_picture_asks_keycloak_to_and_tells_the_other_services()
     {
@@ -283,12 +348,10 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     }
 
     [Fact]
-    public async Task An_admin_cant_delete_their_account_which_would_free_a_username_that_makes_whoever_takes_it_an_admin()
+    public async Task An_admin_cant_delete_their_account()
     {
         var adminId = $"admin-{Guid.NewGuid():N}";
-        using var admin = app.ClientFor(adminId, "The Admin");
-        // Whatever the case: Keycloak's usernames, and the admins' list, don't go by it.
-        admin.DefaultRequestHeaders.Add(TvTracker.Tests.TestSignIn.UsernameHeader, IdentityApp.AdminUsername.ToUpperInvariant());
+        using var admin = app.Admin(adminId);
         await IdentityApp.GetAsync<ProfileDto>(admin, "/api/v1/profile");
 
         using var refused = await admin.DeleteAsync("/api/v1/account", Ct);

@@ -142,9 +142,9 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
     // The figures
 
     [Fact]
-    public async Task An_admin_gets_what_the_catalog_holds_whatever_the_case_of_their_username()
+    public async Task An_admin_gets_what_the_catalog_holds()
     {
-        using var admin = app.Admin("Site-Admin");
+        using var admin = app.Admin();
 
         var stats = await CatalogOpsApp.GetAsync<OpsStats>(admin, "/api/v1/ops/stats");
 
@@ -167,6 +167,16 @@ public sealed class CatalogOpsApiTests(CatalogOpsApp app) : IClassFixture<Catalo
         Assert.Equal(0, catalog.Overrides?.Count);
         Assert.NotNull(catalog.Universes);
         Assert.NotNull(catalog.Wikimedia);
+    }
+
+    [Fact]
+    public async Task The_admins_username_without_the_role_makes_nobody_an_admin()
+    {
+        using var squatter = app.Member(CatalogOpsApp.AdminUsername);
+
+        using var response = await squatter.GetAsync("/api/v1/ops/stats", Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

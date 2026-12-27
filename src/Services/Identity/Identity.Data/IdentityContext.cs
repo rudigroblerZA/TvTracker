@@ -48,7 +48,7 @@ public class UserProfile
     /// The https address elsewhere on the web that their picture was fetched from, when they gave one. The picture is
     /// fetched once and kept (<see cref="ProfileAvatar"/>); the address is shown to nobody but them, and nothing
     /// is loaded from it by anyone else. One with no <see cref="AvatarVersion"/> was given before pictures were
-    /// fetched, and shows nothing until the profile is saved again.
+    /// fetched, and shows nothing until it is: Identity.API tries at each start, and when the profile is saved.
     /// </summary>
     public string? AvatarUrl { get; set; }
 

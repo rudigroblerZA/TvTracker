@@ -146,7 +146,7 @@ public static partial class ProfileApi
     /// <summary>
     /// Saves a changed profile and tells the other services, which show its name and picture.
     /// </summary>
-    private static async Task<ProfileDto> SaveProfileAsync(UserProfile profile, IdentityContext db, IIntegrationEventOutbox outbox, DateTimeOffset now,
+    internal static async Task<ProfileDto> SaveProfileAsync(UserProfile profile, IdentityContext db, IIntegrationEventOutbox outbox, DateTimeOffset now,
         CancellationToken ct)
     {
         profile.UpdatedAtUtc = now.UtcDateTime;
@@ -219,16 +219,16 @@ public static partial class ProfileApi
     /// Deletes the profile and then the Keycloak user, and publishes UserDeleted so every service purges the user's data
     /// (Financials.API stops their subscription at the payment provider when it hears).
     /// An owner's family ends with them (its members go back to their own plans); a member just leaves theirs.
-    /// <para>Not for an app admin: the username is what makes one (<see cref="TvTracker.AppAdmins"/>), and deleting the account
-    /// would leave it free for whoever registers next.</para>
+    /// <para>Not for an app admin (<see cref="TvTracker.AppAdmins"/>): the app could be left with none, and with the admin's
+    /// username free for whoever registers next.</para>
     /// </summary>
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAccountAsync(
         ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, KeycloakAdminClient keycloak, TimeProvider time,
-        IConfiguration config, CancellationToken ct)
+        CancellationToken ct)
     {
-        if (TvTracker.AppAdmins.Is(user, config))
+        if (TvTracker.AppAdmins.Is(user))
         {
-            return TypedResults.Problem("An admin account can't be deleted from the app: whoever took its username next would be an admin.",
+            return TypedResults.Problem("An admin account can't be deleted from the app. Take its admin role away first.",
                 statusCode: StatusCodes.Status409Conflict, title: "Can't delete this account");
         }
         await DeleteAccountByIdAsync(user.GetUserId(), db, outbox, keycloak, time, ct);
@@ -264,6 +264,8 @@ public static partial class ProfileApi
         // ask again. A page they had open elsewhere may have made their profile anew meanwhile, so it goes once more.
         await db.MarkErasedAsync(userId, ct);
         await db.Profiles.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+        // And a picture kept meanwhile; after the profile, without which no other can be saved.
+        await db.Avatars.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
         await outbox.PublishAddedAsync(ct);
     }
 

@@ -123,6 +123,18 @@ public sealed class Keycloak(HttpClient http, string baseUrl)
             .Select(u => (u.Username, u.Id)).OrderBy(u => u.Username).ToList();
     }
 
+    /// <summary>
+    /// The realm role of the app's moderators (AppAdmins.ModeratorRole), which Identity.API makes.
+    /// </summary>
+    public const string ModeratorRole = "tvtracker-moderator";
+
+    /// <summary>
+    /// Gives a user a realm role; one they have already is fine.
+    /// </summary>
+    public async Task GiveRoleAsync(string adminToken, string userId, string role, CancellationToken ct) =>
+        await AdminPostAsync(adminToken, $"users/{userId}/role-mappings/realm",
+            new[] { await AdminGetAsync<RoleRepresentation>(adminToken, $"roles/{role}", ct) }, ct);
+
     private async Task<T> AdminGetAsync<T>(string token, string path, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{Base}/admin/realms/{Realm}/{path}");
@@ -144,6 +156,8 @@ public sealed class Keycloak(HttpClient http, string baseUrl)
     }
 
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken, [property: JsonPropertyName("expires_in")] int ExpiresIn);
+
+    private sealed record RoleRepresentation(string Id, string Name);
 
     private sealed record UserRepresentation(string Username, string Id);
 }

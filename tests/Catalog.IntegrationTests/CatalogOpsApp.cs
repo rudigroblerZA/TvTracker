@@ -26,7 +26,7 @@ namespace Catalog.IntegrationTests;
 /// Apart from <see cref="CatalogApp"/>, whose routes are the catalog's own and need none of this. What stands in for
 /// the rest of the service's surroundings:
 /// <list type="bullet">
-/// <item><b>Sign-in:</b> <see cref="TestSignIn"/>; the one admin is whoever signs in as <see cref="AdminUsername"/>.</item>
+/// <item><b>Sign-in:</b> <see cref="TestSignIn"/>; the one admin is <see cref="Admin"/>, by their role.</item>
 /// <item><b>Flags:</b> every flag is on.</item>
 /// <item><b>The clock:</b> <see cref="Time"/>, which stays at <see cref="Now"/>.</item>
 /// <item><b>The other services</b> (Analytics, the sync worker): each can't be reached unless a test gives
@@ -71,7 +71,6 @@ public class CatalogOpsApp(PostgresServer server) : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.Configuration["Admin:Users:0"] = AdminUsername;
         builder.Configuration["ConnectionStrings:eventbus"] = brokerAddress;
 
         builder.Services.AddDbContext<CatalogContext>(options => options.UseNpgsql(connectionString, npgsql => npgsql.UseVector()));
@@ -133,10 +132,11 @@ public class CatalogOpsApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// An app admin's client.
     /// </summary>
-    public HttpClient Admin(string username = AdminUsername) => app!.GetTestClient().SignedInAs("admin-user", "The Admin", username);
+    public HttpClient Admin() =>
+        app!.GetTestClient().SignedInAs("admin-user", "The Admin", AdminUsername, role: AppAdmins.AdminRole);
 
     /// <summary>
-    /// A client whose requests are a member's who is no admin.
+    /// A client whose requests are a member's who is no admin, whatever they call themselves.
     /// </summary>
     public HttpClient Member(string? username = "some-member") => app!.GetTestClient().SignedInAs("member-1", "A Member", username);
 

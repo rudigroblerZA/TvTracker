@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using System.Text.Json.Nodes;
+using TvTracker;
 
 namespace Identity.API.Services;
 
@@ -40,30 +41,38 @@ public sealed partial class KeycloakAdminClient
     private const string RegistrationHeld = "tvtracker.registrationHeld";
 
     /// <summary>
+    /// The realm attribute that says ("true") the accounts named in configuration have been given their roles, which
+    /// is done once (<see cref="EnsureRolesAsync"/>).
+    /// </summary>
+    private const string RolesMark = "tvtracker.rolesGiven";
+
+    /// <summary>
     /// One at a time for whoever reads the realm's attributes and writes them back (Keycloak drops the ones a save
     /// leaves out), so the seeders, which run side by side, can't undo each other's.
     /// </summary>
     private static readonly SemaphoreSlim RealmAttributes = new(1, 1);
 
     /// <summary>
-    /// Makes sure the app's admin account exists with this password, and that it is the app's own: usernames are what
-    /// make an admin (<c>Admin:Users</c>), and on a realm that lets people register, anyone can take a name that is
-    /// free.
+    /// Makes sure the app's admin account exists with this password and the admin role, and that it is the app's own:
+    /// on a realm that lets people register, anyone can take a name that is free.
     /// <list type="bullet">
     /// <item><b>Whose it is</b> goes by the id in the realm's <see cref="AdminMark"/> attribute, written here when
     /// the account is created or taken over, never by its username, address or name, which a registrant chooses.</item>
     /// <item><b>No such account:</b> created, and recorded.</item>
     /// <item><b>The recorded account:</b> its password is reset to the configured one.</item>
     /// <item><b>Another account under the name</b> while the app's is on record: it is never given the password. It
-    /// is switched off and signed out, so the name makes nobody an admin, and left for a person to look at.</item>
+    /// is switched off and signed out, is given no role, and is left for a person to look at.</item>
     /// <item><b>An account from before there was a record</b> (the realm file's in development, or a deployment made
     /// before this): there is no telling who made it, so it is taken over rather than trusted: it gets the password,
     /// every other way to sign in is removed, its address goes back to <paramref name="email"/> (a password-reset
     /// link would go to whoever set another), and last it is signed out everywhere; then it is recorded.</item>
+    /// <item><b>The roles</b> (<see cref="AppAdmins"/>) are made when the realm hasn't them, and the account is given
+    /// the admin's; see <see cref="EnsureRolesAsync"/> for who else is, once.</item>
     /// <item><b>Registration</b> is opened only after that, on a realm that was holding it
     /// (<see cref="RegistrationHeld"/>).</item>
     /// <item><b>Without Keycloak's admin</b> (<c>Keycloak:AdminUsername</c>) nothing can be recorded or read, and
-    /// this does what <see cref="EnsureUserAsync"/> does, with a warning. The AppHost always gives it.</item>
+    /// this does what <see cref="EnsureUserAsync"/> does, with a warning: no role is made or given. The AppHost always
+    /// gives it.</item>
     /// </list>
     /// </summary>
     public async Task<AdminAccountOutcome> EnsureAdminAccountAsync(string username, string password, string email, string firstName, string lastName,
@@ -125,7 +134,14 @@ public sealed partial class KeycloakAdminClient
             }
         }
 
-        if (await RecordAdminAccountAsync(master, id, cancellationToken))
+        if (outcome == AdminAccountOutcome.Created && recorded is { Length: > 0 })
+        {
+            // One before it is on record. Were anything below to fail, the next attempt would take this one for
+            // somebody else's and switch it off.
+            await RecordAdminAccountAsync(master, id, rolesGiven: false, cancellationToken);
+        }
+        await EnsureRolesAsync(master, id, carryOver: realm?["attributes"]?[RolesMark]?.GetValue<string>() != "true", cancellationToken);
+        if (await RecordAdminAccountAsync(master, id, rolesGiven: true, cancellationToken))
         {
             RegistrationOpened(logger);
         }
@@ -183,24 +199,85 @@ public sealed partial class KeycloakAdminClient
         With(user, ("email", email), ("emailVerified", true), ("enabled", true), ("requiredActions", new JsonArray()));
 
     /// <summary>
-    /// Records <paramref name="id"/> as the app's admin account on the realm, and opens registration when the realm
-    /// was holding it for this (true). Nothing is sent when both are so already.
+    /// Makes the realm's admin and moderator roles and gives the app's admin account the first.
+    /// <para><b><paramref name="carryOver"/>:</b> before there were roles, admins and moderators were the usernames in
+    /// <c>Admin:Users</c> and <c>Moderation:Users</c>. The first time through on a realm, accounts that have those
+    /// names are given the role they had in effect, each with a line in the log. Never again after that
+    /// (<see cref="RolesMark"/>): a name with no account yet would be a role for whoever registers it.</para>
     /// </summary>
-    private async Task<bool> RecordAdminAccountAsync(string master, string id, CancellationToken cancellationToken)
+    private async Task EnsureRolesAsync(string master, string adminId, bool carryOver, CancellationToken cancellationToken)
+    {
+        var admin = await EnsureRoleAsync(master, AppAdmins.AdminRole, "Admin of the app: its settings, plans, books and moderation", cancellationToken);
+        var moderator = await EnsureRoleAsync(master, AppAdmins.ModeratorRole, "Moderator of the app's posts and corrections", cancellationToken);
+        await GiveRoleAsync(master, adminId, admin, cancellationToken);
+        if (!carryOver)
+        {
+            return;
+        }
+        foreach (var (section, role) in new[] { ("Admin:Users", admin), ("Moderation:Users", moderator) })
+        {
+            foreach (var name in (configuration.GetSection(section).Get<string[]>() ?? []).Where(n => !string.IsNullOrWhiteSpace(n)))
+            {
+                var roleName = role["name"]!.GetValue<string>();
+                if ((await FindUserAsync(master, name, cancellationToken))?["id"]?.GetValue<string>() is not { } id)
+                {
+                    RoleNotCarriedOver(logger, name, section, roleName);
+                }
+                else if (id != adminId)
+                {
+                    await GiveRoleAsync(master, id, role, cancellationToken);
+                    RoleCarriedOver(logger, name, section, roleName);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The realm role as Keycloak gives it (its id is needed to give it to anyone), made first when there is none.
+    /// </summary>
+    private async Task<JsonObject> EnsureRoleAsync(string master, string name, string description, CancellationToken cancellationToken)
+    {
+        var url = $"{RealmUrl}/roles/{name}";
+        if ((await SendAsync<JsonObject>(HttpMethod.Get, url, master, null, cancellationToken, HttpStatusCode.NotFound)).Body is { } role)
+        {
+            return role;
+        }
+        await SendAsync<JsonNode>(HttpMethod.Post, $"{RealmUrl}/roles", master, new JsonObject { ["name"] = name, ["description"] = description },
+            cancellationToken, HttpStatusCode.Conflict);
+        return (await SendAsync<JsonObject>(HttpMethod.Get, url, master, null, cancellationToken)).Body
+            ?? throw new InvalidOperationException($"Keycloak doesn't have the role {name} it just made.");
+    }
+
+    /// <summary>
+    /// Gives an account a role; Keycloak takes one it has already without complaint.
+    /// </summary>
+    private async Task GiveRoleAsync(string master, string userId, JsonObject role, CancellationToken cancellationToken) =>
+        await SendAsync<JsonNode>(HttpMethod.Post, $"{Users}/{userId}/role-mappings/realm", master, new JsonArray(role.DeepClone()), cancellationToken);
+
+    /// <summary>
+    /// Records <paramref name="id"/> as the app's admin account on the realm and, once <paramref name="rolesGiven"/>,
+    /// that they were, and opens registration when the realm was holding it for this (true). Nothing is sent when all
+    /// are so already.
+    /// </summary>
+    private async Task<bool> RecordAdminAccountAsync(string master, string id, bool rolesGiven, CancellationToken cancellationToken)
     {
         await RealmAttributes.WaitAsync(cancellationToken);
         try
         {
             var realm = await GetRealmAsync(master, cancellationToken);
             var attributes = realm?["attributes"] is JsonObject existing ? (JsonObject)existing.DeepClone() : new JsonObject();
-            var held = attributes[RegistrationHeld]?.GetValue<string>() == "true";
-            if (!held && attributes[AdminMark]?.GetValue<string>() == id)
+            var held = rolesGiven && attributes[RegistrationHeld]?.GetValue<string>() == "true";
+            if (!held && attributes[AdminMark]?.GetValue<string>() == id && (!rolesGiven || attributes[RolesMark]?.GetValue<string>() == "true"))
             {
                 return false;
             }
             // All of them go back: Keycloak drops the ones a save leaves out.
             attributes[AdminMark] = id;
-            attributes.Remove(RegistrationHeld);
+            if (rolesGiven)
+            {
+                attributes[RolesMark] = "true";
+                attributes.Remove(RegistrationHeld);
+            }
             var wanted = new JsonObject { ["attributes"] = attributes };
             if (held)
             {
@@ -235,8 +312,14 @@ public sealed partial class KeycloakAdminClient
         return found?.FirstOrDefault() as JsonObject;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "This service has no Keycloak admin (Keycloak:AdminUsername), so it can't tell whether the account {Username} is the one it made: an account under that name is given the admin's password as it is")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "This service has no Keycloak admin (Keycloak:AdminUsername), so it can't tell whether the account {Username} is the one it made: an account under that name is given the admin's password as it is, and nobody is given the admin or moderator role")]
     private static partial void AdminAccountUnchecked(ILogger logger, string username);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gave the account {Username} the role {Role}, because {Section} named it. That list isn't read again: check that the account belongs to who you meant, and give or take the role in Keycloak from now on (README, Making someone else an admin)")]
+    private static partial void RoleCarriedOver(ILogger logger, string username, string section, string role);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Section} names {Username}, who has no account, so nobody was given the role {Role}. That list isn't read again: once they have registered, give them the role in Keycloak (README, Making someone else an admin)")]
+    private static partial void RoleNotCarriedOver(ILogger logger, string username, string section, string role);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Opened registration in Keycloak: the admin account is the app's")]
     private static partial void RegistrationOpened(ILogger logger);

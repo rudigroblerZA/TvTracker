@@ -41,7 +41,7 @@ public static partial class BrandingApi
     private static async Task<Results<Ok<BrandingDto>, NotFound, ValidationProblem>> SaveAsync(BrandingDto request, ClaimsPrincipal user,
         IConfiguration config, IdentityContext db, TimeProvider time, KeycloakAdminClient keycloak, ILoggerFactory loggers, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user, config))
+        if (!AppAdmins.Is(user))
         {
             return TypedResults.NotFound();
         }

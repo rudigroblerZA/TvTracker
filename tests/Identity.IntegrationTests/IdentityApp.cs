@@ -26,7 +26,7 @@ namespace Identity.IntegrationTests;
 /// for the rest of the service's surroundings:
 /// <list type="bullet">
 /// <item><b>Sign-in:</b> <see cref="TestSignIn"/>: a request is the member's its headers name. The app's admin is
-/// whoever signs in as <see cref="AdminUsername"/>.</item>
+/// <see cref="Admin"/>, by their role.</item>
 /// <item><b>Flags:</b> every flag is on. The flags page's files are in <see cref="FlagsDirectory"/>.</item>
 /// <item><b>Keycloak:</b> <see cref="Outside"/> answers its admin API and keeps what was asked of it.</item>
 /// <item><b>The other services</b> (asked for a member's data on export): <see cref="Outside"/> again.</item>
@@ -74,7 +74,6 @@ public sealed class IdentityApp(PostgresServer server) : IAsyncLifetime
         {
             ["Identity:Url"] = OutsideWorld.Keycloak,
             ["Identity:AdminClientSecret"] = "not-a-secret",
-            ["Admin:Users:0"] = AdminUsername,
             ["Flags:Directory"] = FlagsDirectory,
         });
 
@@ -145,7 +144,13 @@ public sealed class IdentityApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A client signed in as the app's admin.
     /// </summary>
-    public HttpClient Admin() => app!.GetTestClient().SignedInAs("admin-user", "The Admin", AdminUsername);
+    public HttpClient Admin(string userId = "admin-user") =>
+        app!.GetTestClient().SignedInAs(userId, "The Admin", AdminUsername, role: AppAdmins.AdminRole);
+
+    /// <summary>
+    /// The service's own services, for a test to run one of its jobs with.
+    /// </summary>
+    public IServiceProvider Services => app!.Services;
 
     /// <summary>
     /// What a GET answers the client, read as <typeparamref name="T"/>; fails the test unless the answer is a success.
