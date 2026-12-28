@@ -21,6 +21,9 @@ namespace Identity.API.Services;
 /// <item><b>The web app's public address</b> (<c>Keycloak:WebPublicUrl</c>, set when the web app is reached through
 /// one forwarded address, such as a cloud preview): added to the web client's allowed redirects, which the realm file has
 /// only for localhost.</item>
+/// <item><b>The phone app's https sign-in address</b> (<c>Keycloak:AppSignInUrl</c>, a deployment's
+/// <c>https://PUBLIC_HOST/app/signed-in</c>): added to the mobile client's redirects beside <c>tvtracker://callback</c>. The
+/// app uses it on a phone that has verified the site as the app's own.</item>
 /// <item><b>A mail account</b> (<c>Keycloak:Smtp:Host</c>, <c>Port</c>, <c>From</c>, <c>User</c>, <c>Password</c>):
 /// set on the realm, so the forgotten-password link can be sent, and with it new accounts must confirm their address
 /// (<c>Keycloak:Smtp:VerifyEmail=false</c> to leave that off). Mail comes from the app's name, the one set in
@@ -41,6 +44,7 @@ public sealed partial class RealmSecretsSeeder(KeycloakAdminClient keycloak, ICo
     IServiceScopeFactory scopes, ILogger<RealmSecretsSeeder> logger) : BackgroundService
 {
     private const string WebClientId = "tvtracker-web";
+    private const string MobileClientId = "tvtracker-mobile";
 
     /// <summary>
     /// The sign-in pages' theme: the folder of this name under the AppHost's Themes, mounted into Keycloak.
@@ -58,6 +62,8 @@ public sealed partial class RealmSecretsSeeder(KeycloakAdminClient keycloak, ICo
             .ToDictionary(c => c.Key, c => c.Value!);
 
         var webPublicUrl = config["Keycloak:WebPublicUrl"] is { Length: > 0 } url ? $"{url.TrimEnd('/')}/*" : null;
+
+        var appSignInUrl = config["Keycloak:AppSignInUrl"];
 
         await KeycloakRetry.RunAsync(logger, "set the realm's client secrets", async () =>
         {
@@ -106,6 +112,10 @@ public sealed partial class RealmSecretsSeeder(KeycloakAdminClient keycloak, ICo
             if (webPublicUrl is not null && await keycloak.AllowRedirectAsync(token, WebClientId, webPublicUrl, stoppingToken) == true)
             {
                 RedirectAllowed(logger, webPublicUrl, WebClientId);
+            }
+            if (appSignInUrl is { Length: > 0 } && await keycloak.AllowRedirectAsync(token, MobileClientId, appSignInUrl, stoppingToken) == true)
+            {
+                RedirectAllowed(logger, appSignInUrl, MobileClientId);
             }
         }, stoppingToken);
 

@@ -795,10 +795,13 @@ test. Then both by day. Counts only: nothing names a person. The subscription ha
   - **A deleted account:** on `UserDeleted` its running subscriptions are stopped at their providers and its payment
     records removed; the data export includes them (`GET /api/v1/me/export`).
   - **Upgrading a deployment from before the move:**
-    - **Its data comes across by itself.** The first time Financials.API starts it copies the subscriptions, receipts,
-      checkouts, applied provider events and payment settings from Identity's database, and the affiliate programs,
-      clicks and sales from Catalog's (`LegacyImport`; each group only while Financials has none of it). The old
-      tables are left where they were, unread: drop them once the copy has been checked.
+    - **Its data no longer comes across by itself.** Financials.API used to copy the old payment and affiliate records
+      from Identity's and Catalog's databases the first time it started, and that copy has been taken out. A
+      deployment that never started a version with Financials in it has to deploy commit `768130bf` first, check the
+      records came across, and only then this one: otherwise it starts with no subscriptions, receipts or sales.
+    - **The old tables** are left where they were, unread, and can be dropped once the copy has been checked:
+      `payment_settings`, `checkout_sessions`, `payment_receipts`, `subscriptions` and `processed_payment_events` in
+      `identitydb`; `affiliate_conversions`, `outbound_clicks` and `affiliate_programs` in `catalogdb`.
     - **Addresses already registered keep working through the gateway:** webhooks sent to
       `/api/identity/api/v1/payments/webhooks/{provider}` and postbacks to
       `/api/catalog/api/v1/affiliates/postback/{name}` are passed on to Financials. New registrations use the
@@ -1739,8 +1742,27 @@ A release is a signed app bundle (`.aab`) built for one deployment: its host is 
     set the hub's connection string as `PUSH_HUB_CONNECTION_STRING` (and `PUSH_HUB_NAME` if it isn't `tvtracker`)
     in the deployment's `.env`.
   - None of this has run on a phone yet: the code compiles and the hub's side is tested against a stand-in.
-- **Not there yet:** push on iOS and Windows (only Android has a token provider), and `https://` app links (it
-  opens `tvtracker://` links only).
+- **The site's links open in the app** once the deployment says which app is its own. Until then they open in the
+  browser, and everything else works as before.
+  - **Set it up:** copy the **SHA-256 certificate fingerprint** from Play Console (your app → App integrity → App
+    signing) into `ANDROID_APP_CERTIFICATES` in the deployment's `.env`, and run `deploy.sh` again. It has to be the *app
+    signing key* certificate: Play signs what people install with its own key, not your upload key. To test a build
+    you install yourself, add your upload key's too, after a comma (`keytool -list -v -keystore upload.keystore`).
+    `ANDROID_APP_PACKAGE` is only for an app with another `ApplicationId`.
+  - **Check it:** `https://PUBLIC_HOST/.well-known/assetlinks.json` lists the package and fingerprint (404 means none is
+    set). On a phone with the app: `adb shell pm get-app-links com.tvtracker.mobile` says `verified` for the host. Android
+    asks when the app is installed, so an app installed earlier needs `adb shell pm verify-app-links --re-verify
+    com.tvtracker.mobile`, an update, or some days.
+  - **Which links:** shows, episodes, people, lists, shared lists, members, groups, universes and invitations. Taste
+    Match links stay in the browser, because the app opens their picture there itself.
+  - **Sign-in is safer with it.** Any app may claim `tvtracker://` links, the sign-in's among them (PKCE makes a caught
+    code useless, but the sign-in fails). On Android 12 and later, once the phone has verified the site, sign-in comes
+    back to `https://PUBLIC_HOST/app/signed-in`, which only this app is given. Identity.API adds that address to the
+    `tvtracker-mobile` client as it starts. Older phones, TVs and iOS keep `tvtracker://callback`. If the browser loads
+    the page itself, a button on it hands the sign-in to the app.
+  - None of this has run on a phone yet.
+- **Not there yet:** push on iOS and Windows (only Android has a token provider), and iOS universal links (iOS opens
+  `tvtracker://` links only).
 
 ## Architecture
 
@@ -2640,6 +2662,7 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_ENCRYPTION` | A mail account, so password reset works and new accounts confirm their address (see [Mail for password reset](#mail-for-password-reset)) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google (see [Set up Google sign-in](docs/setup-google.md)) |
 | `PUSH_HUB_CONNECTION_STRING`, `PUSH_HUB_NAME` | Push to the Android app through Azure Notification Hubs: the hub's connection string and its name (`tvtracker` unless set). Empty, a phone's push is logged, not sent |
+| `ANDROID_APP_CERTIFICATES`, `ANDROID_APP_PACKAGE` | The site's links open in the Android app: the SHA-256 fingerprints it is signed with, separated by commas, and its package (`com.tvtracker.mobile` unless set). See [Releasing the Android app](#releasing-the-android-app). Empty, links open in the browser |
 | `WEBPUSH_PRIVATE_KEY` | Browser push: nothing to set, `deploy.sh` makes the key up once and keeps it. The private key of a pair you already have works too (its public key comes from it). Changing it ends every browser's push until its member turns it on again. Push services are told `CONTACT_EMAIL` as the sender |
 | `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent. Set `SMTP_HOST` as well: without it nobody has to confirm an address is theirs before email goes to it |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Shown in the privacy policy and terms |

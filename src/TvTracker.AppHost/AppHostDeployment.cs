@@ -85,9 +85,16 @@ internal static class AppHostDeployment
                 .WithEnvironment("OFFSITE_KEEP_DAYS", builder.AddParameter("offsite-keep-days", ""));
 
             webApp.WithEnvironment("WebApp__PublicUrl", publicUrl);
+            // The Android app's package and the certificates it is signed with (ANDROID_APP_PACKAGE and
+            // ANDROID_APP_CERTIFICATES in .env), so a phone opens the site's links in the app. Empty, they open in the browser.
+            webApp
+                .WithEnvironment("AndroidApp__Package", builder.AddParameter("android-app-package", "com.tvtracker.mobile"))
+                .WithEnvironment("AndroidApp__Certificates", builder.AddParameter("android-app-certificates", ""));
             financialsApi.WithEnvironment("Payments__ReturnUrl", ReferenceExpression.Create($"https://{publicHost}/settings/plan"));
             identityApi
                 .WithEnvironment("Keycloak__WebPublicUrl", publicUrl)
+                // Where the phone app's sign-in comes back once the phone has verified the site (WebApp's AndroidAppLinks).
+                .WithEnvironment("Keycloak__AppSignInUrl", ReferenceExpression.Create($"https://{publicHost}/app/signed-in"))
                 // The flags folder flagd reads, so the flags page's overrides reach it.
                 .PublishAsDockerComposeService((_, service) => service.Volumes.Add(new()
                 {

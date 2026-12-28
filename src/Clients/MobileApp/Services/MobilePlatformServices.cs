@@ -80,7 +80,7 @@ public sealed class MobilePlatformServices(PushDevice push) : IPlatformServices
 }
 
 /// <summary>
-/// Turns tvtracker:// links into in-app navigation (handled by MainPage).
+/// Turns tvtracker:// links, and the deployment's own https ones, into in-app navigation (handled by MainPage).
 /// </summary>
 public sealed class DeepLinkService
 {
@@ -96,16 +96,24 @@ public sealed class DeepLinkService
         link is { Length: > 1 } && link[0] == '/' && link[1] != '/' ? $"tvtracker:/{link}" : null;
 
     /// <summary>
-    /// tvtracker://shows/{id} → "shows/{id}". Sign-in callbacks are handled by WebAuthenticator.
+    /// tvtracker://shows/{id} and https://HOST/shows/{id} → "shows/{id}". Sign-in callbacks are handled by WebAuthenticator.
     /// </summary>
     public void Handle(Uri uri)
     {
-        if (!string.Equals(uri.Scheme, "tvtracker", StringComparison.OrdinalIgnoreCase) || uri.Host == "callback")
+        string path;
+        if (uri.Scheme == Uri.UriSchemeHttps && uri.Host == MobileSettings.WebAddress.Host)
+        {
+            // A web page's address, its query and all.
+            path = uri.PathAndQuery.TrimStart('/');
+        }
+        else if (string.Equals(uri.Scheme, "tvtracker", StringComparison.OrdinalIgnoreCase) && uri.Host != "callback")
+        {
+            path = $"{uri.Host}{uri.AbsolutePath}".TrimEnd('/');
+        }
+        else
         {
             return;
         }
-
-        var path = $"{uri.Host}{uri.AbsolutePath}".TrimEnd('/');
         if (LinkReceived is null)
         {
             _pending = path;

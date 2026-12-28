@@ -84,6 +84,11 @@
     <DefineConstants>$(DefineConstants);LOCAL_BACKEND</DefineConstants>
   </PropertyGroup>
 
+  <!-- The host whose links the app opens, put into the manifest where MainActivity's filters say ${tvtrackerHost}. -->
+  <PropertyGroup Condition="'$(TvTrackerPublicHost.Trim())' != ''">
+    <AndroidManifestPlaceholders>$(AndroidManifestPlaceholders);tvtrackerHost=$(TvTrackerPublicHost.Trim())</AndroidManifestPlaceholders>
+  </PropertyGroup>
+
   <!-- MobileSettings reads these back at run time. -->
   <ItemGroup>
     <AssemblyMetadata Include="TvTracker.PublicHost" Value="$(TvTrackerPublicHost)" />

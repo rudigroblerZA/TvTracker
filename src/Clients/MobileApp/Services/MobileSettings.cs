@@ -81,7 +81,49 @@ public static class MobileSettings
     public static string Authority => PublicHost is { } host ? $"https://{host}/realms/tvtracker" : $"http://{LocalHost}:8080/realms/tvtracker";
 
     public const string ClientId = "tvtracker-mobile";
-    public const string RedirectUri = "tvtracker://callback";
+
+    /// <summary>
+    /// The site's page for a phone's sign-in: the same path as WebApp's AndroidAppLinks and the redirect Identity.API
+    /// allows in Keycloak.
+    /// </summary>
+    public const string SignedInPath = "/app/signed-in";
+
+    private const string SchemeRedirect = "tvtracker://callback";
+
+    /// <summary>
+    /// Where Keycloak sends a sign-in back to. Any app can say it opens tvtracker:// links, so the site's own address
+    /// is used where Android vouches that only this app gets it: asked each time, since a phone verifies a site a
+    /// while after the install. Everywhere else (older Android, no certificate on the site yet, a TV, which signs in
+    /// inside the app, iOS) it is the app's scheme, and PKCE makes a code another app caught useless to it.
+    /// </summary>
+    public static string RedirectUri => SiteIsVerified() ? new Uri(WebAddress, SignedInPath).AbsoluteUri : SchemeRedirect;
+
+    private static bool SiteIsVerified()
+    {
+#if ANDROID
+        if (PublicHost is not { } host || MobilePlatformServices.IsTv || !OperatingSystem.IsAndroidVersionAtLeast(31))
+        {
+            return false;
+        }
+        try
+        {
+            var context = Android.App.Application.Context;
+            var links = context.GetSystemService(Java.Lang.Class.FromType(typeof(Android.Content.PM.Verify.Domain.DomainVerificationManager)))
+                as Android.Content.PM.Verify.Domain.DomainVerificationManager;
+            // Someone can turn the app's links off in the phone's settings: the redirect would then stay in the browser.
+            return links?.GetDomainVerificationUserState(context.PackageName!) is { IsLinkHandlingAllowed: true } state
+                && state.HostToStateMap.TryGetValue(host.ToLowerInvariant(), out var verified)
+                && verified.IntValue() == (int)Android.Content.PM.Verify.Domain.DomainState.Verified;
+        }
+        catch (Exception)
+        {
+            // A phone whose verification service doesn't answer still signs in.
+            return false;
+        }
+#else
+        return false;
+#endif
+    }
 }
 
 /// <summary>

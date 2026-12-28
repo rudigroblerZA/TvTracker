@@ -9,4 +9,10 @@
     <ProjectReference Include="..\..\src\Clients\WebApp\WebApp.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Read by AndroidAppLinksTests. -->
+    <None Include="..\..\src\Clients\MobileApp\Services\MobileSettings.cs" Link="Sources/MobileSettings.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\TvTracker.AppHost\AppHostDeployment.cs" Link="Sources/AppHostDeployment.cs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
