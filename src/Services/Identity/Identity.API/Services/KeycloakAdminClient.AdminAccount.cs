@@ -58,7 +58,8 @@ public sealed partial class KeycloakAdminClient
     /// <list type="bullet">
     /// <item><b>Whose it is</b> goes by the id in the realm's <see cref="AdminMark"/> attribute, written here when
     /// the account is created or taken over, never by its username, address or name, which a registrant chooses.</item>
-    /// <item><b>No such account:</b> created, and recorded.</item>
+    /// <item><b>No such account:</b> created, and recorded. One on record that is gone is taken off it first; should
+    /// this stop between the two, what is under the name next time is taken over, as from before there was a record.</item>
     /// <item><b>The recorded account:</b> its password is reset to the configured one.</item>
     /// <item><b>Another account under the name</b> while the app's is on record: it is never given the password. It
     /// is switched off and signed out, is given no role, and is left for a person to look at.</item>
@@ -98,7 +99,7 @@ public sealed partial class KeycloakAdminClient
                 // The one on record is gone. The record goes before the new account is made: were anything to fail
                 // between the two, the next attempt would take the new one for somebody else's and switch it off.
                 // With no record it is taken over instead, which does the app's own account no harm.
-                await ForgetAdminAccountAsync(master, cancellationToken);
+                await MarkAdminAccountAsync(master, null, cancellationToken);
             }
             var created = await CreateAsync(email);
             if (!created && await FindUserAsync(token, username, cancellationToken) is null)
@@ -109,7 +110,12 @@ public sealed partial class KeycloakAdminClient
             if (!created)
             {
                 // Somebody else's, made since the lookup: not this one's to call its own. The next attempt finds what
-                // is there and deals with it as found.
+                // is there and deals with it as found: this one made nothing, so what was on record still is, and
+                // tells it that the account isn't the app's.
+                if (recorded is { Length: > 0 })
+                {
+                    await MarkAdminAccountAsync(master, recorded, cancellationToken);
+                }
                 throw new InvalidOperationException($"Keycloak has an account with the username {username} already.");
             }
             id = (await FindUserAsync(token, username, cancellationToken))?["id"]?.GetValue<string>()
@@ -306,19 +312,22 @@ public sealed partial class KeycloakAdminClient
     }
 
     /// <summary>
-    /// Takes the app's admin account off the realm's record, leaving everything else there as it is.
+    /// Puts <paramref name="id"/> on the realm's record as the app's admin account, or with null takes off the one
+    /// there, and leaves everything else there as it is.
     /// </summary>
-    private async Task ForgetAdminAccountAsync(string master, CancellationToken cancellationToken)
+    private async Task MarkAdminAccountAsync(string master, string? id, CancellationToken cancellationToken)
     {
         await RealmAttributes.WaitAsync(cancellationToken);
         try
         {
-            if ((await GetRealmAsync(master, cancellationToken))?["attributes"] is JsonObject existing && existing.ContainsKey(AdminMark))
+            var realm = await GetRealmAsync(master, cancellationToken);
+            var attributes = realm?["attributes"] is JsonObject existing ? (JsonObject)existing.DeepClone() : new JsonObject();
+            attributes.Remove(AdminMark);
+            if (id is not null)
             {
-                var attributes = (JsonObject)existing.DeepClone();
-                attributes.Remove(AdminMark);
-                await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, master, new JsonObject { ["attributes"] = attributes }, cancellationToken);
+                attributes[AdminMark] = id;
             }
+            await SendAsync<JsonNode>(HttpMethod.Put, RealmUrl, master, new JsonObject { ["attributes"] = attributes }, cancellationToken);
         }
         finally
         {

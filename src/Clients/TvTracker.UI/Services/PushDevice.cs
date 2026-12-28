@@ -170,7 +170,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     }
 
     /// <summary>
-    /// Called at each start, when the connection returns, and when the push service names a new token
+    /// Called at each start, when the app is opened again, when the connection returns, and when the push service names a new token
     /// (<paramref name="token"/>). Gives up a token a sign-out couldn't, and registers the token again when it is no
     /// longer the one registered, or to say this phone is still in use (<see cref="SeenEvery"/>). Asks nothing on a device where push was never turned on.
     /// </summary>

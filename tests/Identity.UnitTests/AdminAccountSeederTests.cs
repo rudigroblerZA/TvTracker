@@ -264,6 +264,26 @@ public class AdminAccountSeederTests
     }
 
     [Fact]
+    public async Task A_name_taken_while_the_admin_is_made_again_leaves_the_record_that_tells_it_isnt_the_apps()
+    {
+        var keycloak = new FakeKeycloak()
+            .On(HttpMethod.Get, Realm, """{"attributes":{"tvtracker.adminAccount":"old-id","frontendUrl":"https://id.example"} }""")
+            .On(HttpMethod.Get, Realm, """{"attributes":{"tvtracker.adminAccount":"old-id","frontendUrl":"https://id.example"} }""")
+            .On(HttpMethod.Get, Realm, """{"attributes":{"frontendUrl":"https://id.example"} }""")
+            .On(HttpMethod.Get, Lookup, "[]")
+            .On(HttpMethod.Get, Lookup, """[{"id":"squatter-id","username":"site-admin"}]""")
+            .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.Conflict);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => EnsureAsync(keycloak));
+
+        // So the next attempt switches the squatter's off (the test of that is above).
+        var saves = keycloak.Requests.Where(r => r.Method == "PUT" && r.Url == Realm).Select(r => r.Body).ToList();
+        Assert.Equal(2, saves.Count);
+        AssertJson("""{ "attributes": { "frontendUrl": "https://id.example" } }""", saves[0]);
+        AssertJson("""{ "attributes": { "frontendUrl": "https://id.example", "tvtracker.adminAccount": "old-id" } }""", saves[1]);
+    }
+
+    [Fact]
     public async Task The_accounts_configuration_named_admins_and_moderators_are_given_the_roles_once()
     {
         (string, string?)[] settings = [.. Deployed, ("Admin:Users:0", "site-admin"), ("Admin:Users:1", "alice"), ("Moderation:Users:0", "mira"), ("Moderation:Users:1", "nobody")];

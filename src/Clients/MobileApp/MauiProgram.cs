@@ -23,7 +23,9 @@ public static class MauiProgram
 #if ANDROID
             events.AddAndroid(android => android
                 .OnCreate((activity, saved) => HandleDeepLink(OpenedBefore(activity.Intent, saved) ? null : LinkOf(activity.Intent)))
-                .OnNewIntent((_, intent) => HandleDeepLink(LinkOf(intent))));
+                .OnNewIntent((_, intent) => HandleDeepLink(LinkOf(intent)))
+                // Opened again, perhaps days after it started: push says once a day that this phone is in use.
+                .OnResume(activity => { _ = _push?.RefreshAsync(); }));
 #elif IOS || MACCATALYST
             events.AddiOS(ios => ios.OpenUrl((_, url, _) =>
             {
@@ -84,7 +86,7 @@ public static class MauiProgram
         _deepLinks = app.Services.GetRequiredService<DeepLinkService>();
         app.Services.GetRequiredService<OfflineSyncService>().Start();
         // The push token may have changed since it was registered; nothing waits on this.
-        var push = app.Services.GetRequiredService<PushDevice>();
+        var push = _push = app.Services.GetRequiredService<PushDevice>();
         _ = push.RefreshAsync();
         // Nor on this: a member who signed out without a connection left a token to give up.
         Connectivity.Current.ConnectivityChanged += (_, e) =>
@@ -114,6 +116,7 @@ public static class MauiProgram
     }
 
     private static DeepLinkService? _deepLinks;
+    private static PushDevice? _push;
 
 #if ANDROID
     /// <summary>
