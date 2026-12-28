@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using TvTracker.Tests;
 using TvTracker.UI.Models;
 using TvTracker.UI.Services;
@@ -20,6 +21,7 @@ public sealed class PushDeviceTests : IDisposable
     private readonly PushTokens tokens = new();
     private readonly Access access = new();
     private readonly List<string> asked = [];
+    private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 5, 1, 9, 0, 0, TimeSpan.Zero));
     private readonly PushDevice push;
 
     /// <summary>
@@ -37,7 +39,7 @@ public sealed class PushDeviceTests : IDisposable
         var services = new ServiceCollection()
             .AddScoped(_ => new NotificationsClient(http, access, new PhoneStorage(), new ConnectionState(), new ClientInfo()))
             .BuildServiceProvider();
-        push = new PushDevice(tokens, memory, services.GetRequiredService<IServiceScopeFactory>(), DevicePlatform.Android, NullLogger<PushDevice>.Instance)
+        push = new PushDevice(tokens, memory, services.GetRequiredService<IServiceScopeFactory>(), DevicePlatform.Android, time, NullLogger<PushDevice>.Instance)
         {
             SignOutLimit = TimeSpan.FromMilliseconds(300)
         };
@@ -95,6 +97,50 @@ public sealed class PushDeviceTests : IDisposable
         await push.RefreshAsync("first");
 
         Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task A_phone_in_use_registers_its_token_again_once_a_day()
+    {
+        // So Social.API doesn't take it for the one longest unseen when another device needs its place.
+        await TurnedOnAsync();
+        time.Advance(PushDevice.SeenEvery - TimeSpan.FromMinutes(1));
+        await push.RefreshAsync();
+        Assert.Empty(asked);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await push.RefreshAsync();
+        await push.RefreshAsync();
+
+        Assert.Equal([Registration("first", Device)], asked);
+    }
+
+    [Fact]
+    public async Task A_phone_from_before_that_was_kept_says_it_is_in_use_only_when_it_can_name_its_device()
+    {
+        await TurnedOnAsync();
+        memory.Forget(PushDevice.SeenKey);
+        await push.RefreshAsync();
+        Assert.Equal([Registration("first", Device)], asked);
+        asked.Clear();
+
+        // With none to name, one the member took off would come back.
+        memory.Forget(PushDevice.SeenKey);
+        memory.Forget(PushDevice.DeviceKey);
+        await push.RefreshAsync();
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task A_phone_taken_off_the_account_finds_out_with_the_token_it_had()
+    {
+        await TurnedOnAsync();
+        service = _ => new HttpResponseMessage(HttpStatusCode.Gone);
+        time.Advance(PushDevice.SeenEvery);
+
+        await push.RefreshAsync();
+
+        Assert.Empty(memory.Kept);
     }
 
     [Fact]

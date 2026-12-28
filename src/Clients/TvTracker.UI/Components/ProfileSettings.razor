@@ -157,7 +157,7 @@
     {
         Use(await Identity.UpdateProfileAsync(new UpdateProfile(displayName, avatarUrl, timeZone, region, language)));
         Status.Say("Profile saved.");
-    }, "Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https:// and is a JPEG, PNG or WebP anyone can open.");
+    }, "Check the timezone (e.g. Africa/Johannesburg), the two-letter region, and that a picture's address starts with https:// and is a JPEG, PNG or WebP anyone can open.", explainedField: "avatarUrl");
 
     // The profile couldn't be read, or Identity has none for the member: said here, where it would be, with a way
     // to ask again, and not left as loading.

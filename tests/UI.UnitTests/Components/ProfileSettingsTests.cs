@@ -143,6 +143,29 @@ public class ProfileSettingsTests : PageTests
         Assert.Null(status.Error);
     }
 
+    [Theory]
+    [InlineData("""{"errors":{"avatarUrl":["That picture is too big."]}}""", "That picture is too big.")]
+    // Something else wrong too: what to check in all of them.
+    [InlineData("""{"errors":{"avatarUrl":["That picture is too big."],"timeZone":["Unknown."]}}""", null)]
+    [InlineData("""{"errors":{"timeZone":["Unknown."]}}""", null)]
+    public void A_picture_the_service_refuses_is_said_in_its_words(string problem, string? said)
+    {
+        Service.On(HttpMethod.Put, ProfilePath, _ => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(problem) });
+        var cut = Open();
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.NotNull(status.Error));
+        if (said is null)
+        {
+            Assert.StartsWith("Check the timezone", status.Error);
+        }
+        else
+        {
+            Assert.Equal(said, status.Error);
+        }
+    }
+
     [Fact]
     public void A_save_the_service_fails_says_so_and_not_that_the_profile_was_wrong()
     {

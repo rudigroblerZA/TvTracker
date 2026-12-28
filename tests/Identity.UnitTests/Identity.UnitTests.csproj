@@ -5,6 +5,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Services\Identity\Identity.API\Identity.API.csproj" />
+    <None Include="..\..\src\TvTracker.AppHost\Realms\tvtracker-realm.json" Link="tvtracker-realm.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

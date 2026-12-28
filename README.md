@@ -1325,7 +1325,7 @@ the rest off (built and documented below, but hidden, with their endpoints answe
   - **Whose the admin account is:** Identity.API records the id of the account it made (or first took over) on the
     realm, and goes by that, not by the username. An account from before there was a record is taken over once:
     it gets the configured password, its one-time codes, passkeys and linked accounts are removed, its address is
-    put back to `admin@example.com` (or, when another account holds that, to a made-up `reclaimed-…@example.com`),
+    put back to `admin@example.com` (or, when another account holds that, to a made-up `app-admin-…@example.com`),
     and last it is signed out. An admin can't delete their own account in Settings (409): the app could be
     left with none. If a different account turns up under the admin's username later, it is switched off, never
     given the admin's password, and Identity.API logs a critical error instead of "is ready in Keycloak": delete
@@ -1469,7 +1469,7 @@ among friends on a show, and (their own) in the header. Without one, their initi
   served like an upload: nobody else's browser or phone is sent to that site, which would learn who looked and when,
   and the UI loads no avatar that isn't a kept picture's path. The fetch (`AvatarFetcher`) takes https only (up to 3
   redirects, each checked), only public addresses (not this machine, private or link-local ones, checked as it
-  connects), JPEG, PNG or WebP up to 1 MB, within 10 seconds, without a proxy; anything else is refused with a reason
+  connects), JPEG, PNG or WebP up to 1 MB, within 5 seconds, without a proxy; anything else is refused with a reason
   and the profile isn't saved. Clearing the address keeps the picture; Remove takes away both. An address saved
   before this is fetched in the background a minute after Identity.API starts (`AvatarBackfill`). One that can't be
   is tried again at the next start, and forgotten when its owner saves their profile and it still can't.
@@ -2383,7 +2383,7 @@ When the token changes, the phone registers the new one as the device it had, in
 `POST /notifications/api/v1/devices`); the answer is 410 when that device was removed.
 
 A member has alerts sent to 20 phones and browsers at most: one more takes the place of the one longest unseen
-(`NotificationsApi.MaxDevices`). A browser's push service is given 15 seconds to answer, and an answer over 16 KB fails that send.
+(`NotificationsApi.MaxDevices`). A phone in use registers again once a day, so it isn't that one (`PushDevice.SeenEvery`). A browser's push service is given 15 seconds to answer, and an answer over 16 KB fails that send.
 
 **Push in a browser** needs nothing set up: Settings → Notifications → "Turn on notifications on this device". The key
 alerts are signed with is made up by the AppHost on its first local run (kept with its other secrets, `Parameters:webpush-private-key`)

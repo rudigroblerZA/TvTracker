@@ -36,7 +36,39 @@
     /// else the detail. A service that answers with the sentence alone, as a JSON string, is taken at its word.
     /// Null when there's none to show.
     /// </summary>
-    private static string? ProblemText(HttpRequestException ex)
+    private static string? ProblemText(HttpRequestException ex) => Read(ex, problem =>
+    {
+        if (problem.ValueKind == System.Text.Json.JsonValueKind.String)
+        {
+            return problem.GetString() is { Length: > 0 } words ? words : null;
+        }
+        if (problem.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            foreach (var field in errors.EnumerateObject())
+            {
+                if (FirstOf(field.Value) is { } reason)
+                {
+                    return reason;
+                }
+            }
+        }
+        return problem.TryGetProperty("detail", out var detail) ? detail.GetString() : null;
+    });
+
+    /// <summary>
+    /// What a service found wrong with <paramref name="field"/>, when that is all it found wrong; otherwise null.
+    /// </summary>
+    internal static string? OnlyProblemWith(string field, HttpRequestException ex) => Read(ex, problem =>
+        problem.ValueKind == System.Text.Json.JsonValueKind.Object
+        && problem.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Object
+        && errors.EnumerateObject().Count() == 1 && errors.TryGetProperty(field, out var reasons)
+            ? FirstOf(reasons)
+            : null);
+
+    private static string? FirstOf(System.Text.Json.JsonElement reasons) =>
+        reasons.ValueKind == System.Text.Json.JsonValueKind.Array && reasons.GetArrayLength() > 0 ? reasons[0].GetString() : null;
+
+    private static string? Read(HttpRequestException ex, Func<System.Text.Json.JsonElement, string?> find)
     {
         // Where the body starts, after the status: an object's brace or a string's quote, whichever is first.
         var start = ex.Message.IndexOfAny(['{', '"']);
@@ -47,21 +79,7 @@
         try
         {
             using var json = System.Text.Json.JsonDocument.Parse(ex.Message[start..]);
-            if (json.RootElement.ValueKind == System.Text.Json.JsonValueKind.String)
-            {
-                return json.RootElement.GetString() is { Length: > 0 } words ? words : null;
-            }
-            if (json.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Object)
-            {
-                foreach (var field in errors.EnumerateObject())
-                {
-                    if (field.Value.ValueKind == System.Text.Json.JsonValueKind.Array && field.Value.GetArrayLength() > 0)
-                    {
-                        return field.Value[0].GetString();
-                    }
-                }
-            }
-            return json.RootElement.TryGetProperty("detail", out var detail) ? detail.GetString() : null;
+            return find(json.RootElement);
         }
         catch (System.Text.Json.JsonException)
         {

@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TvTracker.UI.Models;
 
@@ -57,11 +58,13 @@ public interface IPushMemory
 /// <item><b>Removed stays removed:</b> a device the member took off in settings isn't registered again when its token
 /// changes: the phone names the device the new token replaces, Social.API answers that it is gone, and the phone
 /// forgets it.</item>
+/// <item><b>In use:</b> a member may have so many devices, and the one Social.API heard from longest ago makes way for
+/// another. So a phone registers again though its token is the same, once every <see cref="SeenEvery"/>.</item>
 /// <item><b>Here, not in the app:</b> it has nothing of the phone's own in it (the permission prompt is the app's
 /// <c>MobilePlatformServices</c>), so it is tested without one (<c>PushDeviceTests</c>).</item>
 /// </list>
 /// </summary>
-public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory memory, IServiceScopeFactory scopes, DevicePlatform platform, ILogger<PushDevice> logger) : IDisposable
+public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory memory, IServiceScopeFactory scopes, DevicePlatform platform, TimeProvider time, ILogger<PushDevice> logger) : IDisposable
 {
     /// <summary>The token Social.API was last given; absent until push is turned on on this device.</summary>
     public const string RegisteredKey = "push.registered-token";
@@ -77,6 +80,14 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     /// the app was closed meanwhile.
     /// </summary>
     public const string RegisteringKey = "push.registering";
+
+    /// <summary>When Social.API last had a registration from this phone. Absent on one that registered before this was kept.</summary>
+    public const string SeenKey = "push.registered-at";
+
+    /// <summary>
+    /// How often a phone in use says so. Not at every start: an alert can start the app too, on every follower's phone at once.
+    /// </summary>
+    public static readonly TimeSpan SeenEvery = TimeSpan.FromDays(1);
 
     private readonly SemaphoreSlim turn = new(1, 1);
 
@@ -161,7 +172,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     /// <summary>
     /// Called at each start, when the connection returns, and when the push service names a new token
     /// (<paramref name="token"/>). Gives up a token a sign-out couldn't, and registers the token again when it is no
-    /// longer the one registered. Asks nothing on a device where push was never turned on.
+    /// longer the one registered, or to say this phone is still in use (<see cref="SeenEvery"/>). Asks nothing on a device where push was never turned on.
     /// </summary>
     public async Task RefreshAsync(string? token = null)
     {
@@ -181,11 +192,11 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
                 return;
             }
             token ??= await tokens.GetTokenAsync().WaitAsync(ct);
-            if (token is not { Length: > 0 } || token == registered)
+            if (token is not { Length: > 0 } || (token == registered && !IsDueToBeSeen()))
             {
                 return;
             }
-            // One call: the device it had carries on under the new token, or was taken off and stays off.
+            // One call: the device it had carries on under this token, or was taken off and stays off.
             await RegisterAsync(token, replaces: DeviceId, turnOn: false, ct);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
@@ -264,8 +275,17 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     {
         memory.Forget(RegisteredKey);
         memory.Forget(DeviceKey);
+        memory.Forget(SeenKey);
         memory.Forget(RegisteringKey);
     }
+
+    /// <summary>
+    /// Whether it is time to say this phone is in use. Not when it doesn't know its device: with none to name,
+    /// registering would put back one the member took off.
+    /// </summary>
+    private bool IsDueToBeSeen() => DeviceId is not null
+        && !(DateTimeOffset.TryParse(memory.Read(SeenKey), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var seen)
+            && (time.GetUtcNow() - seen).Duration() < SeenEvery);
 
     private async Task<bool> RegisterAsync(string token, Guid? replaces, bool turnOn, CancellationToken ct)
     {
@@ -280,6 +300,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         }
         memory.Keep(RegisteredKey, token);
         memory.Keep(DeviceKey, device.Id.ToString());
+        memory.Keep(SeenKey, time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
         return true;
     }
 
@@ -292,6 +313,6 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     [LoggerMessage(Level = LogLevel.Information, Message = "The device wasn't taken off the account; its token is given up all the same, now or once there is a connection")]
     private static partial void NotTakenOff(ILogger logger, Exception ex);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "The new push token wasn't registered; it will be tried again at the next start")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "The push token wasn't registered; it will be tried again at the next start")]
     private static partial void NotRegistered(ILogger logger, Exception ex);
 }
