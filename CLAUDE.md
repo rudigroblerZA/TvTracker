@@ -23,6 +23,10 @@ dotnet test tests/Social.IntegrationTests -c Release  # one test project
 - C# and Razor files start with a UTF-8 BOM; keep it when rewriting a file.
 - `BannedSymbols.txt` rejects `DateTime.UtcNow` and `new HttpClient(...)` outside tests, `src/Tools` and the mobile app: take an injected `TimeProvider` and `IHttpClientFactory`.
 
+## Pull requests
+
+- Run a code review of the full diff against `main` before merging a PR, not after. Fix every finding, or list it explicitly (in the PR and to whoever asked for the merge) with why it stays, before the merge. A push that changes the code after the review is reviewed too.
+
 ## Architecture
 
 - **Services** (`src/Services/X`): Catalog (shows, and what members do with them), Identity (profiles; Keycloak does sign-in), Social (following, feed, groups and their pick rounds, Plot twist leagues, and members' alerts), Analytics (insights and recommendations), Financials (plans, payments, affiliates). Each has its own Postgres database and usually `X.API` plus `X.Data`; Catalog and Analytics also have a worker (`Catalog.SyncWorker` imports from TVmaze, `Analytics.Worker` recomputes insights).
