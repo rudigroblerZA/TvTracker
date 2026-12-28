@@ -417,6 +417,24 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_phone_that_says_it_is_in_use_keeps_its_place_when_another_device_needs_one()
+    {
+        var member = Member();
+        using var client = app.ClientFor(member);
+        var had = await WithEveryPlaceTakenAsync(member);
+
+        // The phone, the one longest unseen, as it does once a day: its own token, for the device it has.
+        using var again = await client.PostAsJsonAsync("/api/v1/devices", new RegisterDeviceRequest(had[0].Platform, had[0].Token, null, null, had[0].Id), Ct);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        await RegisteredAsync(client, $"token-{Guid.NewGuid():N}");
+
+        await using var db = app.Context();
+        var left = await db.Devices.Where(d => d.UserId == member).Select(d => d.Id).ToListAsync(Ct);
+        Assert.Contains(had[0].Id, left);
+        Assert.DoesNotContain(had[1].Id, left);
+    }
+
+    [Fact]
     public async Task Devices_registered_all_at_once_are_no_more_than_a_member_may_have()
     {
         var member = Member();

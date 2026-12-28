@@ -165,7 +165,7 @@ public class AdminAccountSeederTests
         }, Changes(keycloak));
         // Not Mallory's address, and not the one that is taken: one nobody holds.
         var saved = System.Text.Json.Nodes.JsonNode.Parse(keycloak.Requests.Last(r => r.Method == "PUT" && r.Url == $"{Realm}/users/old-id").Body)!;
-        Assert.Matches("^reclaimed-[0-9a-f]{32}@example\\.com$", saved["email"]!.GetValue<string>());
+        Assert.Matches("^app-admin-[0-9a-f]{32}@example\\.com$", saved["email"]!.GetValue<string>());
         Assert.True(saved["emailVerified"]!.GetValue<bool>());
         Assert.Empty(saved["requiredActions"]!.AsArray());
     }
@@ -207,21 +207,80 @@ public class AdminAccountSeederTests
     }
 
     [Fact]
-    public async Task An_admin_made_in_place_of_the_one_on_record_is_recorded_before_anything_else_can_fail()
+    public async Task An_admin_made_in_place_of_the_one_on_record_is_not_switched_off_when_the_attempt_that_made_it_failed()
     {
         // As after an operator deleted the account that had taken the name: the record is of one that is gone.
+        // Keycloak makes the account, but its answer is an error.
         var keycloak = WithRoles()
             .On(HttpMethod.Get, Realm, """{"attributes":{"tvtracker.adminAccount":"old-id","tvtracker.registrationHeld":"true"} }""")
             .On(HttpMethod.Get, Lookup, "[]")
-            .On(HttpMethod.Get, Lookup, """[{"id":"new-id","username":"site-admin"}]""")
-            .On(HttpMethod.Post, Mapping("new-id"), status: System.Net.HttpStatusCode.InternalServerError);
+            .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.InternalServerError);
 
         // The client, not the seeder, which would wait and try again.
-        await Assert.ThrowsAsync<HttpRequestException>(() => keycloak.Client(Deployed)
-            .EnsureAdminAccountAsync("site-admin", "from-the-apphost", "site-admin@example.com", "App", "Admin", Ct));
+        await Assert.ThrowsAsync<HttpRequestException>(() => EnsureAsync(keycloak));
 
-        // The new one's id, so the next attempt knows it; registration still held, and the roles not called given.
-        AssertJson("""{ "attributes": { "tvtracker.adminAccount": "new-id", "tvtracker.registrationHeld": "true" } }""", keycloak.Single(HttpMethod.Put, Realm).Body);
+        // The record of the old one went first; registration is still held, and the roles not called given.
+        var forgotten = keycloak.Single(HttpMethod.Put, Realm).Body;
+        AssertJson("""{ "attributes": { "tvtracker.registrationHeld": "true" } }""", forgotten);
+        Assert.True(IndexOf(keycloak, $"PUT {Realm}") < IndexOf(keycloak, $"POST {Realm}/users"), "The account was made while another was on record.");
+
+        // The next attempt finds the realm so, with the new account in it.
+        var next = WithRoles()
+            .On(HttpMethod.Get, Realm, forgotten)
+            .On(HttpMethod.Get, Lookup, """[{"id":"new-id","username":"site-admin","enabled":true}]""")
+            .On(HttpMethod.Get, $"{Realm}/users/new-id/credentials", """[{"id":"c-password","type":"password"}]""")
+            .On(HttpMethod.Get, $"{Realm}/users/new-id/federated-identity", "[]");
+
+        Assert.Equal(AdminAccountOutcome.Reclaimed, await EnsureAsync(next));
+
+        Assert.True(System.Text.Json.Nodes.JsonNode.Parse(next.Single(HttpMethod.Put, $"{Realm}/users/new-id").Body)!["enabled"]!.GetValue<bool>());
+        AssertJson("""{ "registrationAllowed": true, "attributes": { "tvtracker.adminAccount": "new-id", "tvtracker.rolesGiven": "true" } }""",
+            next.Single(HttpMethod.Put, Realm).Body);
+    }
+
+    private static Task<AdminAccountOutcome> EnsureAsync(FakeKeycloak keycloak) => keycloak.Client(Deployed)
+        .EnsureAdminAccountAsync("site-admin", "from-the-apphost", "site-admin@example.com", "App", "Admin", Ct);
+
+    [Fact]
+    public async Task An_admin_whose_address_another_account_holds_is_created_with_one_nobody_does()
+    {
+        var keycloak = WithRoles()
+            .On(HttpMethod.Get, Realm, """{"registrationAllowed":true,"attributes":{} }""")
+            // Free before the first try and after it.
+            .On(HttpMethod.Get, Lookup, "[]")
+            .On(HttpMethod.Get, Lookup, "[]")
+            .On(HttpMethod.Get, Lookup, """[{"id":"new-id","username":"site-admin"}]""")
+            .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.Conflict)
+            .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.Created);
+
+        Assert.Equal(AdminAccountOutcome.Created, await EnsureAsync(keycloak));
+
+        var tries = keycloak.Requests.Where(r => r.Method == "POST" && r.Url == $"{Realm}/users").Select(r => System.Text.Json.Nodes.JsonNode.Parse(r.Body)!).ToList();
+        Assert.Equal(["site-admin", "site-admin"], tries.Select(t => t["username"]!.GetValue<string>()));
+        Assert.Equal("site-admin@example.com", tries[0]["email"]!.GetValue<string>());
+        Assert.Matches("^app-admin-[0-9a-f]{32}@example\\.com$", tries[1]["email"]!.GetValue<string>());
+        AssertJson("""[{ "id": "r-admin", "name": "tvtracker-admin" }]""", keycloak.Single(HttpMethod.Post, Mapping("new-id")).Body);
+        AssertJson("""{ "attributes": { "tvtracker.adminAccount": "new-id", "tvtracker.rolesGiven": "true" } }""", keycloak.Single(HttpMethod.Put, Realm).Body);
+    }
+
+    [Fact]
+    public async Task A_name_taken_while_the_admin_is_made_again_leaves_the_record_that_tells_it_isnt_the_apps()
+    {
+        var keycloak = new FakeKeycloak()
+            .On(HttpMethod.Get, Realm, """{"attributes":{"tvtracker.adminAccount":"old-id","frontendUrl":"https://id.example"} }""")
+            .On(HttpMethod.Get, Realm, """{"attributes":{"tvtracker.adminAccount":"old-id","frontendUrl":"https://id.example"} }""")
+            .On(HttpMethod.Get, Realm, """{"attributes":{"frontendUrl":"https://id.example"} }""")
+            .On(HttpMethod.Get, Lookup, "[]")
+            .On(HttpMethod.Get, Lookup, """[{"id":"squatter-id","username":"site-admin"}]""")
+            .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.Conflict);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => EnsureAsync(keycloak));
+
+        // So the next attempt switches the squatter's off (the test of that is above).
+        var saves = keycloak.Requests.Where(r => r.Method == "PUT" && r.Url == Realm).Select(r => r.Body).ToList();
+        Assert.Equal(2, saves.Count);
+        AssertJson("""{ "attributes": { "frontendUrl": "https://id.example" } }""", saves[0]);
+        AssertJson("""{ "attributes": { "frontendUrl": "https://id.example", "tvtracker.adminAccount": "old-id" } }""", saves[1]);
     }
 
     [Fact]
@@ -249,16 +308,19 @@ public class AdminAccountSeederTests
     }
 
     [Fact]
-    public async Task An_account_Keycloak_wont_create_because_the_name_or_address_is_taken_is_not_called_the_admin()
+    public async Task An_account_Keycloak_wont_create_because_the_name_is_taken_is_not_called_the_admin()
     {
         var keycloak = new FakeKeycloak()
             .On(HttpMethod.Get, Realm, """{"registrationAllowed":false,"attributes":{"tvtracker.registrationHeld":"true"} }""")
             .On(HttpMethod.Get, Lookup, "[]")
+            // Registered between the lookup and the create.
+            .On(HttpMethod.Get, Lookup, """[{"id":"squatter-id","username":"site-admin"}]""")
             .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.Conflict);
 
         // The client, not the seeder, which would wait and try again.
-        await Assert.ThrowsAsync<InvalidOperationException>(() => keycloak.Client(Deployed)
-            .EnsureAdminAccountAsync("site-admin", "from-the-apphost", "site-admin@example.com", "App", "Admin", Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => EnsureAsync(keycloak));
+
+        keycloak.Single(HttpMethod.Post, $"{Realm}/users");
 
         Assert.DoesNotContain(keycloak.Requests, r => r.Method == "PUT");
     }

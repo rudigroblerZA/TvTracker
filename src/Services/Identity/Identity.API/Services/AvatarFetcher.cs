@@ -31,7 +31,11 @@ public sealed class AvatarFetcher(HttpClient http)
 
     public const int MaxRedirects = 3;
 
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// How long one fetch may take, redirects and all. The member's save waits on it, and what sent the save gives up
+    /// on an attempt after 10 seconds and sends it again (the standard resilience handler), so this ends well before.
+    /// </summary>
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     private const string Unreachable = "That picture couldn't be fetched. Check its address, or upload the picture instead.";
     private const string NotAPicture = "That address isn't a picture this can show. Use a JPEG, PNG or WebP, or upload the picture instead.";
@@ -208,7 +212,12 @@ public static class AvatarFetcherExtensions
     /// and the address it checked, and nothing is kept between fetches.
     /// </summary>
     public static IHttpClientBuilder AddAvatarFetcher(this IServiceCollection services) =>
-        services.AddHttpClient<AvatarFetcher>(client => client.Timeout = AvatarFetcher.Timeout)
+        services.AddHttpClient<AvatarFetcher>(client =>
+            {
+                client.Timeout = AvatarFetcher.Timeout;
+                // Some sites refuse a request that doesn't say what it is from.
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker/1.0");
+            })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,

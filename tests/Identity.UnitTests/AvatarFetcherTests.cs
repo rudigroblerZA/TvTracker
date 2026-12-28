@@ -1,6 +1,8 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using Identity.API.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 
 namespace Identity.UnitTests;
 
@@ -18,6 +20,8 @@ public class AvatarFetcherTests
 
         public List<Uri> Asked { get; } = [];
 
+        public List<string> Agents { get; } = [];
+
         public void Serve(string address, byte[] bytes, string contentType = "image/png") =>
             Answers[address] = () => new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -30,6 +34,7 @@ public class AvatarFetcherTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Asked.Add(request.RequestUri!);
+            Agents.Add(request.Headers.UserAgent.ToString());
             return Task.FromResult(Answers.TryGetValue(request.RequestUri!.AbsoluteUri, out var answer) ? answer() : new HttpResponseMessage(HttpStatusCode.NotFound));
         }
     }
@@ -48,6 +53,31 @@ public class AvatarFetcherTests
         Assert.Null(fetched.Problem);
         Assert.Equal("image/png", fetched.ContentType);
         Assert.Equal(Png, fetched.Bytes);
+    }
+
+    [Fact]
+    public async Task A_site_is_told_what_is_asking()
+    {
+        // Some refuse a request that doesn't say.
+        var web = new Web();
+        web.Serve("https://img.test/a", Png);
+        var services = new ServiceCollection();
+        services.AddAvatarFetcher().ConfigurePrimaryHttpMessageHandler(() => web);
+        await using var provider = services.BuildServiceProvider();
+
+        var fetched = await provider.GetRequiredService<AvatarFetcher>().FetchAsync(new Uri("https://img.test/a"), Ct);
+
+        Assert.Null(fetched.Problem);
+        Assert.Equal(["TvTracker/1.0"], web.Agents);
+    }
+
+    [Fact]
+    public void A_fetch_ends_well_before_whoever_sent_the_save_gives_up_on_it()
+    {
+        // What every client gets by default (ServiceDefaults): past this it sends the save again.
+        var attempt = new HttpStandardResilienceOptions().AttemptTimeout.Timeout;
+
+        Assert.True(AvatarFetcher.Timeout <= attempt / 2, $"A fetch may take {AvatarFetcher.Timeout}, and an attempt at the save ends after {attempt}.");
     }
 
     [Fact]

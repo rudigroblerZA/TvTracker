@@ -34,9 +34,10 @@ public sealed class SettingsStatus
 
     /// <summary>
     /// A change the member asked for: what was said before goes, and its failure is said, as
-    /// <paramref name="validationHint"/> when the service found what was sent wrong.
+    /// <paramref name="validationHint"/> when the service found what was sent wrong. When all it found wrong is
+    /// <paramref name="explainedField"/>, whose reasons only the service knows, its own words are said instead.
     /// </summary>
-    public async Task RunAsync(Func<Task> change, string? validationHint = null)
+    public async Task RunAsync(Func<Task> change, string? validationHint = null, string? explainedField = null)
     {
         (Error, Saved) = (null, null);
         try
@@ -45,7 +46,7 @@ public sealed class SettingsStatus
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest && validationHint is not null)
         {
-            Error = validationHint;
+            Error = (explainedField is null ? null : ErrorNotice.OnlyProblemWith(explainedField, ex)) ?? validationHint;
         }
         catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
