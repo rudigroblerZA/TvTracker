@@ -78,6 +78,20 @@ test("refused, or with no push service to be had, there is no subscription", asy
     assert.equal(await page({ fails: true }).tvtracker.subscribePush(text(key(4)), "TV"), null);
 });
 
+test("the subscription is told again only where push is on, and nothing is asked", async () => {
+    const told = async options => {
+        const { tvtracker, did } = page(options);
+        const subscription = await tvtracker.pushSubscription(text(key(4)));
+        assert.deepEqual(did, []);
+        return subscription && { ...subscription };
+    };
+    assert.deepEqual(await told({ permission: "granted", madeFor: key(4) }), { endpoint: "https://push.test/1", p256dh: "p", auth: "a" });
+    assert.equal(await told({ permission: "granted", madeFor: key(5) }), null);
+    assert.equal(await told({ permission: "granted" }), null);
+    assert.equal(await told({ permission: "default" }), null);
+    assert.equal(await told({ push: false }), null);
+});
+
 test("signing out ends the subscription and closes what is showing", async () => {
     const { tvtracker, did } = page({ permission: "granted", madeFor: key(4) });
     await tvtracker.unsubscribePush();

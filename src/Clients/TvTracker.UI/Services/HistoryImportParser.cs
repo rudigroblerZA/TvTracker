@@ -38,11 +38,11 @@ public sealed record ParsedHistory(string Source, Dictionary<string, ParsedShow>
 /// <param name="MaxRows">CSV rows and JSON items, over every file.</param>
 /// <param name="MaxRowChars">One CSV row, separators and all.</param>
 /// <param name="MaxFieldChars">One CSV field.</param>
-/// <param name="MaxJsonEntryBytes">
-/// One JSON file, unpacked. Less than <paramref name="MaxEntryBytes"/>: a CSV is read a row at a time, a JSON file is
-/// parsed whole before any item is counted, and that takes several times its size in memory.
+/// <param name="MaxJsonItemBytes">
+/// One item of a JSON file (a watch, or a show with all its episodes). A file is read an item at a time, and an item is
+/// held whole while it is parsed, which takes several times its size in memory.
 /// </param>
-public sealed record HistoryImportLimits(int MaxEntries, long MaxEntryBytes, long MaxTotalBytes, int MaxRows, int MaxRowChars, int MaxFieldChars, long MaxJsonEntryBytes)
+public sealed record HistoryImportLimits(int MaxEntries, long MaxEntryBytes, long MaxTotalBytes, int MaxRows, int MaxRowChars, int MaxFieldChars, int MaxJsonItemBytes)
 {
     /// <summary>
     /// Far above any real export (a heavy TV Time archive is a few hundred files and tens of megabytes unpacked), far below
@@ -55,7 +55,7 @@ public sealed record HistoryImportLimits(int MaxEntries, long MaxEntryBytes, lon
         MaxRows: 2_000_000,
         MaxRowChars: 1_000_000,
         MaxFieldChars: 100_000,
-        MaxJsonEntryBytes: 16L * 1024 * 1024);
+        MaxJsonItemBytes: 4 * 1024 * 1024);
 }
 
 /// <summary>
@@ -108,10 +108,9 @@ public static partial class HistoryImportParser
         void ReadEntry(string name, Stream raw)
         {
             var lower = name.ToLowerInvariant();
-            // A JSON file is held whole while it is parsed, so it is stopped sooner than a CSV, which is read a row at a time.
             var isJson = lower.EndsWith(".json", StringComparison.Ordinal);
             // Every byte the readers take is counted: an entry's declared length is the archive's word, not a fact.
-            using var content = new CountedStream(raw, budget, isJson);
+            using var content = new CountedStream(raw, budget);
             var (w, f, n, kind) = isJson ? ReadJson(content) : lower.EndsWith(".csv", StringComparison.Ordinal) ? ReadCsv(content) : (0, 0, 0, null);
             if (w > 0 || f > 0)
             {
@@ -123,9 +122,8 @@ public static partial class HistoryImportParser
 
         (int, int, int, string?) ReadJson(Stream content)
         {
-            using var doc = JsonDocument.Parse(content);
             int w = 0, f = 0, n = 0;
-            foreach (var item in Items(doc.RootElement))
+            foreach (var item in JsonItems.Read(content, limits.MaxJsonItemBytes))
             {
                 budget.CountRow();
                 // Trakt: {watched_at, type: "episode", episode: {season, number}, show: {title, year, ids: {tvdb}}}
@@ -339,25 +337,6 @@ public static partial class HistoryImportParser
             || lower.Contains("ip_") || lower.Contains("auth");
     }
 
-    private static IEnumerable<JsonElement> Items(JsonElement root)
-    {
-        if (root.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in root.EnumerateArray()) yield return item;
-        }
-        else if (root.ValueKind == JsonValueKind.Object)
-        {
-            // traktexport wraps lists: {"history": [...], "watched": [...], "watchlist": [...]}
-            foreach (var name in new[] { "history", "watched", "watched_shows", "watchlist", "shows", "episodes" })
-            {
-                if (root.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in list.EnumerateArray()) yield return item;
-                }
-            }
-        }
-    }
-
     private static string? Status(string? status, string? archived, string? later, string? followed, string type, bool hasFollowFile)
     {
         if (True(archived) || status is "stopped" || status is "dropped") return "stopped";
@@ -482,10 +461,9 @@ public static partial class HistoryImportParser
 
     /// <summary>
     /// A file of the export, counted as it is read: over <see cref="HistoryImportLimits.MaxEntryBytes"/> for this one
-    /// (<see cref="HistoryImportLimits.MaxJsonEntryBytes"/> too when it is JSON), or the budget for all of them, the read
-    /// fails. It doesn't own the stream it reads.
+    /// or the budget for all of them, the read fails. It doesn't own the stream it reads.
     /// </summary>
-    private sealed class CountedStream(Stream inner, ReadBudget budget, bool json = false) : Stream
+    private sealed class CountedStream(Stream inner, ReadBudget budget) : Stream
     {
         private long read;
 
@@ -507,10 +485,6 @@ public static partial class HistoryImportParser
         private int Counted(int count)
         {
             read += count;
-            if (json && read > budget.Limits.MaxJsonEntryBytes)
-            {
-                throw new HistoryImportTooLargeException($"A JSON file in that export is over {budget.Limits.MaxJsonEntryBytes / (1024 * 1024):N0} MB.");
-            }
             if (read > budget.Limits.MaxEntryBytes)
             {
                 throw new HistoryImportTooLargeException($"A file in that export is over {budget.Limits.MaxEntryBytes / (1024 * 1024):N0} MB unpacked.");

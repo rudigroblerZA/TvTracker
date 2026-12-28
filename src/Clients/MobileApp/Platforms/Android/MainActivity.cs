@@ -20,7 +20,7 @@ namespace TvTracker.Mobile;
 // The deployment's own links (https://HOST/shows/5), once Android has checked with the site that they are this app's
 // (WebApp's AndroidAppLinks). Only pages people share or are sent. Left to the browser: /match, whose picture
 // (/match/{token}/card.png) the app itself opens there and a path here can't leave out, and what the browser has to
-// answer (/go, /ops, /account, /realms).
+// answer (/go, /ops, /account, /realms). The same list as DeepLinks.SitePaths, which has the last word.
 [IntentFilter(new[] { Intent.ActionView }, AutoVerify = true,
     Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
     DataScheme = "https", DataHost = "${tvtrackerHost}",

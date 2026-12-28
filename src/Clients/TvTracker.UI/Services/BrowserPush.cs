@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using System.Globalization;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using TvTracker.UI.Models;
 
@@ -9,12 +10,17 @@ namespace TvTracker.UI.Services;
 /// subscription as a device. As on a phone (<see cref="PushDevice"/>), push is the member's and not the browser's:
 /// signing out ends the subscription, so the next member here isn't shown the last one's alerts.
 /// </summary>
-public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notifications, Branding brand, ILogger<BrowserPush> logger)
+public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notifications, Branding brand, TimeProvider time, ILogger<BrowserPush> logger)
 {
     /// <summary>
     /// The device this browser was last registered as, kept in the browser.
     /// </summary>
     public const string DeviceKey = "push.device";
+
+    /// <summary>
+    /// When this browser last told Social.API it is in use, kept in the browser.
+    /// </summary>
+    public const string SeenKey = "push.seen-at";
 
     // Kept from when the settings page asked, so that turning push on goes straight to the browser's question: some
     // browsers only ask it in the moment after a click.
@@ -71,6 +77,7 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
             return false;
         }
         await js.InvokeVoidAsync("tvtracker.setPreference", DeviceKey, device.Id.ToString());
+        await KeepSeenAsync();
         if (before is { } old && old != device.Id)
         {
             // This browser under a subscription it no longer has. Left listed it does no harm, so this may fail.
@@ -78,6 +85,44 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
         }
         return true;
     }
+
+    /// <summary>
+    /// Called as the site is opened: a browser with push on registers again once every
+    /// <see cref="PushDevice.SeenEvery"/>, since a member may have so many devices and the one unseen longest makes way
+    /// for another. Never asks the member anything, and never fails.
+    /// </summary>
+    public async Task RefreshAsync()
+    {
+        try
+        {
+            if (await DeviceAsync() is not { } device || await SeenLatelyAsync())
+            {
+                return;
+            }
+            // Only a device of the member's own. One they took off in settings stays off, and push that was turned on by
+            // whoever was signed in here before isn't this member's to be given.
+            if (await notifications.GetDevicesAsync() is { } devices && devices.Any(d => d.Id == device)
+                && (_publicKey ??= await notifications.GetWebPushPublicKeyAsync()) is { Length: > 0 } key
+                && await js.InvokeAsync<BrowserSubscription?>("tvtracker.pushSubscription", key) is { } subscription)
+            {
+                await notifications.RegisterDeviceAsync(new RegisterDevice(DevicePlatform.Web, subscription.Endpoint, subscription.P256dh, subscription.Auth,
+                    Replaces: device));
+            }
+            await KeepSeenAsync();
+        }
+        catch (Exception ex)
+        {
+            // Whatever it was (signed out, no connection, a page already closed): the next visit tries again.
+            NotSeen(logger, ex);
+        }
+    }
+
+    private async Task<bool> SeenLatelyAsync() =>
+        DateTimeOffset.TryParse(await js.InvokeAsync<string?>("tvtracker.getPreference", SeenKey), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var seen)
+        && (time.GetUtcNow() - seen).Duration() < PushDevice.SeenEvery;
+
+    private async Task KeepSeenAsync() =>
+        await js.InvokeVoidAsync("tvtracker.setPreference", SeenKey, time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
 
     /// <summary>
     /// Ends the subscription and takes this browser off the member's devices, before signing out. Each is tried whatever
@@ -112,6 +157,9 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Whether this browser can have push couldn't be told")]
     private static partial void StatusUnknown(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "This browser didn't say that it is still in use; it will at the next visit")]
+    private static partial void NotSeen(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Taking a browser off push failed in part")]
     private static partial void StepFailed(ILogger logger, Exception exception);

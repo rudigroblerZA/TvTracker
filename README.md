@@ -387,7 +387,7 @@ episodes and lose the dates.
   with no date is marked as of today. The earliest time for an episode wins; rewatches aren't kept.
 - **Limits:** a file of up to 64 MB. An archive is measured as it is unpacked, not by what it says of itself: up to
   5,000 files, 64 MB a file and 256 MB in all, 2 million rows, and a row of up to a million characters (a field of
-  100,000). A JSON file, in an archive or on its own, is read up to 16 MB, as it is held whole while it is parsed. Past any of these the file is refused with the reason, and nothing is imported.
+  100,000). A JSON file is read an item at a time, each up to 4 MB. Past any of these the file is refused with the reason, and nothing is imported.
 - **Nothing is undone:** episodes already marked stay as they are, so running an import twice adds nothing. Shows the
   export says you'd planned or stopped get that status; shows with watches are followed from their first watch.
 - **API:** `POST /api/v1/history/resolve` (Catalog.API, signed in, up to 10 shows a call) and
@@ -2405,7 +2405,7 @@ When the token changes, the phone registers the new one as the device it had, in
 `POST /notifications/api/v1/devices`); the answer is 410 when that device was removed.
 
 A member has alerts sent to 20 phones and browsers at most: one more takes the place of the one longest unseen
-(`NotificationsApi.MaxDevices`). A phone in use registers again once a day, so it isn't that one (`PushDevice.SeenEvery`). A browser's push service is given 15 seconds to answer, and an answer over 16 KB fails that send.
+(`NotificationsApi.MaxDevices`). A phone or browser in use registers again once a day, so it isn't that one (`PushDevice.SeenEvery`). A browser's push service is given 15 seconds to answer, and an answer over 16 KB fails that send.
 
 **Push in a browser** needs nothing set up: Settings → Notifications → "Turn on notifications on this device". The key
 alerts are signed with is made up by the AppHost on its first local run (kept with its other secrets, `Parameters:webpush-private-key`)
