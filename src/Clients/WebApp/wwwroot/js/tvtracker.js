@@ -72,6 +72,13 @@ window.tvtracker = {
         return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth };
     },
 
+    // The subscription as subscribePush returns it, when push is on here; null otherwise. Asks nothing.
+    pushSubscription: async (publicKey) => {
+        if (await window.tvtracker.pushStatus(publicKey) !== "on") return null;
+        const json = (await currentSubscription()).toJSON();
+        return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth };
+    },
+
     // Signing out: what is sent to the subscription from now on goes nowhere, and what is already showing is closed.
     unsubscribePush: async () => {
         const registration = canPush() ? await navigator.serviceWorker.getRegistration("/") : null;

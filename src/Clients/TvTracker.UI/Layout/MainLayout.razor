@@ -127,6 +127,7 @@
                     Log.LogWarning(ex, "The TV remote script didn't start; the arrows won't move the focus.");
                 }
             }
+            await Platform.RefreshPushAsync();
         }
     }
 

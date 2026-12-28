@@ -54,6 +54,8 @@ public sealed class WebPlatformServices(IJSRuntime js, BrowserPush push, Navigat
 
     public Task<bool> EnablePushAsync() => push.EnableAsync();
 
+    public Task RefreshPushAsync() => push.RefreshAsync();
+
     public async Task SaveTextFileAsync(string fileName, string content) =>
         await js.InvokeVoidAsync("tvtracker.downloadText", fileName, content);
 

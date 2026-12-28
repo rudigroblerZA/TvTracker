@@ -96,21 +96,11 @@ public sealed class DeepLinkService
         link is { Length: > 1 } && link[0] == '/' && link[1] != '/' ? $"tvtracker:/{link}" : null;
 
     /// <summary>
-    /// tvtracker://shows/{id} and https://HOST/shows/{id} → "shows/{id}". Sign-in callbacks are handled by WebAuthenticator.
+    /// Opens the page a link names (<see cref="DeepLinks"/>); any other link is ignored.
     /// </summary>
     public void Handle(Uri uri)
     {
-        string path;
-        if (uri.Scheme == Uri.UriSchemeHttps && uri.Host == MobileSettings.WebAddress.Host)
-        {
-            // A web page's address, its query and all.
-            path = uri.PathAndQuery.TrimStart('/');
-        }
-        else if (string.Equals(uri.Scheme, "tvtracker", StringComparison.OrdinalIgnoreCase) && uri.Host != "callback")
-        {
-            path = $"{uri.Host}{uri.AbsolutePath}".TrimEnd('/');
-        }
-        else
+        if (DeepLinks.PathOf(uri, MobileSettings.WebAddress.Host) is not { } path)
         {
             return;
         }

@@ -58,6 +58,12 @@ public interface IPlatformServices
     Task<bool> EnablePushAsync();
 
     /// <summary>
+    /// Called as the app opens on a page: where push is on, says now and then that this device is still in use. The web
+    /// app does; the phone does it itself, also when it is only opened again (<see cref="PushDevice.RefreshAsync"/>).
+    /// </summary>
+    Task RefreshPushAsync() => Task.CompletedTask;
+
+    /// <summary>
     /// Saves or shares a text file (used for the data export).
     /// </summary>
     Task SaveTextFileAsync(string fileName, string content);

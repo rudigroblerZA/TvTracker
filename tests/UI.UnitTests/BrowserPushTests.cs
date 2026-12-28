@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop;
 using TvTracker.Tests;
 using TvTracker.UI.Models;
@@ -17,25 +18,35 @@ public sealed class BrowserPushTests
     private static readonly Guid Device = Guid.NewGuid();
 
     private readonly Page page = new();
+    private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.Zero));
     private readonly List<string> asked = [];
+    private readonly List<string> sent = [];
     private readonly BrowserPush push;
 
-    private Func<StandInHttp.Asked, HttpResponseMessage> service = request => request.Url.AbsolutePath switch
+    private Func<StandInHttp.Asked, HttpResponseMessage> service;
+
+    /// <summary>The member's devices, as the server lists them.</summary>
+    private RegisteredDevice[] devices = [new(Device, DevicePlatform.Web, DateTime.UnixEpoch)];
+
+    private HttpResponseMessage Answer(StandInHttp.Asked request) => request.Url.AbsolutePath switch
     {
         "/api/v1/webpush/public-key" => StandInHttp.Json("""{"publicKey":"the-key"}"""),
+        "/api/v1/devices" when request.Method == HttpMethod.Get => StandInHttp.Json(JsonSerializer.Serialize(devices, ApiClientBase.JsonOptions)),
         "/api/v1/devices" => StandInHttp.Json(JsonSerializer.Serialize(new RegisteredDevice(Device, DevicePlatform.Web, DateTime.UnixEpoch), ApiClientBase.JsonOptions)),
         _ => new HttpResponseMessage(HttpStatusCode.NoContent)
     };
 
     public BrowserPushTests()
     {
+        service = Answer;
         var http = new StandInHttp(request =>
         {
             asked.Add($"{request.Method} {request.Url.AbsolutePath}");
+            sent.Add(request.Body);
             return service(request);
         });
         var client = new NotificationsClient(http, new Tokens { Token = "a-token" }, new PhoneStorage(), new ConnectionState(), new ClientInfo());
-        push = new BrowserPush(page, client, new Branding("Couch Club"), NullLogger<BrowserPush>.Instance)
+        push = new BrowserPush(page, client, new Branding("Couch Club"), time, NullLogger<BrowserPush>.Instance)
         {
             SignOutLimit = TimeSpan.FromMilliseconds(300)
         };
@@ -119,6 +130,71 @@ public sealed class BrowserPushTests
     }
 
     [Fact]
+    public async Task A_browser_in_use_says_so_once_a_day()
+    {
+        page.Kept = Device.ToString();
+
+        // One that turned push on before this was kept has never said so.
+        await push.RefreshAsync();
+        Assert.Equal("POST /api/v1/devices", asked[^1]);
+        Assert.Contains($"\"replaces\":\"{Device}\"", sent[^1]);
+        Assert.DoesNotContain("\"turnOn\":true", sent[^1]);
+        Assert.DoesNotContain(page.Called, c => c.StartsWith("tvtracker.subscribePush", StringComparison.Ordinal));
+
+        asked.Clear();
+        time.Advance(TimeSpan.FromHours(23));
+        await push.RefreshAsync();
+        Assert.Empty(asked);
+
+        time.Advance(TimeSpan.FromHours(2));
+        await push.RefreshAsync();
+        Assert.Equal("POST /api/v1/devices", asked[^1]);
+    }
+
+    [Fact]
+    public async Task A_browser_that_just_turned_push_on_has_said_so()
+    {
+        await push.EnableAsync();
+        asked.Clear();
+
+        await push.RefreshAsync();
+
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task Where_push_was_never_turned_on_nothing_is_asked()
+    {
+        await push.RefreshAsync();
+
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task A_device_taken_off_or_another_members_is_not_registered_again()
+    {
+        page.Kept = Device.ToString();
+        devices = [];
+
+        await push.RefreshAsync();
+
+        Assert.Equal(["GET /api/v1/devices"], asked);
+    }
+
+    [Fact]
+    public async Task Without_an_answer_the_next_visit_says_so_again()
+    {
+        page.Kept = Device.ToString();
+        service = _ => throw new HttpRequestException("No route to host.");
+        await push.RefreshAsync();
+        service = Answer;
+
+        await push.RefreshAsync();
+
+        Assert.Equal("POST /api/v1/devices", asked[^1]);
+    }
+
+    [Fact]
     public async Task Signing_out_ends_the_subscription_and_takes_the_device_off()
     {
         page.Kept = Device.ToString();
@@ -173,6 +249,7 @@ public sealed class BrowserPushTests
     {
         public string Status { get; set; } = "off";
         public string? Kept { get; set; }
+        public string? SeenAt { get; private set; }
         public bool Refuses { get; set; }
 
         /// <summary>Ending the subscription never finishes.</summary>
@@ -191,13 +268,17 @@ public sealed class BrowserPushTests
                 case "tvtracker.pushStatus":
                     return (TValue)(object)Status;
                 case "tvtracker.getPreference":
-                    return (TValue)(object)Kept!;
+                    return (TValue)(object)(args![0] is BrowserPush.SeenKey ? SeenAt : Kept)!;
+                case "tvtracker.setPreference" when args![0] is BrowserPush.SeenKey:
+                    SeenAt = (string?)args[1];
+                    return default!;
                 case "tvtracker.setPreference":
                     Kept = (string?)args![1];
                     return default!;
                 case "tvtracker.unsubscribePush" when Hangs:
                     await Task.Delay(Timeout.Infinite, cancellationToken);
                     return default!;
+                case "tvtracker.pushSubscription":
                 case "tvtracker.subscribePush" when !Refuses:
                     return JsonSerializer.Deserialize<TValue>("""{"endpoint":"https://push.example.test/1","p256dh":"p","auth":"a"}""", JsonSerializerOptions.Web)!;
                 default:

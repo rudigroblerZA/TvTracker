@@ -19,7 +19,7 @@ builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<SubscriptionEndedIntegrationEvent, SubscriptionPlanHandlers>();
 builder.Services.AddIntegrationEventOutbox<IdentityContext>();
 
-builder.Services.AddHttpClient<KeycloakAdminClient>();
+builder.Services.AddKeycloakAdminClient();
 builder.Services.AddAvatarFetcher();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<ProfileSnapshotPublisher>();

@@ -41,7 +41,7 @@ public partial class MainPage : ContentPage
 #endif
 
     /// <summary>
-    /// Navigates the Blazor UI, e.g. to "shows/{id}" from a tvtracker://shows/{id} link.
+    /// Navigates the Blazor UI, e.g. to "/shows/{id}" from a tvtracker://shows/{id} link.
     /// </summary>
     private void Navigate(string path) =>
         MainThread.BeginInvokeOnMainThread(async () =>
