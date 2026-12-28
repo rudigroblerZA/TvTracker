@@ -795,10 +795,13 @@ test. Then both by day. Counts only: nothing names a person. The subscription ha
   - **A deleted account:** on `UserDeleted` its running subscriptions are stopped at their providers and its payment
     records removed; the data export includes them (`GET /api/v1/me/export`).
   - **Upgrading a deployment from before the move:**
-    - **Its data comes across by itself.** The first time Financials.API starts it copies the subscriptions, receipts,
-      checkouts, applied provider events and payment settings from Identity's database, and the affiliate programs,
-      clicks and sales from Catalog's (`LegacyImport`; each group only while Financials has none of it). The old
-      tables are left where they were, unread: drop them once the copy has been checked.
+    - **Its data no longer comes across by itself.** Financials.API used to copy the old payment and affiliate records
+      from Identity's and Catalog's databases the first time it started, and that copy has been taken out. A
+      deployment that never started a version with Financials in it has to deploy commit `768130bf` first, check the
+      records came across, and only then this one: otherwise it starts with no subscriptions, receipts or sales.
+    - **The old tables** are left where they were, unread, and can be dropped once the copy has been checked:
+      `payment_settings`, `checkout_sessions`, `payment_receipts`, `subscriptions` and `processed_payment_events` in
+      `identitydb`; `affiliate_conversions`, `outbound_clicks` and `affiliate_programs` in `catalogdb`.
     - **Addresses already registered keep working through the gateway:** webhooks sent to
       `/api/identity/api/v1/payments/webhooks/{provider}` and postbacks to
       `/api/catalog/api/v1/affiliates/postback/{name}` are passed on to Financials. New registrations use the
