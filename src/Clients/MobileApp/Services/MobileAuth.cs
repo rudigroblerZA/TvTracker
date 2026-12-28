@@ -13,7 +13,7 @@ using OidcBrowser = IdentityModel.OidcClient.Browser.IBrowser;
 namespace TvTracker.Mobile.Services;
 
 /// <summary>
-/// Opens the sign-in page in the system browser and returns the redirect (tvtracker://callback?...).
+/// Opens the sign-in page in the system browser and returns the redirect (<see cref="MobileSettings.RedirectUri"/>).
 /// On Windows the page opens inside the app instead (MAUI's web authenticator doesn't work there), and on a TV too,
 /// which may have no browser to open.
 /// </summary>
@@ -138,12 +138,20 @@ public sealed class MobileAuthService(IHttpClientFactory http)
         Authority = MobileSettings.Authority,
         ClientId = MobileSettings.ClientId,
         Scope = "openid profile email offline_access",
-        RedirectUri = MobileSettings.RedirectUri,
-        PostLogoutRedirectUri = MobileSettings.RedirectUri,
+        // RedirectUri and PostLogoutRedirectUri are set as each is used (Client).
         Browser = new MauiAuthBrowser(),
         // Local Keycloak runs on plain http; a deployment's never does.
         Policy = new Policy { Discovery = new DiscoveryPolicy { RequireHttps = MobileSettings.TalksToDeployment } }
     });
+
+    /// <summary>
+    /// The client, sending people back to the address that is right now: a phone may have verified the site since.
+    /// </summary>
+    private OidcClient Client()
+    {
+        _client.Options.RedirectUri = _client.Options.PostLogoutRedirectUri = MobileSettings.RedirectUri;
+        return _client;
+    }
 
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -168,7 +176,7 @@ public sealed class MobileAuthService(IHttpClientFactory http)
         LoginResult result;
         try
         {
-            result = await _client.LoginAsync(new LoginRequest());
+            result = await Client().LoginAsync(new LoginRequest());
         }
         catch (Exception ex)
         {
@@ -207,7 +215,7 @@ public sealed class MobileAuthService(IHttpClientFactory http)
 
         try
         {
-            await _client.LogoutAsync(new LogoutRequest { IdTokenHint = idToken });
+            await Client().LogoutAsync(new LogoutRequest { IdTokenHint = idToken });
         }
         catch (Exception)
         {

@@ -94,12 +94,14 @@ for key in $(grep -o '^[A-Z0-9_]*=' "$work/.env" | tr -d =); do
     PAYMENT_PROVIDER) value=$(current "$key"); value=${value:-stripe} ;;
     # Phone push: the hub is called tvtracker unless the deployment names another (README, Releasing the Android app).
     PUSH_HUB_NAME) value=$(current "$key"); value=${value:-tvtracker} ;;
+    # The Android app this site's links open in (README, Releasing the Android app).
+    ANDROID_APP_PACKAGE) value=$(current "$key"); value=${value:-com.tvtracker.mobile} ;;
     # Browser push: the key alerts are signed with, 32 random bytes as base64url. Kept, since a new one ends every
     # browser's push until its member turns it on again.
     WEBPUSH_PRIVATE_KEY)
       value=$(current "$key")
       [[ -n $value ]] || value=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n') ;;
-    API_HOST | STRIPE_* | POLAR_* | TVDB_* | JUSTWATCH_* | TMDB_* | GIPHY_* | EMAIL_* | PUSH_HUB_CONNECTION_STRING | GOOGLE_* | SMTP_* | OFFSITE_* | OPERATOR_ADDRESS | COMPANY_NUMBER | GOVERNING_LAW)
+    API_HOST | STRIPE_* | POLAR_* | TVDB_* | JUSTWATCH_* | TMDB_* | GIPHY_* | EMAIL_* | PUSH_HUB_CONNECTION_STRING | ANDROID_APP_CERTIFICATES | GOOGLE_* | SMTP_* | OFFSITE_* | OPERATOR_ADDRESS | COMPANY_NUMBER | GOVERNING_LAW)
       # Optional: empty until there's an account. Without Stripe's, turn the `payments` flag off (README, Deploying).
       value=$(current "$key") ;;
     *)
