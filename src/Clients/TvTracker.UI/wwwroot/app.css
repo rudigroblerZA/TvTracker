@@ -147,6 +147,9 @@ p { text-wrap: pretty; }
 .account-menu a, .account-menu button { display: block; text-align: left; padding: 10px 12px; border: 0; border-radius: 9px; background: none; font: inherit; color: var(--text); cursor: pointer; }
 .account-menu a:hover, .account-menu button:hover { background: var(--tint); text-decoration: none; }
 
+/* Nothing in a page makes it wider than the screen, which on a phone shrinks the whole app to fit: a long word breaks, and
+   what still sticks out is cut off. Clip and not hidden, which would stop the header from sticking. */
+.app { overflow-x: clip; overflow-wrap: break-word; }
 .app-main { max-width: 1040px; margin: 0 auto; padding: 16px; padding-bottom: max(40px, env(safe-area-inset-bottom)); }
 .app-footer { max-width: 1040px; margin: 24px auto 0; padding: 20px 16px max(20px, env(safe-area-inset-bottom)); text-align: center; border-top: 1px solid var(--border); }
 
@@ -276,8 +279,9 @@ code, .now-value, .match-names { overflow-wrap: anywhere; }
 .stack { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
 .stack label { display: flex; flex-direction: column; gap: 4px; }
 .inline { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.checkbox { flex-direction: row !important; align-items: center; gap: 8px; }
-fieldset { border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; gap: 6px; }
+.checkbox { flex-direction: row !important; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+/* A fieldset is by default never narrower than its longest line, and an email address in one made the page wider than a phone. */
+fieldset { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; gap: 6px; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
 .inline-form, .search-form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
@@ -793,7 +797,9 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); border-radius:
 .avatar-edit { display: flex; align-items: center; gap: 14px; }
 .avatar-edit > .stack { flex: 1; min-width: 0; gap: 6px; }
 .avatar-edit .avatar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.avatar-edit input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* Held to its button, as a rule for the form's other fields may make it as wide as they are. */
+.avatar-edit label:has(input[type="file"]) { position: relative; }
+.avatar-edit input[type="file"] { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .user-hero { display: flex; align-items: center; gap: 16px; margin: 8px 0; }
 .user-hero h1 { margin: 0; overflow-wrap: anywhere; }
 .user-hero > div { flex: 1; min-width: 0; }
