@@ -131,6 +131,9 @@ internal static class AppHostDeployment
             // services limit each anonymous visitor on their own and not all of them as one (WebApp's FrontDoor).
             webApp.WithEnvironment("FrontDoor__Trusted", "true");
 
+            // The app admin's own address (APP_ADMIN_EMAIL in .env). Empty, it is admin@example.com, which gets no mail.
+            identityApi.WithEnvironment("Admin__Account__Email", builder.AddParameter("app-admin-email", ""));
+
             // Who runs the site and how to reach them: the privacy policy and terms show both.
             webApp
                 .WithEnvironment("Branding__Operator", builder.AddParameter("operator-name"))

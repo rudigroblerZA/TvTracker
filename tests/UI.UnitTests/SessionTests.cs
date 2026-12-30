@@ -94,6 +94,25 @@ public class SessionTests
         Assert.Equal((null, "US", TimeZoneInfo.Utc), (session.Profile, session.Region, session.TimeZone));
     }
 
+    [Fact]
+    public async Task A_sign_in_found_to_have_ended_while_the_profile_loads_leaves_nobody_signed_in()
+    {
+        Backend? backend = null;
+        backend = new Backend(_ =>
+        {
+            // As the web app does on finding the sign-in's tokens gone.
+            backend!.Auth.Be(null);
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        });
+        backend.Auth.Be("ann");
+        using var session = new UserSession(backend.Identity, backend.Auth);
+
+        await session.EnsureLoadedAsync();
+
+        Assert.False(session.IsSignedIn);
+        Assert.Null(session.Profile);
+    }
+
     private static readonly Guid Friends = Guid.NewGuid(), Lost = Guid.NewGuid();
 
     private static string Tags(params (Guid Show, string[] Keys)[] shows) =>

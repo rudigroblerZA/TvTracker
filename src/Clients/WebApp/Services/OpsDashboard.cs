@@ -35,13 +35,22 @@ public static class OpsDashboard
 
     /// <summary>
     /// Catalog.API's answer to the signed-in person, passed on: its status, and its body as it came. 404 when the
-    /// catalog can't be reached; <paramref name="withoutToken"/> (404 unless given) when nobody is signed in or their
+    /// catalog or Keycloak can't be reached; <paramref name="withoutToken"/> (404 unless given) when nobody is signed in or their
     /// tokens are gone (kept for a week unused, or the refresh was refused) while the cookie still stands.
     /// </summary>
     private static async Task<IResult> ForwardAsync(HttpContext http, IHttpClientFactory clients, ServerTokenStore tokens, HttpMethod method, string path,
         IResult? withoutToken = null)
     {
-        if (await tokens.GetValidAccessTokenAsync(http.User, http.RequestAborted) is not { } token)
+        string? token;
+        try
+        {
+            token = await tokens.GetValidAccessTokenAsync(http.User, http.RequestAborted);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.NotFound();
+        }
+        if (token is null)
         {
             return withoutToken ?? Results.NotFound();
         }

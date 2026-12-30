@@ -82,6 +82,68 @@ public class AdminAccountSeederTests
         Assert.DoesNotContain(keycloak.Requests, r => r.Method != "GET" && r.Url is Realm or $"{Realm}/users" or $"{Realm}/users/admin-id");
     }
 
+    private static readonly (string Key, string? Value)[] WithAddress = [.. Deployed, ("Admin:Account:Email", " Boss@example.org ")];
+
+    private static FakeKeycloak WithRecordedAdmin(string email, string verified = "true") => WithRoles()
+        .On(HttpMethod.Get, Realm, """{"attributes":{"tvtracker.adminAccount":"admin-id","tvtracker.rolesGiven":"true"} }""")
+        .On(HttpMethod.Get, Lookup, $$"""[{"id":"admin-id","username":"site-admin","firstName":"App","email":"{{email}}","emailVerified":{{verified}}}]""");
+
+    [Fact]
+    public async Task An_address_set_later_reaches_the_account_on_record()
+    {
+        var keycloak = WithRecordedAdmin("site-admin@example.com");
+
+        await RunAsync(keycloak, WithAddress);
+
+        AssertJson("""{ "id": "admin-id", "username": "site-admin", "firstName": "App", "email": "Boss@example.org", "emailVerified": true }""",
+            keycloak.Single(HttpMethod.Put, $"{Realm}/users/admin-id").Body);
+    }
+
+    [Fact]
+    public async Task An_address_the_account_has_already_isnt_sent_again()
+    {
+        var keycloak = WithRecordedAdmin("boss@example.org");
+
+        await RunAsync(keycloak, WithAddress);
+
+        Assert.Equal([$"PUT {Realm}/users/admin-id/reset-password", $"POST {Mapping("admin-id")}"], Changes(keycloak));
+    }
+
+    [Fact]
+    public async Task An_address_another_account_holds_leaves_the_admin_with_its_own_and_everything_else_done()
+    {
+        var keycloak = WithRecordedAdmin("site-admin@example.com")
+            .On(HttpMethod.Put, $"{Realm}/users/admin-id", status: System.Net.HttpStatusCode.Conflict);
+
+        await RunAsync(keycloak, WithAddress);
+
+        keycloak.Single(HttpMethod.Put, $"{Realm}/users/admin-id");
+        keycloak.Single(HttpMethod.Post, Mapping("admin-id"));
+    }
+
+    [Fact]
+    public async Task What_isnt_an_address_is_left_out_rather_than_stopping_the_admin_account()
+    {
+        var keycloak = WithRecordedAdmin("site-admin@example.com");
+
+        await RunAsync(keycloak, [.. Deployed, ("Admin:Account:Email", "not an address")]);
+
+        Assert.Equal([$"PUT {Realm}/users/admin-id/reset-password", $"POST {Mapping("admin-id")}"], Changes(keycloak));
+    }
+
+    [Fact]
+    public async Task A_new_admin_account_is_made_with_the_configured_address()
+    {
+        var keycloak = WithRoles()
+            .On(HttpMethod.Get, Realm, """{"attributes":{} }""")
+            .On(HttpMethod.Get, Lookup, "[]")
+            .On(HttpMethod.Get, Lookup, """[{"id":"new-id","username":"site-admin"}]""");
+
+        await RunAsync(keycloak, WithAddress);
+
+        Assert.Equal("Boss@example.org", System.Text.Json.Nodes.JsonNode.Parse(keycloak.Single(HttpMethod.Post, $"{Realm}/users").Body)!["email"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task Somebody_elses_account_under_the_admins_name_is_switched_off_and_never_given_the_password()
     {

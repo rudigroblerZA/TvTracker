@@ -60,12 +60,13 @@ public sealed partial class KeycloakAdminClient
     /// the account is created or taken over, never by its username, address or name, which a registrant chooses.</item>
     /// <item><b>No such account:</b> created, and recorded. One on record that is gone is taken off it first; should
     /// this stop between the two, what is under the name next time is taken over, as from before there was a record.</item>
-    /// <item><b>The recorded account:</b> its password is reset to the configured one.</item>
+    /// <item><b>The recorded account:</b> its password is reset to the configured one, and its address set to
+    /// <paramref name="configuredEmail"/> when one is given; without one it keeps the address it has.</item>
     /// <item><b>Another account under the name</b> while the app's is on record: it is never given the password. It
     /// is switched off and signed out, is given no role, and is left for a person to look at.</item>
     /// <item><b>An account from before there was a record</b> (the realm file's in development, or a deployment made
     /// before this): there is no telling who made it, so it is taken over rather than trusted: it gets the password,
-    /// every other way to sign in is removed, its address goes back to <paramref name="email"/> (a password-reset
+    /// every other way to sign in is removed, its address is set as a new account's would be (a password-reset
     /// link would go to whoever set another), and last it is signed out everywhere; then it is recorded.</item>
     /// <item><b>The roles</b> (<see cref="AppAdmins"/>) are made when the realm hasn't them, and the account is given
     /// the admin's; see <see cref="EnsureRolesAsync"/> for who else is, once.</item>
@@ -76,9 +77,12 @@ public sealed partial class KeycloakAdminClient
     /// gives it.</item>
     /// </list>
     /// </summary>
-    public async Task<AdminAccountOutcome> EnsureAdminAccountAsync(string username, string password, string email, string firstName, string lastName,
+    /// <param name="configuredEmail">The account's address; null for <c>{username}@example.com</c>, which receives no
+    /// mail. One that another account holds is left with it, with a warning.</param>
+    public async Task<AdminAccountOutcome> EnsureAdminAccountAsync(string username, string password, string? configuredEmail, string firstName, string lastName,
         CancellationToken cancellationToken)
     {
+        var email = configuredEmail ?? $"{username}@example.com";
         if (await GetMasterAdminTokenAsync(cancellationToken) is not { } master)
         {
             AdminAccountUnchecked(logger, username);
@@ -105,6 +109,7 @@ public sealed partial class KeycloakAdminClient
             if (!created && await FindUserAsync(token, username, cancellationToken) is null)
             {
                 // The name is free, so it is the address another account holds.
+                WarnOfHeldAddress();
                 created = await CreateAsync(UnheldAddress());
             }
             if (!created)
@@ -134,11 +139,18 @@ public sealed partial class KeycloakAdminClient
             if (recorded == id)
             {
                 await ResetPasswordAsync(token, id, password, cancellationToken);
+                if (configuredEmail is not null && !await SetAddressAsync(token, user, id, configuredEmail, cancellationToken))
+                {
+                    WarnOfHeldAddress();
+                }
                 outcome = AdminAccountOutcome.PasswordSet;
             }
             else
             {
-                await ReclaimAsync(token, user, id, password, email, cancellationToken);
+                if (!await ReclaimAsync(token, user, id, password, email, cancellationToken))
+                {
+                    WarnOfHeldAddress();
+                }
                 outcome = AdminAccountOutcome.Reclaimed;
             }
         }
@@ -149,6 +161,15 @@ public sealed partial class KeycloakAdminClient
             RegistrationOpened(logger);
         }
         return outcome;
+
+        // Only of one somebody asked for: the made-up one makes no difference to anyone.
+        void WarnOfHeldAddress()
+        {
+            if (configuredEmail is not null)
+            {
+                AdminAddressHeld(logger, username);
+            }
+        }
 
         // False when the username or the address is another account's.
         async Task<bool> CreateAsync(string address)
@@ -168,14 +189,31 @@ public sealed partial class KeycloakAdminClient
     }
 
     /// <summary>
+    /// Sets the address of the app's own admin account, as one that needs no confirming; false when another account
+    /// holds it, and then this one's stays as it is. Nothing is sent when it is so already.
+    /// </summary>
+    private async Task<bool> SetAddressAsync(string token, JsonObject user, string id, string email, CancellationToken cancellationToken)
+    {
+        // Keycloak keeps addresses in lower case.
+        if (string.Equals(user["email"]?.GetValue<string>(), email, StringComparison.OrdinalIgnoreCase) && user["emailVerified"]?.GetValue<bool>() == true)
+        {
+            return true;
+        }
+        var (status, _) = await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, With(user, ("email", email), ("emailVerified", true)),
+            cancellationToken, HttpStatusCode.Conflict);
+        return status != HttpStatusCode.Conflict;
+    }
+
+    /// <summary>
     /// Leaves an account with nothing its holder so far could get in with: the password, one-time codes, passkeys,
     /// linked outside accounts, the address a reset link would go to, a step still asked of them at sign-in, and the
     /// sessions and tokens they have now.
     /// <para>In that order: the ways in go first and the sessions last, so nobody signs in again with what is about to
     /// go and keeps that session. They are ended whatever became of the address, and an address another account
-    /// holds (Keycloak answers 409) doesn't stop the rest: the account gets one nobody holds.</para>
+    /// holds (Keycloak answers 409) doesn't stop the rest: the account gets one nobody holds, and this
+    /// answers false.</para>
     /// </summary>
-    private async Task ReclaimAsync(string token, JsonObject user, string id, string password, string email, CancellationToken cancellationToken)
+    private async Task<bool> ReclaimAsync(string token, JsonObject user, string id, string password, string email, CancellationToken cancellationToken)
     {
         await ResetPasswordAsync(token, id, password, cancellationToken);
 
@@ -205,6 +243,7 @@ public sealed partial class KeycloakAdminClient
                 // Another account has the address, which whoever held this one may have seen to.
                 await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, Reclaimed(user, UnheldAddress()), cancellationToken);
             }
+            return status != HttpStatusCode.Conflict;
         }
         finally
         {
@@ -354,6 +393,9 @@ public sealed partial class KeycloakAdminClient
             cancellationToken);
         return found?.FirstOrDefault() as JsonObject;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Another Keycloak account holds the address configured for the admin account {Username} (APP_ADMIN_EMAIL), so the admin doesn't have it. Give that account another address or delete it, and restart Identity.API")]
+    private static partial void AdminAddressHeld(ILogger logger, string username);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "This service has no Keycloak admin (Keycloak:AdminUsername), so it can't tell whether the account {Username} is the one it made: an account under that name is given the admin's password as it is, and nobody is given the admin or moderator role")]
     private static partial void AdminAccountUnchecked(ILogger logger, string username);

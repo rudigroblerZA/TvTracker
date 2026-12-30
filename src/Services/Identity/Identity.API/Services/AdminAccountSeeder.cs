@@ -1,4 +1,5 @@
-﻿using TvTracker;
+﻿using System.Net.Mail;
+using TvTracker;
 
 namespace Identity.API.Services;
 
@@ -10,6 +11,8 @@ namespace Identity.API.Services;
 /// of the app (<see cref="AppAdmins"/>), so the account under that name has to be the app's own and not one
 /// somebody registered: <see cref="KeycloakAdminClient.EnsureAdminAccountAsync"/> says how that is told, and a
 /// deployment's realm lets nobody register until this is through. Retried as <see cref="KeycloakRetry"/> says.
+/// <para><c>Admin:Account:Email</c> (a deployment's <c>APP_ADMIN_EMAIL</c>) is the account's address, for its mail and
+/// alerts to reach someone; without one it is <c>{username}@example.com</c>, which receives no mail.</para>
 /// </summary>
 public sealed partial class AdminAccountSeeder(KeycloakAdminClient keycloak, IConfiguration config, ILogger<AdminAccountSeeder> logger)
     : BackgroundService
@@ -20,10 +23,17 @@ public sealed partial class AdminAccountSeeder(KeycloakAdminClient keycloak, ICo
         {
             return;
         }
+        var email = config["Admin:Account:Email"]?.Trim() is { Length: > 0 } given ? given : null;
+        if (email is not null && !(MailAddress.TryCreate(email, out var parsed) && parsed.Address == email))
+        {
+            // Keycloak would refuse it, and the account with it: better an admin without mail than none.
+            AdminAddressInvalid(logger);
+            email = null;
+        }
 
         await KeycloakRetry.RunAsync(logger, "set up the admin account", async () =>
         {
-            var outcome = await keycloak.EnsureAdminAccountAsync(username, password, $"{username}@example.com", "App", "Admin", stoppingToken);
+            var outcome = await keycloak.EnsureAdminAccountAsync(username, password, email, "App", "Admin", stoppingToken);
             if (outcome == AdminAccountOutcome.Foreign)
             {
                 // Not "ready", and nothing to try again: a person has to look.
@@ -49,6 +59,9 @@ public sealed partial class AdminAccountSeeder(KeycloakAdminClient keycloak, ICo
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Keycloak account {Username} was there before the app kept a record of its admin account, so it was taken over: its address was put back, its one-time codes, passkeys and linked accounts were removed, and it was signed out everywhere")]
     private static partial void AdminAccountReclaimed(ILogger logger, string username);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Admin:Account:Email (APP_ADMIN_EMAIL) isn't an email address, so the admin account's address is left as if none were given")]
+    private static partial void AdminAddressInvalid(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "The Keycloak account {Username} is NOT the admin account this app made: somebody else has taken the admin's username. It was switched off and signed out, and was not given the admin's password; there is no app admin until it is dealt with. Look at it in Keycloak's console, delete it (or give it another username), and restart Identity.API, which then creates the admin account")]
     private static partial void AdminNameTaken(ILogger logger, string username);

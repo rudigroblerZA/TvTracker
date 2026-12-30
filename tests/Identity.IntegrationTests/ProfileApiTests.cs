@@ -58,6 +58,19 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     }
 
     [Fact]
+    public async Task An_address_changed_at_sign_in_reaches_the_profile_and_the_other_services_once()
+    {
+        await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        using var moved = app.ClientFor(userId, "Ines Castro", "new@example.test");
+
+        var profile = await IdentityApp.GetAsync<ProfileDto>(moved, "/api/v1/profile");
+        await IdentityApp.GetAsync<ProfileDto>(moved, "/api/v1/profile");
+
+        Assert.Equal("new@example.test", profile!.Email);
+        Assert.Equal("new@example.test", Assert.Single(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId).Email);
+    }
+
+    [Fact]
     public async Task A_member_whose_sign_in_carries_no_name_is_a_new_user()
     {
         using var nameless = app.ClientFor($"nameless-{Guid.NewGuid():N}");
