@@ -78,7 +78,7 @@ public sealed partial class KeycloakAdminClient
     /// </list>
     /// </summary>
     /// <param name="configuredEmail">The account's address; null for <c>{username}@example.com</c>, which receives no
-    /// mail. One that another account holds is left with it, with a warning.</param>
+    /// mail. One that another account holds, or that Keycloak won't take, is left out with a warning.</param>
     public async Task<AdminAccountOutcome> EnsureAdminAccountAsync(string username, string password, string? configuredEmail, string firstName, string lastName,
         CancellationToken cancellationToken)
     {
@@ -108,8 +108,8 @@ public sealed partial class KeycloakAdminClient
             var created = await CreateAsync(email);
             if (!created && await FindUserAsync(token, username, cancellationToken) is null)
             {
-                // The name is free, so it is the address another account holds.
-                WarnOfHeldAddress();
+                // The name is free, so it is the address: another account holds it, or Keycloak won't take it.
+                WarnOfRefusedAddress();
                 created = await CreateAsync(UnheldAddress());
             }
             if (!created)
@@ -141,7 +141,7 @@ public sealed partial class KeycloakAdminClient
                 await ResetPasswordAsync(token, id, password, cancellationToken);
                 if (configuredEmail is not null && !await SetAddressAsync(token, user, id, configuredEmail, cancellationToken))
                 {
-                    WarnOfHeldAddress();
+                    WarnOfRefusedAddress();
                 }
                 outcome = AdminAccountOutcome.PasswordSet;
             }
@@ -149,7 +149,7 @@ public sealed partial class KeycloakAdminClient
             {
                 if (!await ReclaimAsync(token, user, id, password, email, cancellationToken))
                 {
-                    WarnOfHeldAddress();
+                    WarnOfRefusedAddress();
                 }
                 outcome = AdminAccountOutcome.Reclaimed;
             }
@@ -163,15 +163,15 @@ public sealed partial class KeycloakAdminClient
         return outcome;
 
         // Only of one somebody asked for: the made-up one makes no difference to anyone.
-        void WarnOfHeldAddress()
+        void WarnOfRefusedAddress()
         {
             if (configuredEmail is not null)
             {
-                AdminAddressHeld(logger, username);
+                AdminAddressRefused(logger, username);
             }
         }
 
-        // False when the username or the address is another account's.
+        // False when the username or the address is another account's, or the configured address is one Keycloak won't take.
         async Task<bool> CreateAsync(string address)
         {
             var (status, _) = await SendAsync<JsonNode>(HttpMethod.Post, Users, token, new JsonObject
@@ -183,14 +183,20 @@ public sealed partial class KeycloakAdminClient
                 ["enabled"] = true,
                 ["emailVerified"] = true,
                 ["credentials"] = new JsonArray(new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false })
-            }, cancellationToken, HttpStatusCode.Conflict);
-            return status != HttpStatusCode.Conflict;
+            }, cancellationToken, address == configuredEmail ? AddressRefused : [HttpStatusCode.Conflict]);
+            return !AddressRefused.Contains(status);
         }
     }
 
     /// <summary>
+    /// What Keycloak answers for an address it won't give an account: another has it (409), or it isn't one by its own
+    /// rules (400), which are stricter than ours. Neither may keep the app from having its admin.
+    /// </summary>
+    private static readonly HttpStatusCode[] AddressRefused = [HttpStatusCode.Conflict, HttpStatusCode.BadRequest];
+
+    /// <summary>
     /// Sets the address of the app's own admin account, as one that needs no confirming; false when another account
-    /// holds it, and then this one's stays as it is. Nothing is sent when it is so already.
+    /// holds it or Keycloak won't take it, and then this one's stays as it is. Nothing is sent when it is so already.
     /// </summary>
     private async Task<bool> SetAddressAsync(string token, JsonObject user, string id, string email, CancellationToken cancellationToken)
     {
@@ -200,8 +206,8 @@ public sealed partial class KeycloakAdminClient
             return true;
         }
         var (status, _) = await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, With(user, ("email", email), ("emailVerified", true)),
-            cancellationToken, HttpStatusCode.Conflict);
-        return status != HttpStatusCode.Conflict;
+            cancellationToken, AddressRefused);
+        return !AddressRefused.Contains(status);
     }
 
     /// <summary>
@@ -237,13 +243,13 @@ public sealed partial class KeycloakAdminClient
         try
         {
             var (status, _) = await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, Reclaimed(user, email), cancellationToken,
-                HttpStatusCode.Conflict);
-            if (status == HttpStatusCode.Conflict)
+                AddressRefused);
+            if (AddressRefused.Contains(status))
             {
                 // Another account has the address, which whoever held this one may have seen to.
                 await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, Reclaimed(user, UnheldAddress()), cancellationToken);
             }
-            return status != HttpStatusCode.Conflict;
+            return !AddressRefused.Contains(status);
         }
         finally
         {
@@ -394,8 +400,8 @@ public sealed partial class KeycloakAdminClient
         return found?.FirstOrDefault() as JsonObject;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Another Keycloak account holds the address configured for the admin account {Username} (APP_ADMIN_EMAIL), so the admin doesn't have it. Give that account another address or delete it, and restart Identity.API")]
-    private static partial void AdminAddressHeld(ILogger logger, string username);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Keycloak wouldn't give the admin account {Username} its configured address (APP_ADMIN_EMAIL): another account holds it, or it isn't a valid address. Free it or correct it, and restart Identity.API")]
+    private static partial void AdminAddressRefused(ILogger logger, string username);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "This service has no Keycloak admin (Keycloak:AdminUsername), so it can't tell whether the account {Username} is the one it made: an account under that name is given the admin's password as it is, and nobody is given the admin or moderator role")]
     private static partial void AdminAccountUnchecked(ILogger logger, string username);

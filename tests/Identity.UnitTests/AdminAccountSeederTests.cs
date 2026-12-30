@@ -109,11 +109,13 @@ public class AdminAccountSeederTests
         Assert.Equal([$"PUT {Realm}/users/admin-id/reset-password", $"POST {Mapping("admin-id")}"], Changes(keycloak));
     }
 
-    [Fact]
-    public async Task An_address_another_account_holds_leaves_the_admin_with_its_own_and_everything_else_done()
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.Conflict)]
+    [InlineData(System.Net.HttpStatusCode.BadRequest)]
+    public async Task An_address_Keycloak_refuses_leaves_the_admin_with_its_own_and_everything_else_done(System.Net.HttpStatusCode refusal)
     {
         var keycloak = WithRecordedAdmin("site-admin@example.com")
-            .On(HttpMethod.Put, $"{Realm}/users/admin-id", status: System.Net.HttpStatusCode.Conflict);
+            .On(HttpMethod.Put, $"{Realm}/users/admin-id", status: refusal);
 
         await RunAsync(keycloak, WithAddress);
 
@@ -129,6 +131,24 @@ public class AdminAccountSeederTests
         await RunAsync(keycloak, [.. Deployed, ("Admin:Account:Email", "not an address")]);
 
         Assert.Equal([$"PUT {Realm}/users/admin-id/reset-password", $"POST {Mapping("admin-id")}"], Changes(keycloak));
+    }
+
+    [Fact]
+    public async Task A_new_admin_account_is_made_without_an_address_Keycloak_wont_take()
+    {
+        var keycloak = WithRoles()
+            .On(HttpMethod.Get, Realm, """{"registrationAllowed":false,"attributes":{"tvtracker.registrationHeld":"true"} }""")
+            .On(HttpMethod.Get, Lookup, "[]")
+            .On(HttpMethod.Get, Lookup, "[]")
+            .On(HttpMethod.Get, Lookup, """[{"id":"new-id","username":"site-admin"}]""")
+            .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.BadRequest)
+            .On(HttpMethod.Post, $"{Realm}/users", status: System.Net.HttpStatusCode.Created);
+
+        await RunAsync(keycloak, WithAddress);
+
+        Assert.Matches("@example\\.com\"", keycloak.Requests.Last(r => r.Method == "POST" && r.Url == $"{Realm}/users").Body);
+        // Registration, which waits for the admin, is opened.
+        Assert.Contains("\"registrationAllowed\":true", keycloak.Single(HttpMethod.Put, Realm).Body);
     }
 
     [Fact]
