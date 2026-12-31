@@ -166,13 +166,14 @@
         {
             return;
         }
-        keptFor = Id;
-        var key = $"list:{Id}";
+        var id = Id;
+        keptFor = id;
+        var key = $"list:{id}";
         keeping?.Dispose();
         keeping = Drafts.Keep(key, () => editing && list is not null && (name != list.Name || (description ?? "") != (list.Description ?? ""))
             ? new ListDraft(name, description)
             : null);
-        if (await Drafts.TakeAsync<ListDraft>(key) is { } draft && !editing)
+        if (await Drafts.TakeAsync<ListDraft>(key) is { } draft && !editing && id == Id)
         {
             (editing, name, description) = (true, draft.Name ?? "", draft.Description);
             StateHasChanged();

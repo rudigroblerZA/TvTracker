@@ -6,6 +6,7 @@ using TvTracker.UI.Components;
 using TvTracker;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
+using TvTracker.UI.Services;
 
 namespace UI.UnitTests.Pages;
 
@@ -412,5 +413,37 @@ public class ListDetailPageTests : PageTests
 
         Assert.NotNull(Button(cut, "Share link"));
         Assert.Null(Button(cut, "Copied"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_change_kept_when_the_session_ended_comes_back_on_its_own_list_only(bool movedOnFirst)
+    {
+        var other = Guid.NewGuid();
+        Service.Get($"tracking/api/v1/lists/{other}", Of("Another") with { Id = other });
+        Device.Drafts[$"list:{Id}"] = System.Text.Json.JsonSerializer.Serialize(new { UserId = "ann", Form = new ListDraft("Winter", null) });
+        var browser = new TaskCompletionSource();
+        Device.DraftsReady = browser.Task;
+        var cut = Open(Of());
+
+        if (movedOnFirst)
+        {
+            cut.Render(p => p.Add(x => x.Id, other));
+            cut.WaitForAssertion(() => Assert.Equal("Another", cut.Find("h1").TextContent));
+        }
+        await cut.InvokeAsync(browser.SetResult);
+
+        if (movedOnFirst)
+        {
+            cut.WaitForAssertion(() => Assert.Empty(Device.Drafts));
+            Assert.Empty(cut.FindAll("input[aria-label=Name]"));
+            return;
+        }
+        cut.WaitForAssertion(() => Assert.Equal("Winter", cut.Find("input[aria-label=Name]").GetAttribute("value")));
+        // Nor does the form go along to the next list.
+        cut.Render(p => p.Add(x => x.Id, other));
+        cut.WaitForAssertion(() => Assert.Equal("Another", cut.Find("h1").TextContent));
+        Assert.Empty(cut.FindAll("input[aria-label=Name]"));
     }
 }

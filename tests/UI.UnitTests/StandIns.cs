@@ -155,7 +155,16 @@ public sealed class Device : IPlatformServices
         return Task.CompletedTask;
     }
 
-    public Task<string?> TakeDraftAsync(string key) => Task.FromResult(Drafts.Remove(key, out var draft) ? draft : null);
+    /// <summary>
+    /// What the browser waits for before it answers with a draft.
+    /// </summary>
+    public Task DraftsReady { get; set; } = Task.CompletedTask;
+
+    public async Task<string?> TakeDraftAsync(string key)
+    {
+        await DraftsReady;
+        return Drafts.Remove(key, out var draft) ? draft : null;
+    }
 
     public bool BottomBar { get; set; }
     public bool BottomBarWhenNarrow { get; set; }
