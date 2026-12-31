@@ -57,7 +57,7 @@ else
             </div>
 
             <Feature Flag="@FeatureFlags.Corrections">
-                <SuggestCorrection ShowId="episode.ShowId" EpisodeId="episode.Id"
+                <SuggestCorrection @key="@(("correction", episode.Id))" ShowId="episode.ShowId" EpisodeId="episode.Id"
                                    Context="@($"{showTitle} · {Format.EpisodeCode(episode.SeasonNumber, episode.EpisodeNumber)}")"
                                    Current="@CorrectionValues" />
             </Feature>
@@ -83,7 +83,7 @@ else
             <EpisodeComments @key="episode.Id" EpisodeId="episode.Id" ShowId="episode.ShowId" Watched="@(memberLoaded ? watched : null)" OnError="e => error = e" />
 
             <Feature Flag="@FeatureFlags.CommunityInsights">
-                <CommunityInsightsSection ShowId="episode.ShowId" EpisodeId="episode.Id" />
+                <CommunityInsightsSection @key="@(("tips", episode.Id))" ShowId="episode.ShowId" EpisodeId="episode.Id" />
             </Feature>
         </Authorized>
         <NotAuthorized>

@@ -167,7 +167,7 @@ public class SuggestCorrectionTests : PageTests
         var cut = Opened(ForEpisode());
 
         Value(cut).Input("  Good News about Hell ");
-        Note(cut).Change(" the title card ");
+        Note(cut).Input(" the title card ");
         cut.Find("form").Submit();
 
         cut.WaitForAssertion(() => Assert.Equal("Thanks. A moderator will check it. Your suggestions", Text(cut.Find("p"))));
@@ -186,7 +186,7 @@ public class SuggestCorrectionTests : PageTests
 
         cut.Find("select").Change("other");
         Value(cut).Input("It moved to another network");
-        Note(cut).Change("  ");
+        Note(cut).Input("  ");
         cut.Find("form").Submit();
 
         cut.WaitForAssertion(() => Assert.Single(Service.Sent(HttpMethod.Post, CorrectionsPath)));

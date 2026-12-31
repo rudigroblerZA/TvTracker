@@ -79,6 +79,17 @@ public interface IPlatformServices
     Task SetPreferenceAsync(string key, string? value);
 
     /// <summary>
+    /// Keeps something half written over a sign-in that leaves the page (<see cref="Drafts"/>), for no longer than the
+    /// browser's tab is open. Nothing to do on the phone, where signing in doesn't leave it.
+    /// </summary>
+    Task KeepDraftAsync(string key, string draft) => Task.CompletedTask;
+
+    /// <summary>
+    /// What was kept, which is then forgotten; null when nothing was.
+    /// </summary>
+    Task<string?> TakeDraftAsync(string key) => Task.FromResult<string?>(null);
+
+    /// <summary>
     /// The web app's address, ending in "/", for links people open elsewhere (a list's link): the browser's own on the
     /// web, the configured one on the phone.
     /// </summary>

@@ -1,5 +1,6 @@
 @using Microsoft.JSInterop
 @inject RatingsClient Ratings
+@inject Drafts Drafts
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
@@ -165,6 +166,35 @@
 
     private bool WatchedNow => Watched == true;
 
+    private IDisposable? keeping;
+
+    private CommentDraft? Draft => string.IsNullOrWhiteSpace(newComment) && pickedGif is null && editing is null
+        ? null
+        : new(newComment, newCommentIsSpoiler, pickedGif, editing, editText, editIsSpoiler, revealed);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        // One EpisodeComments is one episode's (its page gives it a key).
+        var key = $"comment:{EpisodeId}";
+        keeping = Drafts.Keep(key, () => Draft);
+        if (await Drafts.TakeAsync<CommentDraft>(key) is { } draft && Draft is null)
+        {
+            (newComment, newCommentIsSpoiler, pickedGif) = (draft.Text, draft.IsSpoiler, draft.Gif);
+            (editing, editText, editIsSpoiler) = (draft.Editing, draft.EditText, draft.EditIsSpoiler);
+            revealed |= draft.Revealed;
+            if (comments is { HiddenUntilWatched: true } && revealed)
+            {
+                // They had asked to see them, and the box is with them.
+                await RetryAsync();
+            }
+            StateHasChanged();
+        }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         // Asked for once the page knows whether it was watched, and again when that changes.
@@ -200,7 +230,14 @@
     {
         (revealed, spoilersShown) = (revealed || reveal, spoilersShown || includeSpoilers);
         // An episode the service has nothing about has no comments yet, and one can be written.
-        comments = await Ratings.GetCommentsAsync(EpisodeId, revealed || WatchedNow, spoilersShown) ?? new CommentsPage(false, 0, []);
+        bool asked;
+        do
+        {
+            // Asked again when a draft that had them shown came back while this was being answered.
+            asked = revealed || WatchedNow;
+            comments = await Ratings.GetCommentsAsync(EpisodeId, asked, spoilersShown) ?? new CommentsPage(false, 0, []);
+        }
+        while (!asked && revealed);
         await ShowGifsAsync();
         KeepFresh();
     }
@@ -290,6 +327,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        keeping?.Dispose();
         refreshing?.Cancel();
         refreshing?.Dispose();
         if (giphy is not null)

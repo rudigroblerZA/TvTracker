@@ -314,6 +314,51 @@ for merged in $merged_services; do
   fi
 done
 
+# Payments and affiliates became Financials', which copied their rows into its own database; the old tables stayed behind
+# in Identity's and Catalog's, unread, holding members' ids and payments that deleting an account doesn't reach. They go
+# now, one old database at a time, after a backup of everything (kept as long as any other; README, Backups). First it
+# has to be shown that they were copied, which not every deployment did: the copy took all of a database's in one
+# transaction and kept their ids, so one old id among Financials' rows proves it. Rows alone would not: Financials makes
+# its own. Where there is no old id to look for, a table Financials has nothing in is reason enough to keep them.
+drop_moved_tables() { # the old database, its old tables with ids to look for, "--", and the others
+  local db=$1 table old new found here="" missing="" copied="" by_id=yes
+  shift
+  for table in "$@"; do
+    [[ $table != -- ]] || { by_id=; continue; }
+    [[ $(pg -d "$db" -Atc "select to_regclass('public.$table') is not null" 2> /dev/null) == t ]] || continue
+    here+="${here:+, }$table"
+    # Not counted is not known: it stays.
+    old=$(pg -d "$db" -Atc "select count(*) from $table" 2> /dev/null || echo unknown)
+    [[ $old != 0 ]] || continue
+    if [[ -n $by_id ]]; then
+      found=$(pg -d "$db" -c "copy (select \"Id\"::text from $table) to stdout" 2> /dev/null \
+        | pg -d financialsdb -qAt -c 'create temp table old_ids (id text)' -c 'copy old_ids from stdin' \
+            -c "select count(*) from $table n join old_ids o on o.id = n.\"Id\"::text" 2> /dev/null || echo 0)
+      if [[ $found =~ ^[0-9]+$ ]] && (( found > 0 )); then copied=yes; else missing+="${missing:+, }$table ($old rows)"; fi
+    else
+      new=$(pg -d financialsdb -Atc "select count(*) from $table" 2> /dev/null || echo 0)
+      [[ $old != unknown && $new != 0 ]] || missing+="${missing:+, }$table ($old rows)"
+    fi
+  done
+  # Copied: what is missing has been deleted since. The tables without ids came in the same transaction.
+  [[ -z $copied ]] || missing=
+  [[ -n $here ]] || return 0
+  if [[ -n $missing ]]; then
+    echo "Kept $db's old payment or affiliate tables: financialsdb has none of what is in $missing. If they were never copied, see README, Upgrading a deployment from before the move; if what was in them has been deleted since, drop them by hand: $here." >&2
+    return 0
+  fi
+  if [[ -z ${backed_up:-} ]]; then
+    echo "Backing up before old tables are dropped..."
+    docker compose --project-name tvtracker --project-directory "$home" run --rm --no-deps -T --entrypoint bash backup /backup.sh once < /dev/null \
+      || { echo "The backup failed, so $db's old tables ($here) are kept; the next deploy tries again." >&2; return 0; }
+    backed_up=yes
+  fi
+  echo "Dropping $db's old tables, which are Financials' now: $here."
+  pg -d "$db" -c "drop table $here" > /dev/null || echo "Couldn't drop them; the next deploy tries again." >&2
+}
+drop_moved_tables identitydb payment_receipts subscriptions checkout_sessions -- payment_settings processed_payment_events
+drop_moved_tables catalogdb affiliate_conversions outbound_clicks -- affiliate_programs
+
 # Nobody can sign in until Identity.API has set Keycloak up (its realm's secrets, then the admin account), which
 # takes a minute or so after it starts: wait for it, so "Deployed" means it works. A deploy that left Identity.API
 # running finds it long done; its log's line saying so may be gone by then, so one up for ten minutes isn't waited on.

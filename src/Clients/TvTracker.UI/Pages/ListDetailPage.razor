@@ -2,6 +2,8 @@
 @inject TrackingClient Tracking
 @inject NavigationManager Navigation
 @inject IPlatformServices Platform
+@inject Drafts Drafts
+@implements IDisposable
 
 <PageTitle>@(list?.Name ?? "List") · @Brand.AppName</PageTitle>
 
@@ -23,8 +25,8 @@
             if (editing)
             {
                 <form class="stack" @onsubmit="SaveAsync">
-                    <input @bind="name" maxlength="100" aria-label="Name" />
-                    <textarea @bind="description" maxlength="1000" placeholder="Description" aria-label="Description"></textarea>
+                    <input @bind="name" @bind:event="oninput" maxlength="100" aria-label="Name" />
+                    <textarea @bind="description" @bind:event="oninput" maxlength="1000" placeholder="Description" aria-label="Description"></textarea>
                     <div class="actions">
                         <button class="btn" type="submit">Save</button>
                         <button class="btn btn-quiet" type="button" @onclick="() => editing = false">Cancel</button>
@@ -108,7 +110,12 @@
     private string? description;
     private string? error;
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    protected override Task OnParametersSetAsync()
+    {
+        // Another list than the one being renamed: its form doesn't come along.
+        editing &= keptFor == Id;
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -146,6 +153,34 @@
         await Tracking.UpdateListAsync(Id, list!.Name, list.Description, shared);
         await LoadAsync();
     });
+
+    private IDisposable? keeping;
+
+    // The list the form is kept for: the page stays when the address goes to another.
+    private Guid? keptFor;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Once the list is here, and so its owner: a visitor sees this page too, signed out.
+        if (list is null || list.Id != Id || keptFor == Id)
+        {
+            return;
+        }
+        var id = Id;
+        keptFor = id;
+        var key = $"list:{id}";
+        keeping?.Dispose();
+        keeping = Drafts.Keep(key, () => editing && list is not null && (name != list.Name || (description ?? "") != (list.Description ?? ""))
+            ? new ListDraft(name, description)
+            : null);
+        if (await Drafts.TakeAsync<ListDraft>(key) is { } draft && !editing && id == Id)
+        {
+            (editing, name, description) = (true, draft.Name ?? "", draft.Description);
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => keeping?.Dispose();
 
     private bool copied;
 

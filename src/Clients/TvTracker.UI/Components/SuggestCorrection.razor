@@ -1,4 +1,6 @@
 ﻿@inject RatingsClient Ratings
+@inject Drafts Drafts
+@implements IDisposable
 
 @* "Suggest a correction" for a show's or an episode's data. A moderator reviews it; accepted, it replaces TVmaze's value. *@
 <div class="suggest-correction">
@@ -44,7 +46,7 @@
                         break;
                 }
             </label>
-            <label>Source or note (optional) <input type="text" maxlength="1000" @bind="note" placeholder="e.g. the network's press release" /></label>
+            <label>Source or note (optional) <input type="text" maxlength="1000" @bind="note" @bind:event="oninput" placeholder="e.g. the network's press release" /></label>
             <ErrorNotice Message="@error" />
             <div class="actions">
                 <button class="btn" type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(value))">Send</button>
@@ -80,6 +82,28 @@
     private bool busy;
     private string? error;
     private Correction? sent;
+
+    private IDisposable? keeping;
+
+    private bool Changed => open && sent is null && (value != Prefill(this.field) || !string.IsNullOrWhiteSpace(note));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        // One of these is one show's or episode's (their pages give it a key), so the draft is too.
+        var key = $"correction:{EpisodeId ?? ShowId}";
+        keeping = Drafts.Keep(key, () => Changed ? new CorrectionDraft(field, value, note) : null);
+        if (await Drafts.TakeAsync<CorrectionDraft>(key) is { } draft && !open)
+        {
+            (open, field, value, note) = (true, draft.Field, draft.Value, draft.Note);
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => keeping?.Dispose();
 
     private void Open()
     {

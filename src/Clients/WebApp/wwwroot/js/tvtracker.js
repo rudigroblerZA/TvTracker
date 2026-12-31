@@ -13,6 +13,18 @@ window.tvtracker = {
         } catch { }
     },
 
+    // Something half written, kept while signing in again leaves the page: this tab's only, and gone once taken.
+    keepDraft: (key, draft) => {
+        try { sessionStorage.setItem("tvtracker.draft." + key, draft); } catch { }
+    },
+    takeDraft: (key) => {
+        try {
+            const draft = sessionStorage.getItem("tvtracker.draft." + key);
+            sessionStorage.removeItem("tvtracker.draft." + key);
+            return draft;
+        } catch { return null; }
+    },
+
     // A touch device's share sheet when it has one, else the clipboard. False when neither worked or the sheet was
     // dismissed.
     shareLink: async (title, url) => {

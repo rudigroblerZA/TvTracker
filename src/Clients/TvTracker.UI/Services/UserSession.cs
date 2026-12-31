@@ -29,6 +29,11 @@ public sealed class UserSession : IDisposable
 
     public bool IsSignedIn { get; private set; }
 
+    /// <summary>
+    /// Whose session this is; null when signed out, or until it has been asked for (<see cref="EnsureLoadedAsync"/>).
+    /// </summary>
+    public string? UserId => _loadedFor;
+
     public TimeZoneInfo TimeZone { get; private set; } = TimeZoneInfo.Utc;
 
     public string Region => Profile?.Region ?? "US";

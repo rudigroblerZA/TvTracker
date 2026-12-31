@@ -97,7 +97,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    // Twice SignalR's own limit: a draft coming back after a sign-in (Drafts) is the longest thing a browser sends.
+    .AddInteractiveServerComponents()
+    .AddHubOptions(o => o.MaximumReceiveMessageSize = 64 * 1024);
 
 // The web app calls each service directly; "https+http://<name>" is resolved by Aspire service discovery.
 builder.Services.AddTvTrackerUi(name => new Uri($"https+http://{ApiClients.ServiceOf(name)}-api/"), builder.Configuration["Branding:AppName"],
