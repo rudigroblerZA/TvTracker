@@ -62,7 +62,7 @@ else
                         <p class="small"><a href="shows/@show.Id/duels">Rank the episodes you've watched</a><span class="muted"> by picking the better of two</span></p>
                     </Feature>
                     <Feature Flag="@FeatureFlags.Corrections">
-                        <SuggestCorrection ShowId="show.Id" Context="@show.Title"
+                        <SuggestCorrection @key="@(("correction", show.Id))" ShowId="show.Id" Context="@show.Title"
                                            Current="@(new Dictionary<string, string?> { ["show-summary"] = show.Overview })" />
                     </Feature>
                 </Authorized>
@@ -106,7 +106,7 @@ else
             <Feature Flag="@FeatureFlags.CatchUp"><CatchUpSection ShowId="show.Id" /></Feature>
             <Feature Flag="@FeatureFlags.WorthGoingBack"><ComebackSection ShowId="show.Id" /></Feature>
             <Feature Flag="@FeatureFlags.Social"><FriendsOnShowSection ShowId="show.Id" /></Feature>
-            <Feature Flag="@FeatureFlags.CommunityInsights"><CommunityInsightsSection ShowId="show.Id" /></Feature>
+            <Feature Flag="@FeatureFlags.CommunityInsights"><CommunityInsightsSection @key="@(("tips", show.Id))" ShowId="show.Id" /></Feature>
         </Authorized>
     </AuthorizeView>
 

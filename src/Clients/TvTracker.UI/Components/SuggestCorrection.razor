@@ -93,6 +93,7 @@
         {
             return;
         }
+        // One of these is one show's or episode's (their pages give it a key), so the draft is too.
         var key = $"correction:{EpisodeId ?? ShowId}";
         keeping = Drafts.Keep(key, () => Changed ? new CorrectionDraft(field, value, note) : null);
         if (await Drafts.TakeAsync<CorrectionDraft>(key) is { } draft && !open)

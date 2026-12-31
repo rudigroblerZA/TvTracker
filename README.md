@@ -802,8 +802,8 @@ test. Then both by day. Counts only: nothing names a person. The subscription ha
     - **The old tables** are dropped by `scripts/deploy.sh`: `payment_settings`, `checkout_sessions`,
       `payment_receipts`, `subscriptions` and `processed_payment_events` in `identitydb`; `affiliate_conversions`,
       `outbound_clicks` and `affiliate_programs` in `catalogdb`. It makes a full backup first, and keeps a database's
-      old tables, saying so, when the backup fails or when one of them has rows and `financialsdb` has none (the copy
-      never happened). Only the backups have them after that, until they are deleted by age
+      old tables, saying so, when the backup fails or when none of their rows can be found by id in `financialsdb` (the
+      copy never happened, or everything in them has been deleted since). Only the backups have them after that, until they are deleted by age
       (Deploying, Backups).
     - **Addresses already registered keep working through the gateway:** webhooks sent to
       `/api/identity/api/v1/payments/webhooks/{provider}` and postbacks to

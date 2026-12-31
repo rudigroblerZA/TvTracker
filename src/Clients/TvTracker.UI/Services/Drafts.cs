@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.JSInterop;
 
 namespace TvTracker.UI.Services;
@@ -15,11 +16,20 @@ namespace TvTracker.UI.Services;
 /// </summary>
 public sealed class Drafts : IDisposable
 {
-    private sealed record Draft(string UserId, string Json);
+    private sealed record Draft(string UserId, JsonElement Form);
+
+    /// <summary>
+    /// Letters of every script as they are, not as six characters each: the browser's answer has to fit in one SignalR
+    /// message. It is only ever read back as JSON, never put in a page as it is.
+    /// </summary>
+    internal static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly ConnectionState connection;
     private readonly UserSession session;
     private readonly IPlatformServices platform;
+
+    // The phone's background sync can be what finds the session ended, on a thread of its own: these are for whoever holds the lock.
+    private readonly Lock gate = new();
     private readonly List<Form> forms = [];
     private readonly Dictionary<string, Draft> kept = [];
     private bool ended;
@@ -40,30 +50,35 @@ public sealed class Drafts : IDisposable
     /// <param name="read">What is in it; null when there is nothing worth keeping.</param>
     public IDisposable Keep<T>(string key, Func<T?> read) where T : class
     {
-        var form = new Form(this, key, () => read() is { } draft ? JsonSerializer.Serialize(draft) : null);
-        forms.Add(form);
+        var form = new Form(this, key, () => read() is { } draft ? JsonSerializer.SerializeToElement(draft, Json) : null);
+        lock (gate)
+        {
+            forms.Add(form);
+        }
         return form;
     }
 
     /// <summary>
-    /// What was in the form when the session ended, once; null when nothing was, or it was somebody else's. Asks the
-    /// browser, so from <c>OnAfterRenderAsync</c>.
+    /// What was in the form when the session ended, once; null when nothing was, or it was somebody else's. A visitor
+    /// gets nothing and takes nothing: it waits for whoever signs in. Asks the browser, so from <c>OnAfterRenderAsync</c>.
     /// </summary>
     public async Task<T?> TakeAsync<T>(string key) where T : class
     {
         try
         {
-            var stored = await platform.TakeDraftAsync(key);
-            if (!kept.Remove(key, out var draft) && stored is not null)
-            {
-                draft = JsonSerializer.Deserialize<Draft>(stored);
-            }
-            if (draft is null)
+            await session.EnsureLoadedAsync();
+            if (session.UserId is not { } userId)
             {
                 return null;
             }
-            await session.EnsureLoadedAsync();
-            return draft.UserId == session.UserId ? JsonSerializer.Deserialize<T>(draft.Json) : null;
+            var stored = await platform.TakeDraftAsync(key);
+            Draft? draft;
+            lock (gate)
+            {
+                kept.Remove(key, out draft);
+            }
+            draft ??= stored is null ? null : JsonSerializer.Deserialize<Draft>(stored, Json);
+            return draft?.UserId == userId ? draft.Form.Deserialize<T>(Json) : null;
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or JsonException)
         {
@@ -74,33 +89,56 @@ public sealed class Drafts : IDisposable
 
     private void OnConnectionChanged()
     {
-        if (ended == connection.SessionEnded)
+        List<(string Key, Draft Draft)> toStore = [];
+        lock (gate)
         {
-            return;
-        }
-        ended = connection.SessionEnded;
-        if (!ended)
-        {
-            // Signed in again with the page as it was (the phone app): a form still there has its words, and must not be
-            // given them a second time later.
+            if (ended == connection.SessionEnded)
+            {
+                return;
+            }
+            ended = connection.SessionEnded;
+            if (!ended)
+            {
+                // Signed in again with the page as it was (the phone app): a form still there has its words, and must not
+                // be given them a second time later.
+                foreach (var form in forms)
+                {
+                    kept.Remove(form.Key);
+                }
+                return;
+            }
+            // Read now: the page is about to become a visitor's, and the forms go with it.
+            if (session.UserId is not { } userId)
+            {
+                return;
+            }
             foreach (var form in forms)
             {
-                kept.Remove(form.Key);
+                if (ReadOrNull(form) is { } json)
+                {
+                    toStore.Add((form.Key, kept[form.Key] = new Draft(userId, json)));
+                }
             }
-            return;
         }
-        // Read now: the page is about to become a visitor's, and the forms go with it.
-        if (session.UserId is not { } userId)
+        foreach (var (key, draft) in toStore)
         {
-            return;
+            _ = StoreAsync(key, draft);
         }
-        foreach (var form in forms)
+    }
+
+    /// <summary>
+    /// Whatever goes wrong with a form, it is only its draft that is lost: the host is in the middle of signing the
+    /// member out, and has to get to the end of it.
+    /// </summary>
+    private static JsonElement? ReadOrNull(Form form)
+    {
+        try
         {
-            if (form.Read() is { } json)
-            {
-                kept[form.Key] = new Draft(userId, json);
-                _ = StoreAsync(form.Key, kept[form.Key]);
-            }
+            return form.Read();
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
@@ -108,21 +146,27 @@ public sealed class Drafts : IDisposable
     {
         try
         {
-            await platform.KeepDraftAsync(key, JsonSerializer.Serialize(draft));
+            await platform.KeepDraftAsync(key, JsonSerializer.Serialize(draft, Json));
         }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException)
+        catch (Exception)
         {
             // The browser has gone, or won't store it: signing in goes on without it.
         }
     }
 
-    private sealed class Form(Drafts drafts, string key, Func<string?> read) : IDisposable
+    private sealed class Form(Drafts drafts, string key, Func<JsonElement?> read) : IDisposable
     {
         public string Key => key;
 
-        public string? Read() => read();
+        public JsonElement? Read() => read();
 
-        public void Dispose() => drafts.forms.Remove(this);
+        public void Dispose()
+        {
+            lock (drafts.gate)
+            {
+                drafts.forms.Remove(this);
+            }
+        }
     }
 }
 

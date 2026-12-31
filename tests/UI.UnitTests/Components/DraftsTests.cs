@@ -1,5 +1,6 @@
 ﻿using AngleSharp.Dom;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using TvTracker.UI.Components;
 using TvTracker.UI.Models;
@@ -165,5 +166,135 @@ public class DraftsTests : PageTests
         Connection.ClearSessionEnded();
 
         Assert.Equal(new ListDraft("Winter", null), await drafts.TakeAsync<ListDraft>("list:1"));
+    }
+
+    [Fact]
+    public async Task A_visitor_reloading_before_signing_in_leaves_it_where_it_is()
+    {
+        await StartAsync();
+        var drafts = Services.GetRequiredService<Drafts>();
+        using var form = drafts.Keep("list:1", () => new ListDraft("Winter", null));
+        Connection.ReportSessionEnded();
+
+        await using (var visitor = new Tab())
+        {
+            await visitor.InitializeAsync();
+            visitor.Services.AddSingleton<IPlatformServices>(Device);
+            Assert.Null(await visitor.Services.GetRequiredService<Drafts>().TakeAsync<ListDraft>("list:1"));
+        }
+
+        await using var tab = await SignedInAgainAsync();
+        Assert.Equal(new ListDraft("Winter", null), await tab.Services.GetRequiredService<Drafts>().TakeAsync<ListDraft>("list:1"));
+    }
+
+    [Theory]
+    [InlineData("ж")]
+    [InlineData("語")]
+    [InlineData("🔥")]
+    [InlineData("\n")]
+    [InlineData("\"")]
+    public async Task The_longest_draft_fits_in_one_message_from_the_browser(string letter)
+    {
+        await StartAsync();
+        var drafts = Services.GetRequiredService<Drafts>();
+        var longest = new CorrectionDraft("show-summary", string.Concat(Enumerable.Repeat(letter, 4000 / letter.Length)), string.Concat(Enumerable.Repeat(letter, 1000 / letter.Length)));
+        using var form = drafts.Keep("correction:1", () => longest);
+
+        Connection.ReportSessionEnded();
+
+        // As the browser sends it back: a string in JSON, its letters as they are.
+        var sent = System.Text.Json.JsonSerializer.Serialize(Device.Drafts["correction:1"], Drafts.Json);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(sent), 1, 60 * 1024);
+        await using var tab = await SignedInAgainAsync();
+        Assert.Equal(longest, await tab.Services.GetRequiredService<Drafts>().TakeAsync<CorrectionDraft>("correction:1"));
+    }
+
+    [Fact]
+    public async Task A_form_that_cant_be_read_loses_its_own_draft_and_nothing_else()
+    {
+        await StartAsync();
+        var drafts = Services.GetRequiredService<Drafts>();
+        using var broken = drafts.Keep<ListDraft>("list:1", () => throw new InvalidOperationException("Going away"));
+        using var fine = drafts.Keep("list:2", () => new ListDraft("Winter", null));
+
+        Connection.ReportSessionEnded();
+
+        Assert.Equal(["list:2"], Device.Drafts.Keys);
+    }
+
+    [Fact]
+    public async Task A_session_ending_on_another_thread_while_forms_come_and_go_gets_to_its_end()
+    {
+        await StartAsync();
+        var drafts = Services.GetRequiredService<Drafts>();
+        using var stop = new CancellationTokenSource();
+        var pages = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                using var form = drafts.Keep("list:1", () => new ListDraft("Winter", null));
+                using var other = drafts.Keep("list:2", () => new ListDraft("Summer", null));
+            }
+        }, Xunit.TestContext.Current.CancellationToken);
+
+        for (var i = 0; i < 2000; i++)
+        {
+            Connection.ReportSessionEnded();
+            Connection.ClearSessionEnded();
+        }
+
+        await stop.CancelAsync();
+        await pages;
+    }
+
+    [Fact]
+    public async Task A_comment_on_an_episode_not_watched_is_in_sight_though_the_comments_were_asked_for_without_it()
+    {
+        await StartAsync();
+        var path = $"ratings/api/v1/episodes/{Episode}/comments";
+        Device.Drafts[$"comment:{Episode}"] = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            UserId = "ann",
+            Form = new CommentDraft("Is it me or", false, null, null, null, false, Revealed: true)
+        });
+        // The first answer is the one asked for without them shown.
+        var answers = 0;
+        Service.On(HttpMethod.Get, path, _ => Service.Json(new CommentsPage(HiddenUntilWatched: answers++ == 0, 1, [])));
+
+        var cut = Render<EpisodeComments>(p => p.Add(x => x.EpisodeId, Episode).Add(x => x.ShowId, Show).Add(x => x.Watched, false));
+
+        cut.WaitForAssertion(() => Assert.Equal("Is it me or", Written(cut)));
+    }
+
+    [Fact]
+    public async Task On_another_shows_page_a_tip_is_that_shows()
+    {
+        await StartAsync();
+        var other = Guid.Parse("50000000-0000-0000-0000-000000000002");
+        Service.Get($"ratings/api/v1/shows/{other}/community-insights", new CommunityInsights(0, []));
+        var cut = Render<Page>(p => p.Add(x => x.Show, Show));
+        cut.Render(p => p.Add(x => x.Show, other));
+        cut.Find("button.btn-quiet").Click();
+        cut.Find("textarea").Input("About the other one");
+
+        Connection.ReportSessionEnded();
+
+        Assert.Equal([$"tip:{other}"], Device.Drafts.Keys);
+    }
+
+    /// <summary>
+    /// A page that stays while its show changes, with the section in it as ShowPage has it.
+    /// </summary>
+    private sealed class Page : ComponentBase
+    {
+        [Parameter] public Guid Show { get; set; }
+
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<CommunityInsightsSection>(0);
+            builder.AddComponentParameter(1, nameof(CommunityInsightsSection.ShowId), Show);
+            builder.SetKey(("tips", Show));
+            builder.CloseComponent();
+        }
     }
 }

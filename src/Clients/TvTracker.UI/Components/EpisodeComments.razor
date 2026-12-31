@@ -230,7 +230,14 @@
     {
         (revealed, spoilersShown) = (revealed || reveal, spoilersShown || includeSpoilers);
         // An episode the service has nothing about has no comments yet, and one can be written.
-        comments = await Ratings.GetCommentsAsync(EpisodeId, revealed || WatchedNow, spoilersShown) ?? new CommentsPage(false, 0, []);
+        bool asked;
+        do
+        {
+            // Asked again when a draft that had them shown came back while this was being answered.
+            asked = revealed || WatchedNow;
+            comments = await Ratings.GetCommentsAsync(EpisodeId, asked, spoilersShown) ?? new CommentsPage(false, 0, []);
+        }
+        while (!asked && revealed);
         await ShowGifsAsync();
         KeepFresh();
     }

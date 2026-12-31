@@ -89,6 +89,7 @@
         {
             return;
         }
+        // One of these is one show's or episode's (their pages give it a key), so the draft is too.
         var key = $"tip:{EpisodeId ?? ShowId}";
         keeping = Drafts.Keep(key, () => writing && !string.IsNullOrWhiteSpace(text) ? new TipDraft(text, isSpoiler) : null);
         if (await Drafts.TakeAsync<TipDraft>(key) is { } draft && string.IsNullOrWhiteSpace(text))
