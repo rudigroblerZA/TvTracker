@@ -1641,7 +1641,8 @@ VS Code (C# Dev Kit + .NET MAUI extension) or Rider on an Android emulator, iOS 
 - Only Keycloak refusing to renew the app's sign-in ends it. While Keycloak is down or the connection drops half way, the
   member stays signed in and the app does as it does offline: what it has saved, and changes sent later.
 - When a sign-in ends by itself, a banner says so, and a comment, tip, correction, list change, league question or
-  moderator's edit being written is back in its form after signing in again, for the same member only. The web app keeps it in the browser tab meanwhile.
+  moderator's edit being written is back in its form after signing in again, for the same member only. The web app
+  keeps it in the browser tab meanwhile.
 - Signing out revokes the app's refresh token at Keycloak (the realm's `protocol/openid-connect/revoke`) before it
   forgets it, so a copy of the token stops working too. Without a connection it waits five seconds at most and signs
   out all the same; the token then lasts until the realm's offline session runs out or is ended in Keycloak.
