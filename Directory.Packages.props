@@ -26,7 +26,7 @@
     <PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="17.0.2" />
     <PackageVersion Include="Aspire.Hosting.Redis" Version="17.0.2" />
     <!-- Community Toolkit: flagd, the OpenFeature flag server. -->
-    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Flagd" Version="17.0.0" />
+    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Flagd" Version="17.0.2" />
   </ItemGroup>
   <ItemGroup Label="Aspire client integrations (services)">
     <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.2" />
