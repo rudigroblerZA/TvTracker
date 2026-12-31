@@ -101,7 +101,7 @@ for key in $(grep -o '^[A-Z0-9_]*=' "$work/.env" | tr -d =); do
     WEBPUSH_PRIVATE_KEY)
       value=$(current "$key")
       [[ -n $value ]] || value=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n') ;;
-    API_HOST | STRIPE_* | POLAR_* | TVDB_* | JUSTWATCH_* | TMDB_* | GIPHY_* | EMAIL_* | PUSH_HUB_CONNECTION_STRING | ANDROID_APP_CERTIFICATES | GOOGLE_* | SMTP_* | OFFSITE_* | OPERATOR_ADDRESS | COMPANY_NUMBER | GOVERNING_LAW)
+    API_HOST | APP_ADMIN_EMAIL | STRIPE_* | POLAR_* | TVDB_* | JUSTWATCH_* | TMDB_* | GIPHY_* | EMAIL_* | PUSH_HUB_CONNECTION_STRING | ANDROID_APP_CERTIFICATES | GOOGLE_* | SMTP_* | OFFSITE_* | OPERATOR_ADDRESS | COMPANY_NUMBER | GOVERNING_LAW)
       # Optional: empty until there's an account. Without Stripe's, turn the `payments` flag off (README, Deploying).
       value=$(current "$key") ;;
     *)
@@ -356,6 +356,7 @@ gateway=https://$(current PUBLIC_HOST)/api
 [[ -z $(current API_HOST) ]] || gateway="$gateway and https://$(current API_HOST)"
 echo "The mobile gateway: $gateway"
 echo "The admin signs in as 'admin' with this deployment's own password: grep APP_ADMIN_PASSWORD $env_file"
+[[ -n $(current APP_ADMIN_EMAIL) ]] || echo "The admin has no real email address, so gets no mail: set APP_ADMIN_EMAIL in $env_file and run this again."
 echo "The development logins (demo / demo, admin / admin) don't exist here; anyone else registers from the sign-in page."
 echo "To fill the catalog in bulk: scripts/deploy-import.sh top 500 (README, Deploying)."
 if [[ -n $(current OFFSITE_BUCKET) ]]; then

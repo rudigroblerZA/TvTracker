@@ -309,7 +309,7 @@ public enum Replayed
 /// <summary>
 /// Whether the last API call reached the server, and what is still to be told about changes made offline; the
 /// layout's banner shows it (<c>ConnectionBanner</c>). The phone keeps one for the whole app, so that what its
-/// background sync finds is seen on the page.
+/// background sync finds is seen on the page. It also says when the member's sign-in ended by itself.
 /// </summary>
 public sealed class ConnectionState
 {
@@ -325,7 +325,29 @@ public sealed class ConnectionState
     /// </summary>
     public int Refused { get; private set; }
 
+    /// <summary>
+    /// The sign-in ended without the member signing out (it ran out, or was ended elsewhere). The host says so as it
+    /// makes them a signed-out visitor, so the page shows what a visitor sees and the banner says why.
+    /// </summary>
+    public bool SessionEnded { get; private set; }
+
     public event Action? Changed;
+
+    public void ReportSessionEnded() => SetSessionEnded(true);
+
+    /// <summary>
+    /// Signed in again, or signed out on purpose.
+    /// </summary>
+    public void ClearSessionEnded() => SetSessionEnded(false);
+
+    private void SetSessionEnded(bool ended)
+    {
+        if (SessionEnded != ended)
+        {
+            SessionEnded = ended;
+            Changed?.Invoke();
+        }
+    }
 
     public void ReportOnline() => Set(false);
 

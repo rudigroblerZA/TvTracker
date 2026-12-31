@@ -1,11 +1,14 @@
 ﻿using System.Net;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TvTracker.Tests;
+using TvTracker.UI.Services;
 using WebApp.Services;
 
 namespace WebApp.UnitTests;
@@ -90,6 +93,54 @@ public sealed class ServerTokenStoreTests
 
         Assert.Equal("old", await store.GetValidAccessTokenAsync(before, Ct));
         Assert.Equal("new", await store.GetValidAccessTokenAsync(after, Ct));
+    }
+
+    [Fact]
+    public async Task Keycloak_being_down_ends_nobodys_sign_in()
+    {
+        refresh = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        var laptop = await SignedInAsync("ann", Tokens("laptop", minutes: 0));
+        var (provider, state, connection) = Page(laptop);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => provider.GetAccessTokenAsync(Ct));
+
+        Assert.True((await state.GetAuthenticationStateAsync()).User.Identity!.IsAuthenticated);
+        Assert.False(connection.SessionEnded);
+        refresh = _ => StandInHttp.Json("""{"access_token":"renewed","expires_in":300}""");
+        Assert.Equal("renewed", await provider.GetAccessTokenAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_page_whose_sign_in_has_ended_is_told_so_and_shown_as_signed_out()
+    {
+        var (provider, state, connection) = Page(await SignedInAsync("ann", Tokens("laptop", minutes: 0)));
+        var changes = 0;
+        state.AuthenticationStateChanged += _ => changes++;
+
+        Assert.Null(await provider.GetAccessTokenAsync(Ct));
+        Assert.Null(await provider.GetAccessTokenAsync(Ct));
+
+        Assert.False((await state.GetAuthenticationStateAsync()).User.Identity!.IsAuthenticated);
+        Assert.True(connection.SessionEnded);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public async Task A_visitor_who_never_signed_in_isnt_told_a_session_ended()
+    {
+        var (provider, _, connection) = Page(new ClaimsPrincipal(new ClaimsIdentity()));
+
+        Assert.Null(await provider.GetAccessTokenAsync(Ct));
+
+        Assert.False(connection.SessionEnded);
+    }
+
+    private (WebAccessTokenProvider Provider, ServerAuthenticationStateProvider State, ConnectionState Connection) Page(ClaimsPrincipal user)
+    {
+        var state = new ServerAuthenticationStateProvider();
+        state.SetAuthenticationState(Task.FromResult(new AuthenticationState(user)));
+        var connection = new ConnectionState();
+        return (new WebAccessTokenProvider(state, store, connection), state, connection);
     }
 
     [Fact]

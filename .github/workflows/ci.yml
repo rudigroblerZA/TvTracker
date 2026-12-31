@@ -105,3 +105,60 @@ jobs:
           name: coverage
           path: coverage/report
           retention-days: 14
+
+  # The whole app as development runs it, its pages opened in the runner's own Chrome at phone widths: fails when one is
+  # wider than the screen (tests/PhoneWidth). A job of its own, beside the other, so neither waits for it.
+  phone-width:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # No model for search by meaning, which would be a long download: nothing answers here, and search goes by title.
+      ModelRunner__Url: http://localhost:12434
+      # The invented catalog, so nothing is asked of TVmaze.
+      Catalog__Provider: mock
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build
+        run: dotnet build src/TvTracker.AppHost
+
+      - name: Install the browser driver
+        run: npm ci --prefix tests/PhoneWidth --no-audit --no-fund
+
+      # Up when the home page answers, sign-in is ready and the catalog has shows in it.
+      - name: Start the app
+        run: |
+          nohup dotnet run --project src/TvTracker.AppHost --no-build --launch-profile http > apphost.log 2>&1 &
+          answers() { curl -fsS -m 5 "$1" 2> /dev/null; }
+          for _ in $(seq 1 120); do
+            if answers http://localhost:5120/ > /dev/null \
+              && answers http://localhost:8080/realms/tvtracker > /dev/null \
+              && answers http://localhost:5110/catalog/api/v1/shows | grep -q '"title"'; then
+              echo "Up after ${SECONDS}s"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::The app didn't start"
+          exit 1
+
+      - name: Phone widths
+        run: node tests/PhoneWidth/phone-width.mjs
+
+      - name: What the app said
+        if: ${{ failure() }}
+        run: |
+          docker ps -a
+          tail -n 200 apphost.log

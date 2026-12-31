@@ -1,8 +1,18 @@
 @implements IDisposable
 @inject ConnectionState Connection
+@inject IAuthActions Auth
+@inject NavigationManager Navigation
 
 @* What the app says about the connection and the changes made without one: offline (and how many changes are
-   waiting), sending them once back, and any the service then wouldn't take. Nothing while all is well. *@
+   waiting), sending them once back, and any the service then wouldn't take. And that the sign-in has ended, with the
+   way back to this same page. Nothing while all is well. *@
+@if (Connection.SessionEnded)
+{
+    <div class="offline-banner session-ended" role="alert">
+        Your session has ended. Sign in again to carry on from here.
+        <button class="btn" @onclick="() => Auth.SignInAsync(Navigation.Uri)">Sign in</button>
+    </div>
+}
 @if (Connection.IsOffline)
 {
     <div class="offline-banner" role="status">

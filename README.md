@@ -1328,7 +1328,7 @@ the rest off (built and documented below, but hidden, with their endpoints answe
   - **Whose the admin account is:** Identity.API records the id of the account it made (or first took over) on the
     realm, and goes by that, not by the username. An account from before there was a record is taken over once:
     it gets the configured password, its one-time codes, passkeys and linked accounts are removed, its address is
-    put back to `admin@example.com` (or, when another account holds that, to a made-up `app-admin-…@example.com`),
+    set to `APP_ADMIN_EMAIL`, or without one `admin@example.com` (or, when another account holds that, a made-up `app-admin-…@example.com`),
     and last it is signed out. An admin can't delete their own account in Settings (409): the app could be
     left with none. If a different account turns up under the admin's username later, it is switched off, never
     given the admin's password, and Identity.API logs a critical error instead of "is ready in Keycloak": delete
@@ -2533,6 +2533,11 @@ is a sensible minimum: there are 20 containers, and the embedding model is about
 - **Secrets made once.** The deployment directory's `.env` holds every setting. Passwords and client secrets are
   generated on the first run and kept; Identity.API puts them into Keycloak on start. The app's admin signs in as
   `admin` with `APP_ADMIN_PASSWORD` from that file.
+- **The admin's email address.** Set `APP_ADMIN_EMAIL` in `.env` and deploy, and password-reset mail and alerts for
+  `admin` reach you; without it the address is `admin@example.com`, which gets no mail. It needs an address no other
+  account on the site has: if one does, the admin keeps the address it had and Identity.API logs a warning. The app shows
+  the new address once the admin's page is loaded with a new token, within a quarter of an hour. Emptying the setting
+  later leaves the address as it is.
 - **Behind your own reverse proxy.** If the machine already runs a proxy of yours on ports 80 and 443 (your own
   Caddy, nginx, a load balancer) that holds the certificate, set `PROXY_PORT` in `.env`, say `PROXY_PORT=8088`, and
   run `scripts/deploy.sh` again. The deployment's Caddy then asks for no certificate, listens in plain HTTP on that
@@ -2665,6 +2670,7 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | `ANDROID_APP_CERTIFICATES`, `ANDROID_APP_PACKAGE` | The site's links open in the Android app: the SHA-256 fingerprints it is signed with, separated by commas, and its package (`com.tvtracker.mobile` unless set). See [Releasing the Android app](#releasing-the-android-app). Empty, links open in the browser |
 | `WEBPUSH_PRIVATE_KEY` | Browser push: nothing to set, `deploy.sh` makes the key up once and keeps it. The private key of a pair you already have works too (its public key comes from it). Changing it ends every browser's push until its member turns it on again. Push services are told `CONTACT_EMAIL` as the sender |
 | `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent. Set `SMTP_HOST` as well: without it nobody has to confirm an address is theirs before email goes to it |
+| `APP_ADMIN_EMAIL` | The app admin's own address, so password reset and alerts reach them. Empty, it is `admin@example.com`, which gets no mail |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Shown in the privacy policy and terms |
 | `OPERATOR_ADDRESS`, `COMPANY_NUMBER`, `GOVERNING_LAW` | The operator's postal address, its registration ("registered in …, no. …") and whose law the terms are under: shown in the privacy policy and terms, and wanted by law from anyone selling to the public |
 

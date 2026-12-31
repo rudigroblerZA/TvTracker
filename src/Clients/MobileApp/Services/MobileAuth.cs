@@ -128,7 +128,7 @@ public record MobileTokens(string AccessToken, string? RefreshToken, string? IdT
 /// Keycloak sign-in for the mobile app: authorization code + PKCE in the system browser,
 /// tokens in secure storage, refresh on demand.
 /// </summary>
-public sealed class MobileAuthService(IHttpClientFactory http)
+public sealed class MobileAuthService(IHttpClientFactory http, ConnectionState connection)
 {
     private const string StorageKey = "tvtracker.tokens";
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromSeconds(60);
@@ -190,6 +190,7 @@ public sealed class MobileAuthService(IHttpClientFactory http)
         }
 
         await SaveAsync(new MobileTokens(result.AccessToken, result.RefreshToken, result.IdentityToken, result.AccessTokenExpiration));
+        connection.ClearSessionEnded();
         SignedInChanged?.Invoke();
         return null;
     }
@@ -211,6 +212,7 @@ public sealed class MobileAuthService(IHttpClientFactory http)
                 RefreshTokenRevocation.SignOutLimit);
         }
         await SaveAsync(null);
+        connection.ClearSessionEnded();
         SignedInChanged?.Invoke();
 
         try
@@ -251,6 +253,7 @@ public sealed class MobileAuthService(IHttpClientFactory http)
                 {
                     if (await ReplaceAsync(tokens, null))
                     {
+                        connection.ReportSessionEnded();
                         SignedInChanged?.Invoke();
                     }
                     return null;

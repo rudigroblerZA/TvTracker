@@ -158,12 +158,19 @@ public static partial class ProfileApi
     }
 
     /// <summary>
-    /// Returns the profile, creating it from the token's claims on first sign-in.
+    /// Returns the profile, creating it from the token's claims on first sign-in. The address is Keycloak's: one
+    /// changed there since is taken over, and the other services told (Social emails alerts to it), unless Keycloak says
+    /// it is still to be confirmed: until then it may be somebody else's.
     /// </summary>
     private static async Task<Ok<ProfileDto>> GetProfileAsync(
         ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, TimeProvider time, CancellationToken ct)
     {
         var profile = await GetOrCreateProfileAsync(user, db, outbox, time, ct);
+        if (user.GetEmail() is { } email && email != profile.Email && !(bool.TryParse(user.FindFirstValue("email_verified"), out var confirmed) && !confirmed))
+        {
+            profile.Email = email;
+            return TypedResults.Ok(await SaveProfileAsync(profile, db, outbox, time.GetUtcNow(), ct));
+        }
         return TypedResults.Ok(ToDto(profile));
     }
 

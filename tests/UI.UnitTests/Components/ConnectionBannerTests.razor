@@ -9,12 +9,14 @@
 
 @code {
     private readonly ConnectionState connection = new();
+    private readonly Pages.NoSignIn account = new();
 
     public ConnectionBannerTests()
     {
         // Every component is given the brand (_Imports.razor).
         Services.AddSingleton(new Branding("Couch Club"));
         Services.AddSingleton(connection);
+        Services.AddSingleton<IAuthActions>(account);
     }
 
     [Fact]
@@ -47,6 +49,21 @@
 
         connection.SetPending(0);
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role=status]")));
+    }
+
+    [Fact]
+    public void A_session_that_ended_is_said_with_a_way_back_to_the_same_page()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("settings/plan?from=inbox");
+        var cut = Render(@<ConnectionBanner />);
+
+        connection.ReportSessionEnded();
+        cut.WaitForAssertion(() => Assert.Contains("Your session has ended", cut.Find("[role=alert]").TextContent));
+        cut.Find("[role=alert] button").Click();
+
+        Assert.EndsWith("/settings/plan?from=inbox", account.ReturnUrl);
+        connection.ClearSessionEnded();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role=alert]")));
     }
 
     [Fact]

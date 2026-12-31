@@ -22,6 +22,7 @@ public sealed class TestSignIn(IOptionsMonitor<AuthenticationSchemeOptions> opti
     public const string NameHeader = "X-Test-Name";
     public const string UsernameHeader = "X-Test-Username";
     public const string EmailHeader = "X-Test-Email";
+    public const string EmailVerifiedHeader = "X-Test-Email-Verified";
     public const string RoleHeader = "X-Test-Role";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -42,6 +43,10 @@ public sealed class TestSignIn(IOptionsMonitor<AuthenticationSchemeOptions> opti
         if (Request.Headers[EmailHeader].FirstOrDefault() is { Length: > 0 } email)
         {
             claims.Add(new Claim("email", email));
+        }
+        if (Request.Headers[EmailVerifiedHeader].FirstOrDefault() is { Length: > 0 } verified)
+        {
+            claims.Add(new Claim("email_verified", verified));
         }
         if (Request.Headers[RoleHeader].FirstOrDefault() is { Length: > 0 } role)
         {

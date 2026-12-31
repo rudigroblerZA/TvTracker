@@ -199,9 +199,16 @@ app.MapGet("/go/{showId:guid}", async (Guid showId, string provider, int type, s
         Content = JsonContent.Create(new { showId, provider, type, region, surface })
     };
     // Signed in, the click carries the user's plan (nothing else of theirs); the browser's address is only for the rate limit.
-    if (await tokens.GetValidAccessTokenAsync(http.User, http.RequestAborted) is { } token)
+    try
     {
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (await tokens.GetValidAccessTokenAsync(http.User, http.RequestAborted) is { } token)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+    }
+    catch (HttpRequestException)
+    {
+        // Keycloak is in trouble: the click still goes where it was going, as a visitor's.
     }
     if (http.Connection.RemoteIpAddress is { } address)
     {

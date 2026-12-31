@@ -102,7 +102,14 @@ public abstract class PageTests : BunitContext, IAsyncLifetime
 /// </summary>
 public sealed class NoSignIn : IAuthActions
 {
-    public Task SignInAsync(string? returnUrl = null) => Task.CompletedTask;
+    /// <summary>Where the last sign-in asked for would come back to.</summary>
+    public string? ReturnUrl { get; private set; }
+
+    public Task SignInAsync(string? returnUrl = null)
+    {
+        ReturnUrl = returnUrl;
+        return Task.CompletedTask;
+    }
 
     public int SignedOut { get; private set; }
 

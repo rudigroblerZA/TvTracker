@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using TvTracker.IntegrationEvents;
+using TvTracker.Tests;
 
 namespace Identity.IntegrationTests;
 
@@ -55,6 +56,33 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
         Assert.Equal(profile, again);
         var registered = Assert.Single(app.Bus.Of<UserRegisteredIntegrationEvent>(), e => e.UserId == userId);
         Assert.Equal(("Ines Castro", "ines@example.test"), (registered.DisplayName, registered.Email));
+    }
+
+    [Fact]
+    public async Task An_address_changed_at_sign_in_reaches_the_profile_and_the_other_services_once()
+    {
+        await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        using var moved = app.ClientFor(userId, "Ines Castro", "new@example.test");
+
+        var profile = await IdentityApp.GetAsync<ProfileDto>(moved, "/api/v1/profile");
+        await IdentityApp.GetAsync<ProfileDto>(moved, "/api/v1/profile");
+
+        Assert.Equal("new@example.test", profile!.Email);
+        Assert.Equal("new@example.test", Assert.Single(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId).Email);
+    }
+
+    [Fact]
+    public async Task An_address_still_to_be_confirmed_isnt_taken_over_until_it_is()
+    {
+        await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
+        using var unconfirmed = app.ClientFor(userId, "Ines Castro", "somebody@example.test");
+        unconfirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "false");
+        using var confirmed = app.ClientFor(userId, "Ines Castro", "somebody@example.test");
+        confirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "true");
+
+        Assert.Equal("ines@example.test", (await IdentityApp.GetAsync<ProfileDto>(unconfirmed, "/api/v1/profile"))!.Email);
+        Assert.DoesNotContain(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId);
+        Assert.Equal("somebody@example.test", (await IdentityApp.GetAsync<ProfileDto>(confirmed, "/api/v1/profile"))!.Email);
     }
 
     [Fact]

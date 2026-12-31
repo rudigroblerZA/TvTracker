@@ -77,16 +77,23 @@ public sealed class UserSession : IDisposable
 
     public DateTimeOffset Now => ToLocal(DateTimeOffset.UtcNow);
 
+    private void SignedOut()
+    {
+        _loadedFor = null;
+        IsSignedIn = false;
+        Profile = null;
+        TimeZone = TimeZoneInfo.Utc;
+    }
+
     private async Task LoadAsync(Task<AuthenticationState> state)
     {
         _loadedFor = IdOf(await state);
-        IsSignedIn = _loadedFor is not null;
-        if (!IsSignedIn)
+        if (_loadedFor is null)
         {
-            Profile = null;
-            TimeZone = TimeZoneInfo.Utc;
+            SignedOut();
             return;
         }
+        IsSignedIn = true;
 
         try
         {
@@ -97,7 +104,12 @@ public sealed class UserSession : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or SignInRequiredException)
         {
-            // Keep defaults; pages show their own errors.
+            // Keep defaults; pages show their own errors. But asking may itself have found that the sign-in has ended,
+            // and the host then signs them out while this is still the first load (OnAuthenticationChanged).
+            if (!await IsSignedInAsync())
+            {
+                SignedOut();
+            }
         }
     }
 }

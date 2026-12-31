@@ -74,7 +74,7 @@ public sealed partial class ServerTokenStore(
 
     /// <summary>
     /// Returns a non-expired access token, refreshing it if needed; null when nobody is signed in or the session can't be
-    /// renewed.
+    /// renewed. Throws <see cref="HttpRequestException"/> when Keycloak is in trouble and can't say: the sign-in is kept.
     /// </summary>
     public async Task<string?> GetValidAccessTokenAsync(ClaimsPrincipal user, CancellationToken ct = default)
     {
@@ -144,6 +144,11 @@ public sealed partial class ServerTokenStore(
 
         if (!response.IsSuccessStatusCode)
         {
+            // Only a refusal ends the sign-in, not Keycloak restarting.
+            if ((int)response.StatusCode >= 500 || response.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.RequestTimeout)
+            {
+                throw new HttpRequestException("Keycloak couldn't renew the sign-in.", null, response.StatusCode);
+            }
             RefreshFailed(logger, response.StatusCode);
             return null;
         }

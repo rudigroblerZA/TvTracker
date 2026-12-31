@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Components;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using TvTracker.UI.Services;
@@ -6,14 +7,22 @@ using TvTracker.UI.Services;
 namespace WebApp.Services;
 
 /// <summary>
-/// Reads the signed-in user's access token from the server-side token store.
+/// Reads the signed-in user's access token from the server-side token store. When the store has none left for them, their
+/// sign-in is over although the cookie still names them: the page is told they are signed out, and that it ended
+/// (<see cref="ConnectionState.SessionEnded"/>), rather than left looking signed in with nothing it asks for answered.
 /// </summary>
-public sealed class WebAccessTokenProvider(AuthenticationStateProvider authState, ServerTokenStore tokens) : IAccessTokenProvider
+public sealed class WebAccessTokenProvider(AuthenticationStateProvider authState, ServerTokenStore tokens, ConnectionState connection) : IAccessTokenProvider
 {
     public async Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default)
     {
         var state = await authState.GetAuthenticationStateAsync();
-        return await tokens.GetValidAccessTokenAsync(state.User, cancellationToken);
+        var token = await tokens.GetValidAccessTokenAsync(state.User, cancellationToken);
+        if (token is null && state.User.Identity is { IsAuthenticated: true } && authState is IHostEnvironmentAuthenticationStateProvider host)
+        {
+            connection.ReportSessionEnded();
+            host.SetAuthenticationState(Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()))));
+        }
+        return token;
     }
 }
 
