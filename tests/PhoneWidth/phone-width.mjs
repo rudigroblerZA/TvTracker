@@ -70,7 +70,14 @@ function settled() {
   });
 }
 
+/**
+ * Runs in the page: a new address for the example ones, whatever is folded open, and one wide font. The stylesheet takes
+ * the device's own font, so without this a page could fit here and not on a phone, or on CI's machine.
+ */
 function lengthen(address) {
+  const font = document.createElement('style');
+  font.textContent = 'body { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
+  document.head.append(font);
   document.querySelectorAll('details').forEach(d => { d.open = true; });
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
