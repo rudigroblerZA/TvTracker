@@ -16,12 +16,12 @@ else
                         <option value="@QuestionDraft.PickOne">Pick one</option>
                         <option value="@QuestionDraft.Number">Number</option>
                     </select>
-                    <input class="league-question-text" aria-label="Question @number" placeholder="What do you want to bet on?" maxlength="200" @bind="question.Text" />
+                    <input class="league-question-text" aria-label="Question @number" placeholder="What do you want to bet on?" maxlength="200" @bind="question.Text" @bind:event="oninput" />
                     <button class="btn btn-quiet small" type="button" aria-label="Remove question @number" @onclick="() => Questions.RemoveAt(index)">Remove</button>
                 </div>
                 @if (question.Kind == QuestionDraft.PickOne)
                 {
-                    <textarea aria-label="Question @number's options, one a line" placeholder="The options, one a line" @bind="question.Options"></textarea>
+                    <textarea aria-label="Question @number's options, one a line" placeholder="The options, one a line" maxlength="1000" @bind="question.Options" @bind:event="oninput"></textarea>
                 }
             </li>
         }

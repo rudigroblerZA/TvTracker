@@ -1,5 +1,7 @@
 @page "/moderation"
 @inject RatingsClient Ratings
+@inject Drafts Drafts
+@implements IDisposable
 
 <PageTitle>Moderation · @Brand.AppName</PageTitle>
 
@@ -88,11 +90,11 @@
                                 Suggested
                                 @if (c.Field is "show-summary" or "episode-summary" or "other")
                                 {
-                                    <textarea rows="3" value="@Edited(c)" @onchange="e => edits[c.Id] = e.Value?.ToString()"></textarea>
+                                    <textarea rows="3" maxlength="4000" @bind:get="Edited(c)" @bind:set="v => edits[c.Id] = v" @bind:event="oninput"></textarea>
                                 }
                                 else
                                 {
-                                    <input type="text" value="@Edited(c)" @onchange="e => edits[c.Id] = e.Value?.ToString()" />
+                                    <input type="text" @bind:get="Edited(c)" @bind:set="v => edits[c.Id] = v" @bind:event="oninput" />
                                 }
                             </label>
                             @if (!string.IsNullOrEmpty(c.Note))
@@ -156,6 +158,33 @@
     private readonly Dictionary<Guid, string?> edits = [];
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private IDisposable? keeping;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Once the queue is here, and so a moderator.
+        if (queue is null || keeping is not null)
+        {
+            return;
+        }
+        const string Key = "moderation";
+        keeping = Drafts.Keep(Key, () => Unsettled is { Count: > 0 } unsettled ? new ModerationDraft(unsettled) : null);
+        if (await Drafts.TakeAsync<ModerationDraft>(Key) is { } draft)
+        {
+            foreach (var (id, value) in draft.Edits)
+            {
+                // Not over what they have typed since.
+                edits.TryAdd(id, value);
+            }
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => keeping?.Dispose();
+
+    private Dictionary<Guid, string> Unsettled =>
+        queue?.Corrections.Where(c => Edited(c) != c.SuggestedValue).ToDictionary(c => c.Id, Edited) ?? [];
 
     private string Edited(Correction c) => edits.GetValueOrDefault(c.Id) ?? c.SuggestedValue;
 

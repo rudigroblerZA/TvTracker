@@ -204,9 +204,21 @@ public class DraftsTests : PageTests
 
         // As the browser sends it back: a string in JSON, its letters as they are.
         var sent = System.Text.Json.JsonSerializer.Serialize(Device.Drafts["correction:1"], Drafts.Json);
-        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(sent), 1, 60 * 1024);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(sent), 1, Drafts.MaxBytes);
         await using var tab = await SignedInAgainAsync();
         Assert.Equal(longest, await tab.Services.GetRequiredService<Drafts>().TakeAsync<CorrectionDraft>("correction:1"));
+    }
+
+    [Fact]
+    public async Task A_draft_too_long_for_one_message_isnt_given_to_the_browser()
+    {
+        await StartAsync();
+        var drafts = Services.GetRequiredService<Drafts>();
+        using var form = drafts.Keep("moderation", () => new ModerationDraft(Enumerable.Range(0, 6).ToDictionary(_ => Guid.NewGuid(), _ => new string('語', 4000))));
+
+        Connection.ReportSessionEnded();
+
+        Assert.Empty(Device.Drafts);
     }
 
     [Fact]

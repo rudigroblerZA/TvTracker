@@ -159,14 +159,13 @@ public static partial class ProfileApi
 
     /// <summary>
     /// Returns the profile, creating it from the token's claims on first sign-in. The address is Keycloak's: one
-    /// changed there since is taken over, and the other services told (Social emails alerts to it), unless Keycloak says
-    /// it is still to be confirmed: until then it may be somebody else's.
+    /// changed there since is taken over once it is confirmed, and the other services told (Social emails alerts to it).
     /// </summary>
     private static async Task<Ok<ProfileDto>> GetProfileAsync(
         ClaimsPrincipal user, IdentityContext db, IIntegrationEventOutbox outbox, TimeProvider time, CancellationToken ct)
     {
         var profile = await GetOrCreateProfileAsync(user, db, outbox, time, ct);
-        if (user.GetEmail() is { } email && email != profile.Email && !(bool.TryParse(user.FindFirstValue("email_verified"), out var confirmed) && !confirmed))
+        if (user.GetConfirmedEmail() is { } email && email != profile.Email)
         {
             profile.Email = email;
             return TypedResults.Ok(await SaveProfileAsync(profile, db, outbox, time.GetUtcNow(), ct));
@@ -217,7 +216,7 @@ public static partial class ProfileApi
         profile.TimeZone = request.TimeZone;
         profile.Region = request.Region.ToUpperInvariant();
         profile.Language = request.Language;
-        profile.Email = user.GetEmail() ?? profile.Email;
+        profile.Email = user.GetConfirmedEmail() ?? profile.Email;
 
         return TypedResults.Ok(await SaveProfileAsync(profile, db, outbox, time.GetUtcNow(), ct));
     }
@@ -335,7 +334,7 @@ public static partial class ProfileApi
         {
             UserId = userId,
             DisplayName = user.GetDisplayName() ?? "New user",
-            Email = user.GetEmail(),
+            Email = user.GetConfirmedEmail(),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };

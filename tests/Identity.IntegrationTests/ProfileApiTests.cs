@@ -86,6 +86,27 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     }
 
     [Fact]
+    public async Task An_address_still_to_be_confirmed_is_neither_a_new_profiles_nor_taken_by_saving_one()
+    {
+        var id = $"unconfirmed-{Guid.NewGuid():N}";
+        using var unconfirmed = app.ClientFor(id, "Ines Castro", "somebody@example.test");
+        unconfirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "false");
+
+        Assert.Null((await IdentityApp.GetAsync<ProfileDto>(unconfirmed, "/api/v1/profile"))!.Email);
+        using var saved = await unconfirmed.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", null, "UTC", "ZA", "en"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Null((await IdentityApp.GetAsync<ProfileDto>(unconfirmed, "/api/v1/profile"))!.Email);
+        Assert.Null(Assert.Single(app.Bus.Of<UserRegisteredIntegrationEvent>(), e => e.UserId == id).Email);
+        Assert.Null(Assert.Single(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == id).Email);
+
+        using var confirmed = app.ClientFor(id, "Ines Castro", "somebody@example.test");
+        confirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "true");
+        Assert.Equal("somebody@example.test", (await IdentityApp.GetAsync<ProfileDto>(confirmed, "/api/v1/profile"))!.Email);
+    }
+
+    [Fact]
     public async Task A_member_whose_sign_in_carries_no_name_is_a_new_user()
     {
         using var nameless = app.ClientFor($"nameless-{Guid.NewGuid():N}");

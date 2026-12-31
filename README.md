@@ -1544,6 +1544,10 @@ Postmark, Brevo, a mailbox at your domain's host).
   can't be used until it's followed. That keeps the app's own emails going only to addresses that are someone's.
   `Keycloak:Smtp:VerifyEmail=false` on Identity.API leaves it off. Accounts made by the app (the admin, load-test
   users, personas) count as confirmed, as do ones that sign in with Google.
+- **An address is the app's only once it is confirmed.** Until then the profile and the alerts have none, and no alert or
+  digest is emailed, whichever service is asked. Without a mail account nobody can follow a link, so a new member's
+  address isn't used unless they sign in with Google, or you tick "Email verified" on their account in Keycloak's
+  console; it is taken over when they next open the app. An address the app saved before it had this rule stays.
 - **Accounts that are already there** are marked as confirmed when confirming is first switched on, so nobody who
   registered before the mail account is held at "verify your email" (someone with a mistyped address could never
   get past it). Their addresses have not been checked.
@@ -1636,8 +1640,9 @@ VS Code (C# Dev Kit + .NET MAUI extension) or Rider on an Android emulator, iOS 
   opens inside the app instead (MAUI's web authenticator doesn't work there). A sign-in that fails says why.
 - Only Keycloak refusing to renew the app's sign-in ends it. While Keycloak is down or the connection drops half way, the
   member stays signed in and the app does as it does offline: what it has saved, and changes sent later.
-- When a sign-in ends by itself, a banner says so, and a comment, tip, correction or list change being written is back
-  in its form after signing in again, for the same member only. The web app keeps it in the browser tab meanwhile.
+- When a sign-in ends by itself, a banner says so, and a comment, tip, correction, list change, league question or
+  moderator's edit being written is back in its form after signing in again, for the same member only. The web app
+  keeps it in the browser tab meanwhile.
 - Signing out revokes the app's refresh token at Keycloak (the realm's `protocol/openid-connect/revoke`) before it
   forgets it, so a copy of the token stops working too. Without a connection it waits five seconds at most and signs
   out all the same; the token then lasts until the realm's offline session runs out or is ended in Keycloak.
@@ -2676,7 +2681,7 @@ accounts and their passwords too) with `pg_dump`, one file each, into the deploy
 | `PUSH_HUB_CONNECTION_STRING`, `PUSH_HUB_NAME` | Push to the Android app through Azure Notification Hubs: the hub's connection string and its name (`tvtracker` unless set). Empty, a phone's push is logged, not sent |
 | `ANDROID_APP_CERTIFICATES`, `ANDROID_APP_PACKAGE` | The site's links open in the Android app: the SHA-256 fingerprints it is signed with, separated by commas, and its package (`com.tvtracker.mobile` unless set). See [Releasing the Android app](#releasing-the-android-app). Empty, links open in the browser |
 | `WEBPUSH_PRIVATE_KEY` | Browser push: nothing to set, `deploy.sh` makes the key up once and keeps it. The private key of a pair you already have works too (its public key comes from it). Changing it ends every browser's push until its member turns it on again. Push services are told `CONTACT_EMAIL` as the sender |
-| `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent. Set `SMTP_HOST` as well: without it nobody has to confirm an address is theirs before email goes to it |
+| `EMAIL_CONNECTION_STRING`, `EMAIL_SENDER_ADDRESS` | The app's own email (alerts, the weekly digest): an Azure Communication Services connection string and the address it sends from. Empty, no email is sent. Set `SMTP_HOST` as well: without it new members can't confirm their address, and get no email (see [Mail for password reset](#mail-for-password-reset)) |
 | `APP_ADMIN_EMAIL` | The app admin's own address, so password reset and alerts reach them. Empty, it is `admin@example.com`, which gets no mail |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Shown in the privacy policy and terms |
 | `OPERATOR_ADDRESS`, `COMPANY_NUMBER`, `GOVERNING_LAW` | The operator's postal address, its registration ("registered in …, no. …") and whose law the terms are under: shown in the privacy policy and terms, and wanted by law from anyone selling to the public |

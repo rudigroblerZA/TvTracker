@@ -209,7 +209,7 @@ public class ModerationPageTests : PageTests
         var correction = Suggested("show-summary", "A office drama.");
         var cut = Open(Nothing with { Corrections = [correction] });
 
-        cut.Find("label textarea").Change("An office drama.");
+        cut.Find("label textarea").Input("An office drama.");
         Assert.Equal("An office drama.", cut.Find("label textarea").GetAttribute("value"));
         Button(cut, "Accept").Click();
 
@@ -222,7 +222,7 @@ public class ModerationPageTests : PageTests
         var first = Suggested("episode-title", "Pilot");
         var second = Suggested("episode-title", "Finale");
         var cut = Open(Nothing with { Corrections = [first, second] });
-        cut.FindAll("label input")[0].Change("The Pilot");
+        cut.FindAll("label input")[0].Input("The Pilot");
         Assert.Equal(["The Pilot", "Finale"], cut.FindAll("label input").Select(i => i.GetAttribute("value")));
         Service.Get(Path, Nothing with { Corrections = [first] });
 
@@ -238,7 +238,7 @@ public class ModerationPageTests : PageTests
     {
         var correction = Suggested();
         var cut = Open(Nothing with { Corrections = [correction] });
-        cut.Find("label input").Change("Something else");
+        cut.Find("label input").Input("Something else");
         Service.Get(Path, Nothing);
 
         Button(cut, "Reject").Click();
@@ -392,5 +392,41 @@ public class ModerationPageTests : PageTests
         Assert.Contains("Something went wrong on our side", cut.WaitForElement("[role=alert]").TextContent);
         Assert.Contains($"POST {Path}/posts/comment/{post.Id}/restore", Service.Calls);
         Assert.All(cut.FindAll("li.panel button"), b => Assert.False(b.HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public void An_edit_unfinished_when_the_session_ends_is_kept_and_comes_back()
+    {
+        var first = Suggested("episode-title", "Pilot");
+        var second = Suggested("episode-title", "Finale");
+        var cut = Open(Nothing with { Corrections = [first, second] });
+        cut.FindAll("label input")[1].Input("The Fin");
+
+        Connection.ReportSessionEnded();
+        cut.Dispose();
+
+        var kept = Device.Drafts["moderation"];
+        Assert.Contains("The Fin", kept);
+        Assert.DoesNotContain(first.Id.ToString(), kept);
+        var again = Render<ModerationPage>();
+        again.WaitForAssertion(() => Assert.Equal(["Pilot", "The Fin"], again.FindAll("label input").Select(i => i.GetAttribute("value"))));
+    }
+
+    [Fact]
+    public void Edits_that_were_settled_or_put_back_arent_kept()
+    {
+        var first = Suggested("episode-title", "Pilot");
+        var second = Suggested("episode-title", "Finale");
+        var cut = Open(Nothing with { Corrections = [first, second] });
+        cut.FindAll("label input")[0].Input("The Pilot");
+        cut.FindAll("label input")[1].Input("The Finale");
+        cut.FindAll("label input")[1].Input("Finale");
+        Service.Get(Path, Nothing with { Corrections = [second] });
+        Button(cut, "Accept").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Suggested corrections 1", Headings(cut)));
+
+        Connection.ReportSessionEnded();
+
+        Assert.Empty(Device.Drafts);
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using TvTracker.UI.Models;
 using TvTracker.UI.Pages;
+using TvTracker.UI.Services;
 
 namespace UI.UnitTests.Pages;
 
@@ -106,8 +107,8 @@ public class PlotTwistPagesTests : PageTests
         Click(cut, "Is there a time jump?");
         Click(cut, "Add a question");
         cut.Find("[aria-label=\"Question 2's kind\"]").Change("pick-one");
-        cut.Find("[aria-label='Question 2']").Change("Who gets the last line?");
-        cut.Find("[aria-label=\"Question 2's options, one a line\"]").Change("Mark\n Helly \n\n");
+        cut.Find("[aria-label='Question 2']").Input("Who gets the last line?");
+        cut.Find("[aria-label=\"Question 2's options, one a line\"]").Input("Mark\n Helly \n\n");
         Click(cut, "Open the league");
 
         cut.WaitForAssertion(() => Assert.Equal($"leagues/{LeagueId}", Address.ToBaseRelativePath(Address.Uri)));
@@ -348,5 +349,90 @@ public class PlotTwistPagesTests : PageTests
         Assert.DoesNotContain(Service.Calls, c => c.Contains($"{other}?spoilers", StringComparison.Ordinal));
         Assert.DoesNotContain("Answer:", cut.Markup);
         Assert.Contains("Show me anyway", cut.FindAll("button").Select(b => b.TextContent));
+    }
+
+    private void Kept(string key, LeagueDraft draft) =>
+        Device.Drafts[key] = System.Text.Json.JsonSerializer.Serialize(new { UserId = "ann", Form = draft });
+
+    [Fact]
+    public void Questions_being_changed_when_the_session_ends_are_kept_and_unchanged_ones_arent()
+    {
+        Service.Get(LeaguePath, TheLeague(false, Cliffhanger, LastLine));
+        Service.Get($"{GroupPath}/league-offers", Offers());
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+        Click(cut, "Change the questions");
+        cut.WaitForElement("[aria-label='Question 1']");
+
+        Connection.ReportSessionEnded();
+        Assert.Empty(Device.Drafts);
+        Connection.ClearSessionEnded();
+
+        cut.Find("[aria-label='Question 1']").Input("Does it end on a cl");
+        Connection.ReportSessionEnded();
+
+        Assert.Contains("Does it end on a cl", Device.Drafts[$"league:{LeagueId}"]);
+    }
+
+    [Fact]
+    public void Kept_questions_are_back_in_the_form_with_the_templates()
+    {
+        Service.Get(LeaguePath, TheLeague(false, Cliffhanger));
+        Service.Get($"{GroupPath}/league-offers", Offers());
+        Kept($"league:{LeagueId}", new([QuestionDraft.Of(LastLine), new() { Text = "Who is behind the do" }]));
+
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+
+        cut.WaitForAssertion(() => Assert.Equal("Who is behind the do", cut.Find("[aria-label='Question 2']").GetAttribute("value")));
+        Assert.Equal("Mark\nHelly", cut.Find("[aria-label=\"Question 1's options, one a line\"]").GetAttribute("value"));
+        Assert.Contains("Is there a time jump?", cut.Markup);
+        Assert.Empty(Device.Drafts);
+    }
+
+    [Fact]
+    public void Kept_questions_dont_open_a_league_that_has_locked_since()
+    {
+        Service.Get(LeaguePath, TheLeague(true, Cliffhanger));
+        Kept($"league:{LeagueId}", new([QuestionDraft.Of(LastLine)]));
+
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+
+        cut.WaitForAssertion(() => Assert.Empty(Device.Drafts));
+        Assert.DoesNotContain("Save the questions", cut.Markup);
+    }
+
+    [Fact]
+    public void Reading_the_league_again_leaves_the_questions_being_written()
+    {
+        Service.Get(LeaguePath, TheLeague(false, Cliffhanger));
+        Service.Get($"{GroupPath}/league-offers", Offers());
+        var cut = Open<LeaguePage>(p => p.Add(l => l.Id, LeagueId));
+        Click(cut, "Change the questions");
+        cut.WaitForElement("[aria-label='Question 1']").Input("Half a quest");
+
+        // As when the phone app signs in again with the page as it was.
+        cut.Render(p => p.Add(l => l.Id, LeagueId));
+
+        Assert.Equal("Half a quest", cut.Find("[aria-label='Question 1']").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void A_new_leagues_questions_and_episode_are_kept_and_come_back()
+    {
+        Service.Get($"{GroupPath}/league-offers", Offers(Episode(Finale, "Severance"), Episode(OtherFinale, "Andor")));
+        var cut = Open<StartLeaguePage>(p => p.Add(s => s.GroupId, GroupId));
+        cut.Find("button[aria-label='Andor S02E10']").Click();
+        Click(cut, "Add a question");
+        cut.Find("[aria-label='Question 1']").Input("Who wi");
+
+        Connection.ReportSessionEnded();
+        cut.Dispose();
+        var kept = Device.Drafts[$"new-league:{GroupId}"];
+        Assert.Contains("Who wi", kept);
+        Connection.ClearSessionEnded();
+        // Another tab's services would have only what the browser holds; here the drafts' own copy is as good.
+        var again = Render<StartLeaguePage>(p => p.Add(s => s.GroupId, GroupId));
+
+        again.WaitForAssertion(() => Assert.Equal("Who wi", again.Find("[aria-label='Question 1']").GetAttribute("value")));
+        Assert.Equal("true", again.Find("button[aria-label='Andor S02E10']").GetAttribute("aria-checked"));
     }
 }

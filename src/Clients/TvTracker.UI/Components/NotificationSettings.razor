@@ -41,7 +41,7 @@
                     <label class="checkbox"><input type="checkbox" @bind="prefs.WeeklyDigest" disabled="@string.IsNullOrEmpty(prefs.Email)" /> One email a week instead of an email per alert</label>
                     @if (string.IsNullOrEmpty(prefs.Email))
                     {
-                        <span class="muted small">It needs an email address on your account.</span>
+                        <span class="muted small">It needs a confirmed email address on your account.</span>
                     }
                     <span class="inline">
                         <label>On <select @bind="prefs.DigestDay">
@@ -232,7 +232,7 @@
         (TestOutcome.Off, _) => "off. Tick it under \"Send them by\" and save.",
         (TestOutcome.NoDevice, NotificationChannel.Phone) => "no phone has notifications on. Turn them on in the app, on the phone.",
         (TestOutcome.NoDevice, _) => "no browser has notifications on. Turn them on in each browser you want them in.",
-        (TestOutcome.NoAddress, _) => "your account has no email address.",
+        (TestOutcome.NoAddress, _) => "your account has no confirmed email address.",
         (TestOutcome.NotSetUp, _) => $"{Brand.AppName} isn't set up to send these yet.",
         (_, NotificationChannel.Browser) when devices?.Any(d => d.Platform == DevicePlatform.Web) != true =>
             "your browser no longer takes them, so it's off the list. Turn notifications on in it again.",

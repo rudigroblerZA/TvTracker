@@ -1,6 +1,8 @@
 ﻿@page "/leagues/{Id:guid}"
 @attribute [RequiresFeature(FeatureFlags.PlotTwist)]
 @inject SocialClient Social
+@inject Drafts Drafts
+@implements IDisposable
 
 <PageTitle>@(league is null ? "League" : $"{league.ShowTitle} {Format.EpisodeCode(league.Season, league.Episode)}") · @Brand.AppName</PageTitle>
 
@@ -214,16 +216,20 @@
         if (shownId != Id)
         {
             // What was asked for and answered on another league stays with that league.
-            (shownId, league, error, anyway, warned, saved) = (Id, null, null, false, false, false);
+            (shownId, league, drafts, error, anyway, warned, saved) = (Id, null, null, null, false, false, false);
         }
         return LoadAsync();
     }
 
     private async Task LoadAsync()
     {
-        drafts = null;
         var (loaded, problem) = await ApiCall.LoadAsync(() => Social.GetLeagueAsync(Id, anyway), "This league isn't here, or you're not in its group.");
         error = problem;
+        if (loaded is { Playing: false } or { Locked: true })
+        {
+            // Nothing to change any more. Otherwise what is being written stays, whatever the league was read again for.
+            drafts = null;
+        }
         Show(loaded);
     }
 
@@ -265,6 +271,7 @@
         }
         if (error is null)
         {
+            drafts = null;
             await LoadAsync();
         }
         return false;
@@ -298,13 +305,54 @@
 
     private async Task EditAsync()
     {
+        await LoadOffersAsync();
+        drafts = [.. league!.Questions.Select(QuestionDraft.Of)];
+    }
+
+    private async Task LoadOffersAsync()
+    {
         // The templates come with the group's offers; without them the questions can still be written by hand.
         if (await ApiCall.OptionalAsync(() => Social.GetLeagueOffersAsync(league!.GroupId)) is { } offers)
         {
             (templates, max) = (offers.Templates, offers.MaxQuestions);
         }
-        drafts = [.. league!.Questions.Select(QuestionDraft.Of)];
     }
+
+    private IDisposable? keeping;
+
+    // The league the questions are kept for: the page stays when the address goes to another.
+    private Guid? keptFor;
+
+    private bool QuestionsChanged => drafts is not null && league is not null
+        && !drafts.Select(q => (q.Kind, q.Text, q.Options)).SequenceEqual(league.Questions.Select(QuestionDraft.Of).Select(q => (q.Kind, q.Text, q.Options)));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (league is null || league.Id != Id || keptFor == Id)
+        {
+            return;
+        }
+        var id = Id;
+        keptFor = id;
+        var key = $"league:{id}";
+        keeping?.Dispose();
+        keeping = Drafts.Keep(key, () => QuestionsChanged ? new LeagueDraft(drafts!) : null);
+        if (await Drafts.TakeAsync<LeagueDraft>(key) is not { } draft || !CanEdit(id))
+        {
+            return;
+        }
+        await LoadOffersAsync();
+        if (CanEdit(id))
+        {
+            drafts = [.. draft.Questions];
+            StateHasChanged();
+        }
+    }
+
+    // Asked after each wait: the address may have gone to another league, or the member started again.
+    private bool CanEdit(Guid id) => id == Id && drafts is null && league is { Playing: true, Locked: false };
+
+    public void Dispose() => keeping?.Dispose();
 
     private async Task SaveQuestionsAsync()
     {

@@ -2,6 +2,8 @@
 @attribute [RequiresFeature(FeatureFlags.PlotTwist)]
 @inject SocialClient Social
 @inject NavigationManager Navigation
+@inject Drafts Drafts
+@implements IDisposable
 
 <PageTitle>Start a league · @Brand.AppName</PageTitle>
 
@@ -67,14 +69,51 @@
     private string? error;
     private bool busy;
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    // The group the page's state is about: the page stays when the address goes to another.
+    private Guid shownId;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (shownId != GroupId)
+        {
+            (shownId, offers, chosen) = (GroupId, null, null);
+            questions.Clear();
+        }
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
         (offers, error) = await ApiCall.LoadAsync(() => Social.GetLeagueOffersAsync(GroupId), "This group isn't here, or you're not in it.");
         // One to choose from is chosen.
-        chosen = offers?.Episodes is [var only] ? only.EpisodeId : null;
+        chosen = offers?.Episodes is [var only] ? only.EpisodeId : Offered(chosen);
     }
+
+    private Guid? Offered(Guid? episode) => offers?.Episodes.Any(e => e.EpisodeId == episode) == true ? episode : null;
+
+    private IDisposable? keeping;
+    private Guid? keptFor;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (offers is null || keptFor == GroupId)
+        {
+            return;
+        }
+        var id = GroupId;
+        keptFor = id;
+        var key = $"new-league:{id}";
+        keeping?.Dispose();
+        keeping = Drafts.Keep(key, () => questions.Any(q => !string.IsNullOrWhiteSpace(q.Text + q.Options)) ? new LeagueDraft(questions, chosen) : null);
+        if (await Drafts.TakeAsync<LeagueDraft>(key) is { } draft && questions.Count == 0 && id == GroupId)
+        {
+            questions.AddRange(draft.Questions);
+            chosen ??= Offered(draft.Episode);
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => keeping?.Dispose();
 
     private async Task OpenAsync()
     {

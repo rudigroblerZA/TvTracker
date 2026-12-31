@@ -140,5 +140,10 @@ public static class AuthenticationExtensions
     public static string? GetDisplayName(this ClaimsPrincipal user) =>
         user.FindFirstValue("name") ?? user.FindFirstValue("preferred_username");
 
-    public static string? GetEmail(this ClaimsPrincipal user) => user.FindFirstValue("email");
+    /// <summary>
+    /// The account's email address, or null while Keycloak says it is still to be confirmed: until then it may be
+    /// somebody else's, and the app would send them this member's mail. Every service saves an address only from here.
+    /// </summary>
+    public static string? GetConfirmedEmail(this ClaimsPrincipal user) =>
+        bool.TryParse(user.FindFirstValue("email_verified"), out var confirmed) && !confirmed ? null : user.FindFirstValue("email");
 }
