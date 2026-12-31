@@ -1,4 +1,6 @@
 @inject RatingsClient Ratings
+@inject Drafts Drafts
+@implements IDisposable
 
 @* Viewers' tips about a show (no EpisodeId) or an episode, most helpful first. Spoilers stay covered until revealed. *@
 <section class="community-insights">
@@ -77,7 +79,26 @@
     private bool busy;
     private string? error;
 
+    private IDisposable? keeping;
+
     protected override Task OnParametersSetAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        var key = $"tip:{EpisodeId ?? ShowId}";
+        keeping = Drafts.Keep(key, () => writing && !string.IsNullOrWhiteSpace(text) ? new TipDraft(text, isSpoiler) : null);
+        if (await Drafts.TakeAsync<TipDraft>(key) is { } draft && string.IsNullOrWhiteSpace(text))
+        {
+            (writing, text, isSpoiler) = (true, draft.Text, draft.IsSpoiler);
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => keeping?.Dispose();
 
     internal static string HiddenLabel(string reason) => reason switch
     {

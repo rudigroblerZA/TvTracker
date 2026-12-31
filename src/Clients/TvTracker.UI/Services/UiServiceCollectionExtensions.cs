@@ -32,6 +32,7 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<OfflineChanges>();
         services.TryAddScoped<ClientInfo>();
         services.AddScoped<UserSession>();
+        services.AddScoped<Drafts>();
         services.AddScoped<BrandingLoader>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ShowTagStore>();

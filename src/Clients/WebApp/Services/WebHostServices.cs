@@ -71,4 +71,8 @@ public sealed class WebPlatformServices(IJSRuntime js, BrowserPush push, Navigat
     public async Task<string?> GetPreferenceAsync(string key) => await js.InvokeAsync<string?>("tvtracker.getPreference", key);
 
     public async Task SetPreferenceAsync(string key, string? value) => await js.InvokeVoidAsync("tvtracker.setPreference", key, value);
+
+    public async Task KeepDraftAsync(string key, string draft) => await js.InvokeVoidAsync("tvtracker.keepDraft", key, draft);
+
+    public async Task<string?> TakeDraftAsync(string key) => await js.InvokeAsync<string?>("tvtracker.takeDraft", key);
 }

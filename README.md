@@ -799,9 +799,12 @@ test. Then both by day. Counts only: nothing names a person. The subscription ha
       from Identity's and Catalog's databases the first time it started, and that copy has been taken out. A
       deployment that never started a version with Financials in it has to deploy commit `768130bf` first, check the
       records came across, and only then this one: otherwise it starts with no subscriptions, receipts or sales.
-    - **The old tables** are left where they were, unread, and can be dropped once the copy has been checked:
-      `payment_settings`, `checkout_sessions`, `payment_receipts`, `subscriptions` and `processed_payment_events` in
-      `identitydb`; `affiliate_conversions`, `outbound_clicks` and `affiliate_programs` in `catalogdb`.
+    - **The old tables** are dropped by `scripts/deploy.sh`: `payment_settings`, `checkout_sessions`,
+      `payment_receipts`, `subscriptions` and `processed_payment_events` in `identitydb`; `affiliate_conversions`,
+      `outbound_clicks` and `affiliate_programs` in `catalogdb`. It makes a full backup first, and keeps a database's
+      old tables, saying so, when the backup fails or when one of them has rows and `financialsdb` has none (the copy
+      never happened). Only the backups have them after that, until they are deleted by age
+      (Deploying, Backups).
     - **Addresses already registered keep working through the gateway:** webhooks sent to
       `/api/identity/api/v1/payments/webhooks/{provider}` and postbacks to
       `/api/catalog/api/v1/affiliates/postback/{name}` are passed on to Financials. New registrations use the
@@ -1631,6 +1634,10 @@ VS Code (C# Dev Kit + .NET MAUI extension) or Rider on an Android emulator, iOS 
   On a physical phone on the same network, build with this machine's LAN address: `-p:TvTrackerLocalHost=192.168.1.20`.
 - Sign-in opens Keycloak in the system browser and returns via `tvtracker://callback`. On Windows the sign-in page
   opens inside the app instead (MAUI's web authenticator doesn't work there). A sign-in that fails says why.
+- Only Keycloak refusing to renew the app's sign-in ends it. While Keycloak is down or the connection drops half way, the
+  member stays signed in and the app does as it does offline: what it has saved, and changes sent later.
+- When a sign-in ends by itself, a banner says so, and a comment, tip, correction or list change being written is back
+  in its form after signing in again, for the same member only. The web app keeps it in the browser tab meanwhile.
 - Signing out revokes the app's refresh token at Keycloak (the realm's `protocol/openid-connect/revoke`) before it
   forgets it, so a copy of the token stops working too. Without a connection it waits five seconds at most and signs
   out all the same; the token then lasts until the realm's offline session runs out or is ended in Keycloak.

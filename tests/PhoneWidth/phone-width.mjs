@@ -1,5 +1,5 @@
 // Opens the web app's pages as a phone shows them and fails when one is wider than the screen, which on a phone lets
-// the whole page slide sideways. It needs the app running (dotnet run --project src/TvTracker.AppHost) and a Chrome:
+// the whole page slide sideways, or when words stick out of the card or button they are in. It needs the app running (dotnet run --project src/TvTracker.AppHost) and a Chrome:
 //
 //   npm ci --prefix tests/PhoneWidth
 //   node tests/PhoneWidth/phone-width.mjs [http://localhost:5120]
@@ -52,6 +52,40 @@ function tooWide(width) {
   };
 }
 
+/**
+ * Runs in the page: words that stick out of the side of a card, button or label they are in, though the page itself fits.
+ * What is placed by hand (a badge over a poster) or scrolls or is cut short with "…" is left out.
+ */
+function outOfTheirBox() {
+  const plain = 'rgba(0, 0, 0, 0)';
+  const isBox = style => style.display !== 'inline'
+    && (style.backgroundColor !== plain || style.backgroundImage !== 'none'
+      || (parseFloat(style.borderRightWidth) > 0 && parseFloat(style.borderLeftWidth) > 0));
+  const found = [];
+  const texts = document.createTreeWalker(document.querySelector('.app') ?? document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode;
+    if (!text.data.trim() || text.parentElement.closest('option, script, style, svg')) continue;
+    const words = document.createRange();
+    words.selectNodeContents(text);
+    // One a line; those of nothing are hidden, or folded away for a screen reader only.
+    const lines = [...words.getClientRects()].filter(line => line.width > 1 && line.height > 1);
+    if (lines.length === 0) continue;
+    const left = Math.min(...lines.map(line => line.left)), right = Math.max(...lines.map(line => line.right));
+    for (let around = text.parentElement; around && around !== document.body; around = around.parentElement) {
+      const style = getComputedStyle(around);
+      if (style.overflowX !== 'visible' && !around.matches('.app')) break;
+      const box = around.getBoundingClientRect();
+      if (isBox(style) && (right > box.right + 1 || left < box.left - 1)) {
+        found.push(`"${text.data.trim().slice(0, 40)}" sticks out of <${around.tagName.toLowerCase()} class="${around.getAttribute('class') ?? ''}"> by ${Math.round(Math.max(right - box.right, box.left - left))}px`);
+        break;
+      }
+      if (style.position === 'absolute' || style.position === 'fixed') break;
+    }
+  }
+  return found;
+}
+
 /** Runs in the page: resolves once it has a heading and has stopped changing. */
 function settled() {
   return new Promise((resolve, reject) => {
@@ -95,7 +129,10 @@ async function measure(page, where) {
       return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     }, text);
     const found = await page.evaluate(tooWide, width);
-    if (found) problems.push(`${where} at ${width}px${text === 100 ? '' : `, text at ${text}%`} is ${found.wide}px wide\n    ${found.by.join('\n    ')}`);
+    const at = `${where} at ${width}px${text === 100 ? '' : `, text at ${text}%`}`;
+    if (found) problems.push(`${at} is ${found.wide}px wide\n    ${found.by.join('\n    ')}`);
+    const out = await page.evaluate(outOfTheirBox);
+    if (out.length > 0) problems.push(`${at} has words outside their box\n    ${out.slice(0, 4).join('\n    ')}`);
   }
 }
 
@@ -151,4 +188,4 @@ if (problems.length > 0) {
   problems.forEach(p => console.error(`  ${p}`));
   process.exit(1);
 }
-console.log(`${total} pages fit a phone's screen at ${screens.length} widths and text sizes.`);
+console.log(`${total} pages fit a phone's screen, and their words their cards, at ${screens.length} widths and text sizes.`);

@@ -314,6 +314,41 @@ for merged in $merged_services; do
   fi
 done
 
+# Payments and affiliates became Financials', which copied their rows into its own database; the old tables stayed behind
+# in Identity's and Catalog's, unread, holding members' ids and payments that deleting an account doesn't reach. They go
+# now, one old database at a time, after a backup of everything (kept as long as any other; README, Backups). A database's
+# are left alone when one of them has rows and Financials' own has none: this deployment may never have run the version
+# that copied them.
+drop_moved_tables() { # the old database, its old tables that Financials would have rows of, "--", and the others
+  local db=$1 table old new here="" missing="" compare=yes
+  shift
+  for table in "$@"; do
+    [[ $table != -- ]] || { compare=; continue; }
+    [[ $(pg -d "$db" -Atc "select to_regclass('public.$table') is not null" 2> /dev/null) == t ]] || continue
+    here+="${here:+, }$table"
+    [[ -n $compare ]] || continue
+    # Not counted is not known: it stays.
+    old=$(pg -d "$db" -Atc "select count(*) from $table" 2> /dev/null || echo unknown)
+    new=$(pg -d financialsdb -Atc "select count(*) from $table" 2> /dev/null || echo 0)
+    [[ $old == 0 || ( $old != unknown && $new != 0 ) ]] || missing+="${missing:+, }$table ($old rows)"
+  done
+  [[ -n $here ]] || return 0
+  if [[ -n $missing ]]; then
+    echo "Kept $db's old payment or affiliate tables: financialsdb has nothing in $missing. If they were never copied, see README, Upgrading a deployment from before the move; if what was in them has been deleted since, drop them by hand: $here." >&2
+    return 0
+  fi
+  if [[ -z ${backed_up:-} ]]; then
+    echo "Backing up before old tables are dropped..."
+    docker compose --project-name tvtracker --project-directory "$home" run --rm --no-deps -T --entrypoint bash backup /backup.sh once < /dev/null \
+      || { echo "The backup failed, so $db's old tables ($here) are kept; the next deploy tries again." >&2; return 0; }
+    backed_up=yes
+  fi
+  echo "Dropping $db's old tables, which are Financials' now: $here."
+  pg -d "$db" -c "drop table $here" > /dev/null || echo "Couldn't drop them; the next deploy tries again." >&2
+}
+drop_moved_tables identitydb payment_receipts subscriptions payment_settings -- checkout_sessions processed_payment_events
+drop_moved_tables catalogdb affiliate_conversions affiliate_programs outbound_clicks
+
 # Nobody can sign in until Identity.API has set Keycloak up (its realm's secrets, then the admin account), which
 # takes a minute or so after it starts: wait for it, so "Deployed" means it works. A deploy that left Identity.API
 # running finds it long done; its log's line saying so may be gone by then, so one up for ten minutes isn't waited on.

@@ -4,6 +4,7 @@ using System.Text.Json;
 using IdentityModel.Client;
 using IdentityModel.OidcClient;
 using IdentityModel.OidcClient.Browser;
+using IdentityModel.OidcClient.Results;
 using Microsoft.AspNetCore.Components.Authorization;
 using TvTracker.UI.Services;
 // MAUI's implicit usings bring in Microsoft.Maui.ApplicationModel.IBrowser (the system browser, with OpenAsync),
@@ -225,6 +226,11 @@ public sealed class MobileAuthService(IHttpClientFactory http, ConnectionState c
         }
     }
 
+    /// <summary>
+    /// A token that is still good, renewed when it is about to run out; null when nobody is signed in or the renewal was
+    /// refused, which ends the sign-in. Throws <see cref="HttpRequestException"/> when it has run out and the sign-in
+    /// server can't say (<see cref="SignInRenewal"/>): the caller then does as it does without a connection.
+    /// </summary>
     public async Task<string?> GetAccessTokenAsync()
     {
         await _gate.WaitAsync();
@@ -244,21 +250,29 @@ public sealed class MobileAuthService(IHttpClientFactory http, ConnectionState c
                 return null;
             }
 
-            var refreshed = await _client.RefreshTokenAsync(tokens.RefreshToken);
+            RefreshTokenResult refreshed;
+            try
+            {
+                refreshed = await _client.RefreshTokenAsync(tokens.RefreshToken);
+            }
+            catch (Exception ex)
+            {
+                // The client throws, rather than answer, when it can't read the server's settings first (the app was
+                // opened while the server is down).
+                return StillGood(tokens, ex.Message);
+            }
+            if (SignInRenewal.IsRefused(refreshed.Error))
+            {
+                if (await ReplaceAsync(tokens, null))
+                {
+                    connection.ReportSessionEnded();
+                    SignedInChanged?.Invoke();
+                }
+                return null;
+            }
             if (refreshed.IsError)
             {
-                // Offline: keep the old token (calls will fail and use the offline cache).
-                // Rejected refresh token: sign out.
-                if (Connectivity.Current.NetworkAccess == NetworkAccess.Internet)
-                {
-                    if (await ReplaceAsync(tokens, null))
-                    {
-                        connection.ReportSessionEnded();
-                        SignedInChanged?.Invoke();
-                    }
-                    return null;
-                }
-                return tokens.AccessToken;
+                return StillGood(tokens, refreshed.Error);
             }
 
             var updated = new MobileTokens(refreshed.AccessToken, refreshed.RefreshToken ?? tokens.RefreshToken,
@@ -271,6 +285,13 @@ public sealed class MobileAuthService(IHttpClientFactory http, ConnectionState c
             _gate.Release();
         }
     }
+
+    /// <summary>
+    /// The token there is, while it lasts: it is renewed a little early.
+    /// </summary>
+    private static string StillGood(MobileTokens tokens, string why) => tokens.ExpiresAtUtc > DateTimeOffset.UtcNow
+        ? tokens.AccessToken
+        : throw new HttpRequestException($"The sign-in couldn't be renewed: {why}");
 
     /// <summary>
     /// The signed-in user from the stored id token (no network call).

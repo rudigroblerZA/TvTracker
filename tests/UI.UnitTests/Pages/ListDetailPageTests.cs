@@ -150,8 +150,8 @@ public class ListDetailPageTests : PageTests
         Assert.Equal(["Severance"], Cards(cut));
 
         Service.Get(Path, Of("Sundays", "Slow ones", shared: true, items: Item(Severance, "Severance")));
-        cut.Find("input[aria-label=Name]").Change("Sundays");
-        cut.Find("textarea[aria-label=Description]").Change("Slow ones");
+        cut.Find("input[aria-label=Name]").Input("Sundays");
+        cut.Find("textarea[aria-label=Description]").Input("Slow ones");
         cut.Find("form").Submit();
 
         cut.WaitForAssertion(() => Assert.Equal("Sundays", cut.Find("h1").TextContent));
@@ -166,7 +166,7 @@ public class ListDetailPageTests : PageTests
     {
         var cut = Open(Of("Weekend"));
         Button(cut, "Rename")!.Click();
-        cut.Find("input[aria-label=Name]").Change("Sundays");
+        cut.Find("input[aria-label=Name]").Input("Sundays");
 
         Button(cut, "Cancel")!.Click();
 
@@ -182,7 +182,7 @@ public class ListDetailPageTests : PageTests
         Service.Fails(HttpMethod.Put, Path);
         var cut = Open(Of("Weekend"));
         Button(cut, "Rename")!.Click();
-        cut.Find("input[aria-label=Name]").Change("Sundays");
+        cut.Find("input[aria-label=Name]").Input("Sundays");
 
         cut.Find("form").Submit();
 
@@ -197,7 +197,7 @@ public class ListDetailPageTests : PageTests
         Service.On(HttpMethod.Put, Path, _ => TvTracker.Tests.StandInHttp.Json("""{"errors":{"name":["A list needs a name."]}}""", System.Net.HttpStatusCode.BadRequest));
         var cut = Open(Of("Weekend"));
         Button(cut, "Rename")!.Click();
-        cut.Find("input[aria-label=Name]").Change("");
+        cut.Find("input[aria-label=Name]").Input("");
 
         cut.Find("form").Submit();
 

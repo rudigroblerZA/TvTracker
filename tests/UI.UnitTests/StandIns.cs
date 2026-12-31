@@ -144,6 +144,19 @@ public sealed class Device : IPlatformServices
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// What was half written as a session ended, as the browser's tab keeps it.
+    /// </summary>
+    public Dictionary<string, string> Drafts { get; } = [];
+
+    public Task KeepDraftAsync(string key, string draft)
+    {
+        Drafts[key] = draft;
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> TakeDraftAsync(string key) => Task.FromResult(Drafts.Remove(key, out var draft) ? draft : null);
+
     public bool BottomBar { get; set; }
     public bool BottomBarWhenNarrow { get; set; }
     public bool Tv { get; set; }
