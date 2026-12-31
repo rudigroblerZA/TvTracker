@@ -2,6 +2,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using TvTracker.Tests;
 using Social.API.Notifications;
 using Social.Data;
 
@@ -152,6 +153,20 @@ public sealed class NotificationsApiTests(NotificationsApp app) : IClassFixture<
 
         Assert.Equal("new@example.test", (await changed.Content.ReadFromJsonAsync<PreferencesDto>(Ct))!.Email);
         Assert.Equal("new@example.test", (await kept.Content.ReadFromJsonAsync<PreferencesDto>(Ct))!.Email);
+    }
+
+    [Fact]
+    public async Task An_address_still_to_be_confirmed_gets_no_alerts()
+    {
+        var member = Member();
+        using var unconfirmed = app.ClientFor(member, "somebody@example.test");
+        unconfirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "false");
+
+        var first = await NotificationsApp.GetAsync<PreferencesDto>(unconfirmed, "/api/v1/preferences");
+        using var changed = await unconfirmed.PutAsJsonAsync("/api/v1/preferences", Quiet, Ct);
+
+        Assert.Null(first!.Email);
+        Assert.Null((await changed.Content.ReadFromJsonAsync<PreferencesDto>(Ct))!.Email);
     }
 
     [Fact]

@@ -226,7 +226,7 @@ public class NotificationSettingsTests : PageTests
         var cut = Open(Saved with { Email = null });
 
         cut.WaitForAssertion(() => Assert.True(Field(cut, "One email a week").HasAttribute("disabled")));
-        Assert.Contains("It needs an email address on your account.", Texts(cut, "span.muted"));
+        Assert.Contains("It needs a confirmed email address on your account.", Texts(cut, "span.muted"));
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public class NotificationSettingsTests : PageTests
         var cut = Open();
 
         cut.WaitForAssertion(() => Assert.False(Field(cut, "One email a week").HasAttribute("disabled")));
-        Assert.DoesNotContain("It needs an email address on your account.", Texts(cut, "span.muted"));
+        Assert.DoesNotContain("It needs a confirmed email address on your account.", Texts(cut, "span.muted"));
     }
 
     [Fact]
@@ -448,7 +448,7 @@ public class NotificationSettingsTests : PageTests
         Button(cut, "Send me a test notification").Click();
 
         cut.WaitForAssertion(() => Assert.Equal("No test was sent. See why under Notifications.", status.Saved));
-        Assert.Equal(["Phone: Couch Club isn't set up to send these yet.", "Browser: off. Tick it under \"Send them by\" and save.", "Email: your account has no email address."],
+        Assert.Equal(["Phone: Couch Club isn't set up to send these yet.", "Browser: off. Tick it under \"Send them by\" and save.", "Email: your account has no confirmed email address."],
             Texts(cut, "ul.tested li"));
     }
 

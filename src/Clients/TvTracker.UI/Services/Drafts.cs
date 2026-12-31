@@ -24,6 +24,11 @@ public sealed class Drafts : IDisposable
     /// </summary>
     internal static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>
+    /// The longest draft given to the browser: under what the web app takes in one message (its Program.cs).
+    /// </summary>
+    internal const int MaxBytes = 60 * 1024;
+
     private readonly ConnectionState connection;
     private readonly UserSession session;
     private readonly IPlatformServices platform;
@@ -146,7 +151,12 @@ public sealed class Drafts : IDisposable
     {
         try
         {
-            await platform.KeepDraftAsync(key, JsonSerializer.Serialize(draft, Json));
+            var json = JsonSerializer.Serialize(draft, Json);
+            // As the browser gives it back: a string in JSON. One too long for a message would end the page it comes back to.
+            if (JsonSerializer.SerializeToUtf8Bytes(json, Json).Length <= MaxBytes)
+            {
+                await platform.KeepDraftAsync(key, json);
+            }
         }
         catch (Exception)
         {
@@ -178,3 +188,9 @@ public sealed record TipDraft(string Text, bool IsSpoiler);
 public sealed record CorrectionDraft(string Field, string? Value, string? Note);
 
 public sealed record ListDraft(string? Name, string? Description);
+
+/// <summary>A league's questions being written; for a league not started yet, with the episode chosen for it.</summary>
+public sealed record LeagueDraft(IReadOnlyList<Models.QuestionDraft> Questions, Guid? Episode = null);
+
+/// <summary>What a moderator has made of the suggested corrections they haven't settled yet, by correction.</summary>
+public sealed record ModerationDraft(IReadOnlyDictionary<Guid, string> Edits);

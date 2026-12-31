@@ -114,7 +114,7 @@ public static class NotificationsApi
         prefs.DigestDay = request.DigestDay ?? prefs.DigestDay;
         prefs.DigestHour = request.DigestHour is { } hour ? Math.Clamp(hour, 0, 23) : prefs.DigestHour;
         prefs.SeasonVerdicts = request.SeasonVerdicts ?? prefs.SeasonVerdicts;
-        prefs.Email = user.GetEmail() ?? prefs.Email;
+        prefs.Email = user.GetConfirmedEmail() ?? prefs.Email;
         prefs.UpdatedAtUtc = time.GetUtcNow().UtcDateTime;
 
         await db.SaveChangesAsync(ct);
@@ -387,7 +387,7 @@ public static class NotificationsApi
         var prefs = await db.NotificationPreferences.FindAsync([userId], ct);
         if (prefs is null)
         {
-            prefs = new NotificationPreferences { UserId = userId, Email = user.GetEmail(), UpdatedAtUtc = time.GetUtcNow().UtcDateTime };
+            prefs = new NotificationPreferences { UserId = userId, Email = user.GetConfirmedEmail(), UpdatedAtUtc = time.GetUtcNow().UtcDateTime };
             db.NotificationPreferences.Add(prefs);
         }
         return prefs;
