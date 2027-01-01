@@ -8,10 +8,9 @@ namespace Catalog.API.Services;
 public enum TextVerdict { Ok, Held, Rejected }
 
 /// <summary>
-/// The light moderation layer: who moderates, what a post may contain, how often people may post and flag, and what
+/// The light moderation layer: what a post may contain, how often people may post and flag, and what
 /// flags do on their own before a moderator looks.
 /// <list type="bullet">
-/// <item><b>Moderators:</b> admins, and accounts with the moderator role (<see cref="AppAdmins"/>).</item>
 /// <item><b>Blocked terms</b> (<c>Moderation:BlockedTerms</c>, whole words) are refused when posting.</item>
 /// <item><b>Links</b> are held for review, the usual shape of spam; the author sees the post meanwhile.</item>
 /// <item>

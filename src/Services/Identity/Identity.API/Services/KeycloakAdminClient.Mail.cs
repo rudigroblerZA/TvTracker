@@ -159,11 +159,11 @@ public sealed partial class KeycloakAdminClient
     private static bool MailIsTheApps(JsonObject? realm) => realm?["attributes"]?[MailMark]?.GetValue<string>() == "true";
 
     /// <summary>
-    /// The realm's attributes with the mark set. All of them go back: Keycloak drops the ones a save leaves out.
+    /// The realm's attributes with the mark set, to send back (<see cref="AttributesOf"/>).
     /// </summary>
     private static JsonObject WithMailMark(JsonObject? realm, bool theApps)
     {
-        var attributes = realm?["attributes"] is JsonObject existing ? (JsonObject)existing.DeepClone() : new JsonObject();
+        var attributes = AttributesOf(realm);
         attributes[MailMark] = theApps ? "true" : "false";
         return attributes;
     }

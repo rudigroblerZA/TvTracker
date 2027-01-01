@@ -70,15 +70,17 @@ public static class TestApi
     }
 
     /// <summary>
-    /// Makes the client's requests a member's: their id, and whichever of the name, sign-in name, email and realm role are given.
+    /// Makes the client's requests a member's: their id, and whichever of the name, sign-in name, email, realm role and whether
+    /// that email is confirmed are given.
     /// </summary>
     public static HttpClient SignedInAs(this HttpClient client, string userId, string? name = null, string? username = null, string? email = null,
-        string? role = null)
+        string? role = null, bool? emailVerified = null)
     {
         client.DefaultRequestHeaders.Add(TestSignIn.UserHeader, userId);
         foreach (var (header, value) in new[]
         {
-            (TestSignIn.NameHeader, name), (TestSignIn.UsernameHeader, username), (TestSignIn.EmailHeader, email), (TestSignIn.RoleHeader, role)
+            (TestSignIn.NameHeader, name), (TestSignIn.UsernameHeader, username), (TestSignIn.EmailHeader, email), (TestSignIn.RoleHeader, role),
+            (TestSignIn.EmailVerifiedHeader, emailVerified?.ToString().ToLowerInvariant())
         })
         {
             if (value is not null)

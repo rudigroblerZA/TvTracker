@@ -18,7 +18,7 @@ namespace WebApp.UnitTests;
 /// </summary>
 public sealed class ServerTokenStoreTests
 {
-    private readonly MemoryDistributedCache cache = new(Options.Create(new MemoryDistributedCacheOptions()));
+    private readonly HeldCache cache = new();
     private readonly StandInHttp keycloak;
     private readonly ServerTokenStore store;
 
@@ -111,6 +111,28 @@ public sealed class ServerTokenStoreTests
     }
 
     [Fact]
+    public async Task Everyone_waiting_for_a_refresh_hears_that_keycloak_is_down_from_the_one()
+    {
+        refresh = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        var laptop = await SignedInAsync("ann", Tokens("laptop", minutes: 0));
+        using var leaving = new CancellationTokenSource();
+
+        // The first has read the tokens and started the refresh, which waits to read them again.
+        cache.HoldRead(2);
+        var first = store.GetValidAccessTokenAsync(laptop, leaving.Token);
+        Task[] others = [store.GetValidAccessTokenAsync(laptop, Ct), store.GetValidAccessTokenAsync(laptop, Ct)];
+        await leaving.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        cache.Release();
+
+        foreach (var other in others)
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => other);
+        }
+        Assert.Single(keycloak.Requests);
+    }
+
+    [Fact]
     public async Task A_page_whose_sign_in_has_ended_is_told_so_and_shown_as_signed_out()
     {
         var (provider, state, connection) = Page(await SignedInAsync("ann", Tokens("laptop", minutes: 0)));
@@ -151,5 +173,37 @@ public sealed class ServerTokenStoreTests
 
         Assert.Null(await store.GetValidAccessTokenAsync(nobody, Ct));
         Assert.Null(await store.EndAsync(nobody, Ct));
+    }
+
+    /// <summary>
+    /// A cache in memory, one of whose reads can be made to wait.
+    /// </summary>
+    private sealed class HeldCache : IDistributedCache
+    {
+        private readonly MemoryDistributedCache memory = new(Options.Create(new MemoryDistributedCacheOptions()));
+        private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int readsToHeld;
+
+        /// <param name="read">Which read from now on waits for <see cref="Release"/>, counted from 1.</param>
+        public void HoldRead(int read) => readsToHeld = read;
+
+        public void Release() => released.SetResult();
+
+        public async Task<byte[]?> GetAsync(string key, CancellationToken token = default)
+        {
+            if (Interlocked.Decrement(ref readsToHeld) == 0)
+            {
+                await released.Task.WaitAsync(token);
+            }
+            return memory.Get(key);
+        }
+
+        public byte[]? Get(string key) => memory.Get(key);
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) => memory.Set(key, value, options);
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) => memory.SetAsync(key, value, options, token);
+        public void Refresh(string key) => memory.Refresh(key);
+        public Task RefreshAsync(string key, CancellationToken token = default) => memory.RefreshAsync(key, token);
+        public void Remove(string key) => memory.Remove(key);
+        public Task RemoveAsync(string key, CancellationToken token = default) => memory.RemoveAsync(key, token);
     }
 }

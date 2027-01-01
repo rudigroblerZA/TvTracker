@@ -57,16 +57,8 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
             return false;
         }
 
-        var (status, _) = await SendAsync<JsonNode>(HttpMethod.Post, Users, token, new JsonObject
-        {
-            ["username"] = username,
-            ["email"] = email,
-            ["firstName"] = firstName,
-            ["lastName"] = lastName,
-            ["enabled"] = true,
-            ["emailVerified"] = true,
-            ["credentials"] = new JsonArray(new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false })
-        }, cancellationToken, HttpStatusCode.Conflict);
+        var (status, _) = await SendAsync<JsonNode>(HttpMethod.Post, Users, token, NewUser(username, password, email, firstName, lastName),
+            cancellationToken, HttpStatusCode.Conflict);
         if (status != HttpStatusCode.Conflict)
         {
             return true;
@@ -81,7 +73,24 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
 
     private async Task ResetPasswordAsync(string token, string userId, string password, CancellationToken cancellationToken) =>
         await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{userId}/reset-password", token,
-            new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false }, cancellationToken);
+            PasswordCredential(password), cancellationToken);
+
+    /// <summary>
+    /// An account as Keycloak is asked to make it: its address confirmed, and its password not one to change at sign-in.
+    /// </summary>
+    private static JsonObject NewUser(string username, string password, string email, string firstName, string lastName) => new()
+    {
+        ["username"] = username,
+        ["email"] = email,
+        ["firstName"] = firstName,
+        ["lastName"] = lastName,
+        ["enabled"] = true,
+        ["emailVerified"] = true,
+        ["credentials"] = new JsonArray(PasswordCredential(password))
+    };
+
+    private static JsonObject PasswordCredential(string password) =>
+        new() { ["type"] = "password", ["value"] = password, ["temporary"] = false };
 
     /// <summary>
     /// A token for the master realm's admin (password grant through admin-cli), which can manage clients.
@@ -278,12 +287,8 @@ public sealed partial class KeycloakAdminClient(HttpClient httpClient, IConfigur
         return found?.FirstOrDefault() is JsonObject client && client["id"]?.GetValue<string>() is { } id ? (client, id) : null;
     }
 
-    private async Task<string?> FindUserIdAsync(string token, string username, CancellationToken cancellationToken)
-    {
-        var (_, found) = await SendAsync<JsonArray>(HttpMethod.Get, $"{Users}?username={Uri.EscapeDataString(username)}&exact=true", token, null,
-            cancellationToken);
-        return found?.FirstOrDefault()?["id"]?.GetValue<string>();
-    }
+    private async Task<string?> FindUserIdAsync(string token, string username, CancellationToken cancellationToken) =>
+        (await FindUserAsync(token, username, cancellationToken))?["id"]?.GetValue<string>();
 
     /// <summary>
     /// One admin API call with a bearer token: fails unless it succeeds or answers one of <paramref name="tolerated"/>; a

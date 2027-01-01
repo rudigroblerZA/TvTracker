@@ -123,7 +123,8 @@ public sealed class NotificationsApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A client whose requests are the member's, signed in with the email if one is given.
     /// </summary>
-    public HttpClient ClientFor(string userId, string? email = null) => app!.GetTestClient().SignedInAs(userId, email: email);
+    public HttpClient ClientFor(string userId, string? email = null, bool? emailVerified = null) =>
+        app!.GetTestClient().SignedInAs(userId, email: email, emailVerified: emailVerified);
 
     /// <summary>
     /// What a GET answers the client, read as <typeparamref name="T"/>; fails the test unless the answer is a success.

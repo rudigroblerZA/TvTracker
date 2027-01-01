@@ -139,7 +139,8 @@ public sealed class IdentityApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A client whose requests are the member's, with the name and email their token would carry.
     /// </summary>
-    public HttpClient ClientFor(string userId, string? name = null, string? email = null) => app!.GetTestClient().SignedInAs(userId, name, email: email);
+    public HttpClient ClientFor(string userId, string? name = null, string? email = null, bool? emailVerified = null) =>
+        app!.GetTestClient().SignedInAs(userId, name, email: email, emailVerified: emailVerified);
 
     /// <summary>
     /// A client signed in as the app's admin.

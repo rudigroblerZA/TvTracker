@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using TvTracker.UI.Services;
 
 namespace TvTracker.Mobile.Services;
 
@@ -82,12 +83,6 @@ public static class MobileSettings
 
     public const string ClientId = "tvtracker-mobile";
 
-    /// <summary>
-    /// The site's page for a phone's sign-in: the same path as WebApp's AndroidAppLinks and the redirect Identity.API
-    /// allows in Keycloak.
-    /// </summary>
-    public const string SignedInPath = "/app/signed-in";
-
     private const string SchemeRedirect = "tvtracker://callback";
 
     /// <summary>
@@ -96,7 +91,7 @@ public static class MobileSettings
     /// while after the install. Everywhere else (older Android, no certificate on the site yet, a TV, which signs in
     /// inside the app, iOS) it is the app's scheme, and PKCE makes a code another app caught useless to it.
     /// </summary>
-    public static string RedirectUri => SiteIsVerified() ? new Uri(WebAddress, SignedInPath).AbsoluteUri : SchemeRedirect;
+    public static string RedirectUri => SiteIsVerified() ? new Uri(WebAddress, DeepLinks.SignedInPath).AbsoluteUri : SchemeRedirect;
 
     private static bool SiteIsVerified()
     {

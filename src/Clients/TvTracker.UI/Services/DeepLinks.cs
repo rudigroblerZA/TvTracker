@@ -15,6 +15,12 @@ public static class DeepLinks
         ["/shows/", "/episodes/", "/people/", "/lists/", "/l/", "/users/", "/groups/", "/universes/", "/invite/", "/family/join/"];
 
     /// <summary>
+    /// The site's page where a phone's sign-in comes back to: the app names it to Keycloak and takes the address, and
+    /// the web app serves it to a browser that loads it all the same. The AppHost allows it in Keycloak.
+    /// </summary>
+    public const string SignedInPath = "/app/signed-in";
+
+    /// <summary>
     /// tvtracker://shows/{id} and https://<paramref name="siteHost"/>/shows/{id} → "/shows/{id}"; null for a link that is
     /// neither. Sign-in callbacks (tvtracker://callback) are WebAuthenticator's.
     /// </summary>

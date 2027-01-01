@@ -32,20 +32,15 @@ public static partial class BrandingApi
     public static void MapBrandingApi(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/v1/branding", GetAsync);
-        app.MapPut("/api/v1/admin/branding", SaveAsync).RequireAuthorization();
+        app.MapPut("/api/v1/admin/branding", SaveAsync).RequireAuthorization().RequireAppAdmin();
     }
 
     private static async Task<Ok<BrandingDto>> GetAsync(IdentityContext db, CancellationToken ct) =>
         TypedResults.Ok(ToDto(await db.SiteSettings.AsNoTracking().SingleOrDefaultAsync(ct)));
 
-    private static async Task<Results<Ok<BrandingDto>, NotFound, ValidationProblem>> SaveAsync(BrandingDto request, ClaimsPrincipal user,
-        IConfiguration config, IdentityContext db, TimeProvider time, KeycloakAdminClient keycloak, ILoggerFactory loggers, CancellationToken ct)
+    private static async Task<Results<Ok<BrandingDto>, ValidationProblem>> SaveAsync(BrandingDto request,
+        IdentityContext db, TimeProvider time, KeycloakAdminClient keycloak, ILoggerFactory loggers, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user))
-        {
-            return TypedResults.NotFound();
-        }
-
         var cleaned = Clean(request);
         if (Problem(cleaned) is { } problem)
         {

@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿using System.Collections.Concurrent;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Distributed;
@@ -19,10 +20,10 @@ public sealed partial class ServerTokenStore(
     ILogger<ServerTokenStore> logger)
 {
     /// <summary>
-    /// One refresh at a time for a sign-in: its key picks a gate. A fixed number of them, as there is no telling when a
-    /// sign-in is over; two that share one now and then wait for each other.
+    /// The refreshes under way, by the sign-in's key. A page asks for several things at once: they share one, and how it
+    /// ends, so that Keycloak in trouble is waited for once and not by each in turn.
     /// </summary>
-    private static readonly SemaphoreSlim[] Gates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+    private readonly ConcurrentDictionary<string, Lazy<Task<string?>>> refreshes = new();
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromSeconds(60);
 
     /// <summary>
@@ -92,12 +93,17 @@ public sealed partial class ServerTokenStore(
             return tokens.AccessToken;
         }
 
-        var gate = Gates[(uint)key.GetHashCode() % Gates.Length];
-        await gate.WaitAsync(ct);
+        // Whoever started it may leave, and the others still want it: a caller's leaving ends its own wait alone.
+        return await refreshes.GetOrAdd(key, k => new Lazy<Task<string?>>(() => RenewAsync(k))).Value.WaitAsync(ct);
+    }
+
+    private async Task<string?> RenewAsync(string key)
+    {
+        var ct = CancellationToken.None;
         try
         {
-            // Another request may have refreshed while we waited.
-            tokens = await GetAsync(key, ct);
+            // Read again: the refresh before this one may have just finished.
+            var tokens = await GetAsync(key, ct);
             if (tokens is null)
             {
                 return null;
@@ -119,7 +125,7 @@ public sealed partial class ServerTokenStore(
         }
         finally
         {
-            gate.Release();
+            refreshes.TryRemove(key, out _);
         }
     }
 

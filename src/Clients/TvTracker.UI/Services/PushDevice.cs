@@ -284,8 +284,19 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
     /// registering would put back one the member took off.
     /// </summary>
     private bool IsDueToBeSeen() => DeviceId is not null
-        && !(DateTimeOffset.TryParse(memory.Read(SeenKey), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var seen)
-            && (time.GetUtcNow() - seen).Duration() < SeenEvery);
+        && !SeenLately(memory.Read(SeenKey), time.GetUtcNow());
+
+    /// <summary>
+    /// When a phone or browser last said it is in use, as it keeps it; read back by <see cref="SeenLately"/>.
+    /// </summary>
+    internal static string SeenStamp(DateTimeOffset now) => now.ToString("O", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Whether that was less than <see cref="SeenEvery"/> ago. Not when it is that far ahead: the clock was put back.
+    /// </summary>
+    internal static bool SeenLately(string? stamp, DateTimeOffset now) =>
+        DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var seen)
+        && (now - seen).Duration() < SeenEvery;
 
     private async Task<bool> RegisterAsync(string token, Guid? replaces, bool turnOn, CancellationToken ct)
     {
@@ -300,7 +311,7 @@ public sealed partial class PushDevice(IPushTokenProvider tokens, IPushMemory me
         }
         memory.Keep(RegisteredKey, token);
         memory.Keep(DeviceKey, device.Id.ToString());
-        memory.Keep(SeenKey, time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
+        memory.Keep(SeenKey, SeenStamp(time.GetUtcNow()));
         return true;
     }
 

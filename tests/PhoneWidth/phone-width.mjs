@@ -86,7 +86,7 @@ function outOfTheirBox() {
   return found;
 }
 
-/** Runs in the page: resolves once it has a heading and has stopped changing. */
+/** Runs in the page: resolves once it shows something and has stopped changing. */
 function settled() {
   return new Promise((resolve, reject) => {
     const started = Date.now();

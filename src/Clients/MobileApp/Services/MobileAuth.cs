@@ -250,9 +250,10 @@ public sealed class MobileAuthService(IHttpClientFactory http, ConnectionState c
         {
             return await _renewal.RunAsync(RenewAsync);
         }
-        catch (HttpRequestException ex)
+        catch (HttpRequestException) when (tokens.ExpiresAtUtc > DateTimeOffset.UtcNow)
         {
-            return StillGood(tokens, ex.Message);
+            // Renewed a little early, so the one there is will do while it lasts.
+            return tokens.AccessToken;
         }
     }
 
@@ -303,13 +304,6 @@ public sealed class MobileAuthService(IHttpClientFactory http, ConnectionState c
         // Not when signed out meanwhile (signing out doesn't wait for this): it would sign them in again.
         return await ReplaceAsync(tokens, updated) ? updated.AccessToken : null;
     }
-
-    /// <summary>
-    /// The token there is, while it lasts: it is renewed a little early.
-    /// </summary>
-    private static string StillGood(MobileTokens tokens, string why) => tokens.ExpiresAtUtc > DateTimeOffset.UtcNow
-        ? tokens.AccessToken
-        : throw new HttpRequestException($"The sign-in couldn't be renewed: {why}");
 
     /// <summary>
     /// The signed-in user from the stored id token (no network call).

@@ -123,7 +123,7 @@ public sealed partial class KeycloakAdminClient
                 }
                 throw new InvalidOperationException($"Keycloak has an account with the username {username} already.");
             }
-            id = (await FindUserAsync(token, username, cancellationToken))?["id"]?.GetValue<string>()
+            id = await FindUserIdAsync(token, username, cancellationToken)
                 ?? throw new InvalidOperationException($"Keycloak doesn't have the account {username} it just created.");
             outcome = AdminAccountOutcome.Created;
         }
@@ -174,16 +174,8 @@ public sealed partial class KeycloakAdminClient
         // False when the username or the address is another account's, or the configured address is one Keycloak won't take.
         async Task<bool> CreateAsync(string address)
         {
-            var (status, _) = await SendAsync<JsonNode>(HttpMethod.Post, Users, token, new JsonObject
-            {
-                ["username"] = username,
-                ["email"] = address,
-                ["firstName"] = firstName,
-                ["lastName"] = lastName,
-                ["enabled"] = true,
-                ["emailVerified"] = true,
-                ["credentials"] = new JsonArray(new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false })
-            }, cancellationToken, address == configuredEmail ? AddressRefused : [HttpStatusCode.Conflict]);
+            var (status, _) = await SendAsync<JsonNode>(HttpMethod.Post, Users, token, NewUser(username, password, address, firstName, lastName),
+                cancellationToken, address == configuredEmail ? AddressRefused : [HttpStatusCode.Conflict]);
             return !AddressRefused.Contains(status);
         }
     }
@@ -215,8 +207,8 @@ public sealed partial class KeycloakAdminClient
     /// linked outside accounts, the address a reset link would go to, a step still asked of them at sign-in, and the
     /// sessions and tokens they have now.
     /// <para>In that order: the ways in go first and the sessions last, so nobody signs in again with what is about to
-    /// go and keeps that session. They are ended whatever became of the address, and an address another account
-    /// holds (Keycloak answers 409) doesn't stop the rest: the account gets one nobody holds, and this
+    /// go and keeps that session. They are ended whatever became of the address, and an address Keycloak won't
+    /// give it (<see cref="AddressRefused"/>) doesn't stop the rest: the account gets one nobody holds, and this
     /// answers false.</para>
     /// </summary>
     private async Task<bool> ReclaimAsync(string token, JsonObject user, string id, string password, string email, CancellationToken cancellationToken)
@@ -246,7 +238,7 @@ public sealed partial class KeycloakAdminClient
                 AddressRefused);
             if (AddressRefused.Contains(status))
             {
-                // Another account has the address, which whoever held this one may have seen to.
+                // Not one Keycloak takes, or another account has it, which whoever held this one may have seen to.
                 await SendAsync<JsonNode>(HttpMethod.Put, $"{Users}/{id}", token, Reclaimed(user, UnheldAddress()), cancellationToken);
             }
             return !AddressRefused.Contains(status);
@@ -258,7 +250,7 @@ public sealed partial class KeycloakAdminClient
     }
 
     /// <summary>
-    /// An address for the admin account when another account holds its own. Made up here, it can't be taken already,
+    /// An address for the admin account when Keycloak won't give it its own. Made up here, it can't be taken already,
     /// or guessed and taken first; example.com receives no mail.
     /// </summary>
     private static string UnheldAddress() => $"app-admin-{Guid.NewGuid():N}@example.com";
@@ -287,7 +279,7 @@ public sealed partial class KeycloakAdminClient
             foreach (var name in (configuration.GetSection(section).Get<string[]>() ?? []).Where(n => !string.IsNullOrWhiteSpace(n)))
             {
                 var roleName = role["name"]!.GetValue<string>();
-                if ((await FindUserAsync(master, name, cancellationToken))?["id"]?.GetValue<string>() is not { } id)
+                if (await FindUserIdAsync(master, name, cancellationToken) is not { } id)
                 {
                     RoleNotCarriedOver(logger, name, section, roleName);
                 }
@@ -332,13 +324,12 @@ public sealed partial class KeycloakAdminClient
         try
         {
             var realm = await GetRealmAsync(master, cancellationToken);
-            var attributes = realm?["attributes"] is JsonObject existing ? (JsonObject)existing.DeepClone() : new JsonObject();
+            var attributes = AttributesOf(realm);
             var held = attributes[RegistrationHeld]?.GetValue<string>() == "true";
             if (!held && attributes[AdminMark]?.GetValue<string>() == id && attributes[RolesMark]?.GetValue<string>() == "true")
             {
                 return false;
             }
-            // All of them go back: Keycloak drops the ones a save leaves out.
             attributes[AdminMark] = id;
             attributes[RolesMark] = "true";
             attributes.Remove(RegistrationHeld);
@@ -366,9 +357,12 @@ public sealed partial class KeycloakAdminClient
         try
         {
             var realm = await GetRealmAsync(master, cancellationToken);
-            var attributes = realm?["attributes"] is JsonObject existing ? (JsonObject)existing.DeepClone() : new JsonObject();
-            attributes.Remove(AdminMark);
-            if (id is not null)
+            var attributes = AttributesOf(realm);
+            if (id is null)
+            {
+                attributes.Remove(AdminMark);
+            }
+            else
             {
                 attributes[AdminMark] = id;
             }
@@ -379,6 +373,12 @@ public sealed partial class KeycloakAdminClient
             RealmAttributes.Release();
         }
     }
+
+    /// <summary>
+    /// A copy of the realm's attributes, to change and send back whole: Keycloak drops the ones a save leaves out.
+    /// </summary>
+    private static JsonObject AttributesOf(JsonObject? realm) =>
+        realm?["attributes"] is JsonObject attributes ? (JsonObject)attributes.DeepClone() : new JsonObject();
 
     /// <summary>
     /// A copy of what Keycloak gave for a user with these properties set, to send back whole as its console does.

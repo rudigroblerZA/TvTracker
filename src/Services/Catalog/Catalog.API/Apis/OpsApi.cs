@@ -64,17 +64,11 @@ public static partial class OpsApi
     /// admins (<see cref="AppAdmins"/>) in any environment; 404 for anyone else, as the affiliate report.
     /// </summary>
     public static void MapDeadLettersApi(this IEndpointRouteBuilder app) =>
-        app.MapPost("/api/v1/ops/dead-letters/replay", ReplayDeadLettersAsync).RequireAuthorization();
+        app.MapPost("/api/v1/ops/dead-letters/replay", ReplayDeadLettersAsync).RequireAuthorization().RequireAppAdmin();
 
-    private static async Task<Results<Ok<IReadOnlyDictionary<string, int>>, NotFound, ProblemHttpResult>> ReplayDeadLettersAsync(
-        ClaimsPrincipal user, RabbitMQEventBus bus, ILogger<OpsStats> logger, int? max, CancellationToken ct)
-    {
-        if (!AppAdmins.Is(user))
-        {
-            return TypedResults.NotFound();
-        }
-        return await ReplayAsync(bus, Math.Clamp(max ?? MaxReplay, 1, MaxReplay), logger, ct) is { } replayed ? TypedResults.Ok(replayed) : BrokerDown();
-    }
+    private static async Task<Results<Ok<IReadOnlyDictionary<string, int>>, ProblemHttpResult>> ReplayDeadLettersAsync(
+        RabbitMQEventBus bus, ILogger<OpsStats> logger, int? max, CancellationToken ct) =>
+        await ReplayAsync(bus, Math.Clamp(max ?? MaxReplay, 1, MaxReplay), logger, ct) is { } replayed ? TypedResults.Ok(replayed) : BrokerDown();
 
     /// <summary>
     /// The replay's counts, or null when the broker couldn't be reached or dropped the connection part-way: letters

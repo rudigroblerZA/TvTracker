@@ -191,7 +191,6 @@ var financialsApi = Project("financials-api", "../Services/Financials/Financials
     .WithEnvironment("Branding__Refresh", "false")
     .WithHttpHealthCheck("/health");
 
-// The data export collects each service's data for the user.
 // Moderation:BlockedTerms are refused in posts.
 foreach (var term in builder.Configuration.GetSection("Moderation:BlockedTerms").GetChildren())
 {
@@ -214,6 +213,7 @@ identityApi
     .WithEnvironment("Admin__Account__Username", "admin")
     .WithEnvironment("Admin__Account__Password", appAdminPassword);
 
+// The data export collects each service's data for the user.
 identityApi
     .WithReference(catalogApi)
     .WithReference(socialApi)

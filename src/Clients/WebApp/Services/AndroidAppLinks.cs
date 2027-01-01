@@ -1,5 +1,6 @@
 ﻿using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
+using TvTracker.UI.Services;
 
 namespace WebApp.Services;
 
@@ -9,18 +10,13 @@ namespace WebApp.Services;
 /// <item><b><c>/.well-known/assetlinks.json</c></b> names the app and the certificates it is signed with
 /// (<c>AndroidApp:Package</c>, <c>AndroidApp:Certificates</c>: SHA-256 fingerprints, separated by commas). Android reads
 /// it when the app is installed. Without a certificate there is no such page, and the app goes on as it did.</item>
-/// <item><b><see cref="SignedInPath"/></b> is where Keycloak sends a phone's sign-in. The app takes that address before
+/// <item><b><see cref="DeepLinks.SignedInPath"/></b> is where Keycloak sends a phone's sign-in. The app takes that address before
 /// the browser loads it; a browser that loads it all the same gets a button that hands it to the app by its package
 /// name, so no other app is offered it.</item>
 /// </list>
 /// </summary>
 public sealed partial record AndroidAppLinks(string Package, IReadOnlyList<string> Certificates)
 {
-    /// <summary>
-    /// The same path as the app's (MobileSettings.SignedInPath) and the one Identity.API lets Keycloak redirect to.
-    /// </summary>
-    public const string SignedInPath = "/app/signed-in";
-
     public static AndroidAppLinks From(IConfiguration configuration) => new(
         configuration["AndroidApp:Package"] is { Length: > 0 } package ? package : "com.tvtracker.mobile",
         [.. (configuration["AndroidApp:Certificates"] ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -53,11 +49,11 @@ public sealed partial record AndroidAppLinks(string Package, IReadOnlyList<strin
     }
 
     /// <summary>
-    /// The page a browser shows at <see cref="SignedInPath"/>, with <paramref name="query"/> as it came (percent-encoded).
+    /// The page a browser shows at <see cref="DeepLinks.SignedInPath"/>, with <paramref name="query"/> as it came (percent-encoded).
     /// </summary>
     public string SignedInPage(string host, string query)
     {
-        var intent = $"intent://{host}{SignedInPath}{query}#Intent;scheme=https;package={Package};end";
+        var intent = $"intent://{host}{DeepLinks.SignedInPath}{query}#Intent;scheme=https;package={Package};end";
         return $$"""
             <!doctype html>
             <html lang="en">
@@ -92,7 +88,7 @@ public sealed partial record AndroidAppLinks(string Package, IReadOnlyList<strin
         var statement = links.Statement();
         app.MapGet("/.well-known/assetlinks.json", () => statement is null ? Results.NotFound() : Results.Json(statement));
 
-        app.MapGet(SignedInPath, (HttpContext http) =>
+        app.MapGet(DeepLinks.SignedInPath, (HttpContext http) =>
         {
             // The address holds the sign-in's one-time code: not kept, and not told to anyone.
             http.Response.Headers.CacheControl = "no-store";
