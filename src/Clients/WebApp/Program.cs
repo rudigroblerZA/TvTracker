@@ -106,17 +106,7 @@ builder.Services.AddTvTrackerUi(name => new Uri($"https+http://{ApiClients.Servi
     builder.Configuration["Branding:Operator"], builder.Configuration["Branding:ContactEmail"], builder.Configuration["Catalog:Provider"],
     builder.Configuration["Branding:OperatorAddress"], builder.Configuration["Branding:CompanyNumber"], builder.Configuration["Branding:GoverningLaw"]);
 
-// Services rate limit per visitor (the UI forwards each browser's IP), so a 429 is one visitor's answer, not a sign the
-// service is down. Don't retry it (every retry spends another of their requests) and don't let it trip the circuit
-// breaker, which this process shares across all visitors and which, once open, fails everyone's calls.
-builder.Services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
-{
-    options.Retry.ShouldHandle = args => ValueTask.FromResult(IsTransientExceptTooManyRequests(args.Outcome));
-    options.CircuitBreaker.ShouldHandle = args => ValueTask.FromResult(IsTransientExceptTooManyRequests(args.Outcome));
-});
-
-static bool IsTransientExceptTooManyRequests(Polly.Outcome<HttpResponseMessage> outcome) =>
-    outcome.Result?.StatusCode != System.Net.HttpStatusCode.TooManyRequests && HttpClientResiliencePredicates.IsTransient(outcome);
+builder.Services.PostConfigureAll<HttpStandardResilienceOptions>(VisitorRateLimits.LeaveToTheVisitor);
 builder.Services.AddScoped<IAccessTokenProvider, WebAccessTokenProvider>();
 builder.Services.AddScoped<BrowserPush>();
 builder.Services.AddScoped<IAuthActions, WebAuthActions>();

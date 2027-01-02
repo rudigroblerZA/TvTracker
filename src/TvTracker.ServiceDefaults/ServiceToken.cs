@@ -189,7 +189,8 @@ public static class ServiceClients
     /// </summary>
     public static IServiceCollection AddServiceToken(this IServiceCollection services, string section, string defaultClientId)
     {
-        services.AddHttpClient(nameof(ServiceToken));
+        // Another token does no harm, and a client made twice answers 409, which is as good.
+        services.AddHttpClient(nameof(ServiceToken)).WithRepeatablePosts();
         services.AddSingleton(sp => new ServiceToken(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(ServiceToken)),
             sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>(), sp.GetRequiredService<ILogger<ServiceToken>>(),
             section, defaultClientId));

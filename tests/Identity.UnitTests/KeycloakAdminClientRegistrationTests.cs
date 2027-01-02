@@ -52,7 +52,7 @@ public sealed class KeycloakAdminClientRegistrationTests
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddConfiguration(Configuration(("Keycloak:AdminUsername", "admin"), ("Keycloak:AdminPassword", "admin")));
         builder.AddServiceDefaults();
-        builder.Services.AddKeycloakAdminClient().ConfigurePrimaryHttpMessageHandler(() => keycloak);
+        builder.Services.AddHttpClient<KeycloakAdminClient>().ConfigurePrimaryHttpMessageHandler(() => keycloak);
         return builder.Build();
     }
 }
