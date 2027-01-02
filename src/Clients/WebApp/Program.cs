@@ -20,7 +20,8 @@ builder.AddFeatureFlags();
 // Server-side token store (Redis), so access tokens never go to the browser.
 builder.AddRedisDistributedCache("redis");
 builder.Services.AddSingleton<ServerTokenStore>();
-builder.Services.AddHttpClient("keycloak");
+// Only renews sign-ins, and a refresh token can be used again.
+builder.Services.AddHttpClient("keycloak").WithRepeatablePosts();
 
 // The keys that protect the auth cookie and antiforgery tokens, kept in Redis under a fixed application name: in
 // memory (the default in a container) every restart or deploy would sign everyone out, and two copies of the web app
