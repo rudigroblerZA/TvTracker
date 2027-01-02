@@ -23,6 +23,7 @@ dotnet test tests/Social.IntegrationTests -c Release  # one test project
 - CI (`.github/workflows/ci.yml`) runs format, build, every project in `tests/` and the phone-width check, and fails under the line-coverage `FLOOR` set there.
 - C# and Razor files start with a UTF-8 BOM; keep it when rewriting a file.
 - `BannedSymbols.txt` rejects `DateTime.UtcNow` and `new HttpClient(...)` outside tests, `src/Tools` and the mobile app: take an injected `TimeProvider` and `IHttpClientFactory`.
+- Every service's `HttpClient` retries what can be done twice. A POST or PATCH is sent once (`PostOnce` in ServiceDefaults), since it may have been carried out though it failed; a client whose POSTs only ask something says `.WithRepeatablePosts()`.
 
 ## Pull requests
 

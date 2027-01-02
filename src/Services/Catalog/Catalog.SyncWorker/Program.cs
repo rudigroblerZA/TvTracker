@@ -80,7 +80,7 @@ else if (catalogProvider == CatalogSources.Tvdb)
     {
         http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<TvdbOptions>>().Value.BaseUrl);
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TvTracker/1.0");
-    });
+    }).WithRepeatablePosts(); // Its one POST signs in.
     builder.Services.AddSingleton<TvdbClient>();
     builder.Services.AddSingleton<ICatalogProvider, TvdbCatalogProvider>();
 }

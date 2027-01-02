@@ -55,7 +55,7 @@ public static class Extensions
         {
             // First, so it is outside the resilience handler.
             http.AddHttpMessageHandler(() => new RefusedCallHandler());
-            http.AddStandardResilienceHandler();
+            http.AddStandardResilienceHandler(PostOnce.Configure);
             http.AddServiceDiscovery();
         });
 
@@ -72,6 +72,16 @@ public static class Extensions
 #pragma warning disable EXTEXP0001 // RemoveAllResilienceHandlers is experimental. Catalog.Embeddings, which can't reference this project, calls it too.
         return http.RemoveAllResilienceHandlers();
 #pragma warning restore EXTEXP0001
+    }
+
+    /// <summary>
+    /// For a client whose every POST may be carried out twice with nothing to show for it (it only asks something, or
+    /// fetches a token): they are retried as a GET is, which by default they aren't (<see cref="PostOnce"/>).
+    /// </summary>
+    public static IHttpClientBuilder WithRepeatablePosts(this IHttpClientBuilder http)
+    {
+        http.WithoutResilience().AddStandardResilienceHandler();
+        return http;
     }
 
     public static TBuilder ConfigureOpenTelemetry<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder

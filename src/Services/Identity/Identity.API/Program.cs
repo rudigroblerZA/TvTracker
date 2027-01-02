@@ -19,7 +19,9 @@ builder.AddRabbitMQEventBus("eventbus", MergedServices.Queues)
     .AddSubscription<SubscriptionEndedIntegrationEvent, SubscriptionPlanHandlers>();
 builder.Services.AddIntegrationEventOutbox<IdentityContext>();
 
-builder.Services.AddKeycloakAdminClient();
+// A POST is sent once, as every client's is: creating an account again after its answer was lost gets "taken" (409),
+// which would read as somebody else's account. Whoever asked (KeycloakRetry) starts over from what Keycloak has instead.
+builder.Services.AddHttpClient<KeycloakAdminClient>();
 builder.Services.AddAvatarFetcher();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<ProfileSnapshotPublisher>();

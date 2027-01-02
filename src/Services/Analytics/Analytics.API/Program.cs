@@ -26,6 +26,7 @@ builder.Services.AddHttpClient("logos", client => client.Timeout = TimeSpan.From
 // Taste Match asks Catalog.API, which has the shows' vectors, how alike two sets of shows are; signed in as a service.
 builder.Services.AddServiceToken("Internal", IdentitySettings.InternalClient);
 builder.Services.AddHttpClient<CatalogMatchClient>(http => http.BaseAddress = new Uri("https+http://catalog-api/"))
+    .WithRepeatablePosts()
     .AddHttpMessageHandler<ServiceTokenHandler>();
 // And Social.API, which keeps blocks, before one member answers another's match.
 builder.Services.AddHttpClient<SocialBlocksClient>(http => http.BaseAddress = new Uri("https+http://social-api/"))
