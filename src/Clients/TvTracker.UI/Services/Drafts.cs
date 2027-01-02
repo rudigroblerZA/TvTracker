@@ -25,9 +25,9 @@ public sealed class Drafts : IDisposable
     internal static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>
-    /// The longest draft given to the browser: under what the web app takes in one message (its Program.cs).
+    /// The longest draft given to the browser, which has to come back in one message: the web app allows for it (its Program.cs).
     /// </summary>
-    internal const int MaxBytes = 60 * 1024;
+    public const int MaxBytes = 60 * 1024;
 
     private readonly ConnectionState connection;
     private readonly UserSession session;

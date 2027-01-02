@@ -57,14 +57,14 @@ public static partial class FlagsApi
 
     public static void MapFlagsApi(this IEndpointRouteBuilder app)
     {
-        var api = app.MapGroup("/api/v1/admin/flags").RequireAuthorization();
+        var api = app.MapGroup("/api/v1/admin/flags").RequireAuthorization().RequireAppAdmin();
         api.MapGet("", GetAsync);
         api.MapPut("/{key}", SetAsync);
     }
 
-    private static async Task<Results<Ok<List<FlagDto>>, NotFound>> GetAsync(ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
+    private static async Task<Results<Ok<List<FlagDto>>, NotFound>> GetAsync(IConfiguration config, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user) || Directory(config) is not { } directory)
+        if (Directory(config) is not { } directory)
         {
             return TypedResults.NotFound();
         }
@@ -74,7 +74,7 @@ public static partial class FlagsApi
     private static async Task<Results<Ok<FlagDto>, NotFound, ValidationProblem>> SetAsync(
         string key, SetFlagRequest request, ClaimsPrincipal user, IConfiguration config, ILogger<SetFlagRequest> logger, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user) || Directory(config) is not { } directory)
+        if (Directory(config) is not { } directory)
         {
             return TypedResults.NotFound();
         }

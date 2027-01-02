@@ -13,8 +13,6 @@ public sealed class UserSession : IDisposable
     private readonly IdentityClient identity;
     private readonly AuthenticationStateProvider authState;
     private Task? _loading;
-    // Who the profile was loaded for; null when signed out.
-    private string? _loadedFor;
 
     public UserSession(IdentityClient identity, AuthenticationStateProvider authState)
     {
@@ -27,12 +25,12 @@ public sealed class UserSession : IDisposable
 
     public Profile? Profile { get; private set; }
 
-    public bool IsSignedIn { get; private set; }
+    public bool IsSignedIn => UserId is not null;
 
     /// <summary>
     /// Whose session this is; null when signed out, or until it has been asked for (<see cref="EnsureLoadedAsync"/>).
     /// </summary>
-    public string? UserId => _loadedFor;
+    public string? UserId { get; private set; }
 
     public TimeZoneInfo TimeZone { get; private set; } = TimeZoneInfo.Utc;
 
@@ -60,7 +58,7 @@ public sealed class UserSession : IDisposable
     {
         await loaded;
         // The server raises a change when a circuit starts, with the same person: nothing to load again.
-        if (IdOf(await state) != _loadedFor)
+        if (IdOf(await state) != UserId)
         {
             await LoadAsync(state);
             Changed?.Invoke();
@@ -84,21 +82,19 @@ public sealed class UserSession : IDisposable
 
     private void SignedOut()
     {
-        _loadedFor = null;
-        IsSignedIn = false;
+        UserId = null;
         Profile = null;
         TimeZone = TimeZoneInfo.Utc;
     }
 
     private async Task LoadAsync(Task<AuthenticationState> state)
     {
-        _loadedFor = IdOf(await state);
-        if (_loadedFor is null)
+        UserId = IdOf(await state);
+        if (UserId is null)
         {
             SignedOut();
             return;
         }
-        IsSignedIn = true;
 
         try
         {

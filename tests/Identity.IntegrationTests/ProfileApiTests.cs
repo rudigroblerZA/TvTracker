@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using TvTracker.IntegrationEvents;
-using TvTracker.Tests;
 
 namespace Identity.IntegrationTests;
 
@@ -75,10 +74,8 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     public async Task An_address_still_to_be_confirmed_isnt_taken_over_until_it_is()
     {
         await IdentityApp.GetAsync<ProfileDto>(Member, "/api/v1/profile");
-        using var unconfirmed = app.ClientFor(userId, "Ines Castro", "somebody@example.test");
-        unconfirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "false");
-        using var confirmed = app.ClientFor(userId, "Ines Castro", "somebody@example.test");
-        confirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "true");
+        using var unconfirmed = app.ClientFor(userId, "Ines Castro", "somebody@example.test", emailVerified: false);
+        using var confirmed = app.ClientFor(userId, "Ines Castro", "somebody@example.test", emailVerified: true);
 
         Assert.Equal("ines@example.test", (await IdentityApp.GetAsync<ProfileDto>(unconfirmed, "/api/v1/profile"))!.Email);
         Assert.DoesNotContain(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == userId);
@@ -89,8 +86,7 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
     public async Task An_address_still_to_be_confirmed_is_neither_a_new_profiles_nor_taken_by_saving_one()
     {
         var id = $"unconfirmed-{Guid.NewGuid():N}";
-        using var unconfirmed = app.ClientFor(id, "Ines Castro", "somebody@example.test");
-        unconfirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "false");
+        using var unconfirmed = app.ClientFor(id, "Ines Castro", "somebody@example.test", emailVerified: false);
 
         Assert.Null((await IdentityApp.GetAsync<ProfileDto>(unconfirmed, "/api/v1/profile"))!.Email);
         using var saved = await unconfirmed.PutAsJsonAsync("/api/v1/profile", new UpdateProfileRequest("Ines", null, "UTC", "ZA", "en"),
@@ -101,8 +97,7 @@ public sealed class ProfileApiTests(IdentityApp app) : IClassFixture<IdentityApp
         Assert.Null(Assert.Single(app.Bus.Of<UserRegisteredIntegrationEvent>(), e => e.UserId == id).Email);
         Assert.Null(Assert.Single(app.Bus.Of<UserProfileUpdatedIntegrationEvent>(), e => e.UserId == id).Email);
 
-        using var confirmed = app.ClientFor(id, "Ines Castro", "somebody@example.test");
-        confirmed.DefaultRequestHeaders.Add(TestSignIn.EmailVerifiedHeader, "true");
+        using var confirmed = app.ClientFor(id, "Ines Castro", "somebody@example.test", emailVerified: true);
         Assert.Equal("somebody@example.test", (await IdentityApp.GetAsync<ProfileDto>(confirmed, "/api/v1/profile"))!.Email);
     }
 

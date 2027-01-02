@@ -80,15 +80,13 @@ window.tvtracker = {
             return null;
         }
 
-        const json = subscription.toJSON();
-        return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth };
+        return asDevice(subscription);
     },
 
     // The subscription as subscribePush returns it, when push is on here; null otherwise. Asks nothing.
     pushSubscription: async (publicKey) => {
         if (await window.tvtracker.pushStatus(publicKey) !== "on") return null;
-        const json = (await currentSubscription()).toJSON();
-        return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth };
+        return asDevice(await currentSubscription());
     },
 
     // Signing out: what is sent to the subscription from now on goes nowhere, and what is already showing is closed.
@@ -102,6 +100,12 @@ window.tvtracker = {
 
 function canPush() {
     return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+// A subscription as Social.API registers it (BrowserPush's BrowserSubscription).
+function asDevice(subscription) {
+    const { endpoint, keys } = subscription.toJSON();
+    return { endpoint, p256dh: keys.p256dh, auth: keys.auth };
 }
 
 async function currentSubscription() {

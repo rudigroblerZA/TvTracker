@@ -41,7 +41,7 @@ public class MainActivity : MauiAppCompatActivity
 #if !LOCAL_BACKEND
 [IntentFilter(new[] { Intent.ActionView }, AutoVerify = true,
     Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
-    DataScheme = "https", DataHost = "${tvtrackerHost}", DataPath = Services.MobileSettings.SignedInPath)]
+    DataScheme = "https", DataHost = "${tvtrackerHost}", DataPath = TvTracker.UI.Services.DeepLinks.SignedInPath)]
 #endif
 public class WebAuthenticationCallbackActivity : WebAuthenticatorCallbackActivity
 {

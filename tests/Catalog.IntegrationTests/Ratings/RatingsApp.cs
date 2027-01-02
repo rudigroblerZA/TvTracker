@@ -131,8 +131,8 @@ public sealed class RatingsApp(PostgresServer server) : IAsyncLifetime
     /// <summary>
     /// A client whose requests are the member's.
     /// </summary>
-    public HttpClient ClientFor(string userId, string? name = null, string? username = null) =>
-        app!.GetTestClient().SignedInAs(userId, name, username);
+    public HttpClient ClientFor(string userId, string? name = null) =>
+        app!.GetTestClient().SignedInAs(userId, name);
 
     /// <summary>
     /// A moderator's client.

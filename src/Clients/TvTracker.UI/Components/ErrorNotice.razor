@@ -1,4 +1,5 @@
-﻿@if (!string.IsNullOrEmpty(Message))
+﻿@using System.Text.Json
+@if (!string.IsNullOrEmpty(Message))
 {
     <div class="error-notice" role="alert">
         <span>@Message</span>
@@ -38,11 +39,11 @@
     /// </summary>
     private static string? ProblemText(HttpRequestException ex) => Read(ex, problem =>
     {
-        if (problem.ValueKind == System.Text.Json.JsonValueKind.String)
+        if (problem.ValueKind == JsonValueKind.String)
         {
             return problem.GetString() is { Length: > 0 } words ? words : null;
         }
-        if (problem.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Object)
+        if (problem.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
         {
             foreach (var field in errors.EnumerateObject())
             {
@@ -59,16 +60,16 @@
     /// What a service found wrong with <paramref name="field"/>, when that is all it found wrong; otherwise null.
     /// </summary>
     internal static string? OnlyProblemWith(string field, HttpRequestException ex) => Read(ex, problem =>
-        problem.ValueKind == System.Text.Json.JsonValueKind.Object
-        && problem.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Object
+        problem.ValueKind == JsonValueKind.Object
+        && problem.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object
         && errors.EnumerateObject().Count() == 1 && errors.TryGetProperty(field, out var reasons)
             ? FirstOf(reasons)
             : null);
 
-    private static string? FirstOf(System.Text.Json.JsonElement reasons) =>
-        reasons.ValueKind == System.Text.Json.JsonValueKind.Array && reasons.GetArrayLength() > 0 ? reasons[0].GetString() : null;
+    private static string? FirstOf(JsonElement reasons) =>
+        reasons.ValueKind == JsonValueKind.Array && reasons.GetArrayLength() > 0 ? reasons[0].GetString() : null;
 
-    private static string? Read(HttpRequestException ex, Func<System.Text.Json.JsonElement, string?> find)
+    private static string? Read(HttpRequestException ex, Func<JsonElement, string?> find)
     {
         // Where the body starts, after the status: an object's brace or a string's quote, whichever is first.
         var start = ex.Message.IndexOfAny(['{', '"']);
@@ -78,10 +79,10 @@
         }
         try
         {
-            using var json = System.Text.Json.JsonDocument.Parse(ex.Message[start..]);
+            using var json = JsonDocument.Parse(ex.Message[start..]);
             return find(json.RootElement);
         }
-        catch (System.Text.Json.JsonException)
+        catch (JsonException)
         {
             // Cut short at 1,000 characters, or not JSON.
             return null;

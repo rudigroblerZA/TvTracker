@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using TvTracker.UI.Models;
 
@@ -118,11 +117,10 @@ public sealed partial class BrowserPush(IJSRuntime js, NotificationsClient notif
     }
 
     private async Task<bool> SeenLatelyAsync() =>
-        DateTimeOffset.TryParse(await js.InvokeAsync<string?>("tvtracker.getPreference", SeenKey), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var seen)
-        && (time.GetUtcNow() - seen).Duration() < PushDevice.SeenEvery;
+        PushDevice.SeenLately(await js.InvokeAsync<string?>("tvtracker.getPreference", SeenKey), time.GetUtcNow());
 
     private async Task KeepSeenAsync() =>
-        await js.InvokeVoidAsync("tvtracker.setPreference", SeenKey, time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
+        await js.InvokeVoidAsync("tvtracker.setPreference", SeenKey, PushDevice.SeenStamp(time.GetUtcNow()));
 
     /// <summary>
     /// Ends the subscription and takes this browser off the member's devices, before signing out. Each is tried whatever

@@ -36,8 +36,17 @@ public static class AppAdmins
     /// Answers 404 to anyone but an admin, as if the endpoint didn't exist.
     /// </summary>
     public static TBuilder RequireAppAdmin<TBuilder>(this TBuilder endpoints) where TBuilder : IEndpointConventionBuilder =>
+        endpoints.Require(Is);
+
+    /// <summary>
+    /// Answers 404 to anyone but a moderator (<see cref="IsModerator"/>), as if the endpoint didn't exist.
+    /// </summary>
+    public static TBuilder RequireAppModerator<TBuilder>(this TBuilder endpoints) where TBuilder : IEndpointConventionBuilder =>
+        endpoints.Require(IsModerator);
+
+    private static TBuilder Require<TBuilder>(this TBuilder endpoints, Func<ClaimsPrincipal, bool> allowed) where TBuilder : IEndpointConventionBuilder =>
         endpoints.AddEndpointFilter(async (context, next) =>
-            Is(context.HttpContext.User) ? await next(context) : TypedResults.NotFound());
+            allowed(context.HttpContext.User) ? await next(context) : TypedResults.NotFound());
 
     private static bool HasRole(ClaimsPrincipal user, string role)
     {

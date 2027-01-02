@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+using TvTracker.UI.Services;
 using WebApp.Services;
 
 namespace WebApp.UnitTests;
@@ -67,12 +68,11 @@ public sealed class AndroidAppLinksTests
         Assert.DoesNotContain("<script", page);
     }
 
-    [Theory]
-    // Neither the phone app nor the AppHost can share the web app's constant, so their source is read.
-    [InlineData("MobileSettings.cs", $"SignedInPath = \"{AndroidAppLinks.SignedInPath}\"")]
-    [InlineData("AppHostDeployment.cs", $"https://{{publicHost}}{AndroidAppLinks.SignedInPath}")]
-    public void The_app_and_the_realm_name_the_same_page(string file, string expected) =>
-        Assert.Contains(expected, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sources", file)));
+    // The AppHost can't share the clients' constant, so its source is read.
+    [Fact]
+    public void The_realm_allows_the_same_page() =>
+        Assert.Contains($"https://{{publicHost}}{DeepLinks.SignedInPath}",
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sources", "AppHostDeployment.cs")));
 
     private static async Task<Site> SiteAsync(params (string Key, string Value)[] settings)
     {

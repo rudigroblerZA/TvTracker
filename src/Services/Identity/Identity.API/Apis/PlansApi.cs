@@ -41,8 +41,8 @@ public static partial class PlansApi
         var api = app.MapGroup("/api/v1").RequireAuthorization().RequireFeature(FeatureFlags.Plans);
 
         api.MapGet("/me/plan", GetMyPlanAsync);
-        api.MapGet("/admin/plans/users", SearchUsersAsync);
-        api.MapPut("/admin/plans/users/{userId}", SetPlanAsync);
+        api.MapGet("/admin/plans/users", SearchUsersAsync).RequireAppAdmin();
+        api.MapPut("/admin/plans/users/{userId}", SetPlanAsync).RequireAppAdmin();
         api.MapGet("/admin/accounts", AccountsAsync).RequireAppAdmin();
     }
 
@@ -63,14 +63,8 @@ public static partial class PlansApi
     /// <summary>
     /// Users whose name or email contains <paramref name="q"/>, Plus users first; with no term, every Plus user.
     /// </summary>
-    private static async Task<Results<Ok<List<PlanUserDto>>, NotFound>> SearchUsersAsync(
-        string? q, ClaimsPrincipal user, IdentityContext db, CancellationToken ct)
+    private static async Task<Ok<List<PlanUserDto>>> SearchUsersAsync(string? q, IdentityContext db, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user))
-        {
-            return TypedResults.NotFound();
-        }
-
         var term = q?.Trim();
         // A % or _ in the term is matched as written (an address like a_b@example.com), not as a wildcard.
         var pattern = $"%{term?.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
@@ -90,10 +84,6 @@ public static partial class PlansApi
         string userId, SetPlanRequest request, ClaimsPrincipal user, IdentityContext db,
         IIntegrationEventOutbox outbox, TimeProvider time, ILoggerFactory loggers, CancellationToken ct)
     {
-        if (!AppAdmins.Is(user))
-        {
-            return TypedResults.NotFound();
-        }
         if (!Plans.All.Contains(request.Plan))
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["plan"] = [$"Plan must be one of: {string.Join(", ", Plans.All)}."] });
